@@ -37,6 +37,8 @@ EXEMPT_ACTIONS = {
     # Retorna els permisos del propi usuari per a la pantalla; amb ?id= (permisos
     # d'un grup) ja comprova a dins que l'usuari pot gestionar grups.
     'permissions': "permisos de l'usuari mateix per a la pantalla",
+    # Comptador del menú de documents diaris: sense permís d'estadístiques retorna zeros
+    'return_pending_daily_documents': "comptador del menú: sense permís retorna zeros",
 }
 
 # Vistes obertes a propòsit (públiques o amb autenticació pròpia). Clau: mòdul.Classe.
@@ -44,6 +46,8 @@ EXEMPT_ACTIONS = {
 # NO són aquí: el middleware només limita els usuaris d'aquests grups, però un usuari
 # intern també les pot cridar, i per això són a la baseline.
 EXEMPT_VIEWS = {
+    'statistics.views.daily_activity_view.DailyActivitySummaryView': "activitat pròpia de l'usuari; veure la d'altres demana view_user (resolve_activity_users)",
+    'statistics.views.daily_activity_view.ReportDailyActivitySummary': "Excel de l'activitat pròpia; la d'altres usuaris demana view_user (resolve_activity_users)",
     'auth.views.CustomAuthToken': 'login (obté el token)',
     'auth.views.LogoutView': 'tanca la sessió pròpia (revoca el token de la petició)',
     'auth.views.UserPermissionsView': "permisos de l'usuari mateix",

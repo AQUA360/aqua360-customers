@@ -8,7 +8,11 @@ from rest_framework.views import APIView
 from celery.result import AsyncResult
 from statistics.models import AvailableReport, ReportQueue
 from statistics.serializers import AvailableReportSerializer
-from statistics.permissions import ReportViewPermission
+from statistics.permissions import (
+    AvailableReportAdminPermission,
+    ReportQueueChangePermission,
+    ReportViewPermission,
+)
 from statistics.tasks import run_report_task, process_next_report_queue_item, apply_report_queue_action
 from customers.queue_utils import QueueTaskRevokeError
 from statistics.utils.report_filters import request_payload_as_dict, resolve_filter_labels
@@ -22,6 +26,13 @@ class AvailableReportViewSet(viewsets.ModelViewSet):
     queryset = AvailableReport.objects.all().order_by('section__position', 'position', 'name')
     serializer_class = AvailableReportSerializer
     permission_classes = [IsAuthenticated, ReportViewPermission]
+
+    def get_permissions(self):
+        # Veure i llançar informes: qui els veu. Crear, canviar i esborrar-ne la definició
+        # (inclosa la funció que executen): permís de modificar informes.
+        if self.action in ('list', 'retrieve', 'active_list', 'trigger', 'metadata'):
+            return super().get_permissions()
+        return [IsAuthenticated(), AvailableReportAdminPermission()]
 
     # Endpoint per obtenir la llista d'informes actius agrupats/ordenats per al frontal
     @action(detail=False, methods=['get'], url_path='active-list')
@@ -40,19 +51,13 @@ class AvailableReportViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        print("--- DEBUG TRIGGER START ---")
-        print("PK:", pk)
-        print("Report Name:", report.name)
-        
         # Combinem query_params i request.data preservant valors múltiples
         payload = request_payload_as_dict(request)
         
-        print("--- DEBUG TRIGGER END ---")
-        
         try:
             filters_display = resolve_filter_labels(payload)
-        except Exception as e:
-            print("Could not resolve filter labels:", e)
+        except Exception:
+            logger.warning("No s'han pogut resoldre les etiquetes dels filtres de l'informe %s", pk, exc_info=True)
             filters_display = []
 
         # Create a ReportQueue item
@@ -73,7 +78,7 @@ class AvailableReportViewSet(viewsets.ModelViewSet):
 
 
 class ReportQueueListView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, ReportViewPermission]
     
     def get(self, request):
         running_or_pending = ReportQueue.objects.filter(status__in=['running', 'pending']).order_by('created_at')
@@ -147,7 +152,7 @@ class ReportQueueListView(APIView):
 
 
 class ReportQueueStatusView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, ReportViewPermission]
     
     def get(self, request, queue_item_id):
         try:
@@ -224,7 +229,7 @@ class ReportQueueActionView(APIView):
     tasca de Celery es queda penjada (kill/skip/restart).
     Body esperat: {"action": "kill" | "skip" | "restart"}
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, ReportQueueChangePermission]
 
     def post(self, request, queue_item_id):
         """Aplica kill, skip o restart i retorna l'estat de l'ítem d'informes.
