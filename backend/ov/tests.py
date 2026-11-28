@@ -1882,6 +1882,8 @@ class SepaDocumentUploadTests(TestCase):
         )
 
     def setUp(self):
+        # El límit d'intents (20/min) va per cache i persisteix entre proves
+        cache.clear()
         self.client = APIClient()
         self.client.force_authenticate(_ov_user(self.user))
 
@@ -1933,8 +1935,8 @@ class SepaDocumentUploadTests(TestCase):
         self.assertTrue(linked.checked)
 
     def test_reupload_replaces_mandate_and_versions_document(self):
-        self._upload(content=b"first")
-        response = self._upload(content=b"second")
+        self._upload(content=b"%PDF-1.4 " + b"first")
+        response = self._upload(content=b"%PDF-1.4 " + b"second")
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(
@@ -2062,7 +2064,7 @@ class SepaDocumentUploadTests(TestCase):
         self.assertEqual(change.new_payment_id, self.payment.IBAN_id)
 
     def test_failed_link_replacement_rolls_back_new_document_and_keeps_old_link(self):
-        self.assertEqual(self._upload(content=b"original").status_code, 201)
+        self.assertEqual(self._upload(content=b"%PDF-1.4 " + b"original").status_code, 201)
         original = GeneralPaymentSepaDocument.objects.get(general_payment=self.payment)
         document_ids = list(Document.objects.values_list("pk", flat=True))
 
@@ -2070,7 +2072,7 @@ class SepaDocumentUploadTests(TestCase):
             "ov.views.GeneralPaymentSepaDocument.objects.create",
             side_effect=RuntimeError("link replacement failed"),
         ), self.assertRaisesMessage(RuntimeError, "link replacement failed"):
-            self._upload(content=b"replacement")
+            self._upload(content=b"%PDF-1.4 " + b"replacement")
 
         self.assertEqual(list(Document.objects.values_list("pk", flat=True)), document_ids)
         self.assertEqual(
@@ -2100,7 +2102,7 @@ class SepaDocumentUploadTests(TestCase):
             general_payment=self.payment, file=legacy, checked=True
         )
 
-        response = self._upload(content=b"replacement mandate")
+        response = self._upload(content=b"%PDF-1.4 " + b"replacement mandate")
 
         self.assertEqual(response.status_code, 201)
         document = GeneralPaymentSepaDocument.objects.get(
@@ -2123,11 +2125,11 @@ class SepaDocumentUploadTests(TestCase):
         other_contract = Contract.objects.create(
             token="OTHER-SEPA-CONTRACT", holder=self.holder, payment=other_payment
         )
-        self.assertEqual(self._upload(content=b"first").status_code, 201)
-        self.assertEqual(self._upload(content=b"second").status_code, 201)
+        self.assertEqual(self._upload(content=b"%PDF-1.4 " + b"first").status_code, 201)
+        self.assertEqual(self._upload(content=b"%PDF-1.4 " + b"second").status_code, 201)
         self.assertEqual(
             self._upload(
-                content=b"other", contract_token=other_contract.token
+                content=b"%PDF-1.4 " + b"other", contract_token=other_contract.token
             ).status_code,
             201,
         )
@@ -2140,7 +2142,7 @@ class SepaDocumentUploadTests(TestCase):
         ).file
         all_documents = [*documents, other_document]
         self.assertEqual(len({doc.location for doc in all_documents}), 3)
-        for document, content in zip(all_documents, (b"first", b"second", b"other")):
+        for document, content in zip(all_documents, (b"%PDF-1.4 first", b"%PDF-1.4 second", b"%PDF-1.4 other")):
             with open(document.location, "rb") as stored:
                 self.assertEqual(stored.read(), content)
         self.assertEqual(other_document.version, 1)
@@ -9540,6 +9542,10 @@ class DirectDebitTpvOVTests(TestCase):
     def test_new_direct_debit_type_does_not_move_invoices(self):
         self.contract.payment.type = self.bank_transfer
         self.contract.payment.save()
+        ConfigProject.objects.update_or_create(
+            token="ov_cancel_direct_debit_payment_types",
+            defaults={"value": "BANK_TRANSFER,DIRECT_DEBIT"},
+        )
         invoice = self._invoice()
 
         response = self._cancel(new_payment_type="DIRECT_DEBIT")
