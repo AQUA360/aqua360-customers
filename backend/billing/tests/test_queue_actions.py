@@ -342,7 +342,7 @@ class ReportQueueActionTests(TestCase):
     def test_la_vista_retorna_503_si_no_pot_matar_la_tasca(self):
         item = self.enqueue()
         client = APIClient()
-        client.force_authenticate(User.objects.create(username='report-kill'))
+        client.force_authenticate(User.objects.create(username='report-kill', is_superuser=True))
         with mock.patch(REVOKE, side_effect=ConnectionError('redis no respon')):
             response = client.post(f'/statistics/report-queue/{item.id}/action/', {'action': 'kill'}, format='json')
         self.assertEqual(response.status_code, 503)
