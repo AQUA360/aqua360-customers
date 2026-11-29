@@ -11,8 +11,9 @@
         <h1 class="text-3xl font-bold text-gray-900">
           {{ $t('GOT.order_detail') }}
         </h1>
-        <p v-if="order" class="text-sm text-gray-500 mt-0.5">
+        <p v-if="order" class="text-sm text-gray-500 mt-0.5 flex items-center gap-2">
           #{{ order.token }}
+          <AtomsOrderExternalLink :url="order.external_url" />
         </p>
         <div v-if="order" class="flex items-center gap-4 mt-1">
           <div v-if="order.status" class="flex items-center gap-2">
