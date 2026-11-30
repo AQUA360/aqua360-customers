@@ -7329,6 +7329,30 @@ class ContractTerminationProcedureOVTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(any(item["is_default"] for item in response.data))
 
+    def test_termination_types_dictionary_default_is_by_pk(self):
+        # Un tipus de canvi de nom amb el mateix token que el per defecte no
+        # es marca per defecte; els tipus sense token no es llisten.
+        ContractTerminationType.objects.create(
+            token="1", name="Duplicat", is_change_of_name=True
+        )
+        ContractTerminationType.objects.create(token=None, name="Sense token")
+        ContractTerminationType.objects.create(token="", name="Token buit")
+
+        response = self.client.get(
+            reverse("contract-termination-types-dictionary-ov")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        defaults = [item for item in response.data if item["is_default"]]
+        self.assertEqual(
+            defaults,
+            [{"token": "1", "name": "Petició del client", "is_default": True}],
+        )
+        names = {item["name"] for item in response.data}
+        self.assertIn("Duplicat", names)
+        self.assertNotIn("Sense token", names)
+        self.assertNotIn("Token buit", names)
+
     def test_termination_types_dictionary_uses_general_throttle(self):
         from rest_framework.permissions import IsAuthenticated
         from ov.permissions import IsOVUser

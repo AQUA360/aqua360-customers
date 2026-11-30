@@ -1917,8 +1917,11 @@ class ContractTerminationTypeDictionaryOVView(APIView):
     throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
-        termination_types = ContractTerminationType.objects.all().order_by(
-            "position", "id"
+        # Sense token no es poden enviar com a `reason_token`.
+        termination_types = (
+            ContractTerminationType.objects.exclude(token__isnull=True)
+            .exclude(token="")
+            .order_by("position", "id")
         )
         default_type = _default_contract_termination_type()
         return Response(
@@ -1926,7 +1929,7 @@ class ContractTerminationTypeDictionaryOVView(APIView):
                 termination_types,
                 many=True,
                 context={
-                    "default_token": default_type.token if default_type else None
+                    "default_pk": default_type.pk if default_type else None
                 },
             ).data
         )

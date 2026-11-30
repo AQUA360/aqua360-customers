@@ -2138,7 +2138,7 @@ class ContractTerminationTypeDictionarySerializer(serializers.ModelSerializer):
 
     `is_default` no és el camp del model: només és cert per al tipus que
     aplica la baixa quan no s'envia `reason_token` (la vista el passa a
-    `context["default_token"]`).
+    `context["default_pk"]`).
     """
 
     is_default = serializers.SerializerMethodField()
@@ -2149,8 +2149,8 @@ class ContractTerminationTypeDictionarySerializer(serializers.ModelSerializer):
 
     def get_is_default(self, instance):
         """Return whether this is the type used when reason_token is omitted."""
-        default_token = self.context.get("default_token")
-        return default_token is not None and instance.token == default_token
+        default_pk = self.context.get("default_pk")
+        return default_pk is not None and instance.pk == default_pk
 
 
 class PriceRateDictionarySerializer(serializers.ModelSerializer):

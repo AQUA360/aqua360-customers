@@ -3370,7 +3370,7 @@ paths:
         - Diccionaris
       summary: Tipus de baixa disponibles
       description: |
-        Retorna tots els tipus de baixa (el «Motiu» de la plataforma de
+        Retorna els tipus de baixa amb token (el «Motiu» de la plataforma de
         gestió), ordenats per la seva `position` de presentació. El `token` és
         el que accepten `reason_token` a `/ov/procedures/contract-termination/`
         i `outgoing.reason_token` a `/ov/procedures/contract-change/`.
@@ -6204,6 +6204,7 @@ components:
           example: "1"
         name:
           type: string
+          nullable: true
           description: Etiqueta llegible per mostrar a l'usuari
           example: Petición del cliente
         is_default:
