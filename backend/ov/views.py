@@ -93,6 +93,7 @@ from service.models import Property, SupplyPoint
 from service.utils.route_scope import effective_route
 from ov.invoice_visibility import exclude_future_invoices
 from ov.invoice_returns import annotate_ov_returns
+from ov.blocked_dni import OVBlockedDniQueryMixin
 from ov.serializers import (
     BASE64_TOO_LARGE_CODE,
     SEPA_SIGNED_DEFAULT_FILENAME,
@@ -150,6 +151,8 @@ from ov.permissions import IsOVUser
 from ov.throttles import (
     ContractProcedureThrottle,
     ContractTerminationProcedureThrottle,
+    CreateReadingThrottle,
+    OVGeneralThrottle,
     ContractChangeProcedureThrottle,
     DniEnumerationThrottle,
     IbanUpdateThrottle,
@@ -165,7 +168,7 @@ from ov.throttles import (
 logger = logging.getLogger(__name__)
 
 
-class ContractOVView(APIView):
+class ContractOVView(OVBlockedDniQueryMixin, APIView):
     """Detalle completo del contrato por `contract_token` (query string).
 
     `GET /ov/contract-detail/?contract_token=<token>` devuelve directamente
@@ -176,7 +179,8 @@ class ContractOVView(APIView):
     el parámetro, `404` si el contrato no existe.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     queryset = Contract.objects.select_related(
         "holder",
         "status",
@@ -211,7 +215,8 @@ class ContractOVView(APIView):
 
 class BillingDataOVView(APIView):
     queryset = Contract.objects.all()
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     LookupField = "token"
 
     def get(self, request):
@@ -326,7 +331,8 @@ class BillingDataOVUpdateIBANView(APIView):
 
 
 class BillingContractInvoicesOVView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     queryset = Contract.objects.all()
 
     def get(self, request):
@@ -357,7 +363,8 @@ class BillingContractInvoicesOVView(APIView):
 
 
 class BillingContractInvoiceOVView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     queryset = Invoice.objects.all()
 
     def get(self, request):
@@ -386,7 +393,8 @@ class BillingContractInvoiceOVView(APIView):
 
 
 class UnpayedInvoicesOVView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     queryset = Invoice.objects.all()
 
     @staticmethod
@@ -494,7 +502,8 @@ class UnpayedInvoicesOVView(APIView):
 
 
 class BilledConsumptionsOVView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
         contract_token = request.query_params.get("contract_token", None)
@@ -571,7 +580,8 @@ from django.template.loader import render_to_string
 
 
 class InvoicePDFView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     queryset = Invoice.objects.all()
 
     # def get_template_name(self):
@@ -696,7 +706,8 @@ class InvoicePDFView(APIView):
 
 
 class CreateReadingOVView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [CreateReadingThrottle]
 
     def post(self, request):
         from ov.serializers_refactor.create_reading_serializer import (
@@ -727,7 +738,7 @@ class CreateReadingOVView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-class ContractsListOVView(APIView):
+class ContractsListOVView(OVBlockedDniQueryMixin, APIView):
     """
     GET /ov/contracts/?dni=<DNI>[&estado=<token>][&page=<n>][&limit=<n>]
 
@@ -738,7 +749,7 @@ class ContractsListOVView(APIView):
     confines `ov` group members to `/ov/` paths.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     queryset = Contract.objects.all()
     pagination_class = OVLimitPagination
     throttle_classes = [DniEnumerationThrottle]
@@ -779,7 +790,7 @@ class ContractsListOVView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
 
-class ContractDetailByTokenOVView(RetrieveAPIView):
+class ContractDetailByTokenOVView(OVBlockedDniQueryMixin, RetrieveAPIView):
     """GET /ov/contract/{token}/ — detalle completo de un contrato por token."""
 
     queryset = Contract.objects.select_related(
@@ -792,7 +803,8 @@ class ContractDetailByTokenOVView(RetrieveAPIView):
         "supply_point_default__address",
         "use_type",
     )
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     serializer_class = ContractFullDetailSerializer
     lookup_field = "token"
     lookup_url_kwarg = "token"
@@ -825,7 +837,7 @@ class ContractByNicView(RetrieveAPIView):
     vigent i després el més recent (`created_at` desc). El format es valida
     ABANS de consultar la BD."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [DniEnumerationThrottle]
     serializer_class = ContractByNicSerializer
     queryset = Contract.objects.select_related(
@@ -893,7 +905,8 @@ class InvoiceDetailByTokenOVView(RetrieveAPIView):
     Excluye proformas, pre-facturas y presupuestos (igual que `/ov/invoice-pdf/`)."""
 
     serializer_class = InvoiceFullDetailSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     lookup_field = "token"
     lookup_url_kwarg = "token"
 
@@ -926,7 +939,8 @@ class MeterDetailByTokenOVView(RetrieveAPIView):
     """GET /ov/meter/{contract_token}/ — detalle del contador por token de contrato."""
 
     queryset = Contract.objects.select_related("supply_point_default__meter")
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     serializer_class = MeterDetailSerializer
     lookup_field = "token"
     lookup_url_kwarg = "token"
@@ -1013,7 +1027,7 @@ def _contract_billed_readings(queryset, contract, dni=None):
     )
 
 
-class ConsumptionHistoryOVView(APIView):
+class ConsumptionHistoryOVView(OVBlockedDniQueryMixin, APIView):
     """GET /ov/consumptions/?contract_token=<token>[&dni=&date_from=&date_to=&page=&page_size=]
 
     Historial de consumos facturados del contrato en nomenclatura HF
@@ -1026,7 +1040,8 @@ class ConsumptionHistoryOVView(APIView):
     `ConsumptionHistoryResponse`).
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     pagination_class = OVConsumptionPagination
 
     def get(self, request):
@@ -1126,7 +1141,7 @@ def _download_response(payload, content_type, filename):
     )
 
 
-class ConsumptionDownloadOVView(APIView):
+class ConsumptionDownloadOVView(OVBlockedDniQueryMixin, APIView):
     """GET /ov/consumption/{id}/download/?contract_token=<token>[&dni=<DNI>][&format=pdf|csv]
 
     Descarga el fichero de una única lectura del historial de consumos. El `id`
@@ -1136,7 +1151,8 @@ class ConsumptionDownloadOVView(APIView):
     mientras no se implemente la maquetación.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     allowed_formats = ("pdf", "csv")
 
     def get(self, request, id):
@@ -1195,7 +1211,8 @@ class ConsumptionsDownloadOVView(APIView):
     facturadas). CSV real; PDF y ZIP son stubs.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def post(self, request):
         serializer = ConsumptionDownloadRequestSerializer(data=request.data)
@@ -1281,7 +1298,8 @@ class BillingPeriodsOVView(APIView):
     que en el resto de endpoints (`404` si no existe).
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
         contract_token = request.query_params.get("contract_token")
@@ -1360,7 +1378,8 @@ class SepaDocumentUploadView(APIView):
     {"contract_token", "success": true}.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     parser_classes = [MultiPartParser, FormParser]
 
     @staticmethod
@@ -1424,7 +1443,8 @@ class SepaDocumentDownloadView(APIView):
     archivado.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request, contract_token):
         contract = Contract.objects.filter(token=contract_token).first()
@@ -1482,7 +1502,8 @@ class CancelDirectDebitView(APIView):
     `updated_invoices`.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def post(self, request, contract_token):
         contract = Contract.objects.filter(token=contract_token).first()
@@ -1614,7 +1635,8 @@ class ContactDataOVView(APIView):
     `holder_address`, la dirección postal del titular del contracte.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
         contract_token = request.query_params.get("contract_token", None)
@@ -1647,7 +1669,8 @@ class BatchInvoiceDownloadView(APIView):
     (`type_final`), mateix filtre que la descàrrega individual.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def post(self, request):
         contract_token = request.query_params.get("contract_token", None)
@@ -1752,7 +1775,8 @@ class ContractStatusDictionaryOVView(APIView):
     PA).
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
         statuses = ContractStatus.objects.all().order_by("position")
@@ -1768,7 +1792,8 @@ class PaymentTypeDictionaryOVView(APIView):
     `position`.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
         payment_types = PaymentType.objects.all().order_by("position")
@@ -1785,7 +1810,8 @@ class InvoiceStatusDictionaryOVView(APIView):
     de `/ov/unpayed-invoices/`.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
         statuses = InvoiceStatus.objects.all().order_by("position")
@@ -1809,7 +1835,8 @@ class ContractRequestTypeDictionaryOVView(APIView):
     `procedure_type_token` en sol·licitar un tràmit.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
         # Mateixa resolució que `PriceRateDictionarySerializer.get_name`:
@@ -1908,7 +1935,8 @@ class ProcedureTariffDictionaryOVView(APIView):
     tarifes sense producte associat.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
         active_rates = PriceRate.objects.filter(is_active=True).select_related(
@@ -1951,7 +1979,8 @@ class PropertiesOVView(APIView):
     es retornen paginats amb l'embolcall habitual de l'OV.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     pagination_class = OVLimitPagination
     min_search_length = 3
 
@@ -2127,6 +2156,7 @@ class AddressesOVView(APIView):
     """
 
     permission_classes = [IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
     pagination_class = OVLimitPagination
     min_search_length = 3
 
@@ -2228,7 +2258,7 @@ class AddressesOVView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
 
-class PersonDataOVView(APIView):
+class PersonDataOVView(OVBlockedDniQueryMixin, APIView):
     """GET /ov/person-data/?dni=<DNI>
 
     Dades de contacte de la persona identificada pel DNI: telèfons, correus
@@ -2250,7 +2280,7 @@ class PersonDataOVView(APIView):
     Retorna `400` si falta el DNI i `404` si no es troba cap persona.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [PersonDataThrottle]
 
     def get(self, request):
@@ -2327,7 +2357,7 @@ def _parse_ov_iso_date(value):
         return None
 
 
-class PersonInvoicesOVView(APIView):
+class PersonInvoicesOVView(OVBlockedDniQueryMixin, APIView):
     """GET /ov/person-invoices/?dni=<DNI>[&date_from=YYYY-MM-DD][&date_to=YYYY-MM-DD]
 
     Totes les factures on la persona ha estat titular o pagadora, segons les
@@ -2437,7 +2467,7 @@ class PersonInvoicesOVView(APIView):
         }
 
 
-class PersonContractsOVView(APIView):
+class PersonContractsOVView(OVBlockedDniQueryMixin, APIView):
     """GET /ov/person-contracts/?dni=<DNI>[&role=holder|payer][&related_now=true|false][&page=<n>][&limit=<n>]
 
     Contractes actuals i antics d'una persona, amb el seu paper a cadascun.
@@ -2677,7 +2707,7 @@ class QuickPayOVView(APIView):
     `reason: "pending_remittance"`: the bank will collect it.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [QuickPayThrottle]
 
     def post(self, request):
@@ -2797,7 +2827,7 @@ def _resolve_payment_receipt_language(request):
     return "ca"
 
 
-class PaymentReceiptOVView(APIView):
+class PaymentReceiptOVView(OVBlockedDniQueryMixin, APIView):
     """GET /ov/payment-receipt/?contract_token=&payment_token=&dni=
 
     Returns the in-memory PDF proof of payment ("Justificant de pagament") for
@@ -2813,7 +2843,7 @@ class PaymentReceiptOVView(APIView):
     endpoint cannot be used to probe which payment tokens exist.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [PaymentReceiptThrottle]
 
     @staticmethod
@@ -2974,7 +3004,7 @@ class InvoiceReturnRequestOVView(APIView):
     used as a partial-match oracle.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [ReturnRequestThrottle]
 
     def post(self, request):
@@ -3302,7 +3332,7 @@ class ContractProcedureOVView(APIView):
     the same product, are rejected (400).
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [ContractProcedureThrottle]
     # El JSON amb el mandat en base64 passa del límit de Django; la resta de
     # formats s'accepten com fins ara.
@@ -3614,7 +3644,7 @@ class ContractRequestStatusOVView(APIView):
     existeix o no està activa.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [ContractProcedureThrottle]
 
     def get(self, request, contract_request_token):
@@ -3862,7 +3892,7 @@ class ContractTerminationProcedureOVView(APIView):
     crear dues.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [ContractTerminationProcedureThrottle]
 
     def post(self, request):
@@ -4023,7 +4053,7 @@ class ContractChangeProcedureOVView(APIView):
     les comprovacions de 404/409.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [ContractChangeProcedureThrottle]
 
     def post(self, request):
