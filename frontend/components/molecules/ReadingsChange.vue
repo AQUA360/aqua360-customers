@@ -24,6 +24,8 @@ const readings = ref([]);
 // so the oldest loaded reading still chains to its real previous reading.
 const outOfRangeReadings = ref([]);
 const outOfRangeRequests = new Map();
+const outOfRangeRecalculated = new Set();
+let outOfRangeLoadId = 0;
 const previousCandidates = computed(() => {
     const loadedIds = new Set(readings.value.map(r => r.id));
     return [...readings.value, ...outOfRangeReadings.value.filter(r => !loadedIds.has(r.id))];
@@ -397,6 +399,8 @@ const updatePreviousReadingSelection = (reading, selectedKey) => {
 
 // Asks the server for the previous good reading of `reading` when it is not
 // among the loaded ones. One request per date/meter/exclusions.
+// Resolves to { reading, added, key }; `added` is true when the reading was not
+// a candidate yet. Responses of a previous load (another supply point) are dropped.
 const loadOutOfRangePrevious = async (reading) => {
     if (!reading?.reading_date || reading.is_control || reading.is_initial) return null;
     const excludeIds = [reading.id, ...readingsToDelete.value].filter(id => Number(id) > 0);
@@ -404,6 +408,7 @@ const loadOutOfRangePrevious = async (reading) => {
     const isClose = !!reading.is_close;
     const key = `${reading.reading_date}|${meterId || ''}|${isClose ? 1 : 0}|${[...excludeIds].sort((a, b) => a - b).join(',')}`;
     if (!outOfRangeRequests.has(key)) {
+        const loadId = outOfRangeLoadId;
         const request = $ReadingApiService.getPreviousReading({
             contract_id: props.contract_id,
             supply_point_id: props.supply_point_id,
@@ -412,19 +417,36 @@ const loadOutOfRangePrevious = async (reading) => {
             is_close: isClose,
             exclude_ids: excludeIds,
         }).then((response) => {
+            if (loadId !== outOfRangeLoadId) return null;
             const previous = response?.reading || null;
+            let added = false;
             if (previous && !previousCandidates.value.some(r => r.id === previous.id)) {
                 outOfRangeReadings.value.push({ ...previous, out_of_range: true });
+                added = true;
             }
-            return previous;
+            return { reading: previous, added, key };
         }).catch((error) => {
             console.error(error);
-            outOfRangeRequests.delete(key);
+            if (loadId === outOfRangeLoadId) outOfRangeRequests.delete(key);
             return null;
         });
         outOfRangeRequests.set(key, request);
     }
     return outOfRangeRequests.get(key);
+};
+
+// A reading left without a previous one while recalculating (e.g. its date was
+// moved before the previous reading already asked): ask the server without
+// blocking the recalculation and recalculate once with the same arguments
+// when a new candidate arrives.
+const requestMissingPrevious = (reading, recalculateArgs) => {
+    const loadId = outOfRangeLoadId;
+    loadOutOfRangePrevious(reading)?.then((result) => {
+        if (!result?.added || loadId !== outOfRangeLoadId) return;
+        if (outOfRangeRecalculated.has(result.key)) return;
+        outOfRangeRecalculated.add(result.key);
+        recalculateNewReadingsConsumption(...recalculateArgs);
+    });
 };
 
 // The oldest good reading of `list` with no previous among the screen
@@ -441,8 +463,10 @@ const ensureOldestPreviousLoaded = async (list) => {
 
 const getData = async () => {
     loading.value = true;
+    outOfRangeLoadId += 1;
     outOfRangeReadings.value = [];
     outOfRangeRequests.clear();
+    outOfRangeRecalculated.clear();
     try {
         const res_data = {
             contract_id: props.contract_id,
@@ -728,6 +752,9 @@ const recalculateNewReadingsConsumption = async (keep_calculated_value = false, 
                 .filter(rr => rr.id !== r.id && rr.reading_date < r.reading_date && !readingsToDelete.value.includes(rr.id) && !rr.is_control)
                 .sort((a, b) => b.reading_date.localeCompare(a.reading_date))
             r.use_previous_reading = true
+            if (!previous_reading && !r.is_control && !r.is_initial) {
+                requestMissingPrevious(r, [keep_calculated_value, reverse, reset_estimated_bag]);
+            }
         }
 
         if (previous_reading) {

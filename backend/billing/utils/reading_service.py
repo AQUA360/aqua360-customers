@@ -865,6 +865,9 @@ def _resolve_modified_previous_reading(item, contract_id, supply_point_id, own_r
   def _is_valid(candidate):
     if candidate is None or not candidate.is_active or candidate.is_control:
       return False
+    # Same supply point only (a change of ownership keeps the supply point).
+    if supply_point_id and str(candidate.supply_point_id) != str(supply_point_id):
+      return False
     if own_id and (candidate.id == own_id or candidate.previous_reading_id == own_id):
       return False
     # A reading created in this same save keeps the date as the screen sent it (str).
@@ -897,6 +900,7 @@ def _resolve_modified_previous_reading(item, contract_id, supply_point_id, own_r
   if previous_date is not None:
     candidates = Reading.objects.filter(
       contract__id=contract_id,
+      supply_point__id=supply_point_id,
       reading_date=previous_date,
       is_control=False,
       is_active=True,
@@ -906,7 +910,6 @@ def _resolve_modified_previous_reading(item, contract_id, supply_point_id, own_r
     candidates = [c for c in candidates if _is_valid(c)]
     if candidates:
       candidates.sort(key=lambda c: (
-        str(c.supply_point_id) != str(supply_point_id),
         str(c.meter_id) != str(meter_id),
         -(c.created_at.timestamp() if c.created_at else 0),
         -c.id,
@@ -2531,6 +2534,17 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
                 _replace_reading_copy_group(reading, new_reading, user, skip_ids=readings_cache.keys())
 
             else:
+              # Unchanged reading: if it chains to another previous reading now
+              # (it had none, or it was replaced or deleted), keep the days
+              # consistent in place instead of creating a modification.
+              if (
+                previous_reading is not None and
+                not previous_from_screen and
+                reading.previous_reading_id != previous_reading.id
+              ):
+                reading.consumption_days = _consumption_days_from_previous(
+                  reading.reading_date, previous_reading, reading.consumption_days,
+                )
               reading.previous_reading = previous_reading
               reading.is_control = is_control
               reading.origin = origin
