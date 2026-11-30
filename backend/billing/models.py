@@ -520,6 +520,11 @@ class ReadingBatch(models.Model):
 
     # Comptadors (PS, contractes...) fixats en tancar el lot; null mentre està obert.
     metrics_snapshot = models.JSONField(null=True, blank=True, encoder=DjangoJSONEncoder)
+
+    # Normalització de dates: les lectures a `normalize_reading_dates_margin` dies o menys
+    # de l'inici d'un cicle del facturador es daten a l'inici del cicle.
+    normalize_reading_dates = models.BooleanField(default=False)
+    normalize_reading_dates_margin = models.PositiveSmallIntegerField(default=5)
     
     class Meta:
         verbose_name = "Reading Batch"
@@ -621,6 +626,8 @@ class Reading(models.Model):
     supply_point = models.ForeignKey(SupplyPoint, on_delete=models.SET_NULL, null=True, blank=True)
     meter = models.ForeignKey(Meter, on_delete=models.SET_NULL, null=True, blank=True)
     reading_date = models.DateField(null=True, blank=True)
+    # Data real de la lectura quan la normalització del lot l'ha moguda.
+    original_reading_date = models.DateField(null=True, blank=True)
     reading_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     calculated_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     leak_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)

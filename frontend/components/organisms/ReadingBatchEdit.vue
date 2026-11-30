@@ -96,6 +96,8 @@ const onSetupShowSubregion = (payload) => {
 }
 
 const setupData = ref(null);
+const normalizeReadingDates = ref(false);
+const normalizeReadingDatesMargin = ref(5);
 const creationData = ref(null);
 const defaultReadingDate = ref(null);
 
@@ -235,6 +237,8 @@ const refresh = async () => {
   }
   taskId.value = data.task_id;
   assignReadingsTaskId.value = data.assign_readings_task_id;
+  normalizeReadingDates.value = !!data.normalize_reading_dates;
+  normalizeReadingDatesMargin.value = data.normalize_reading_dates_margin ?? 5;
   estimateReadingsTaskId.value = data.estimating_task_id;
   if (data.last_task_status === 'partial' && Array.isArray(data.last_task_errors)) {
     partialTaskErrors.value = data.last_task_errors;
@@ -451,6 +455,13 @@ const save = async () => {
       assignReadingsTaskId.value = results.task_id;
       try {
         countersSetup.value = await waitForAssignTask(results.task_id);
+        const normalized = countersSetup.value?.date_normalization;
+        if (normalized && (normalized.normalized || normalized.skipped_future || normalized.skipped_conflict)) {
+          toast.info(t('billing_block.normalized_reading_dates_result', {
+            count: normalized.normalized || 0,
+            skipped: (normalized.skipped_future || 0) + (normalized.skipped_conflict || 0),
+          }));
+        }
       } finally {
         assignReadingsTaskId.value = null;
       }
@@ -619,6 +630,8 @@ watch(() => props.activeStatus, (newVal) => {
         <ReadingBatchSetup :num_supplies="num_supplies" :num_contracts="num_contracts" :num_no_meters="num_no_meters"
           :counters="countersSetup" @change="onSetupChanged" :missing_billing_data="missing_billing_data"
           :batch_id="props.id"
+          :normalize_reading_dates="normalizeReadingDates"
+          :normalize_reading_dates_margin="normalizeReadingDatesMargin"
           @show-subregion="onSetupShowSubregion" />
       </div>
 

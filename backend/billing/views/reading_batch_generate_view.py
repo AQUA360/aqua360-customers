@@ -10,12 +10,13 @@ from django.db import transaction
 
 from billing.models import ReadingBatch, ReadingBatchStatus, Reading
 from billing.serializers.reading_batch_serializer import ReadingBatchStatusSerializer
-from billing.tasks import process_reading_batch, assign_readings_task
+from billing.tasks import process_reading_batch, assign_readings_task, _coerce_to_bool
 from django.db.models import Count, F, ExpressionWrapper, fields, Q
 from billing.permissions import ReadingPermission
 from coredata.models import ConfigProject
 from service.models import Meter, SupplyPoint
 from billing.utils.reading_filters import PENDING_READING_FILTER, BILLED_READING_FILTER
+from billing.utils.reading_date_normalization import clamp_margin_days
 from billing.utils.reading_batch_return import ReturnToPendingError, return_reading_batch_to_pending
 from billing.utils.reading_batch_service import (
     count_supply_point_meters, get_batch_supply_counts, get_photo_readings_queryset,
@@ -246,6 +247,8 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
                 "allow_force_manual": allow_force_manual,
                 "last_task_status": batch.last_task_status,
                 "last_task_errors": batch.last_task_errors,
+                "normalize_reading_dates": batch.normalize_reading_dates,
+                "normalize_reading_dates_margin": batch.normalize_reading_dates_margin,
             }, status=status.HTTP_200_OK)
             
         except Exception as e:
@@ -272,6 +275,15 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
                         "task_id": existing_task_id,
                         "detail": "Assign readings task already in progress."
                     }, status=status.HTTP_409_CONFLICT)
+
+            # Opció de normalitzar les dates (pas 2): es desa al lot perquè la reapliqui
+            # també el processament (pas 3 → 4) a les lectures entrades al pas 3.
+            if 'normalize_reading_dates' in request.data:
+                reading_batch.normalize_reading_dates = _coerce_to_bool(request.data.get('normalize_reading_dates'))
+                reading_batch.normalize_reading_dates_margin = clamp_margin_days(
+                    request.data.get('normalize_reading_dates_margin', reading_batch.normalize_reading_dates_margin)
+                )
+                reading_batch.save(update_fields=['normalize_reading_dates', 'normalize_reading_dates_margin'])
 
             task = assign_readings_task.delay(reading_batch.id, payload)
             reading_batch.assign_readings_task_id = task.id

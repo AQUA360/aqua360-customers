@@ -1539,6 +1539,26 @@ def _coerce_to_bool(value):
   return bool(value)
 
 
+def _normalize_batch_reading_dates(batch, task_errors):
+  """Normalitza les dates del lot si l'opció és activa; un error no atura el lot."""
+  if not batch.normalize_reading_dates:
+    return None
+  from billing.utils.reading_date_normalization import normalize_batch_reading_dates
+  try:
+    return normalize_batch_reading_dates(batch)
+  except Exception as e:
+    logger.exception('Error normalitzant les dates de les lectures del lot %s', batch.id)
+    task_errors.append({
+        'error': 'reading_date_normalization_failed',
+        'type': type(e).__name__,
+        'code': 'reading_date_normalization_failed',
+        'message': _("No s'han pogut normalitzar les dates de les lectures."),
+        'fixable': False,
+        'fix_field': None,
+    })
+    return None
+
+
 @shared_task(bind=True)
 def process_reading_batch(self, reading_batch_id):
   progress_recorder = ProgressRecorder(self)
@@ -1575,6 +1595,9 @@ def process_reading_batch(self, reading_batch_id):
   
   i = 0
   task_errors = []
+
+  # Les lectures entrades o estimades al pas 3 també s'han de normalitzar.
+  date_normalization = _normalize_batch_reading_dates(batch, task_errors)
 
   for reading in batch.readings.filter(
     reading_value__isnull=False,
@@ -1631,6 +1654,7 @@ def process_reading_batch(self, reading_batch_id):
   response = {
     'id': reading_batch_id,
     'counters': counters,
+    'date_normalization': date_normalization,
     'status': 'partial' if task_errors else 'ok',
     'errors': task_errors,
   }
@@ -1986,6 +2010,8 @@ def assign_readings_task(self, reading_batch_id, payload=None):
     total_supplypoints = len(readings_to_assign) or 1
     processed_supplypoints = total_supplypoints
     update_progress()
+
+  date_normalization = _normalize_batch_reading_dates(reading_batch, task_errors)
  
   status_token = ConfigProject.objects.get(token='reading_batch_pending_processing_token').value
   reading_batch.status = ReadingBatchStatus.objects.get(token=status_token)
@@ -2016,6 +2042,7 @@ def assign_readings_task(self, reading_batch_id, payload=None):
       "readings_without_reading_value": readings_without_reading_value,
       "readings_remote_reading": readings_remote_reading,
       "readings_inactive_supplypoints": readings_inactive_supplypoints,
+      "date_normalization": date_normalization,
       "status": 'partial' if task_errors else 'ok',
       "errors": task_errors,
   }
