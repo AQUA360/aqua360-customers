@@ -3259,6 +3259,8 @@ export default {
     remove_order: 'Ordre de retirada',
     remove_orders: 'Ordres de retirada',
     gmao_operator_readonly: 'Operari GMAO (només lectura)',
+    is_supervisor: 'Supervisor',
+    is_supervisor_help: 'Els supervisors poden assignar i desassignar ordres a altres operaris des del GOT.',
     delete_blocked_title: 'Ordre en curs',
     delete_blocked_message: 'Aquesta ordre ja està en curs, té informes associats o ja està tancada, i no es pot eliminar. Només es poden eliminar ordres pendents, esborranys o ordres enviades al GMAO que cap operari encara no ha pres.',
     update_property_geolocation_hint: 'Actualitzar la geolocalització de la finca amb la de l\'ordre de treball',
@@ -4903,6 +4905,7 @@ export default {
     no_operators_found: 'No s\'han trobat operaris',
     search_operator: 'Cercar operari...',
     you: 'Tu',
+    supervisor: 'Supervisor',
     // Assign Modal
     assign_operators: 'Assignar operaris',
     select_operators_for_order: 'Selecciona els operaris per aquesta ordre',
