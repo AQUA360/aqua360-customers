@@ -113,8 +113,10 @@ class ContractSerializer(serializers.ModelSerializer):
         return obj.created_at.strftime("%d/%m/%Y")
     
     def get_termination_date(self, obj):
-        contract_termination_completed_token = ConfigProject.objects.get(token="contract_termination_completed_token").value
-        contract_terminated_status = ConfigProject.objects.get(token="contract_terminated_status").value
+        contract_termination_completed_token = _config_value("contract_termination_completed_token")
+        contract_terminated_status = _config_value("contract_terminated_status")
+        if not contract_termination_completed_token or not contract_terminated_status:
+            return None
         termination = ContractTerminationRequest.objects.filter(
             contract=obj,
             status__token=contract_termination_completed_token
@@ -914,7 +916,12 @@ class InvoicePaidSerializer(serializers.Serializer):
 
     def update(self, validated_data):
         #invoice type invoice to avoid getting budgets
-        invoice_type_invoice_token = ConfigProject.objects.get(token="invoice_type_invoice_token").value
+        invoice_type_invoice_token = _config_value("invoice_type_invoice_token")
+        if not invoice_type_invoice_token:
+            logger.error("ConfigProject invoice_type_invoice_token is not configured")
+            raise serializers.ValidationError(
+                {"error": "Payment confirmation is not available."}
+            )
         invoice: Invoice = exclude_future_invoices(Invoice.objects).filter(
             token=validated_data["invoice_token"],
             contract__token=validated_data["contract_token"],
@@ -1315,8 +1322,10 @@ class ContractFullDetailSerializer(serializers.ModelSerializer):
         return obj.created_at.strftime("%d/%m/%Y")
 
     def get_termination_date(self, obj):
-        contract_termination_completed_token = ConfigProject.objects.get(token="contract_termination_completed_token").value
-        contract_terminated_status = ConfigProject.objects.get(token="contract_terminated_status").value
+        contract_termination_completed_token = _config_value("contract_termination_completed_token")
+        contract_terminated_status = _config_value("contract_terminated_status")
+        if not contract_termination_completed_token or not contract_terminated_status:
+            return None
         termination = ContractTerminationRequest.objects.filter(
             contract=obj,
             status__token=contract_termination_completed_token
@@ -1966,12 +1975,45 @@ class SignedContractUploadSerializer(serializers.Serializer):
         return value
 
 
+SEPA_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _config_value(token):
+    """Valor d'un ConfigProject, o None si no existeix (no ha de provocar un 500)."""
+    return ConfigProject.objects.filter(token=token).values_list("value", flat=True).first()
+
+# extensió -> inicis possibles del contingut (magic bytes)
+_SEPA_SIGNATURES = {
+    ".pdf": (b"%PDF-",),
+    ".jpg": (b"\xff\xd8\xff",),
+    ".jpeg": (b"\xff\xd8\xff",),
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".gif": (b"GIF87a", b"GIF89a"),
+    ".bmp": (b"BM",),
+    ".tif": (b"II*\x00", b"MM\x00*"),
+    ".tiff": (b"II*\x00", b"MM\x00*"),
+    ".webp": (b"RIFF",),
+}
+
+
+def _sepa_content_matches(name, head):
+    """El contingut ha de ser el que diu l'extensió (no només el nom del fitxer)."""
+    extension = "." + name.rsplit(".", 1)[-1] if "." in name else ""
+    if extension == ".heic":
+        return head[4:8] == b"ftyp"
+    if extension == ".webp" and head[8:12] != b"WEBP":
+        return False
+    signatures = _SEPA_SIGNATURES.get(extension)
+    return bool(signatures) and any(head.startswith(signature) for signature in signatures)
+
+
 class SepaDocumentUploadSerializer(serializers.Serializer):
     """Valida el upload del mandato SEPA firmado (multipart/form-data):
     el documento (`sepa`) y el IBAN de la cuenta de domiciliación (`iban`)."""
 
     sepa = serializers.FileField(required=True)
     iban = serializers.CharField(required=True)
+    holder_dni = serializers.CharField(required=False, allow_blank=True, max_length=50)
 
     def validate_iban(self, value):
         # Limpia espacios (en blanco por agrupación) y normaliza a mayúsculas
@@ -1987,6 +2029,16 @@ class SepaDocumentUploadSerializer(serializers.Serializer):
         ):
             raise serializers.ValidationError(
                 "Invalid file type. Only PDF or image files are allowed."
+            )
+        if value.size > SEPA_MAX_BYTES:
+            raise serializers.ValidationError(
+                f"The file is too large (maximum {SEPA_MAX_BYTES // (1024 * 1024)} MB)."
+            )
+        head = value.read(16)
+        value.seek(0)
+        if not _sepa_content_matches(name, head):
+            raise serializers.ValidationError(
+                "The file content does not match its extension."
             )
         return value
 
@@ -2005,6 +2057,7 @@ class CancelDirectDebitSerializer(serializers.Serializer):
     period = serializers.CharField(required=True)
     role = serializers.CharField(required=True)
     new_payment_type = serializers.CharField(required=False)
+    holder_dni = serializers.CharField(required=False, allow_blank=True, max_length=50)
 
 
 class ContactDataOVSerializer(BillingDataOVSerializer):

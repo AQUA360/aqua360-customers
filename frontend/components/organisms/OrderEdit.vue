@@ -89,6 +89,7 @@ const priorities = ref([]);
 const selectedPriority = ref(null);
 const dueDate = ref(null);
 const description = ref('');
+const externalUrl = ref('');
 
 // Geolocation fields
 const latitude = ref(null);
@@ -223,6 +224,8 @@ const getData = async () => {
       description.value = item.value.description;
     }
 
+    externalUrl.value = item.value.external_url || '';
+
     // Set coordinates if exists
     if (item.value.latitude) {
       latitude.value = parseFloat(item.value.latitude);
@@ -235,6 +238,7 @@ const getData = async () => {
   else {
     item.value = {};
     description.value = '';
+    externalUrl.value = '';
     const defaultStatus = orderStatuses.value.find(s => s.is_default == true);
     if (defaultStatus) {
       selectedStatus.value = {
@@ -419,7 +423,8 @@ const save = async () => {
     }
     // Always include description, send null if empty
     selectedOptions.description = description.value || null;
-    
+    selectedOptions.external_url = externalUrl.value?.trim() || null;
+
     // Add coordinates if set - format to max 6 decimal places (9 total digits max for backend)
     selectedOptions.latitude = latitude.value ? parseFloat(latitude.value).toFixed(6) : null;
     selectedOptions.longitude = longitude.value ? parseFloat(longitude.value).toFixed(6) : null;
@@ -819,6 +824,20 @@ const onIdLostFocus = async () => {
         <div class="text-right text-xs mt-1" :class="descriptionLength >= 700 ? 'text-red-500' : 'text-slate-400'">
           {{ descriptionLength }} / 700
         </div>
+      </div>
+
+      <!-- External URL field -->
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-slate-500 mb-2">
+          {{ t('order_block.external_url') }}
+          <span class="text-slate-400 text-sm">({{ t('common.optional') }})</span>
+        </label>
+        <input
+          v-model="externalUrl"
+          type="url"
+          maxlength="2048"
+          :placeholder="t('order_block.external_url_placeholder')"
+          class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-transparent" />
       </div>
 
       <!-- Observations field -->

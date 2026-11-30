@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.core.cache import caches
 from rest_framework.throttling import SimpleRateThrottle
 
 
@@ -26,6 +28,9 @@ class DniEnumerationThrottle(SimpleRateThrottle):
 
     scope = "ov_contracts_dni"
     rate = "10/min"
+    # Cache pròpia dels límits de l'OV: compartida entre processos si hi ha
+    # OV_THROTTLE_REDIS_URL (veure settings), en memòria per procés si no.
+    cache = caches["throttle"] if "throttle" in settings.CACHES else caches["default"]
 
     def get_cache_key(self, request, view):
         user = getattr(request, "user", None)
@@ -67,6 +72,27 @@ class QuickPayThrottle(DniEnumerationThrottle):
 
     scope = "ov_quick_pay"
     rate = "35/min"
+
+
+class SepaDocumentThrottle(DniEnumerationThrottle):
+    """
+    Rate limit for `GET/POST /ov/procedures/<contract_token>/sepa-signed/` and
+    `upload-sepa-signed/`: the SEPA mandate holds bank data and is requested with a
+    contract token only, so guessing tokens must be slow and observable.
+    """
+
+    scope = "ov_sepa_document"
+    rate = "20/min"
+
+
+class CancelDirectDebitThrottle(DniEnumerationThrottle):
+    """
+    Rate limit for `POST /ov/procedures/<contract_token>/cancel-direct-debit/`, which can
+    leave a contract without direct debit. Not meant to be used in bursts.
+    """
+
+    scope = "ov_cancel_direct_debit"
+    rate = "10/min"
 
 
 class PaymentReceiptThrottle(DniEnumerationThrottle):
@@ -187,4 +213,28 @@ class InvoicePaidThrottle(DniEnumerationThrottle):
     """
 
     scope = "ov_invoice_paid"
+    rate = "35/min"
+
+
+class OVGeneralThrottle(DniEnumerationThrottle):
+    """
+    Límit general (per compte OV) per als endpoints que no en tenen un de propi: consultes
+    per token de contracte o de factura, diccionaris, descàrregues. Evita l'enumeració i la
+    força bruta en els que abans no tenien cap límit. La taxa és de tot el compte compartit
+    de l'OV, per això és generosa; es pot ajustar amb OV_GENERAL_THROTTLE_RATE.
+    """
+
+    scope = "ov_general"
+
+    def __init__(self):
+        self.rate = getattr(settings, "OV_GENERAL_THROTTLE_RATE", "600/min")
+        super().__init__()
+
+
+class CreateReadingThrottle(DniEnumerationThrottle):
+    """
+    Límit per a `POST /ov/readings/` (crea lectures que acaben a la facturació). Marge propi.
+    """
+
+    scope = "ov_create_reading"
     rate = "35/min"

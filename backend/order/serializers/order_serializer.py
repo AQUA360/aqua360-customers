@@ -430,6 +430,7 @@ class OrderListSerializer(serializers.ModelSerializer):
             "operators",
             "completed_at",
             "description",
+            "external_url",
         ]
 
     def to_representation(self, instance):
@@ -499,4 +500,4 @@ class OrderMinimalSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = ["id", "created_at", "token", "type", "status", "supply_point_id"]
+        fields = ["id", "created_at", "token", "type", "status", "supply_point_id", "external_url"]

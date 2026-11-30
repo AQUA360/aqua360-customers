@@ -119,7 +119,10 @@ class Order(models.Model):
     description = models.TextField(null=True, blank=True)
     latitude = models.DecimalField(max_digits=17, decimal_places=14, null=True, blank=True)
     longitude = models.DecimalField(max_digits=17, decimal_places=14, null=True, blank=True)
-    
+
+    # URL de l'ordre al GMAO/aplicatiu extern, per fer-ne el seguiment fora del Customers.
+    external_url = models.URLField(max_length=2048, null=True, blank=True)
+
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
 
     is_active = models.BooleanField(default=True)

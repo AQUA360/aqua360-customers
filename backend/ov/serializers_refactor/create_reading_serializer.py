@@ -1,3 +1,8 @@
+import math
+from decimal import Decimal
+
+from django.utils import timezone
+
 from billing.models import Reading
 from billing.utils.reading_service import check_billing_period
 from contract.models import Contract
@@ -14,6 +19,9 @@ from coredata.utils.name_utils import generate_token
 }
 """
 
+# Màxim de Reading.reading_value (Decimal 10,2)
+MAX_READING_VALUE = 10**8
+
 
 class CreateReadingSerializer(serializers.Serializer):
     reading_at = serializers.DateField(
@@ -24,6 +32,17 @@ class CreateReadingSerializer(serializers.Serializer):
     )
     meter = serializers.CharField(required=True, trim_whitespace=False)
     reading = serializers.FloatField(required=True)
+
+    def validate_reading(self, value):
+        # Reading.reading_value és un Decimal(10, 2): ha passa d'aquí, la base de dades falla.
+        if not math.isfinite(value) or value < 0 or value >= MAX_READING_VALUE:
+            raise serializers.ValidationError("The reading is out of range.")
+        return value
+
+    def validate_reading_at(self, value):
+        if value > timezone.localdate():
+            raise serializers.ValidationError("The reading date cannot be in the future.")
+        return value
 
     def validate(self, data):
         contract = data.get("contract")
@@ -45,10 +64,34 @@ class CreateReadingSerializer(serializers.Serializer):
                 }
             )
 
+        self._validate_monotonic(data, contract, meter, supply_point)
+
         # Store the resolved meter and supply point for use in create.
         data["meter"] = meter
         data["supply_point"] = supply_point
         return data
+
+    @staticmethod
+    def _validate_monotonic(data, contract, meter, supply_point):
+        """El comptador només puja: una lectura per sota de l'anterior (consum negatiu) o per sobre
+        d'una de posterior no es pot crear des de l'OV; ho ha de revisar el servei d'atenció."""
+        reading_value = Decimal(str(data["reading"]))
+        reading_date = data["reading_at"]
+        history = Reading.objects.filter(
+            contract=contract, meter=meter, supply_point=supply_point,
+            reading_date__isnull=False, reading_value__isnull=False,
+            is_control=False, is_active=True,
+        )
+        previous = history.filter(reading_date__lte=reading_date).order_by("-reading_date", "-id").first()
+        if previous is not None and reading_value < previous.reading_value:
+            raise serializers.ValidationError(
+                {"reading": "The reading is lower than the previous one."}
+            )
+        following = history.filter(reading_date__gt=reading_date).order_by("reading_date", "id").first()
+        if following is not None and reading_value > following.reading_value:
+            raise serializers.ValidationError(
+                {"reading": "The reading is higher than a later one."}
+            )
 
     def create(self, validated_data):
         contract = validated_data.get("contract")
