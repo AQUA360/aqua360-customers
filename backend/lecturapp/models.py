@@ -1,7 +1,7 @@
 import logging
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.contrib.auth.hashers import make_password, check_password
 from django.core.exceptions import ValidationError
 import re
@@ -45,11 +45,15 @@ class ReadingOperator(models.Model):
         self.password = make_password(raw_password)
         if self.pk is None:
             return
-        self.save(update_fields=['password'])
-        tokens = Token.objects.filter(operator=self)
-        if keep_token:
-            tokens = tokens.exclude(token=keep_token)
-        tokens.delete()
+        # Contrasenya i tokens en una sola transacció, amb la fila bloquejada: un login que
+        # comprova la contrasenya antiga (també bloqueja la fila) no crea un token després
+        with transaction.atomic():
+            ReadingOperator.objects.select_for_update().only('pk').get(pk=self.pk)
+            self.save(update_fields=['password'])
+            tokens = Token.objects.filter(operator=self)
+            if keep_token:
+                tokens = tokens.exclude(token=keep_token)
+            tokens.delete()
         from .utils.login_lockout_service import reset_login_failures
         reset_login_failures(self.username)
 
@@ -74,10 +78,14 @@ class ReadingOperator(models.Model):
             })
 
     @classmethod
-    def authenticate(cls, username, password):
-        """Authenticate a user with username and password"""
+    def authenticate(cls, username, password, for_update=False):
+        """
+        Authenticate a user with username and password.
+        Amb `for_update`, bloqueja la fila de l'operari (cal estar dins d'una transacció).
+        """
+        queryset = cls.objects.select_for_update() if for_update else cls.objects
         try:
-            operator = cls.objects.get(username=username, is_active=True)
+            operator = queryset.get(username=username, is_active=True)
             # Mai escriure al log la contrasenya ni el hash.
             if operator.check_password(password):
                 return operator

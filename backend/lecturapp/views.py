@@ -4,6 +4,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.contrib.auth.hashers import make_password
 from django.http import JsonResponse
@@ -67,11 +68,14 @@ class AuthenticationView(APIView):
                     'message': 'Too many failed login attempts. Try again later.'
                 }, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
-            operator = ReadingOperator.authenticate(username, password)
+            # Comprovar la contrasenya i crear el token amb la fila de l'operari bloquejada:
+            # un login en curs no pot deixar un token vàlid després d'un canvi de contrasenya
+            # (set_password bloqueja la mateixa fila)
+            with transaction.atomic():
+                operator = ReadingOperator.authenticate(username, password, for_update=True)
+                token = operator.generate_token() if operator else None
             if operator:
                 reset_login_failures(username)
-                # Generate a new token for this operator
-                token = operator.generate_token()
                 operator_serializer = ReadingOperatorSerializer(operator)
                 return Response({
                     'success': True,

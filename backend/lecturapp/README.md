@@ -26,6 +26,7 @@ This Django app provides a custom authentication system for reading operators wi
 - `operator`: Foreign key to ReadingOperator
 - `token`: Unique authentication token (UUID)
 - `created_at`: Timestamp when the token was created
+- `expiration_date`: The token expires `LECTURAPP_TOKEN_MAX_AGE_DAYS` (default 30) days after login; using it does not extend it
 
 ## Authentication Flow
 
@@ -36,19 +37,14 @@ This Django app provides a custom authentication system for reading operators wi
 
 ## Token Usage
 
-Tokens can be provided in several ways:
+Tokens can be provided in two ways:
 
-1. **Headers**:
+1. **Header**:
 ```
 X-App-Token: your-token-here
 ```
 
-2. **Authorization Header** (Bearer token):
-```
-Authorization: Bearer your-token-here
-```
-
-3. **POST Body** (JSON):
+2. **POST Body** (JSON):
 ```json
 {
     "token": "your-token-here"
@@ -97,26 +93,20 @@ curl -X POST http://localhost:8000/lecturapp/auth/login/ \
 
 ### Accessing Protected Endpoints with Token
 ```bash
-# Using X-Token header
 curl -X GET http://localhost:8000/lecturapp/protected/ \
-  -H "X-Token: 550e8400-e29b-41d4-a716-446655440000"
-
-# Using Authorization header
-curl -X GET http://localhost:8000/lecturapp/protected/ \
-  -H "Authorization: Bearer 550e8400-e29b-41d4-a716-446655440000"
-
+  -H "X-App-Token: 550e8400-e29b-41d4-a716-446655440000"
 ```
 
 ### Validating a Token
 ```bash
 curl -X GET http://localhost:8000/lecturapp/auth/validate-token/ \
-  -H "X-Token: 550e8400-e29b-41d4-a716-446655440000"
+  -H "X-App-Token: 550e8400-e29b-41d4-a716-446655440000"
 ```
 
 ### Logout (Invalidate Token)
 ```bash
 curl -X POST http://localhost:8000/lecturapp/auth/logout/ \
-  -H "X-Token: 550e8400-e29b-41d4-a716-446655440000"
+  -H "X-App-Token: 550e8400-e29b-41d4-a716-446655440000"
 ```
 
 ## Security Features
