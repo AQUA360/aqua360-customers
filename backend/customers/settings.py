@@ -478,6 +478,19 @@ CACHES = {
     }
 }
 
+# Comptadors dels límits d'intents de l'Oficina Virtual. Per defecte van en memòria, per procés
+# (el límit real és `taxa * nombre de processos`), a la cache per defecte. Amb OV_THROTTLE_REDIS_URL (p. ex.
+# redis://redis:6379/1) es comparteixen entre processos i el límit és exacte.
+OV_THROTTLE_REDIS_URL = config("OV_THROTTLE_REDIS_URL", default="")
+if OV_THROTTLE_REDIS_URL:
+    CACHES["throttle"] = {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": OV_THROTTLE_REDIS_URL,
+        "KEY_PREFIX": "ov_throttle",
+    }
+# Taxa general de l'OV (per compte) per als endpoints que no en tenen una de pròpia
+OV_GENERAL_THROTTLE_RATE = config("OV_GENERAL_THROTTLE_RATE", default="600/min")
+
 # Optional: contract list first-page cache TTL in seconds (default 300 = 5 min)
 CONTRACT_LIST_CACHE_TIMEOUT = config("CONTRACT_LIST_CACHE_TIMEOUT", default=1500, cast=int)
 
