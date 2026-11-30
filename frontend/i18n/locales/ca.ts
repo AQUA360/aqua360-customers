@@ -3223,6 +3223,7 @@ export default {
     only_coordinates: 'Només coordenades',
     only_coordinates_hint: 'Marqueu la ubicació al mapa. L\'ordre no es vincularà a cap contracte, subministrament ni adreça.',
     only_coordinates_required: 'Cal indicar la latitud i la longitud',
+    connection_request_without_address: 'La sol·licitud d\'escomesa no té adreça. Trieu-ne una a la ubicació: sense adreça, l\'ordre no es pot enviar al GMAO.',
     update_connection_geolocation: 'Actualitzar geolocalització de l\'escomesa',
     description: 'Descripció',
     description_placeholder: 'Afegeix detalls addicionals aquí...',

@@ -107,6 +107,9 @@ const updateDescription = (val) => {
 };
 
 const locationTypeRadio = ref('SP');
+// La sol·licitud d'escomesa de l'ordre nova no té adreça: sense triar-ne una,
+// l'ordre no es pot enviar al GMAO.
+const connectionRequestWithoutAddress = ref(false);
 
 // Suppress the locationTypeRadio watch when restoring state from loaded order data
 const suppressLocationWatch = ref(false);
@@ -268,6 +271,7 @@ const getData = async () => {
           locationTypeRadio.value = 'C';
         } else {
           locationTypeRadio.value = 'N';
+          connectionRequestWithoutAddress.value = !connectionRequest?.address_street;
         }
         suppressLocationWatch.value = false;
       } catch (err) {
@@ -880,6 +884,10 @@ const onIdLostFocus = async () => {
             <input type="radio" v-model="locationTypeRadio" value="N" /> {{ t('address_block.no_address') }}
           </label>
         </div>
+        <p v-if="connectionRequestWithoutAddress && ['N', 'G'].includes(locationTypeRadio)"
+          class="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
+          {{ t('order_block.connection_request_without_address') }}
+        </p>
       </div>
 
       <div v-if="selectedType && locationTypeRadio == 'A'" class="row grid grid-cols-1 md:grid-cols-2 gap-3">
