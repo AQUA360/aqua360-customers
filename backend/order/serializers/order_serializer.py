@@ -13,6 +13,7 @@ from service.serializers.connection_serializer import ConnectionMinimalSerialize
 from coredata.serializers import AddressMinimalSerializer, AddressSerializer, CitySerializer
 from coredata.utils.name_utils import generate_token
 from ..utils.claim_request_order_service import get_order_type_initials
+from ..utils.order_address import ORDER_WITHOUT_ADDRESS_ERROR, order_has_address
 from .value_objects_serializer import (
     OrderStatusSerializer,
     OrderTypeSerializer,
@@ -315,6 +316,11 @@ class OrderSaveSerializer(serializers.ModelSerializer):
                     validated_data["connection"] = Connection.objects.get(pk=conn_id)
                 except (Connection.DoesNotExist, ValueError, TypeError):
                     validated_data["connection"] = None
+
+        # Amb el GMAO actiu, l'ordre s'hi envia en crear-la i el GMAO no
+        # n'accepta cap sense adreça: no es crea.
+        if settings.RABBITMQ_ENABLED and not order_has_address(Order(**validated_data)):
+            raise serializers.ValidationError({"address": [ORDER_WITHOUT_ADDRESS_ERROR]})
 
         # Inferred reason logic
         if not validated_data.get("reason") and validated_data.get("type"):
