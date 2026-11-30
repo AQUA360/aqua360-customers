@@ -1177,18 +1177,12 @@ watch(() => route.query, async () => {
           <input type="checkbox" v-model="selectedFilters" :value="status.id" @change="handleFilterChange" :disabled="blockSearch" /> {{
             status.name }}
         </label>
+        <label :title="t('contract_block.pending_termination_filter_hint')"
+          class="text-slate-800 text-base flex items-center gap-1">
+          <input type="checkbox" v-model="only_pending_termination" @change="handleFilterChange" :disabled="blockSearch" />
+          {{ t('contract_block.pending_termination') }}
+        </label>
       </span>
-
-      <label v-if="filter_status.length" :title="t('contract_block.pending_termination_filter_hint')"
-        class="inline-flex items-center gap-1.5 px-2 py-1 rounded border text-base select-none cursor-pointer transition-colors"
-        :class="only_pending_termination
-          ? 'bg-amber-50 text-amber-700 border-amber-300 font-medium'
-          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'">
-        <input type="checkbox" v-model="only_pending_termination" @change="handleFilterChange" :disabled="blockSearch"
-          class="sr-only" />
-        <Icon name="fa6-solid:triangle-exclamation" :class="only_pending_termination ? 'text-amber-600' : 'text-slate-400'" />
-        {{ t('contract_block.pending_termination') }}
-      </label>
 
       <span class="flex items-center gap-1">
         <button id="filterShow" name="form_filter" type="button" class="px-2 py-1 hover:bg-slate-300 rounded"
