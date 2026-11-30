@@ -74,10 +74,16 @@ onMounted(() => {
             <h2 class="text-xl font-semibold text-gray-900 mb-1">
               {{ operator.name }} {{ operator.surname }}
             </h2>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <span class="text-sm text-gray-500"
                 >@{{ operator.username }}</span
               >
+              <span
+                v-if="operator.is_supervisor"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200"
+              >
+                {{ t("GOT.supervisor") }}
+              </span>
               <span
                 v-if="operator.is_active"
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-green-50 text-green-700 border border-green-200"

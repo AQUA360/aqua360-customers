@@ -94,9 +94,17 @@ onMounted(() => {
             <Icon name="fa6-solid:user" class="text-xs text-white" />
           </div>
           <div class="flex-1 min-w-0">
-            <p class="text-sm font-medium text-gray-700 truncate group-hover:text-gray-900">
-              {{ operator?.name || t('GOT.my_profile') }}
-            </p>
+            <div class="flex items-center gap-1.5 min-w-0">
+              <p class="text-sm font-medium text-gray-700 truncate group-hover:text-gray-900">
+                {{ operator?.name || t('GOT.my_profile') }}
+              </p>
+              <span
+                v-if="operator?.is_supervisor"
+                class="px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-800 rounded flex-shrink-0"
+              >
+                {{ t('GOT.supervisor') }}
+              </span>
+            </div>
           </div>
           <button 
             @click.prevent="logout"
@@ -186,6 +194,12 @@ onMounted(() => {
               <Icon name="fa6-solid:user" class="text-[10px] text-white" />
             </div>
             <span class="text-gray-700 font-medium truncate">{{ operator?.name || t('GOT.my_profile') }}</span>
+            <span
+              v-if="operator?.is_supervisor"
+              class="px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-800 rounded flex-shrink-0"
+            >
+              {{ t('GOT.supervisor') }}
+            </span>
           </NuxtLink>
 
           <!-- Logout -->
