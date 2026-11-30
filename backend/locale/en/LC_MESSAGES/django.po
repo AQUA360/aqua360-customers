@@ -4614,6 +4614,10 @@ msgstr "Floor-door"
 msgid "The current password is not correct."
 msgstr "The current password is not correct."
 
+#: order/utils/order_address.py
+msgid "The order has no address and cannot be sent to the GMAO. Choose an address, a supply point, a connection or a contract with an address."
+msgstr "The order has no address and cannot be sent to the GMAO. Choose an address, a supply point, a connection or a contract with an address."
+
 #: auth/serializers.py
 msgid "Enter your current password to change the email."
 msgstr "Enter your current password to change the email."
