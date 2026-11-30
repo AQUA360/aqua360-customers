@@ -10,7 +10,7 @@ from coredata.models import ConfigProject
 from statistics.filters import DailyDocumentFilter
 from statistics.models import DailyDocument
 from statistics.serializers import DailyDocumentSerializer, DailyDocumentListSerializer
-from statistics.permissions import StatisticsPermission
+from statistics.permissions import ReportQueueChangePermission, StatisticsPermission
 from statistics.tasks import regenerate_daily_document
 from statistics.utils.submission_service import (
     SubmissionError,
@@ -66,8 +66,10 @@ class DailyDocumentViewSet(viewsets.ModelViewSet):
         # map to add_* via StatisticsPermission; regenerate is a GET mutation).
         # `pending` és el comptador del menú, que es consulta a cada pàgina: tothom el pot
         # demanar i, sense permís d'estadístiques, rep zeros en lloc d'un 403.
-        if self.action in ('permissions', 'submit', 'regenerate_daily_document', 'return_pending_daily_documents'):
+        if self.action in ('permissions', 'return_pending_daily_documents'):
             return [IsAuthenticated()]
+        if self.action in ('submit', 'regenerate_daily_document'):
+            return [IsAuthenticated(), ReportQueueChangePermission()]
         return super().get_permissions()
 
     def _can_change_daily_documents(self, request):
