@@ -136,6 +136,7 @@ watch(() => [props.incident_id, props.contract_id, props.contract_request_id, pr
           <button v-if="!props.isSubRegion" @click="showDetail('OrderRegion', item.id)"
             class="text-start text-sky-500 underline truncate">{{ orderLabel(item) }}</button>
           <span v-else class="truncate">{{ orderLabel(item) }}</span>
+          <AtomsOrderExternalLink :url="item.external_url" class="ml-2" />
         </div>
   
         <div class="footering text-slate-500 p-2 w-full truncate">
