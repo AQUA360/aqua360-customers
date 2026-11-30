@@ -49,6 +49,12 @@
             <Icon name="fa6-solid:user" class="text-[10px] text-blue-700" />
           </div>
           <span class="truncate max-w-[150px]">{{ operator.name }} {{ operator.surname }}</span>
+          <span
+            v-if="operator.is_supervisor"
+            class="px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-800 rounded"
+          >
+            {{ $t('GOT.supervisor') }}
+          </span>
         </span>
       </div>
 

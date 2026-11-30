@@ -198,10 +198,13 @@ def _route_readable_supply_points(route, context):
 
 class ReadingOperatorSerializer(serializers.ModelSerializer):
     """Serializer for ReadingOperator model"""
-    
+
     class Meta:
         model = ReadingOperator
-        fields = ['id', 'name', 'surname', 'username', 'is_active', 'created_at', 'updated_at']
+        fields = [
+            'id', 'name', 'surname', 'username', 'is_active',
+            'created_at', 'updated_at',
+        ]
         read_only_fields = ['id', 'created_at', 'updated_at']
 
 class ReadingOperatorCreateSerializer(serializers.ModelSerializer):

@@ -135,10 +135,17 @@ class ContractFilter(filters.FilterSet):
 
         normalized = str(value).lower()
         if normalized in ("true", "1"):
+            # Amb estats marcats, els pendents de baixa s'hi sumen (ho resol filter_status).
+            if self.form.cleaned_data.get('status'):
+                return queryset
             return filter_contract_queryset_by_pending_termination(queryset, True)
         if normalized in ("false", "0"):
             return filter_contract_queryset_by_pending_termination(queryset, False)
         return queryset
+
+    def _pending_termination_added(self):
+        # Mateix valor netejat pel formulari que rep filter_pending_termination.
+        return str(self.form.cleaned_data.get('pending_termination') or '').lower() in ("true", "1")
 
     def search_token(self, queryset, name, value):
         if value:
@@ -447,7 +454,12 @@ class ContractFilter(filters.FilterSet):
     def filter_status(self, queryset, name, value):
         if value:
             status_values = value.split(',')
-            return queryset.filter(status__id__in=status_values)
+            condition = Q(status__id__in=status_values)
+            if self._pending_termination_added():
+                # «Pendent de donar de baixa» suma els contractes amb una baixa oberta als dels estats marcats.
+                from contract.utils.contract_list_queryset import open_termination_request_exists
+                condition |= Q(open_termination_request_exists())
+            return queryset.filter(condition)
         return queryset
     
     def filter_variable_type(self, queryset, name, value):
