@@ -198,21 +198,14 @@ def _route_readable_supply_points(route, context):
 
 class ReadingOperatorSerializer(serializers.ModelSerializer):
     """Serializer for ReadingOperator model"""
-    is_supervisor = serializers.SerializerMethodField()
 
     class Meta:
         model = ReadingOperator
         fields = [
             'id', 'name', 'surname', 'username', 'is_active',
-            'is_supervisor', 'created_at', 'updated_at',
+            'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'is_supervisor']
-
-    def get_is_supervisor(self, obj):
-        from order.models import Operator
-        return Operator.objects.filter(app_user=obj).values_list(
-            'is_supervisor', flat=True
-        ).first() or False
+        read_only_fields = ['id', 'created_at', 'updated_at']
 
 class ReadingOperatorCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating ReadingOperator with password"""
