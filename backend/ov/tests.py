@@ -689,6 +689,114 @@ class ContractByNicOVTests(TestCase):
                 self.assertEqual(response.data, {"error": "Invalid NIC format"})
 
 
+class BillingContractInvoicesDateFilterOVTests(TestCase):
+    """`GET /ov/invoices/` amb `date_from`/`date_to`: filtre per `issue_date`
+    (límits inclosos) i la mateixa validació que `/ov/person-invoices/`."""
+
+    CONTRACT_TOKEN = "CTR-DATE-FILTER"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="ov-invoices-date-filter-test", password="not-used"
+        )
+        # Configuració mínima que llegeixen els senyals del contracte i la factura.
+        for token, value in (
+            ("contract_termination_completed_token", "3"),
+            ("contract_terminated_status", "-1"),
+            ("invoice_status_paid_token", "0"),
+            ("invoice_status_cancelled_token", "-1"),
+        ):
+            if not ConfigProject.objects.filter(token=token).exists():
+                ConfigProject.objects.create(token=token, value=value)
+
+        holder = Person.objects.create(
+            token="HOLDER-DATE-FILTER", name="Test", surname="Holder"
+        )
+        contract = Contract.objects.create(token=cls.CONTRACT_TOKEN, holder=holder)
+        sent = InvoiceStatus.objects.create(token="3", name="Enviada")
+        preinvoice = InvoiceStatus.objects.create(token="1", name="Prefactura")
+        for token, issue_date, invoice_status in (
+            ("DF-JAN", date(2026, 1, 15), sent),
+            ("DF-FEB", date(2026, 2, 15), sent),
+            ("DF-MAR", date(2026, 3, 15), sent),
+            ("DF-PRE", date(2026, 2, 20), preinvoice),
+        ):
+            Invoice.objects.create(
+                token=token,
+                contract=contract,
+                status=invoice_status,
+                issue_date=issue_date,
+            )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(_ov_user(self.user))
+
+    def _get(self, **params):
+        return self.client.get(
+            reverse("invoices-ov"), {"contract_token": self.CONTRACT_TOKEN, **params}
+        )
+
+    def _tokens(self, response):
+        self.assertEqual(response.status_code, 200)
+        return {item["invoice_token"] for item in response.data}
+
+    def test_without_dates_returns_whole_history(self):
+        self.assertEqual(self._tokens(self._get()), {"DF-JAN", "DF-FEB", "DF-MAR"})
+
+    def test_range_includes_both_limits(self):
+        response = self._get(date_from="2026-02-15", date_to="2026-03-15")
+
+        self.assertEqual(self._tokens(response), {"DF-FEB", "DF-MAR"})
+
+    def test_only_date_from(self):
+        self.assertEqual(
+            self._tokens(self._get(date_from="2026-02-01")), {"DF-FEB", "DF-MAR"}
+        )
+
+    def test_only_date_to(self):
+        self.assertEqual(
+            self._tokens(self._get(date_to="2026-02-14")), {"DF-JAN"}
+        )
+
+    def test_range_still_excludes_preinvoices(self):
+        response = self._get(date_from="2026-02-01", date_to="2026-02-28")
+
+        self.assertEqual(self._tokens(response), {"DF-FEB"})
+
+    def test_invalid_dates_return_400(self):
+        for params in (
+            {"date_from": "15/02/2026"},
+            {"date_to": "2026-2-1"},
+            {"date_from": "2026-02-30"},
+            {"date_to": "not-a-date"},
+        ):
+            with self.subTest(params=params):
+                response = self._get(**params)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    response.data,
+                    {"error": "Invalid date format (expected YYYY-MM-DD)"},
+                )
+
+    def test_inverted_range_returns_400(self):
+        response = self._get(date_from="2026-03-01", date_to="2026-02-01")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data, {"error": "date_from must be before or equal to date_to"}
+        )
+
+    def test_unknown_contract_with_valid_dates_returns_404(self):
+        response = self.client.get(
+            reverse("invoices-ov"),
+            {"contract_token": "UNKNOWN", "date_from": "2026-01-01"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+
 class InvoiceStatusObjectTests(TestCase):
     """Phase 2: objecte `status` als endpoints de factures, sense alterar
     `invoice_status`."""

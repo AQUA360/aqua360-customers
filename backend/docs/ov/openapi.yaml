@@ -784,12 +784,36 @@ paths:
         tras la devolución, la factura queda `Confirmada` o `Vencida` (ver
         `InvoiceIsReturned`).
 
+        `date_from` y `date_to` (opcionales, formato `YYYY-MM-DD`) filtran por
+        la fecha de factura (`issue_date`, ambos inclusive), con el mismo
+        criterio que `GET /ov/person-invoices/`. Sin ninguno de los dos se
+        devuelve todo el historial del contrato.
+
+        `400` si falta el `contract_token`, si una fecha no tiene formato
+        `YYYY-MM-DD` o si `date_from` es posterior a `date_to`.
+
         `404` si el `contract_token` no corresponde a ningún contrato.
       operationId: listInvoices
       security:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - name: date_from
+          in: query
+          required: false
+          description: Fecha de factura (`issue_date`) mínima, inclusiva.
+          schema:
+            type: string
+            format: date
+          example: "2026-01-01"
+        - name: date_to
+          in: query
+          required: false
+          description: Fecha de factura (`issue_date`) máxima, inclusiva.
+          schema:
+            type: string
+            format: date
+          example: "2026-12-31"
       responses:
         "200":
           description: Lista de facturas

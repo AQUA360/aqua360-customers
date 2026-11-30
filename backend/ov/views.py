@@ -336,6 +336,14 @@ class BillingDataOVUpdateIBANView(APIView):
 
 
 class BillingContractInvoicesOVView(APIView):
+    """GET /ov/invoices/?contract_token=<token>[&date_from=YYYY-MM-DD][&date_to=YYYY-MM-DD]
+
+    Factures del contracte, sense prefactures ni factures amb data futura.
+    `date_from` i `date_to` filtren per `issue_date`, tots dos opcionals i
+    inclusius, amb la mateixa validació que `/ov/person-invoices/`; sense
+    cap dels dos es retorna tot l'historial, com abans.
+    """
+
     permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [OVGeneralThrottle]
     queryset = Contract.objects.all()
@@ -348,6 +356,21 @@ class BillingContractInvoicesOVView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        date_from_raw = request.query_params.get("date_from")
+        date_to_raw = request.query_params.get("date_to")
+        date_from = _parse_ov_iso_date(date_from_raw)
+        date_to = _parse_ov_iso_date(date_to_raw)
+        if (date_from_raw and not date_from) or (date_to_raw and not date_to):
+            return Response(
+                {"error": "Invalid date format (expected YYYY-MM-DD)"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if date_from and date_to and date_from > date_to:
+            return Response(
+                {"error": "date_from must be before or equal to date_to"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         contract = self.queryset.filter(token=contract_token).first()
         if not contract:
             return Response(
@@ -355,13 +378,16 @@ class BillingContractInvoicesOVView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        invoices = annotate_ov_returns(
-            exclude_future_invoices(
-                Invoice.objects.filter(contract=contract)
-                .exclude(status__token="1")  # excluïm les factures de pre-factura
-                .select_related("status", "contract", "payment_type")
-            )
+        invoices = exclude_future_invoices(
+            Invoice.objects.filter(contract=contract)
+            .exclude(status__token="1")  # excluïm les factures de pre-factura
+            .select_related("status", "contract", "payment_type")
         )
+        if date_from:
+            invoices = invoices.filter(issue_date__gte=date_from)
+        if date_to:
+            invoices = invoices.filter(issue_date__lte=date_to)
+        invoices = annotate_ov_returns(invoices)
 
         serializer = BillingContractInvoicesOVSerializer(invoices, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
