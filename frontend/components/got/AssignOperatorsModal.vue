@@ -36,6 +36,9 @@ const currentUser = computed(() => {
   return lectureUsers.value.find(u => u.is_current_user);
 });
 
+// Only supervisors can (de)assign other operators
+const canAssignOthers = computed(() => !!currentUser.value?.is_supervisor);
+
 // Check if current user is assigned
 const isCurrentUserAssigned = computed(() => {
   if (!currentUser.value) return false;
@@ -96,8 +99,10 @@ const initializeSelection = () => {
     .filter(id => id !== undefined);
 };
 
-// Toggle user selection
+// Toggle user selection (supervisors only for other users)
 const toggleUser = (userId) => {
+  if (!canAssignOthers.value && userId !== currentUser.value?.id) return;
+
   const index = selectedUserIds.value.indexOf(userId);
   if (index === -1) {
     selectedUserIds.value.push(userId);
@@ -266,98 +271,107 @@ const getAvatarColor = (name) => {
               </button>
             </div>
 
-            <!-- Search -->
-            <div class="px-4 py-3 border-b border-gray-100 flex-shrink-0">
-              <div class="relative">
-                <Icon name="fa6-solid:magnifying-glass" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
-                <input
-                  v-model="searchQuery"
-                  type="text"
-                  :placeholder="$t('GOT.search_operator')"
-                  class="w-full pl-10 pr-4 py-2.5 bg-gray-50 border-0 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all"
-                />
-              </div>
-            </div>
-
-            <!-- Selected Users Pills -->
-            <div v-if="selectedUserIds.length > 0" class="px-4 py-2 border-b border-gray-100 flex-shrink-0">
-              <div class="flex flex-wrap gap-1.5">
-                <span
-                  v-for="userId in selectedUserIds"
-                  :key="userId"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium"
-                >
-                  {{ lectureUsers.find(u => u.id === userId)?.full_name || 'Unknown' }}
-                  <button
-                    @click="toggleUser(userId)"
-                    class="p-0.5 hover:bg-blue-100 rounded-full transition-colors"
-                  >
-                    <Icon name="fa6-solid:xmark" class="text-xs" />
-                  </button>
-                </span>
-              </div>
-            </div>
-
             <!-- Loading -->
             <div v-if="loading" class="flex-1 flex items-center justify-center py-12">
               <Icon name="fa6-solid:spinner" class="animate-spin text-2xl text-gray-300" />
             </div>
 
-            <!-- Users List -->
-            <div v-else class="flex-1 overflow-y-auto">
-              <div v-if="filteredUsers.length === 0" class="py-12 text-center">
-                <Icon name="fa6-solid:user-slash" class="text-3xl text-gray-300 mb-2" />
-                <p class="text-sm text-gray-500">{{ $t('GOT.no_operators_found') }}</p>
+            <!-- Search / multi-assign (supervisors only) -->
+            <template v-else-if="canAssignOthers">
+              <div class="px-4 py-3 border-b border-gray-100 flex-shrink-0">
+                <div class="relative">
+                  <Icon name="fa6-solid:magnifying-glass" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
+                  <input
+                    v-model="searchQuery"
+                    type="text"
+                    :placeholder="$t('GOT.search_operator')"
+                    class="w-full pl-10 pr-4 py-2.5 bg-gray-50 border-0 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all"
+                  />
+                </div>
               </div>
 
-              <div v-else class="py-2">
-                <button
-                  v-for="user in filteredUsers"
-                  :key="user.id"
-                  @click="toggleUser(user.id)"
-                  class="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors"
-                  :class="{ 'bg-blue-50/50': selectedUserIds.includes(user.id) }"
-                >
-                  <!-- Avatar -->
-                  <div 
-                    class="w-10 h-10 rounded-full flex items-center justify-center text-white font-medium text-sm flex-shrink-0"
-                    :class="getAvatarColor(user.full_name)"
+              <!-- Selected Users Pills -->
+              <div v-if="selectedUserIds.length > 0" class="px-4 py-2 border-b border-gray-100 flex-shrink-0">
+                <div class="flex flex-wrap gap-1.5">
+                  <span
+                    v-for="userId in selectedUserIds"
+                    :key="userId"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium"
                   >
-                    {{ getInitials(user.full_name) }}
-                  </div>
+                    {{ lectureUsers.find(u => u.id === userId)?.full_name || 'Unknown' }}
+                    <button
+                      @click="toggleUser(userId)"
+                      class="p-0.5 hover:bg-blue-100 rounded-full transition-colors"
+                    >
+                      <Icon name="fa6-solid:xmark" class="text-xs" />
+                    </button>
+                  </span>
+                </div>
+              </div>
 
-                  <!-- User Info -->
-                  <div class="flex-1 min-w-0 text-left">
-                    <div class="flex items-center gap-2">
-                      <p class="text-sm font-medium text-gray-900 truncate">{{ user.full_name }}</p>
-                      <span 
-                        v-if="user.is_current_user" 
-                        class="px-1.5 py-0.5 text-[10px] font-semibold bg-blue-100 text-blue-700 rounded"
-                      >
-                        {{ $t('GOT.you') }}
-                      </span>
+              <!-- Users List -->
+              <div class="flex-1 overflow-y-auto">
+                <div v-if="filteredUsers.length === 0" class="py-12 text-center">
+                  <Icon name="fa6-solid:user-slash" class="text-3xl text-gray-300 mb-2" />
+                  <p class="text-sm text-gray-500">{{ $t('GOT.no_operators_found') }}</p>
+                </div>
+
+                <div v-else class="py-2">
+                  <button
+                    v-for="user in filteredUsers"
+                    :key="user.id"
+                    @click="toggleUser(user.id)"
+                    class="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors"
+                    :class="{ 'bg-blue-50/50': selectedUserIds.includes(user.id) }"
+                  >
+                    <!-- Avatar -->
+                    <div 
+                      class="w-10 h-10 rounded-full flex items-center justify-center text-white font-medium text-sm flex-shrink-0"
+                      :class="getAvatarColor(user.full_name)"
+                    >
+                      {{ getInitials(user.full_name) }}
                     </div>
-                    <p class="text-xs text-gray-500 truncate">
-                      {{ user.operator_token }} · @{{ user.username }}
-                    </p>
-                  </div>
 
-                  <!-- Checkbox -->
-                  <div 
-                    class="w-5 h-5 rounded border-2 flex items-center justify-center transition-all flex-shrink-0"
-                    :class="selectedUserIds.includes(user.id) 
-                      ? 'bg-blue-600 border-blue-600' 
-                      : 'border-gray-300 hover:border-gray-400'"
-                  >
-                    <Icon 
-                      v-if="selectedUserIds.includes(user.id)" 
-                      name="fa6-solid:check" 
-                      class="text-white text-xs" 
-                    />
-                  </div>
-                </button>
+                    <!-- User Info -->
+                    <div class="flex-1 min-w-0 text-left">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <p class="text-sm font-medium text-gray-900 truncate">{{ user.full_name }}</p>
+                        <span 
+                          v-if="user.is_current_user" 
+                          class="px-1.5 py-0.5 text-[10px] font-semibold bg-blue-100 text-blue-700 rounded"
+                        >
+                          {{ $t('GOT.you') }}
+                        </span>
+                        <span
+                          v-if="user.is_supervisor"
+                          class="px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-800 rounded"
+                        >
+                          {{ $t('GOT.supervisor') }}
+                        </span>
+                      </div>
+                      <p class="text-xs text-gray-500 truncate">
+                        {{ user.operator_token }} · @{{ user.username }}
+                      </p>
+                    </div>
+
+                    <!-- Checkbox -->
+                    <div 
+                      class="w-5 h-5 rounded border-2 flex items-center justify-center transition-all flex-shrink-0"
+                      :class="selectedUserIds.includes(user.id) 
+                        ? 'bg-blue-600 border-blue-600' 
+                        : 'border-gray-300 hover:border-gray-400'"
+                    >
+                      <Icon 
+                        v-if="selectedUserIds.includes(user.id)" 
+                        name="fa6-solid:check" 
+                        class="text-white text-xs" 
+                      />
+                    </div>
+                  </button>
+                </div>
               </div>
-            </div>
+            </template>
+            <div v-else class="flex-1" />
 
             <!-- Footer -->
             <div class="px-4 py-3 border-t border-gray-100 flex gap-3 flex-shrink-0 bg-gray-50/50">
@@ -365,9 +379,10 @@ const getAvatarColor = (name) => {
                 @click="$emit('close')"
                 class="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg hover:bg-gray-100 font-medium text-sm transition-colors"
               >
-                {{ $t('common.cancel') }}
+                {{ canAssignOthers ? $t('common.cancel') : $t('common.close') }}
               </button>
               <button
+                v-if="canAssignOthers"
                 @click="saveChanges"
                 :disabled="saving"
                 class="flex-1 px-4 py-2.5 bg-gray-900 text-white rounded-lg hover:bg-gray-800 disabled:bg-gray-400 font-medium text-sm transition-colors flex items-center justify-center gap-2"

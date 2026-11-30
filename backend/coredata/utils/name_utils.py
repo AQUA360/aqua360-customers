@@ -39,6 +39,9 @@ def check_token_exists(token, model, repeat=0):
 # no la defineix, el token d'una sol·licitud no es regenera mai automàticament.
 contract_request_token_matches = None
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar les funcions per client: si existeix name_utils_personalized,
 # s'usen les seves generate_token i/o check_token_exists en lloc de les d'aquest mòdul.
 try:

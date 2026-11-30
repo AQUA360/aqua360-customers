@@ -124,6 +124,9 @@ def _company_from_contract(contract, context):
     return None
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix contract_sepa_pdf_view_personalized,
 # s'usa la seva _company_from_contract en lloc de la d'aquest mòdul.
 try:
