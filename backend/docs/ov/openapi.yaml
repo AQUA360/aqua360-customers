@@ -2868,7 +2868,8 @@ paths:
           copian las variables traspasables del contrato actual.
         - **No** se recogen lecturas ni se bloquea por deuda pendiente.
         - Los datos bancarios de `incoming` solo son obligatorios si la forma
-          de pago es domiciliación (`DIRECT_DEBIT`).
+          de pago es domiciliación (`DIRECT_DEBIT`); el SWIFT/BIC solo si no
+          se puede deducir del IBAN.
         - Los errores de validación se devuelven anidados por bloque
           (`outgoing` / `incoming`).
         - Cualquier error deshace todos los registros; las peticiones
@@ -4759,7 +4760,8 @@ components:
           type: string
           nullable: true
           maxLength: 11
-          description: SWIFT/BIC de la cuenta. Obligatorio si `payment_type_token` es `DIRECT_DEBIT`
+          description: >-
+            SWIFT/BIC de la cuenta. Opcional: si no se envía, se deduce del IBAN (registro oficial para los IBAN españoles). Con `DIRECT_DEBIT` solo es obligatorio cuando no se puede deducir.
         language:
           type: string
           nullable: true
@@ -5085,7 +5087,8 @@ components:
           type: string
           nullable: true
           maxLength: 11
-          description: Obligatorio si la forma de pago es `DIRECT_DEBIT`
+          description: >-
+            SWIFT/BIC de la cuenta. Opcional: si no se envía, se deduce del IBAN (registro oficial para los IBAN españoles). Con `DIRECT_DEBIT` solo es obligatorio cuando no se puede deducir.
         language:
           type: string
           nullable: true
