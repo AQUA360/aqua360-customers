@@ -888,7 +888,14 @@ const onIdLostFocus = async () => {
         </div>
         <p v-if="connectionRequestWithoutAddress && ['N', 'G'].includes(locationTypeRadio)"
           class="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
-          {{ t('order_block.connection_request_without_address') }}
+          <strong>{{ t('order_block.connection_request_without_address') }}</strong>
+          {{ t('order_block.connection_request_without_address_hint', {
+            location: t('address_block.location'),
+            address: t('address_block.address'),
+            supply_point: t('supply_point'),
+            connection: t('connection'),
+            contract: t('contract'),
+          }) }}
         </p>
       </div>
 
