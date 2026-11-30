@@ -40,6 +40,7 @@ from .views import (
     ContractStatusDictionaryOVView,
     PaymentTypeDictionaryOVView,
     InvoiceStatusDictionaryOVView,
+    ContractTerminationTypeDictionaryOVView,
     ProcedureTariffDictionaryOVView,
     PropertiesOVView,
     AddressesOVView,
@@ -265,6 +266,12 @@ urlpatterns = [
         "dictionary/contract-request-types/",
         ContractRequestTypeDictionaryOVView.as_view(),
         name="contract-request-types-dictionary-ov",
+    ),
+    # /ov/dictionary/contract-termination-types/
+    path(
+        "dictionary/contract-termination-types/",
+        ContractTerminationTypeDictionaryOVView.as_view(),
+        name="contract-termination-types-dictionary-ov",
     ),
     # /ov/properties/?search=<text>
     path("properties/", PropertiesOVView.as_view(), name="properties-ov"),

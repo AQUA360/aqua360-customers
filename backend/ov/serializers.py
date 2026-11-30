@@ -2132,6 +2132,27 @@ class InvoiceStatusDictionarySerializer(serializers.ModelSerializer):
         fields = ("token", "name")
 
 
+class ContractTerminationTypeDictionarySerializer(serializers.ModelSerializer):
+    """Entrada del diccionari de tipus de baixa (`token`, `name`,
+    `is_default`).
+
+    `is_default` no és el camp del model: només és cert per al tipus que
+    aplica la baixa quan no s'envia `reason_token` (la vista el passa a
+    `context["default_token"]`).
+    """
+
+    is_default = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ContractTerminationType
+        fields = ("token", "name", "is_default")
+
+    def get_is_default(self, instance):
+        """Return whether this is the type used when reason_token is omitted."""
+        default_token = self.context.get("default_token")
+        return default_token is not None and instance.token == default_token
+
+
 class PriceRateDictionarySerializer(serializers.ModelSerializer):
     """Entrada de tarifa dins el diccionari de tipus de sol·licitud
     (`token`, `name`).
@@ -3083,16 +3104,16 @@ class ContractTerminationProcedureRequestSerializer(serializers.Serializer):
         max_length=255, validators=[reject_ov_blocked_dni]
     )
     observation = serializers.CharField(max_length=1000, required=False, allow_blank=True, allow_null=True)
+    # Opcional: si s'omet, és nul o buit, la vista usa el tipus per defecte.
     reason_token = serializers.CharField(
-        max_length=255
+        max_length=255, required=False, allow_blank=True, allow_null=True
     )
 
     def validate(self, attrs):
         """Add the resolved termination type to attrs and return it.
 
+        Missing, null, or blank tokens yield None for the view's fallback.
         Raise ValidationError on reason_token if a nonblank token is unknown.
-        A blank or absent token yields None when this method is called directly;
-        normal field validation requires a nonblank reason_token.
         """
         reason_token = (attrs.get("reason_token") or "").strip()
         termination_type = None

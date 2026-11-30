@@ -53,6 +53,7 @@ info:
     | `/ov/dictionary/payment-types/` | GET | Diccionario de formas de pago (`token`, `name`) |
     | `/ov/dictionary/invoice-statuses/` | GET | Diccionario de estados de factura (`token`, `name`) |
     | `/ov/dictionary/contract-request-types/` | GET | Diccionario de tipos de solicitud de contrato activos con sus tarifas y el precio de contratación y de cambio de nombre |
+    | `/ov/dictionary/contract-termination-types/` | GET | Diccionario de tipos de baja (`token`, `name`, `is_default`), el `reason_token` de la baja y del cambio de nombre |
     | `/ov/dictionary/procedure-tariffs/` | GET | Diccionario de tarifas activas de trámites con precio fijo o tabla por calibre/consumo |
     | `/ov/properties/` | GET | Autocompletado de propiedades por dirección (resultados paginados) |
     | `/ov/addresses/` | GET | Autocompletado de direcciones de puntos de suministro con escalera, piso y puerta (resultados paginados) |
@@ -2766,8 +2767,11 @@ paths:
         - La solicitud se crea con el estado por defecto (borrador). El tipo de
           baja (el "Motivo" de la plataforma de gestión) es el indicado en
           `reason_token`, sin restricción por tipo (también admite los de
-          cambio de nombre); es obligatorio (el endpoint no aplica ningún tipo por
-          defecto si falta). La fecha de solicitud es la de recepción.
+          cambio de nombre; los tipos están en
+          `/ov/dictionary/contract-termination-types/`). Es opcional: si se
+          omite, es nulo o está vacío, se usa el tipo de baja por defecto (el
+          marcado con `is_default` en el diccionario). La fecha de solicitud es
+          la de recepción.
         - **No** se recogen lecturas, fotos, estimaciones, fechas ni datos de
           contacto: la lectura de corte la registra el personal de campo.
           Cualquier campo adicional del cuerpo se ignora.
@@ -2848,7 +2852,7 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
-          description: No se ha podido crear la solicitud (estado o tipo de baja por defecto no configurado)
+          description: No se ha podido crear la solicitud (estado por defecto no configurado, o `reason_token` omitido sin ningún tipo de baja por defecto configurado)
           content:
             application/json:
               schema:
@@ -3359,6 +3363,42 @@ paths:
                   name: Vencida
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /ov/dictionary/contract-termination-types/:
+    get:
+      tags:
+        - Diccionarios
+      summary: Tipos de baja disponibles
+      description: |
+        Retorna todos los tipos de baja (el "Motivo" de la plataforma de
+        gestión), ordenados por su `position` de presentación. El `token` es
+        el que aceptan `reason_token` en `/ov/procedures/contract-termination/`
+        y `outgoing.reason_token` en `/ov/procedures/contract-change/`.
+        `is_default` solo es `true` en el tipo que se aplica a una baja sin
+        `reason_token`; puede no haber ninguno.
+      operationId: listContractTerminationTypesDictionary
+      security:
+        - tokenAuth: []
+      responses:
+        "200":
+          description: Tipos de baja ordenados por `position`
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ContractTerminationTypeDictionaryItem"
+              example:
+                - token: "1"
+                  name: Petición del cliente
+                  is_default: true
+                - token: "2"
+                  name: Baja de oficio
+                  is_default: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/dictionary/contract-request-types/:
     get:
@@ -4928,7 +4968,6 @@ components:
       required:
         - contract_token
         - holder_dni
-        - reason_token
       properties:
         contract_token:
           type: string
@@ -4949,7 +4988,11 @@ components:
         reason_token:
           type: string
           maxLength: 255
-          description: Token del tipo de baja (el "Motivo" de la plataforma de gestión).
+          nullable: true
+          description: |
+            Token del tipo de baja (el "Motivo" de la plataforma de gestión), de
+            `/ov/dictionary/contract-termination-types/`. Opcional: si se omite,
+            es nulo o está vacío se usa el tipo de baja por defecto.
           example: "1"
 
     ContractTerminationProcedureResponse:
@@ -6147,6 +6190,26 @@ components:
           nullable: true
           description: Suma de los conceptos fijos (importe unitario sin impuestos); `null` si no hay conceptos fijos
           example: 65.4
+
+    ContractTerminationTypeDictionaryItem:
+      type: object
+      required:
+        - token
+        - name
+        - is_default
+      properties:
+        token:
+          type: string
+          description: Token del tipo de baja (el que espera `reason_token`)
+          example: "1"
+        name:
+          type: string
+          description: Etiqueta legible para mostrar al usuario
+          example: Petición del cliente
+        is_default:
+          type: boolean
+          description: "`true` si es el tipo que se aplica a una baja sin `reason_token`"
+          example: true
 
     DictionaryItem:
       type: object

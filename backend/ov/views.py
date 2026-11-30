@@ -130,6 +130,7 @@ from ov.serializers import (
     ContractStatusDictionarySerializer,
     PaymentTypeDictionarySerializer,
     InvoiceStatusDictionarySerializer,
+    ContractTerminationTypeDictionarySerializer,
     ProcedureTariffDictionarySerializer,
     PropertyItemSerializer,
     SupplyPointAddressItemSerializer,
@@ -1899,6 +1900,35 @@ class InvoiceStatusDictionaryOVView(APIView):
         statuses = InvoiceStatus.objects.all().order_by("position")
         return Response(
             InvoiceStatusDictionarySerializer(statuses, many=True).data
+        )
+
+
+class ContractTerminationTypeDictionaryOVView(APIView):
+    """GET /ov/dictionary/contract-termination-types/
+
+    Diccionari de tipus de baixa (el "Motiu" del PA): `token`, `name` i
+    `is_default`, ordenats per `position`. El `token` és el que accepta
+    `reason_token` a `/ov/procedures/contract-termination/` i al bloc
+    `outgoing` de `/ov/procedures/contract-change/`. `is_default` només marca
+    el tipus que aplica la baixa quan no s'envia `reason_token`.
+    """
+
+    permission_classes = [IsAuthenticated, IsOVUser]
+    throttle_classes = [OVGeneralThrottle]
+
+    def get(self, request):
+        termination_types = ContractTerminationType.objects.all().order_by(
+            "position", "id"
+        )
+        default_type = _default_contract_termination_type()
+        return Response(
+            ContractTerminationTypeDictionarySerializer(
+                termination_types,
+                many=True,
+                context={
+                    "default_token": default_type.token if default_type else None
+                },
+            ).data
         )
 
 
@@ -3935,6 +3965,14 @@ def _config_project_value(token, default=None):
     return value if value not in (None, "") else default
 
 
+def _default_contract_termination_type():
+    """Tipus de baixa per defecte d'una sol·licitud de l'OV sense
+    `reason_token`: el marcat per defecte que no és de canvi de nom."""
+    return ContractTerminationType.objects.filter(
+        is_default=True, is_change_of_name=False
+    ).order_by("id").first()
+
+
 def _closed_contract_termination_status_tokens():
     """Tokens d'estat que donen una baixa per tancada (finalitzada i
     cancel·lada), llegits del ConfigProject amb fallback als valors inicials.
@@ -4003,9 +4041,7 @@ class ContractTerminationProcedureOVView(APIView):
         # del client (mai el de canvi de nom).
         termination_type = data["termination_type"]
         if termination_type is None:
-            termination_type = ContractTerminationType.objects.filter(
-                is_default=True, is_change_of_name=False
-            ).first()
+            termination_type = _default_contract_termination_type()
         if default_status is None or termination_type is None:
             logger.error(
                 "OV contract termination: missing default %s",
