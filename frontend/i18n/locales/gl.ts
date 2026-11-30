@@ -3194,6 +3194,8 @@ export default {
     remove_order: 'Orde de retirada',
     remove_orders: 'Ordes de retirada',
     gmao_operator_readonly: 'Operario GMAO (só lectura)',
+    is_supervisor: 'Supervisor',
+    is_supervisor_help: 'Os supervisores poden asignar e desasignar ordes a outros operarios desde o GOT.',
     delete_blocked_title: 'Orde en curso',
     delete_blocked_message: 'Esta orde xa está en curso, ten informes asociados ou xa está pechada, e non se pode eliminar. Só se poden eliminar ordes pendentes, borradores u ordes enviadas á GMAO que aínda ningún operario tomou.',
     update_property_geolocation_hint: 'Actualizar a xeolocalización da finca coa da orde de traballo',
@@ -4760,6 +4762,7 @@ export default {
     no_operators_found: 'Non se atoparon operarios',
     search_operator: 'Buscar operario...',
     you: 'Ti',
+    supervisor: 'Supervisor',
     // Assign Modal
     assign_operators: 'Asignar operarios',
     select_operators_for_order: 'Selecciona os operarios para esta orde',

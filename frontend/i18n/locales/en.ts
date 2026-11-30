@@ -3194,6 +3194,8 @@ export default {
     remove_order: 'Removal order',
     remove_orders: 'Removal orders',
     gmao_operator_readonly: 'GMAO operator (read-only)',
+    is_supervisor: 'Supervisor',
+    is_supervisor_help: 'Supervisors can assign and unassign orders to other operators from GOT.',
     delete_blocked_title: 'Order in progress',
     delete_blocked_message: 'This order is already in progress, has associated reports or is already closed, and cannot be deleted. Only pending orders, drafts or orders sent to GMAO that have not yet been taken by any operator can be deleted.',
     update_property_geolocation_hint: 'Update the property geolocation with that of the work order',
@@ -4760,6 +4762,7 @@ export default {
     no_operators_found: 'No operators found',
     search_operator: 'Search operator...',
     you: 'You',
+    supervisor: 'Supervisor',
     // Assign Modal
     assign_operators: 'Assign operators',
     select_operators_for_order: 'Select the operators for this order',
