@@ -5997,15 +5997,35 @@ class ContractProcedureOVTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+        # El SWIFT/BIC no és obligatori: sense IBAN no hi ha res a deduir.
         self.assertEqual(
             set(response.data["error"].keys()),
-            {
-                "iban",
-                "iban_holder_name",
-                "iban_holder_dni",
-                "iban_holder_swift",
-            },
+            {"iban", "iban_holder_name", "iban_holder_dni"},
         )
+
+    def test_direct_debit_without_swift_deduces_bic_from_spanish_iban(self):
+        response = self._post(iban_holder_swift="")
+
+        self.assertEqual(response.status_code, 201)
+        request_obj = self._created_request(response)
+        self.assertEqual(request_obj.payment.IBAN.swift, "CAIXESBBXXX")
+
+    def test_direct_debit_keeps_swift_sent(self):
+        response = self._post(iban_holder_swift="BSABESBBXXX")
+
+        self.assertEqual(response.status_code, 201)
+        request_obj = self._created_request(response)
+        self.assertEqual(request_obj.payment.IBAN.swift, "BSABESBBXXX")
+
+    def test_direct_debit_requires_swift_when_bic_cannot_be_deduced(self):
+        response = self._post(
+            iban="DE89 3704 0044 0532 0130 00", iban_holder_swift=None
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.data["error"]), {"iban_holder_swift"})
+        self.assertFalse(PersonBank.objects.exists())
+        self.assertFalse(ContractRequest.objects.exists())
 
     def test_requires_authentication(self):
         anonymous = APIClient()
@@ -7823,12 +7843,30 @@ class ContractChangeProcedureOVTests(TestCase):
         self.assertEqual(response.status_code, 201)
 
     def test_direct_debit_requires_bank_fields_on_incoming(self):
-        response = self._post(incoming={"iban": "", "iban_holder_swift": None})
+        response = self._post(incoming={"iban": "", "iban_holder_name": None})
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
-            set(response.data["incoming"]), {"iban", "iban_holder_swift"}
+            set(response.data["incoming"]), {"iban", "iban_holder_name"}
         )
+        self._assert_nothing_created()
+
+    def test_direct_debit_without_swift_deduces_bic_on_incoming(self):
+        response = self._post(incoming={"iban_holder_swift": None})
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(PersonBank.objects.get().swift, "CAIXESBBXXX")
+
+    def test_direct_debit_requires_swift_on_incoming_when_not_deducible(self):
+        response = self._post(
+            incoming={
+                "iban": "DE89 3704 0044 0532 0130 00",
+                "iban_holder_swift": "",
+            }
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.data["incoming"]), {"iban_holder_swift"})
         self._assert_nothing_created()
 
     def test_missing_blocks_and_fields_return_nested_errors(self):
