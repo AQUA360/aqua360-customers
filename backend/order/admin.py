@@ -21,8 +21,8 @@ class OrderStatusAdmin(admin.ModelAdmin):
 
 admin.site.register(Operator)
 class OperatorAdmin(admin.ModelAdmin):
-    list_display = ('id', 'token', 'created_at', 'updated_at', 'name', 'surname', 'phone', 'email', 'is_active')
-    list_filter = ('created_at', 'updated_at')
+    list_display = ('id', 'token', 'created_at', 'updated_at', 'name', 'surname', 'phone', 'email', 'is_active', 'is_supervisor')
+    list_filter = ('created_at', 'updated_at', 'is_supervisor')
     search_fields = ('token',)
 
 admin.site.register(Order)

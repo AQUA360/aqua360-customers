@@ -2,10 +2,6 @@ from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.http import FileResponse, JsonResponse
 from django.core.files.base import ContentFile
-from django.utils.dates import WEEKDAYS
-from django.utils.encoding import force_str
-from django.utils.translation import gettext as _
-from django.utils.translation import pgettext_lazy
 from rest_framework.views import APIView, Response
 from rest_framework import status
 from io import BytesIO
@@ -13,6 +9,7 @@ from xhtml2pdf import pisa
 from datetime import datetime
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from billing.models import CommitmentDeposit, PaymentCommitment
+from billing.templatetags.billing_filters import localized_long_date
 from contract.models import Contract, ContractRequest
 from coredata.models import Person, PersonBank, PersonAddress
 from coredata.serializers import AddressSerializer, PersonCardSerializer, PersonSerializer, PersonAddressSerializer
@@ -21,32 +18,6 @@ from service.models import Exploitation
 from service.serializers.company_serializer import CompanySerializer
 from service.serializers.supply_point_serializer import SupplyPointListSerializer
 from auth.permissions import DjangoModelViewPermissions
-
-# El mes ja porta la preposició que toqui a cada idioma («d'octubre», «de octubre», «October»).
-_MONTHS_WITH_PREPOSITION = {
-    1: pgettext_lazy('date month with preposition', 'of January'),
-    2: pgettext_lazy('date month with preposition', 'of February'),
-    3: pgettext_lazy('date month with preposition', 'of March'),
-    4: pgettext_lazy('date month with preposition', 'of April'),
-    5: pgettext_lazy('date month with preposition', 'of May'),
-    6: pgettext_lazy('date month with preposition', 'of June'),
-    7: pgettext_lazy('date month with preposition', 'of July'),
-    8: pgettext_lazy('date month with preposition', 'of August'),
-    9: pgettext_lazy('date month with preposition', 'of September'),
-    10: pgettext_lazy('date month with preposition', 'of October'),
-    11: pgettext_lazy('date month with preposition', 'of November'),
-    12: pgettext_lazy('date month with preposition', 'of December'),
-}
-
-
-def localized_long_date(value):
-    return _('%(weekday)s, %(day)s %(month)s %(year)s') % {
-        'weekday': force_str(WEEKDAYS[value.weekday()]),
-        'day': value.day,
-        'month': force_str(_MONTHS_WITH_PREPOSITION[value.month]),
-        'year': value.year,
-    }
-
 
 class CommitmentDepositPDFDownloadViewSet(APIView):
   permission_classes = [IsAuthenticated, DjangoModelViewPermissions]

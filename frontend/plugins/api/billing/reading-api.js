@@ -121,6 +121,23 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
 
+    const getPreviousReading = async ({ contract_id, supply_point_id, reading_date, meter_id, is_close = false, exclude_ids = [] }) => {
+      const params = new URLSearchParams();
+      if (contract_id) params.append('contract_id', contract_id);
+      if (supply_point_id) params.append('supply_point_id', supply_point_id);
+      if (reading_date) params.append('reading_date', reading_date);
+      if (meter_id) params.append('meter_id', meter_id);
+      if (is_close) params.append('is_close', 'true');
+      const excluded = (exclude_ids || []).filter(id => Number(id) > 0);
+      if (excluded.length) params.append('exclude_ids', excluded.join(','));
+      let apiUrl = `${apiHost}${entity}previous-reading/?${params.toString()}`;
+      try {
+        return await $apiManager.fetch(apiUrl, 'GET');
+      } catch (error) {
+        throw error;
+      }
+    }
+
     const transferRequestReading = async (data) => {
       let apiUrl = `${apiHost}${entity}request-transfer-reading/`;
       try {
@@ -375,6 +392,7 @@ export default defineNuxtPlugin(nuxtApp => {
       getReadingsByBatchMinimal,
       exportReadingsByBatchMinimal,
       getModificationData,
+      getPreviousReading,
       recalculateEstimatedReadings,
       leakEstimate,
       estimateReading,

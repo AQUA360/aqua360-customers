@@ -8,6 +8,21 @@ const SECRET_KEY = /pass(word)?|pwd|secret|token/i;
 function redactSecrets(value: any): [any, boolean] {
   let found = false;
   const walk = (item: any): any => {
+    // Cos enviat com a JSON en text (p. ex. el login): s'emmascara igual que un objecte
+    if (typeof item === 'string' && /^\s*[\[{]/.test(item)) {
+      let parsed: any;
+      try {
+        parsed = JSON.parse(item);
+      } catch {
+        return item;
+      }
+      const wasFound = found;
+      found = false;
+      const redacted = walk(parsed);
+      const hasSecrets = found;
+      found = wasFound || hasSecrets;
+      return hasSecrets ? JSON.stringify(redacted) : item;
+    }
     if (Array.isArray(item)) return item.map(walk);
     if (item && typeof item === 'object' && Object.getPrototypeOf(item) === Object.prototype) {
       return Object.fromEntries(Object.entries(item).map(([key, child]) => {

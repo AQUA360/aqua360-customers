@@ -91,6 +91,9 @@ def auto_assign_route_to_property(property_obj):
     return None
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix property_route_service_personalized,
 # s'usa la seva sync_property_tokens_with_route_position en lloc de la d'aquest mòdul.
 try:
