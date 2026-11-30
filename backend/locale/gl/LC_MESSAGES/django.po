@@ -5247,3 +5247,7 @@ msgstr "Se o botón non funciona, copia este enderezo no navegador:"
 #: auth/password_reset_service.py coredata/templates/password_reset_email.html
 msgid "The link is not valid or has expired. Request a new one."
 msgstr "A ligazón non é válida ou caducou. Pide unha nova."
+
+#: contract/serializers/contract_serializer.py
+msgid "Only the author can edit this observation."
+msgstr "Só o autor pode editar esta observación."
