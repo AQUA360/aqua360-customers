@@ -4760,7 +4760,8 @@ components:
           type: string
           nullable: true
           maxLength: 11
-          description: SWIFT/BIC del compte. Opcional: si no s'envia, es dedueix de l'IBAN (registre oficial per als IBAN espanyols). Amb `DIRECT_DEBIT` només és obligatori quan no es pot deduir.
+          description: >-
+            SWIFT/BIC del compte. Opcional: si no s'envia, es dedueix de l'IBAN (registre oficial per als IBAN espanyols). Amb `DIRECT_DEBIT` només és obligatori quan no es pot deduir.
         language:
           type: string
           nullable: true
@@ -5086,7 +5087,8 @@ components:
           type: string
           nullable: true
           maxLength: 11
-          description: SWIFT/BIC del compte. Opcional: si no s'envia, es dedueix de l'IBAN (registre oficial per als IBAN espanyols). Amb `DIRECT_DEBIT` només és obligatori quan no es pot deduir.
+          description: >-
+            SWIFT/BIC del compte. Opcional: si no s'envia, es dedueix de l'IBAN (registre oficial per als IBAN espanyols). Amb `DIRECT_DEBIT` només és obligatori quan no es pot deduir.
         language:
           type: string
           nullable: true
