@@ -51,6 +51,8 @@ const loadingMeterIds = ref(false);
 const loadingBatches = ref(false);
 const meters = ref([]);
 const batches = ref([]);
+// Lot obert on van les lectures manuals noves (si la lectura és posterior a la seva creació)
+const pendingBatchId = ref(null);
 
 const initialReadings = ref([]);
 
@@ -476,6 +478,7 @@ const getData = async () => {
         readings.value = response.readings;
         meters.value = response.meters;
         batches.value = response.batches;
+        pendingBatchId.value = response.pending_batch_id ?? null;
         period_data.value = response.period_data;
         termination_reading.value = response.termination_reading ?? null;
         contracts.value = response.contracts || [];
@@ -1196,6 +1199,13 @@ const fetchReadingFromSmartMetering = async () => {
     }
 }
 
+const getPendingBatchIdForReading = (readingDate, { isControl, isEstimated, isInitial }) => {
+    if (!pendingBatchId.value || isControl || isEstimated || isInitial || !readingDate) return null;
+    const pendingBatch = batches.value.find((batch) => batch.id === pendingBatchId.value);
+    if (!pendingBatch?.created_date) return null;
+    return String(readingDate).slice(0, 10) >= pendingBatch.created_date ? pendingBatch.id : null;
+};
+
 const addReadingsToList = async () => {
     for (const reading of addedReadings.value) {
         if (!checkContractDate(reading)) return;
@@ -1205,8 +1215,14 @@ const addReadingsToList = async () => {
         const readingsToAdd = addedReadings.value.map((reading) => {
             const isControlReading = !!addedIsControl.value;
             const isEstimatedReading = !!addedIsEstimated.value;
+            const isInitialReading = pairedReadings.value.length === 0;
             return {
                 ...reading,
+                batch_id: getPendingBatchIdForReading(reading.reading_date, {
+                    isControl: isControlReading,
+                    isEstimated: isEstimatedReading,
+                    isInitial: isInitialReading,
+                }),
                 id: getNextTempReadingId(),
                 is_new: true,
                 is_control: isControlReading,
@@ -1222,7 +1238,7 @@ const addReadingsToList = async () => {
                 within_period: false,
                 is_close: false,
                 is_estimated: isEstimatedReading,
-                is_initial: pairedReadings.value.length === 0,
+                is_initial: isInitialReading,
                 estimated_used: null,
                 block_estimate_correction: false,
                 add_to_all: false,
