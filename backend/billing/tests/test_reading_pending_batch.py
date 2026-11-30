@@ -184,6 +184,12 @@ class PendingManualBatchTests(TestCase):
         ):
             ConfigProject.objects.get_or_create(token=config_token, defaults={'value': value})
         batch = self._batch()
+        # Una lectura en un lot sense estat no ha de fer caure la finestra
+        Reading.objects.create(
+            meter=self.meter, contract=self.contract, supply_point=self.supply_point,
+            reading_date=date(2026, 2, 1), reading_value=110,
+            batch=ReadingBatch.objects.create(token='LOT-SENSE-ESTAT'),
+        )
         request = APIRequestFactory().post(
             '/billing/reading/get-modification-data/',
             {'contract_id': self.contract.id, 'supply_point_id': self.supply_point.id},
@@ -193,5 +199,6 @@ class PendingManualBatchTests(TestCase):
         response = ReadingViewSet.as_view({'post': 'get_modification_data'})(request)
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['pending_batch_id'], batch.id)
+        self.assertEqual(response.data['pending_batch_meter_id'], self.meter.id)
         offered = {b['id']: b for b in response.data['batches']}
-        self.assertEqual(offered[batch.id]['created_date'], self.today)
+        self.assertEqual(offered[batch.id]['created_date'], timezone.localdate(batch.created_at))

@@ -53,6 +53,7 @@ const meters = ref([]);
 const batches = ref([]);
 // Lot obert on van les lectures manuals noves (si la lectura és posterior a la seva creació)
 const pendingBatchId = ref(null);
+const pendingBatchMeterId = ref(null);
 
 const initialReadings = ref([]);
 
@@ -479,6 +480,7 @@ const getData = async () => {
         meters.value = response.meters;
         batches.value = response.batches;
         pendingBatchId.value = response.pending_batch_id ?? null;
+        pendingBatchMeterId.value = response.pending_batch_meter_id ?? null;
         period_data.value = response.period_data;
         termination_reading.value = response.termination_reading ?? null;
         contracts.value = response.contracts || [];
@@ -1199,11 +1201,26 @@ const fetchReadingFromSmartMetering = async () => {
     }
 }
 
-const getPendingBatchIdForReading = (readingDate, { isControl, isEstimated, isInitial }) => {
-    if (!pendingBatchId.value || isControl || isEstimated || isInitial || !readingDate) return null;
+const getPendingBatchIdForReading = (reading) => {
+    if (!pendingBatchId.value || !reading?.reading_date) return null;
+    if (reading.is_control || reading.is_estimated || reading.is_initial || reading.is_close) return null;
+    if (String(reading.meter_id) !== String(pendingBatchMeterId.value)) return null;
     const pendingBatch = batches.value.find((batch) => batch.id === pendingBatchId.value);
     if (!pendingBatch?.created_date) return null;
-    return String(readingDate).slice(0, 10) >= pendingBatch.created_date ? pendingBatch.id : null;
+    return String(reading.reading_date).slice(0, 10) >= pendingBatch.created_date ? pendingBatch.id : null;
+};
+
+// Les lectures noves amb el lot preseleccionat el revaliden amb les dades finals
+// (data, comptador, tipus); un lot triat per l'usuari no es toca.
+const refreshAutoBatches = () => {
+    new_readings.value
+        .filter((reading) => reading.batch_is_auto)
+        .forEach((reading) => { reading.batch_id = getPendingBatchIdForReading(reading); });
+};
+
+const onBatchSelected = (reading) => {
+    reading.batch_is_auto = false;
+    emitChange();
 };
 
 const addReadingsToList = async () => {
@@ -1216,13 +1233,9 @@ const addReadingsToList = async () => {
             const isControlReading = !!addedIsControl.value;
             const isEstimatedReading = !!addedIsEstimated.value;
             const isInitialReading = pairedReadings.value.length === 0;
-            return {
+            const newReading = {
                 ...reading,
-                batch_id: getPendingBatchIdForReading(reading.reading_date, {
-                    isControl: isControlReading,
-                    isEstimated: isEstimatedReading,
-                    isInitial: isInitialReading,
-                }),
+                batch_is_auto: true,
                 id: getNextTempReadingId(),
                 is_new: true,
                 is_control: isControlReading,
@@ -1243,6 +1256,8 @@ const addReadingsToList = async () => {
                 block_estimate_correction: false,
                 add_to_all: false,
             };
+            newReading.batch_id = getPendingBatchIdForReading(newReading);
+            return newReading;
         });
         new_readings.value.push(...readingsToAdd);
         readingsToAdd
@@ -1313,6 +1328,7 @@ const controlAddedIsClose = () => {
 
 const emitChange = async () => {
     if (isApplyingPersistedDraft.value) return;
+    refreshAutoBatches();
     // console.log("emitChange");
     // console.log("new_readings", new_readings.value);
 
@@ -2200,7 +2216,7 @@ watch(() => props.estimated_bag, (newVal) => {
                                                 <v-select class="block w-full custom-select"
                                                     v-model="pair.modified.batch_id" :options="batches"
                                                     :loading="loadingBatches" :get-option-label="formatBatchOption"
-                                                    :reduce="(option) => option.id" @update:model-value="emitChange"
+                                                    :reduce="(option) => option.id" @update:model-value="onBatchSelected(pair.modified)"
                                                     :disabled="readingsToDelete.includes(pair.modified.id)" />
                                             </div>
                                         </div>

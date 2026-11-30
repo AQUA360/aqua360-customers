@@ -659,7 +659,7 @@ class ReadingViewSet(viewsets.ModelViewSet):
         'status': batch.status.name if batch.status else None,
         'status_token': batch.status.token if batch.status else None,
         'status_color': batch.status.color if batch.status else None,
-        'created_date': batch.created_at.date() if batch.created_at else None,
+        'created_date': timezone.localdate(batch.created_at) if batch.created_at else None,
       } for batch in batches
     ]
     PERIOD_MONTHS_MAP = {
@@ -721,6 +721,8 @@ class ReadingViewSet(viewsets.ModelViewSet):
       'meters': serialized_meters,
       'batches': batches_serialized,
       'pending_batch_id': pending_batch.id if pending_batch else None,
+      # El lot s'ha buscat per al comptador actual del punt: només val per a les seves lectures
+      'pending_batch_meter_id': mod_supply_point.meter_id if pending_batch else None,
       'contracts': contracts_serialized,
       'period_data': billing_period_serialized,
       'contract_created_at': mod_contract.registration_date if mod_contract.registration_date else mod_contract.created_at,   #IN CASE OF INITIAL READING FOR NEW CONTRACT
