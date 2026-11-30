@@ -35,10 +35,22 @@ class ReadingOperator(models.Model):
             self.password = make_password(self.password)
         super().save(*args, **kwargs)
 
-    def set_password(self, raw_password):
-        """Set password with encryption"""
+    def set_password(self, raw_password, keep_token=None):
+        """
+        Desa la contrasenya xifrada i tanca les sessions de l'operari: revoca tots els seus
+        tokens excepte `keep_token` (el de la sessió que fa el canvi, si el fa el mateix operari)
+        i n'esborra els intents fallits de login. Si l'operari encara no s'ha desat, només la xifra.
+        """
         self.password = make_password(raw_password)
+        if self.pk is None:
+            return
         self.save(update_fields=['password'])
+        tokens = Token.objects.filter(operator=self)
+        if keep_token:
+            tokens = tokens.exclude(token=keep_token)
+        tokens.delete()
+        from .utils.login_lockout_service import reset_login_failures
+        reset_login_failures(self.username)
 
     def check_password(self, raw_password):
         """Check if the provided password matches the stored hash"""
@@ -70,6 +82,8 @@ class ReadingOperator(models.Model):
                 return operator
             logger.info("Lecturapp: contrasenya incorrecta per a l'operari %s", operator.pk)
         except cls.DoesNotExist:
+            # Mateix cost que amb un usuari existent: el temps de resposta no diu si existeix
+            make_password(password)
             logger.info("Lecturapp: intent d'autenticació amb un usuari inexistent o inactiu")
         return None
 

@@ -3,7 +3,6 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from django.shortcuts import get_object_or_404
 from django.contrib.auth.hashers import make_password
@@ -26,6 +25,8 @@ from .tasks import LECTURAPP_ROUTES_TASK_KIND, process_reading_batch_routes_deta
 
 from .models import ReadingOperator, Token
 from .utils.sync_readings_service import process_sync_reading_row
+from .utils.login_lockout_service import is_login_allowed, register_failed_login, reset_login_failures
+from auth.views import LoginIPThrottle
 from .utils.batch_scope_service import (
     get_open_reading_batch,
     is_reading_batch_open,
@@ -47,9 +48,10 @@ class AuthenticationView(APIView):
     Authentication endpoint for ReadingOperator
     """
     permission_classes = [AllowAny]
-    # Límit d'intents de login per IP (scope "login")
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'login'
+    # Límit d'intents per IP (scope propi, separat del login del backoffice). El bloqueig per
+    # usuari el fa django-axes (lecturapp/utils/login_lockout_service.py).
+    throttle_classes = [LoginIPThrottle]
+    throttle_scope = 'lecturapp_login'
     
     def post(self, request):
         """Authenticate a reading operator and return a token"""
@@ -57,9 +59,17 @@ class AuthenticationView(APIView):
         if serializer.is_valid():
             username = serializer.validated_data['username']
             password = serializer.validated_data['password']
-            
+
+            # Operari bloquejat per massa intents fallits: 429 sense comprovar la contrasenya
+            if not is_login_allowed(request._request, username):
+                return Response({
+                    'success': False,
+                    'message': 'Too many failed login attempts. Try again later.'
+                }, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
             operator = ReadingOperator.authenticate(username, password)
             if operator:
+                reset_login_failures(username)
                 # Generate a new token for this operator
                 token = operator.generate_token()
                 operator_serializer = ReadingOperatorSerializer(operator)
@@ -70,6 +80,7 @@ class AuthenticationView(APIView):
                     'operator': operator_serializer.data
                 })
             else:
+                register_failed_login(request._request, username, sender=AuthenticationView)
                 return Response({
                     'success': False,
                     'message': 'Invalid credentials'
@@ -100,8 +111,8 @@ def password_change(request):
                 'message': 'Current password is incorrect'
             }, status=400)
         
-        # Change password
-        operator.set_password(new_password)
+        # Change password: es tanquen les altres sessions de l'operari i es manté aquesta
+        operator.set_password(new_password, keep_token=getattr(request, 'lecturapp_token', None))
         
         return JsonResponse({
             'success': True,

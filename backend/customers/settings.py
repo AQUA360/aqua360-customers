@@ -510,6 +510,8 @@ REST_FRAMEWORK = {
     # Límit d'intents de login per IP (els scopes s'apliquen amb ScopedRateThrottle)
     "DEFAULT_THROTTLE_RATES": {
         "login": "10/min",
+        # Login de la LecturApp (per IP); el bloqueig per usuari el fa django-axes
+        "lecturapp_login": "10/min",
         # Canvi de la contrasenya pròpia (per usuari): limita endevinar l'actual
         "password_change": "5/min",
         # Recuperació de la contrasenya des del login (per IP): demanar el correu
