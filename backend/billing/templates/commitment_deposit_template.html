@@ -1,4 +1,4 @@
-{% load svg_converter %}
+{% load svg_converter i18n %}
 <!DOCTYPE html>
 <html lang="ca">
 
@@ -266,7 +266,7 @@
 
     <!-- Data de signatura -->
     <p style="margin-top: 20px; margin-bottom: 20px;">
-        A {{ company.address.city.name|upper }}, {{ now_date_ca|lower }}
+        A {{ company.address.city.name|upper }}, {% language 'ca' %}{{ now_date|localized_long_date|lower }}{% endlanguage %}
     </p>
 
     <!-- Signatures -->
