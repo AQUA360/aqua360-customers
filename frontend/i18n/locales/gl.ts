@@ -3160,7 +3160,7 @@ export default {
     only_coordinates: 'Só coordenadas',
     only_coordinates_hint: 'Marque a ubicación no mapa. A orde non se vincularará a ningún contrato, suministro nin enderezo.',
     only_coordinates_required: 'Debe indicar a latitude e a lonxitude',
-    connection_request_without_address: 'A solicitude de acometida non ten enderezo. Escolla un na ubicación: sen enderezo, a orde non se pode enviar ao GMAO.',
+    connection_request_without_address: 'A solicitude de acometida non ten enderezo. Se a orde se ten que enviar ao GMAO, escolla un na ubicación.',
     update_connection_geolocation: 'Actualizar xeolocalización da acometida',
     description: 'Descrición',
     description_placeholder: 'Engade detalles adicionais aquí...',

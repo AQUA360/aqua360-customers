@@ -14,9 +14,15 @@ def order_has_address(order):
     Són les mateixes fonts que porta publish_order_created; el GMAO no accepta
     ordres sense adreça (les coordenades soles no hi valen).
     """
-    if order.address_id:
+    # Una Address pot existir amb tots els camps buits: es mira el text que
+    # se n'enviaria, no només que n'hi hagi una.
+    if order.address_id and str(order.address).strip():
         return True
-    if order.supply_point_id and order.supply_point.address_id:
+    if (
+        order.supply_point_id
+        and order.supply_point.address_id
+        and str(order.supply_point.address).strip()
+    ):
         return True
     if order.connection_id and order.connection.address_street_id:
         return True

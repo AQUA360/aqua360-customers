@@ -266,12 +266,14 @@ const getData = async () => {
       try {
         const connectionRequest = await $ConnectionRequestApiService.getDetail(props.connection_request_id);
         suppressLocationWatch.value = true;
+        // Amb «Sense adreça» o «Només coordenades» l'ordre no porta escomesa:
+        // només compta el carrer de la sol·licitud, tant si en té com si no.
+        connectionRequestWithoutAddress.value = !connectionRequest?.address_street;
         if (connectionRequest?.connection) {
           selectedConnection.value = connectionRequest.connection;
           locationTypeRadio.value = 'C';
         } else {
           locationTypeRadio.value = 'N';
-          connectionRequestWithoutAddress.value = !connectionRequest?.address_street;
         }
         suppressLocationWatch.value = false;
       } catch (err) {

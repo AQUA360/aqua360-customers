@@ -3223,7 +3223,7 @@ export default {
     only_coordinates: 'Solo coordenadas',
     only_coordinates_hint: 'Marque la ubicación en el mapa. La orden no se vinculará a ningún contrato, suministro ni dirección.',
     only_coordinates_required: 'Debe indicar la latitud y la longitud',
-    connection_request_without_address: 'La solicitud de acometida no tiene dirección. Elija una en la ubicación: sin dirección, la orden no se puede enviar al GMAO.',
+    connection_request_without_address: 'La solicitud de acometida no tiene dirección. Si la orden se tiene que enviar al GMAO, elija una en la ubicación.',
     update_connection_geolocation: 'Actualizar geolocalización de la acometida',
     description: 'Descripción',
     description_placeholder: 'Añade detalles adicionales aquí...',

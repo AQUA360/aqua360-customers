@@ -52,6 +52,12 @@ class OrderAddressGmaoTest(TestCase):
         order = self._save(address=self.address.id)
         self.assertEqual(order.address_id, self.address.id)
 
+    @override_settings(RABBITMQ_ENABLED=True)
+    def test_empty_address_is_rejected(self):
+        empty = Address.objects.create()
+        with self.assertRaises(ValidationError):
+            self._save(address=empty.id)
+
     @override_settings(RABBITMQ_ENABLED=False)
     def test_without_gmao_address_is_optional(self):
         order = self._save()
