@@ -13,6 +13,7 @@
             :class="priorityIconClass"
           />
           #{{ order.token }}
+          <AtomsOrderExternalLink :url="order.external_url" class="ml-2" />
         </h3>
         <p class="text-sm text-gray-500 mt-0.5">
           {{ order.type_name }}

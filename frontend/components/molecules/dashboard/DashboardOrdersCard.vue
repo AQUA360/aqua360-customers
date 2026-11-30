@@ -41,6 +41,7 @@ const subtitle = computed(() => props.item.config?.scope === 'created_by_me' ? t
             class="flex items-center justify-between gap-2 py-1.5 text-sm hover:bg-slate-50 rounded px-1">
             <span class="min-w-0 truncate">
               <span class="font-medium text-slate-700">{{ order.token }}</span>
+              <AtomsOrderExternalLink :url="order.external_url" class="ml-2" />
               <span v-if="order.type" class="text-slate-400 ml-2">{{ order.type }}</span>
             </span>
             <span class="text-xs text-slate-400 shrink-0"><TimeRelative :datetime="order.created_at" /></span>

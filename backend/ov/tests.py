@@ -126,6 +126,12 @@ PAYER_DNI = "87654321Y"
 NIC = "123456000001"
 
 
+def _ov_user(user):
+    """Les vistes de l'OV només les poden fer servir usuaris del grup «ov» (o superusuaris)."""
+    user.groups.add(Group.objects.get_or_create(name="ov")[0])
+    return user
+
+
 class ContractOVViewTests(TestCase):
     """`GET /ov/contract-detail/` responde directamente (200), sense redirect.
 
@@ -160,7 +166,7 @@ class ContractOVViewTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def test_slash_token_returns_200_with_contract_data(self):
         response = self.client.get(
@@ -279,7 +285,7 @@ class MeterSerialNumberSerializationTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def test_contract_serializer_endpoint_uses_meter_code(self):
         # `contract-ov` amb token és la vista interna de contractes
@@ -363,7 +369,7 @@ class CreateReadingOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
         self.data = {
             "reading_at": "2026-01-15",
             "contract": self.contract.token,
@@ -470,7 +476,7 @@ class ContractDetailRoleFlagsTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _contract_detail(self, token, **params):
         return self.client.get(reverse("contract-ov"), {"contract_token": token, **params})
@@ -582,7 +588,7 @@ class ContractByNicOVTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _get(self, nic):
         return self.client.get(reverse("contract-by-nic-ov", kwargs={"nic": nic}))
@@ -732,7 +738,7 @@ class InvoiceStatusObjectTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _as_dict(self, data):
         return {item["invoice_token"]: item for item in data}
@@ -915,7 +921,7 @@ class InvoicePaymentTypeTokenOVTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     @staticmethod
     def _by_token(items):
@@ -1099,7 +1105,7 @@ class InvoiceFilterAlignmentTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _tokens(self, data):
         return {item["invoice_token"] for item in data}
@@ -1301,7 +1307,7 @@ class ConsumptionContractIsolationTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _list_ids(self, contract_token, **params):
         """Return the reading ids listed for `contract_token`."""
@@ -1469,7 +1475,7 @@ class ConsumptionBilledFilterTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _list(self, **params):
         return self.client.get(
@@ -1693,7 +1699,7 @@ class ConsumptionPersonDniFilterTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _list_ids(self, **params):
         response = self.client.get(
@@ -1876,8 +1882,10 @@ class SepaDocumentUploadTests(TestCase):
         )
 
     def setUp(self):
+        # El límit d'intents (20/min) va per cache i persisteix entre proves
+        cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _upload(
         self,
@@ -1927,8 +1935,8 @@ class SepaDocumentUploadTests(TestCase):
         self.assertTrue(linked.checked)
 
     def test_reupload_replaces_mandate_and_versions_document(self):
-        self._upload(content=b"first")
-        response = self._upload(content=b"second")
+        self._upload(content=b"%PDF-1.4 " + b"first")
+        response = self._upload(content=b"%PDF-1.4 " + b"second")
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(
@@ -2056,7 +2064,7 @@ class SepaDocumentUploadTests(TestCase):
         self.assertEqual(change.new_payment_id, self.payment.IBAN_id)
 
     def test_failed_link_replacement_rolls_back_new_document_and_keeps_old_link(self):
-        self.assertEqual(self._upload(content=b"original").status_code, 201)
+        self.assertEqual(self._upload(content=b"%PDF-1.4 " + b"original").status_code, 201)
         original = GeneralPaymentSepaDocument.objects.get(general_payment=self.payment)
         document_ids = list(Document.objects.values_list("pk", flat=True))
 
@@ -2064,7 +2072,7 @@ class SepaDocumentUploadTests(TestCase):
             "ov.views.GeneralPaymentSepaDocument.objects.create",
             side_effect=RuntimeError("link replacement failed"),
         ), self.assertRaisesMessage(RuntimeError, "link replacement failed"):
-            self._upload(content=b"replacement")
+            self._upload(content=b"%PDF-1.4 " + b"replacement")
 
         self.assertEqual(list(Document.objects.values_list("pk", flat=True)), document_ids)
         self.assertEqual(
@@ -2094,7 +2102,7 @@ class SepaDocumentUploadTests(TestCase):
             general_payment=self.payment, file=legacy, checked=True
         )
 
-        response = self._upload(content=b"replacement mandate")
+        response = self._upload(content=b"%PDF-1.4 " + b"replacement mandate")
 
         self.assertEqual(response.status_code, 201)
         document = GeneralPaymentSepaDocument.objects.get(
@@ -2117,11 +2125,11 @@ class SepaDocumentUploadTests(TestCase):
         other_contract = Contract.objects.create(
             token="OTHER-SEPA-CONTRACT", holder=self.holder, payment=other_payment
         )
-        self.assertEqual(self._upload(content=b"first").status_code, 201)
-        self.assertEqual(self._upload(content=b"second").status_code, 201)
+        self.assertEqual(self._upload(content=b"%PDF-1.4 " + b"first").status_code, 201)
+        self.assertEqual(self._upload(content=b"%PDF-1.4 " + b"second").status_code, 201)
         self.assertEqual(
             self._upload(
-                content=b"other", contract_token=other_contract.token
+                content=b"%PDF-1.4 " + b"other", contract_token=other_contract.token
             ).status_code,
             201,
         )
@@ -2134,7 +2142,7 @@ class SepaDocumentUploadTests(TestCase):
         ).file
         all_documents = [*documents, other_document]
         self.assertEqual(len({doc.location for doc in all_documents}), 3)
-        for document, content in zip(all_documents, (b"first", b"second", b"other")):
+        for document, content in zip(all_documents, (b"%PDF-1.4 first", b"%PDF-1.4 second", b"%PDF-1.4 other")):
             with open(document.location, "rb") as stored:
                 self.assertEqual(stored.read(), content)
         self.assertEqual(other_document.version, 1)
@@ -2524,7 +2532,7 @@ class DictionaryEndpointsTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _tariffs_by_token(self):
         response = self.client.get(
@@ -2944,7 +2952,7 @@ class PropertiesOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _search(self, term, **params):
         return self.client.get(
@@ -3211,7 +3219,7 @@ class AddressesOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _search(self, term, **params):
         return self.client.get(
@@ -3514,7 +3522,7 @@ class PersonDataOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _get(self, dni=None):
         params = {} if dni is None else {"dni": dni}
@@ -3745,7 +3753,7 @@ class InvoicePDFOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _get(self, **overrides):
         params = {
@@ -4054,7 +4062,7 @@ class QuickPayOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _payload(self, **overrides):
         payload = {
@@ -4529,7 +4537,7 @@ class PaymentReceiptOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _get(self, headers=None, **overrides):
         params = {
@@ -4937,7 +4945,7 @@ class InvoiceReturnRequestOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _post(self, **overrides):
         payload = {
@@ -5307,7 +5315,7 @@ class ContractProcedureOVTests(TestCase):
         # tests: sense netejar-la, la classe sencera esgota el límit.
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _post(self, **overrides):
         payload = {
@@ -6087,7 +6095,7 @@ class ContractProcedureSepaSignedOVTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _post(self, **overrides):
         payload = {
@@ -6358,7 +6366,7 @@ class ContractRequestStatusOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _get(self, token):
         return self.client.get(
@@ -6437,7 +6445,7 @@ class ContractRequestPdfOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _get(self, token="CR-PDF"):
         return self.client.get(reverse("contract-request-pdf-ov", args=[token]))
@@ -6578,7 +6586,7 @@ class ContractRequestSignedUploadOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _post(self, token="CR-SIGNED", content=None, name="signat.pdf", **data):
         if content is not None or name is not None:
@@ -6737,7 +6745,7 @@ class BillingPeriodsViewTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _contract(self, token, biller=None):
         supply_point = None
@@ -6920,7 +6928,7 @@ class ContractTerminationProcedureOVTests(TestCase):
         # tests: sense netejar-la, la classe sencera esgota el límit.
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _post(self, **overrides):
         payload = {
@@ -7514,7 +7522,7 @@ class ContractChangeProcedureOVTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _payload(self, outgoing=None, incoming=None):
         payload = {
@@ -8134,7 +8142,7 @@ class ContractChangeProcedureOVTests(TestCase):
             ConfigProject.objects.update_or_create(token=token, defaults={"value": value})
         BailStatus.objects.get_or_create(token="UNRETURNED")
         request = APIRequestFactory().patch("/", {"status": self.request_cancelled.pk}, format="json")
-        force_authenticate(request, user=self.user)
+        force_authenticate(request, user=_ov_user(self.user))
         with patch("contract.views.contract_request_view.ContractRequestSerializer") as read_serializer:
             read_serializer.return_value.data = {}
             result = ContractRequestViewSet.as_view(
@@ -8154,7 +8162,7 @@ class ContractChangeProcedureOVTests(TestCase):
             token="CR-NO-TERMINATION", status=self.request_draft,
         )
         request = APIRequestFactory().patch("/", {"status": self.request_cancelled.pk}, format="json")
-        force_authenticate(request, user=self.user)
+        force_authenticate(request, user=_ov_user(self.user))
         with patch("contract.views.contract_request_view.ContractRequestSerializer") as read_serializer:
             read_serializer.return_value.data = {}
             result = ContractRequestViewSet.as_view(
@@ -8337,7 +8345,7 @@ class FutureInvoiceVisibilityOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _tokens(self, data):
         return {item["invoice_token"] for item in data}
@@ -8568,7 +8576,7 @@ class PersonInvoicesOVTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _get(self, **params):
         return self.client.get(reverse(self.URL_NAME), params)
@@ -8964,7 +8972,7 @@ class PersonContractsOVTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _get(self, **params):
         return self.client.get(reverse(self.URL_NAME), params)
@@ -9213,7 +9221,7 @@ class InvoiceDirectDebitAccountTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _invoice(self, **extra):
         type(self).seq += 1
@@ -9410,7 +9418,7 @@ class DirectDebitTpvOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
         self.contract = Contract.objects.create(
             token="DD-TPV-1",
             holder=self.holder,
@@ -9534,6 +9542,10 @@ class DirectDebitTpvOVTests(TestCase):
     def test_new_direct_debit_type_does_not_move_invoices(self):
         self.contract.payment.type = self.bank_transfer
         self.contract.payment.save()
+        ConfigProject.objects.update_or_create(
+            token="ov_cancel_direct_debit_payment_types",
+            defaults={"value": "BANK_TRANSFER,DIRECT_DEBIT"},
+        )
         invoice = self._invoice()
 
         response = self._cancel(new_payment_type="DIRECT_DEBIT")
@@ -9785,7 +9797,7 @@ class InvoiceReturnOVTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _assert_items(self, items):
         by_token = {item["invoice_token"]: item for item in items}
@@ -9890,7 +9902,7 @@ class UpdateIbanDirectDebitOVTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
         self.old_bank = PersonBank.objects.create(
             person=self.holder, dni=HOLDER_TOKEN, iban=self.OLD_IBAN, is_active=True
         )
@@ -10092,7 +10104,7 @@ class OVBlockedDniTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.client.force_authenticate(self.user)
+        self.client.force_authenticate(_ov_user(self.user))
 
     def _assert_query_blocked(self, url, extra=None):
         for dni in self.BLOCKED_VARIANTS:
