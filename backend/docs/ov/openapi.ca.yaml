@@ -465,7 +465,7 @@ paths:
         Si diverses persones comparteixen token (dades heretades), es retorna
         la que té més contactes i, en
         igualtat, la de menor `id`. Respon `400` si falta el DNI i `404` si
-        no es troba la persona. L'endpoint està limitat a 35
+        no es troba la persona. L'endpoint està limitat a 150
         peticions per minut i compte.
       operationId: getPersonData
       security:
@@ -563,7 +563,7 @@ paths:
 
         Respon `400` si falta el DNI, si una data no té format
         `YYYY-MM-DD` o si `date_from` és posterior a `date_to`. Un DNI sense
-        factures retorna `results` buit. L'endpoint està limitat a 35
+        factures retorna `results` buit. L'endpoint està limitat a 150
         peticions per minut i compte.
 
         Només el pot cridar el compte de servei de l'OV (usuaris del
@@ -691,7 +691,7 @@ paths:
 
         Respon `400` si falta el DNI, si `role` o `related_now` no tenen
         un valor admès o si la pàgina no existeix. Un DNI sense contractes
-        retorna `results` buit. L'endpoint està limitat a 35 peticions
+        retorna `results` buit. L'endpoint està limitat a 150 peticions
         per minut i compte.
 
         Només el pot cridar el compte de servei de l'OV (usuaris del

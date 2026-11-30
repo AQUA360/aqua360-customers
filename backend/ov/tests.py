@@ -16,7 +16,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
 from django.db import connection
 from django.template import TemplateDoesNotExist
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 from django.utils import timezone, translation
@@ -1882,7 +1882,7 @@ class SepaDocumentUploadTests(TestCase):
         )
 
     def setUp(self):
-        # El límit d'intents (20/min) va per cache i persisteix entre proves
+        # El límit d'intents (150/min) va per cache i persisteix entre proves
         cache.clear()
         self.client = APIClient()
         self.client.force_authenticate(_ov_user(self.user))
@@ -3629,7 +3629,7 @@ class PersonDataOVTests(TestCase):
 
     def test_endpoint_uses_dedicated_throttle(self):
         self.assertEqual(PersonDataOVView.throttle_classes, [PersonDataThrottle])
-        self.assertEqual(PersonDataThrottle.rate, "35/min")
+        self.assertEqual(PersonDataThrottle.rate, "150/min")
         self.assertEqual(PersonDataThrottle.scope, "ov_person_data_dni")
 
     def test_token_is_matched_case_insensitively(self):
@@ -4298,7 +4298,7 @@ class QuickPayOVTests(TestCase):
 
     def test_endpoint_uses_dedicated_throttle(self):
         self.assertEqual(QuickPayOVView.throttle_classes, [QuickPayThrottle])
-        self.assertEqual(QuickPayThrottle.rate, "35/min")
+        self.assertEqual(QuickPayThrottle.rate, "150/min")
         self.assertEqual(QuickPayThrottle.scope, "ov_quick_pay")
 
 
@@ -4774,7 +4774,7 @@ class PaymentReceiptOVTests(TestCase):
         self.assertEqual(
             PaymentReceiptOVView.throttle_classes, [PaymentReceiptThrottle]
         )
-        self.assertEqual(PaymentReceiptThrottle.rate, "35/min")
+        self.assertEqual(PaymentReceiptThrottle.rate, "150/min")
         self.assertEqual(PaymentReceiptThrottle.scope, "ov_payment_receipt")
 
 
@@ -5170,7 +5170,7 @@ class InvoiceReturnRequestOVTests(TestCase):
             InvoiceReturnRequestOVView.throttle_classes,
             [ReturnRequestThrottle],
         )
-        self.assertEqual(ReturnRequestThrottle.rate, "35/min")
+        self.assertEqual(ReturnRequestThrottle.rate, "150/min")
         self.assertEqual(
             ReturnRequestThrottle.scope, "ov_invoice_return_request"
         )
@@ -5311,7 +5311,7 @@ class ContractProcedureOVTests(TestCase):
         )
 
     def setUp(self):
-        # El throttle (35/min) usa la cache per defecte, que persisteix entre
+        # El throttle (150/min) usa la cache per defecte, que persisteix entre
         # tests: sense netejar-la, la classe sencera esgota el límit.
         cache.clear()
         self.client = APIClient()
@@ -6028,7 +6028,7 @@ class ContractProcedureOVTests(TestCase):
             ContractProcedureOVView.throttle_classes,
             [ContractProcedureThrottle],
         )
-        self.assertEqual(ContractProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_existing_procedures_endpoints(self):
         match = resolve(reverse("contract-procedure-ov"))
@@ -6924,7 +6924,7 @@ class ContractTerminationProcedureOVTests(TestCase):
         )
 
     def setUp(self):
-        # El throttle (35/min) usa la cache per defecte, que persisteix entre
+        # El throttle (150/min) usa la cache per defecte, que persisteix entre
         # tests: sense netejar-la, la classe sencera esgota el límit.
         cache.clear()
         self.client = APIClient()
@@ -7321,7 +7321,7 @@ class ContractTerminationProcedureOVTests(TestCase):
             ContractTerminationProcedureThrottle.scope,
             "ov_procedures_contract_termination",
         )
-        self.assertEqual(ContractTerminationProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractTerminationProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_other_procedures(self):
         self.assertEqual(
@@ -8287,7 +8287,7 @@ class ContractChangeProcedureOVTests(TestCase):
         self.assertEqual(
             ContractChangeProcedureThrottle.scope, "ov_procedures_contract_change"
         )
-        self.assertEqual(ContractChangeProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractChangeProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_other_procedures(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/procedures/contract-change/")
@@ -8812,7 +8812,7 @@ class PersonInvoicesOVTests(TestCase):
             PersonInvoicesOVView.throttle_classes, [PersonInvoicesThrottle]
         )
         self.assertEqual(PersonInvoicesThrottle.scope, "ov_person_invoices_dni")
-        self.assertEqual(PersonInvoicesThrottle.rate, "35/min")
+        self.assertEqual(PersonInvoicesThrottle.rate, "150/min")
 
     def test_route(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/person-invoices/")
@@ -9140,7 +9140,7 @@ class PersonContractsOVTests(TestCase):
             PersonContractsOVView.throttle_classes, [PersonContractsThrottle]
         )
         self.assertEqual(PersonContractsThrottle.scope, "ov_person_contracts_dni")
-        self.assertEqual(PersonContractsThrottle.rate, "35/min")
+        self.assertEqual(PersonContractsThrottle.rate, "150/min")
 
     def test_route(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/person-contracts/")
@@ -10209,3 +10209,41 @@ class OVBlockedDniTests(TestCase):
                     payload,
                     [block, field],
                 )
+
+
+class OVEndpointThrottleRatesTests(SimpleTestCase):
+    """Els endpoints de l'OV amb límit propi fan servir la taxa comuna; el general no canvia."""
+
+    def test_dedicated_throttles_use_common_rate(self):
+        from ov import throttles
+
+        dedicated = [
+            throttles.DniEnumerationThrottle,
+            throttles.PersonDataThrottle,
+            throttles.QuickPayThrottle,
+            throttles.SepaDocumentThrottle,
+            throttles.CancelDirectDebitThrottle,
+            throttles.PaymentReceiptThrottle,
+            throttles.ReturnRequestThrottle,
+            throttles.ContractProcedureThrottle,
+            throttles.ContractTerminationProcedureThrottle,
+            throttles.ContractChangeProcedureThrottle,
+            throttles.PersonInvoicesThrottle,
+            throttles.PersonContractsThrottle,
+            throttles.IbanUpdateThrottle,
+            throttles.InvoicePaidThrottle,
+            throttles.CreateReadingThrottle,
+        ]
+        for throttle_class in dedicated:
+            with self.subTest(throttle=throttle_class.__name__):
+                throttle = throttle_class()
+                self.assertEqual(throttle.rate, "150/min")
+                self.assertEqual((throttle.num_requests, throttle.duration), (150, 60))
+        # Cada endpoint manté el seu comptador
+        scopes = [throttle_class.scope for throttle_class in dedicated]
+        self.assertEqual(len(scopes), len(set(scopes)))
+
+    def test_general_throttle_keeps_its_rate(self):
+        from ov.throttles import OVGeneralThrottle
+
+        self.assertEqual(OVGeneralThrottle().rate, settings.OV_GENERAL_THROTTLE_RATE)
