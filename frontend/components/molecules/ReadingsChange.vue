@@ -20,6 +20,14 @@ const emit = defineEmits(['changed', 'allowSave']);
 const recalculating = ref(false);
 const loading = ref(false);
 const readings = ref([]);
+// Previous readings older than the loaded ones (not shown), asked to the server
+// so the oldest loaded reading still chains to its real previous reading.
+const outOfRangeReadings = ref([]);
+const outOfRangeRequests = new Map();
+const previousCandidates = computed(() => {
+    const loadedIds = new Set(readings.value.map(r => r.id));
+    return [...readings.value, ...outOfRangeReadings.value.filter(r => !loadedIds.has(r.id))];
+});
 const new_readings = ref([]);
 const readingsToDelete = ref([]);
 const readingsToPassToControl = ref([]);
@@ -261,7 +269,7 @@ const buildModifiedReadingFromOriginal = (r) => ({
     previous_reading_id: r.previous_reading,
     previous_reading_source: 'original',
     previous_reading_option_key: r.previous_reading
-        ? getReadingKey(readings.value.find(rr => rr.id === r.previous_reading))
+        ? getReadingKey(previousCandidates.value.find(rr => rr.id === r.previous_reading))
         : null,
     meter_id: r.meter?.id || null,
     batch_id: r.batch?.id || null,
@@ -378,7 +386,7 @@ const updatePreviousReadingSelection = (reading, selectedKey) => {
         return;
     }
 
-    const originalMatch = readings.value.find(r =>
+    const originalMatch = previousCandidates.value.find(r =>
         r.id !== reading.id &&
         getReadingKey(r) === selectedKey,
     );
@@ -387,8 +395,54 @@ const updatePreviousReadingSelection = (reading, selectedKey) => {
     reading.previous_reading_source = originalMatch ? 'original' : null;
 };
 
+// Asks the server for the previous good reading of `reading` when it is not
+// among the loaded ones. One request per date/meter/exclusions.
+const loadOutOfRangePrevious = async (reading) => {
+    if (!reading?.reading_date || reading.is_control || reading.is_initial) return null;
+    const excludeIds = [reading.id, ...readingsToDelete.value].filter(id => Number(id) > 0);
+    const meterId = getReadingMeterId(reading);
+    const isClose = !!reading.is_close;
+    const key = `${reading.reading_date}|${meterId || ''}|${isClose ? 1 : 0}|${[...excludeIds].sort((a, b) => a - b).join(',')}`;
+    if (!outOfRangeRequests.has(key)) {
+        const request = $ReadingApiService.getPreviousReading({
+            contract_id: props.contract_id,
+            supply_point_id: props.supply_point_id,
+            reading_date: reading.reading_date,
+            meter_id: meterId,
+            is_close: isClose,
+            exclude_ids: excludeIds,
+        }).then((response) => {
+            const previous = response?.reading || null;
+            if (previous && !previousCandidates.value.some(r => r.id === previous.id)) {
+                outOfRangeReadings.value.push({ ...previous, out_of_range: true });
+            }
+            return previous;
+        }).catch((error) => {
+            console.error(error);
+            outOfRangeRequests.delete(key);
+            return null;
+        });
+        outOfRangeRequests.set(key, request);
+    }
+    return outOfRangeRequests.get(key);
+};
+
+// The oldest good reading of `list` with no previous among the screen
+// candidates: ask the server for it.
+const ensureOldestPreviousLoaded = async (list) => {
+    const oldest = (list || [])
+        .filter(r => !r.is_control && !readingsToDelete.value.includes(r.id))
+        .sort(compareReadingsAsc)[0];
+    if (!oldest || oldest.is_initial) return;
+    const activeTimeline = new_readings.value.filter(r => !r.is_control && !readingsToDelete.value.includes(r.id));
+    if (findClosestPreviousReading(activeTimeline, oldest) || findClosestPreviousReading(previousCandidates.value, oldest)) return;
+    await loadOutOfRangePrevious(oldest);
+};
+
 const getData = async () => {
     loading.value = true;
+    outOfRangeReadings.value = [];
+    outOfRangeRequests.clear();
     try {
         const res_data = {
             contract_id: props.contract_id,
@@ -411,6 +465,7 @@ const getData = async () => {
             total_consumption_last_estimated.value += reading.calculated_value;
         }
         lastNewReadingReal.value = readings.value.filter(r => !r.is_estimated && !r.is_control && !r.is_close).sort((a, b) => b.reading_date.localeCompare(a.reading_date))[0]?.reading_date;
+        await ensureOldestPreviousLoaded(readings.value);
 
     } catch (error) {
         console.error(error);
@@ -572,7 +627,7 @@ const findSelectedPreviousReading = (currentReading) => {
         }
 
         if (currentReading.previous_reading_source === 'original') {
-            const originalById = readings.value.find(rr =>
+            const originalById = previousCandidates.value.find(rr =>
                 rr.id === currentReading.previous_reading_id &&
                 rr.id !== currentReading.id,
             );
@@ -594,7 +649,7 @@ const findSelectedPreviousReading = (currentReading) => {
 
     if (currentReading?.is_new) return null;
 
-    return readings.value.find(rr =>
+    return previousCandidates.value.find(rr =>
         rr.id !== currentReading.id &&
         getReadingKey(rr) === selectedKey,
     ) || null;
@@ -668,8 +723,8 @@ const recalculateNewReadingsConsumption = async (keep_calculated_value = false, 
         // console.log("previous_reading", previous_reading);
 
         if (!previous_reading) {
-            previous_reading = findClosestPreviousReading(readings.value, r);
-            previous_readings = readings.value
+            previous_reading = findClosestPreviousReading(previousCandidates.value, r);
+            previous_readings = previousCandidates.value
                 .filter(rr => rr.id !== r.id && rr.reading_date < r.reading_date && !readingsToDelete.value.includes(rr.id) && !rr.is_control)
                 .sort((a, b) => b.reading_date.localeCompare(a.reading_date))
             r.use_previous_reading = true
@@ -750,7 +805,7 @@ const recalculateNewReadingsConsumption = async (keep_calculated_value = false, 
         if (previous_reading) {
             previous_previous_reading = findClosestPreviousReading(activeTimeline, previous_reading);
             if (!previous_previous_reading) {
-                previous_previous_reading = findClosestPreviousReading(readings.value, previous_reading);
+                previous_previous_reading = findClosestPreviousReading(previousCandidates.value, previous_reading);
             }
         }
 
@@ -1151,6 +1206,7 @@ const addReadingsToList = async () => {
             .filter(r => !r.is_control)
             .forEach((r) => applyInsertedReadingLinks(r));
         new_readings.value.sort(compareReadingsDesc);
+        await ensureOldestPreviousLoaded(new_readings.value);
         await recalculateNewReadingsConsumption(false, false, true);
     } catch (error) {
         console.error(error);
@@ -1503,8 +1559,9 @@ watch(() => props.estimated_bag, (newVal) => {
                             {{ $t('billing_block.select_reading_to_change') }}
                         </p>
                         <button v-if="pairedReadings.filter(p => p.modified).length > 0" @click="selectReading(null)"
-                            class="border border-slate-300 h-6 w-6 flex items-center justify-center rounded-full shrink-0">
-                            <Icon name="fa6-solid:arrow-rotate-left" class="h-3 w-3 text-slate-500" />
+                            type="button" :title="$t('common.undo')" :aria-label="$t('common.undo')"
+                            class="group border border-slate-300 h-6 w-6 flex items-center justify-center rounded-full shrink-0 cursor-pointer transition-colors hover:bg-slate-100 hover:border-slate-400">
+                            <Icon name="fa6-solid:arrow-rotate-left" class="h-3 w-3 text-slate-500 transition-colors group-hover:text-slate-700" />
                         </button>
                         <label
                             class="inline-flex shrink-0 items-center gap-1.5 text-sm text-slate-600 cursor-pointer select-none">
