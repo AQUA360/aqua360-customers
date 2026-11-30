@@ -62,6 +62,8 @@ const isLoadingContractCategories = ref(false);
 const isLoadingContractUseTypes = ref(false);
 const isLoadingContractClientType = ref(false);
 const loading = ref(true);
+const loadError = ref(false);
+const saving = ref(false);
 
 const singlePriceRate = ref(false);
 const usedSupplyPoints = ref([]);
@@ -282,18 +284,18 @@ const getData = async function () {
     selectedCompanyId.value = '';
   }
 
-  await loadTypeOptions();
-  await loadDocTypes();
+  // Les llistes no depenen entre elles: es carreguen alhora per escurçar l'espera.
+  await Promise.all([
+    loadTypeOptions(),
+    loadDocTypes(),
+    loadPriceRates(),
+    loadContractCategories(),
+    loadContractUseTypes(),
+    loadContractClientTypes(),
+    useMultipleCompanies.value ? loadCompanyOptionsData() : Promise.resolve(),
+  ]);
   selectedNewUseType.value = useTypeOptions.value.find((u) => u.id == selectedUseType.value?.id) ?? null;
   selectedContractType.value = contractTypeOptions.value.find((t) => t.id == selectedContractType.value?.id) ?? selectedContractType.value;
-  await loadPriceRates();
-  await loadContractCategories();
-  await loadContractUseTypes();
-  await loadContractClientTypes();
-  if (useMultipleCompanies.value) {
-    await loadCompanyOptionsData();
-  }
-  loading.value = false;
 }
 
 const loadDocTypes = async () => {
@@ -395,6 +397,7 @@ const loadVariables = async () => {
 }
 
 const save = async () => {
+  if (loading.value || saving.value) return;
   try {
     if (useMultipleCompanies.value && getResolvedCompanyId() == null) {
       toast.error(t('contract_block.company_required'));
@@ -407,11 +410,18 @@ const save = async () => {
 
     if (!confirm(t('confirmation_text_block.confirm_save'))) return;
 
-    emitChange();
+    // S'espera que el desat acabi abans de sortir: si falla, l'usuari es queda a la
+    // pantalla amb els canvis (el gestor de l'API ja mostra el missatge d'error).
+    saving.value = true;
+    await emitChange();
+    toast.success(t('common.saved_successfully'));
     router.push('/contract/contracts?id=' + id.value);
   }
   catch (error) {
-    console.log(error)
+    console.error(error);
+  }
+  finally {
+    saving.value = false;
   }
 }
 
@@ -454,8 +464,15 @@ onMounted(async () => {
   } catch {
     useMultipleCompanies.value = false;
   }
-  origin_reading_token.value = await $ConfigProjectApiService.get('origin_reading_token');
-  await getData()
+  try {
+    origin_reading_token.value = await $ConfigProjectApiService.get('origin_reading_token');
+    await getData();
+    loading.value = false;
+  } catch (error) {
+    console.error(error);
+    loadError.value = true;
+    toast.error(t('common.error_loading_data'));
+  }
 });
 
 const downloadCommunicationPdf = async () => {
@@ -556,6 +573,13 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
 
 <template>
   <div v-if="objectPermissions?.can_change" id="wrapper" class="text-base p-4">
+    <!-- Fins que no hi ha totes les dades, no s'ensenya el formulari: a mig carregar
+         semblava que es podia modificar, però els canvis no es desaven i en faltaven parts. -->
+    <div v-if="loadError" class="text-center text-slate-500 py-8">
+      {{ $t('common.error_loading_data') }}
+    </div>
+    <AtomsAppLoading v-else-if="loading" :text="`${$t('common.loading')}...`" />
+    <template v-else>
     <div class="grid grid-cols-3 gap-3">
       <div v-if="useMultipleCompanies" class="mb-4 col-span-3">
         <label for="contractPriceRatesCompany" class="flex text-sm font-medium text-gray-700 mb-3 gap-2">
@@ -886,10 +910,12 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
 
     </div>
     <div class="flex flex-row-reverse mt-4 h-fit">
-      <button @click="save" class="button-primary">
-        <Icon name="fa6-solid:floppy-disk" />&nbsp; {{ $t('common.save') }}
+      <button @click="save" class="button-primary disabled:opacity-60 disabled:cursor-not-allowed" :disabled="saving">
+        <Icon :name="saving ? 'fa6-solid:spinner' : 'fa6-solid:floppy-disk'" :class="{ 'animate-spin': saving }" />&nbsp;
+        {{ saving ? $t('common.saving') : $t('common.save') }}
       </button>
     </div>
+    </template>
 
     <div role="region" id="right_page"
       class="fixed h-full border-l border-gray-100 top-0 right-0 transition-transform duration-500 ease py-2 text-base bg-white z-10"
