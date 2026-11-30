@@ -31,6 +31,10 @@ def is_login_allowed(request, username):
 def register_failed_login(request, username, sender=None):
     """Compta un intent fallit (també d'usuaris inexistents, per no revelar quins existeixen)."""
     AxesProxyHandler.user_login_failed(sender, _credentials(username), request=request)
+    # En arribar al límit, axes marca la petició (axes_locked_out) i el seu middleware en
+    # substitueix la resposta per una de bloqueig en text pla. Aquesta petició respon el 401
+    # de la vista, com el login de l'API; el bloqueig (429 en JSON) s'aplica des del següent intent.
+    request.axes_locked_out = False
 
 
 def reset_login_failures(username):
