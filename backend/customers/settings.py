@@ -540,6 +540,9 @@ REST_FRAMEWORK.update(
 # per inactivitat o per antiguitat, el que arribi primer.
 AUTH_TOKEN_IDLE_HOURS = config("AUTH_TOKEN_IDLE_HOURS", default=24, cast=int)
 AUTH_TOKEN_MAX_AGE_DAYS = config("AUTH_TOKEN_MAX_AGE_DAYS", default=7, cast=int)
+# Tokens dels operaris (LecturApp i GOT): caduquen aquests dies després del login, encara que
+# es facin servir (cal tornar a iniciar sessió).
+LECTURAPP_TOKEN_MAX_AGE_DAYS = config("LECTURAPP_TOKEN_MAX_AGE_DAYS", default=30, cast=int)
 # Caducitat del token de DRF dels usuaris d'integració: en caducar, cal tornar a fer login.
 AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS = config("AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS", default=15, cast=int)
 # Usuaris d'integració amb token de DRF: els de les variables que ja creen

@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.db import models
 from django.contrib.auth.hashers import make_password, check_password
 from django.core.exceptions import ValidationError
@@ -92,12 +93,13 @@ class ReadingOperator(models.Model):
         # Delete any existing tokens for this operator
         Token.objects.filter(operator=self).delete()
         
-        # Create a new token with 60 days expiration
+        # Caducitat absoluta: el token no s'allarga amb l'ús, cal tornar a iniciar sessió
+        now = timezone.now()
         token = Token.objects.create(
             operator=self,
             token=str(uuid.uuid4()),
-            created_at=timezone.now(),
-            expiration_date=timezone.now() + timedelta(days=60)
+            created_at=now,
+            expiration_date=now + Token.max_age(),
         )
         return token
 
@@ -117,29 +119,30 @@ class Token(models.Model):
     def __str__(self):
         return f"Token for {self.operator.username}"
 
+    @staticmethod
+    def max_age():
+        """Durada màxima d'un token des que es crea (LECTURAPP_TOKEN_MAX_AGE_DAYS)."""
+        return timedelta(days=getattr(settings, 'LECTURAPP_TOKEN_MAX_AGE_DAYS', 30))
+
     def is_expired(self):
         """Check if the token is expired"""
         if self.expiration_date is None:
             return True  # Treat tokens without expiration date as expired
-        return timezone.now() > self.expiration_date
-
-    def extend_expiration(self):
-        """Extend the token expiration by 60 days from now"""
-        self.expiration_date = timezone.now() + timedelta(days=60)
-        self.save(update_fields=['expiration_date'])
+        now = timezone.now()
+        # També els tokens d'abans d'aquest límit, que s'allargaven 60 dies a cada ús
+        if self.created_at and now > self.created_at + self.max_age():
+            return True
+        return now > self.expiration_date
 
     @classmethod
     def get_operator_from_token(cls, token_string):
-        """Get operator from token string and extend expiration if valid"""
+        """Operari del token, si no ha caducat (la caducitat no s'allarga amb l'ús)"""
         try:
             token = cls.objects.get(token=token_string)
             
             # Check if token is expired
             if token.is_expired():
                 return None
-            
-            # Extend the token expiration by 60 days
-            token.extend_expiration()
             
             return token.operator
         except cls.DoesNotExist:

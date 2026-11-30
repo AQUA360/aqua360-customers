@@ -145,7 +145,8 @@ def operator_logout(request):
 @permission_classes([AllowAny])
 def validate_token(request):
     """Validate a token and return operator info"""
-    token = request.GET.get('token') or request.headers.get('X-App-Token')
+    # Només per capçalera: a la URL (?token=) quedaria als registres d'accés i dels proxys
+    token = request.headers.get('X-App-Token')
     
     if not token:
         return Response({

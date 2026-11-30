@@ -7,7 +7,7 @@ from axes.models import AccessAttempt
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.throttling import ScopedRateThrottle
@@ -100,3 +100,55 @@ class LecturappLoginLockoutTests(TestCase):
         operator.set_password(PASSWORD)
         self.assertIsNone(operator.pk)
         self.assertTrue(operator.check_password(PASSWORD))
+
+
+class LecturappTokenOnlyInHeaderTests(TestCase):
+    """El token d'operari no s'accepta a la URL: quedaria als registres d'accés."""
+
+    def setUp(self):
+        operator = ReadingOperator.objects.create(name='Operari', surname='Prova', username='operari_url')
+        self.token = operator.generate_token().token
+
+    def test_validate_token_ignora_el_token_a_la_url(self):
+        response = self.client.get(f'/lecturapp/auth/validate-token/?token={self.token}')
+        self.assertEqual(response.status_code, 400)
+
+    def test_validate_token_accepta_la_capcalera(self):
+        response = self.client.get('/lecturapp/auth/validate-token/', HTTP_X_APP_TOKEN=self.token)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['success'])
+
+
+class LecturappTokenExpiryTests(TestCase):
+    """Els tokens d'operari caduquen LECTURAPP_TOKEN_MAX_AGE_DAYS després del login, encara que es facin servir."""
+
+    def setUp(self):
+        self.operator = ReadingOperator.objects.create(name='Operari', surname='Prova', username='operari_cad')
+
+    def _profile(self, token):
+        return self.client.get('/lecturapp/auth/profile/', HTTP_X_APP_TOKEN=token)
+
+    def test_el_token_caduca_als_dies_configurats_i_no_s_allarga_amb_l_us(self):
+        token = self.operator.generate_token()
+        expected = token.created_at + timedelta(days=settings.LECTURAPP_TOKEN_MAX_AGE_DAYS)
+        self.assertAlmostEqual(token.expiration_date, expected, delta=timedelta(seconds=5))
+
+        self.assertEqual(self._profile(token.token).status_code, 200)
+        token.refresh_from_db()
+        self.assertAlmostEqual(token.expiration_date, expected, delta=timedelta(seconds=5))
+
+    def test_token_antic_allargat_caduca_pel_maxim_des_de_la_creacio(self):
+        # Token d'abans del canvi: creat fa més del màxim, però amb la caducitat allargada per l'ús
+        token = self.operator.generate_token()
+        Token.objects.filter(pk=token.pk).update(
+            created_at=timezone.now() - timedelta(days=settings.LECTURAPP_TOKEN_MAX_AGE_DAYS + 1),
+            expiration_date=timezone.now() + timedelta(days=50),
+        )
+        self.assertEqual(self._profile(token.token).status_code, 401)
+
+    @override_settings(LECTURAPP_TOKEN_MAX_AGE_DAYS=7)
+    def test_la_durada_es_configurable(self):
+        token = self.operator.generate_token()
+        self.assertAlmostEqual(
+            token.expiration_date, token.created_at + timedelta(days=7), delta=timedelta(seconds=5),
+        )

@@ -55,10 +55,7 @@ Authorization: Bearer your-token-here
 }
 ```
 
-4. **GET Parameters** (for testing):
-```
-?token=your-token-here
-```
+The token is never accepted as a URL parameter (`?token=`): it would end up in access logs.
 
 ## API Endpoints
 
@@ -108,8 +105,6 @@ curl -X GET http://localhost:8000/lecturapp/protected/ \
 curl -X GET http://localhost:8000/lecturapp/protected/ \
   -H "Authorization: Bearer 550e8400-e29b-41d4-a716-446655440000"
 
-# Using GET parameter
-curl -X GET "http://localhost:8000/lecturapp/protected/?token=550e8400-e29b-41d4-a716-446655440000"
 ```
 
 ### Validating a Token
