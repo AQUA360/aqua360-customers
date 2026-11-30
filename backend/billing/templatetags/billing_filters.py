@@ -2,7 +2,10 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from django import template
 from django.utils import formats
+from django.utils.dates import WEEKDAYS
+from django.utils.encoding import force_str
 from django.utils.translation import gettext as _
+from django.utils.translation import pgettext_lazy
 import re
 
 from service.utils.route_scope import effective_route
@@ -1392,3 +1395,33 @@ def with_bonification_percent(text, percent):
         return f"{head} {suffix} {text[limit_match.start():]}"
 
     return f"{text.rstrip()} {suffix}"
+
+
+# El mes ja porta la preposició que toqui a cada idioma («d'octubre», «de octubre», «October»).
+_MONTHS_WITH_PREPOSITION = {
+    1: pgettext_lazy('date month with preposition', 'of January'),
+    2: pgettext_lazy('date month with preposition', 'of February'),
+    3: pgettext_lazy('date month with preposition', 'of March'),
+    4: pgettext_lazy('date month with preposition', 'of April'),
+    5: pgettext_lazy('date month with preposition', 'of May'),
+    6: pgettext_lazy('date month with preposition', 'of June'),
+    7: pgettext_lazy('date month with preposition', 'of July'),
+    8: pgettext_lazy('date month with preposition', 'of August'),
+    9: pgettext_lazy('date month with preposition', 'of September'),
+    10: pgettext_lazy('date month with preposition', 'of October'),
+    11: pgettext_lazy('date month with preposition', 'of November'),
+    12: pgettext_lazy('date month with preposition', 'of December'),
+}
+
+
+@register.filter
+def localized_long_date(value):
+    """Data llarga a l'idioma actiu: la plantilla el fixa amb {% language %}."""
+    if not value:
+        return ''
+    return _('%(weekday)s, %(day)s %(month)s %(year)s') % {
+        'weekday': force_str(WEEKDAYS[value.weekday()]),
+        'day': value.day,
+        'month': force_str(_MONTHS_WITH_PREPOSITION[value.month]),
+        'year': value.year,
+    }

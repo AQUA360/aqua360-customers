@@ -16,7 +16,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
 from django.db import connection
 from django.template import TemplateDoesNotExist
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 from django.utils import timezone, translation
@@ -687,6 +687,114 @@ class ContractByNicOVTests(TestCase):
                 response = self._get(nic)
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(response.data, {"error": "Invalid NIC format"})
+
+
+class BillingContractInvoicesDateFilterOVTests(TestCase):
+    """`GET /ov/invoices/` amb `date_from`/`date_to`: filtre per `issue_date`
+    (límits inclosos) i la mateixa validació que `/ov/person-invoices/`."""
+
+    CONTRACT_TOKEN = "CTR-DATE-FILTER"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="ov-invoices-date-filter-test", password="not-used"
+        )
+        # Configuració mínima que llegeixen els senyals del contracte i la factura.
+        for token, value in (
+            ("contract_termination_completed_token", "3"),
+            ("contract_terminated_status", "-1"),
+            ("invoice_status_paid_token", "0"),
+            ("invoice_status_cancelled_token", "-1"),
+        ):
+            if not ConfigProject.objects.filter(token=token).exists():
+                ConfigProject.objects.create(token=token, value=value)
+
+        holder = Person.objects.create(
+            token="HOLDER-DATE-FILTER", name="Test", surname="Holder"
+        )
+        contract = Contract.objects.create(token=cls.CONTRACT_TOKEN, holder=holder)
+        sent = InvoiceStatus.objects.create(token="3", name="Enviada")
+        preinvoice = InvoiceStatus.objects.create(token="1", name="Prefactura")
+        for token, issue_date, invoice_status in (
+            ("DF-JAN", date(2026, 1, 15), sent),
+            ("DF-FEB", date(2026, 2, 15), sent),
+            ("DF-MAR", date(2026, 3, 15), sent),
+            ("DF-PRE", date(2026, 2, 20), preinvoice),
+        ):
+            Invoice.objects.create(
+                token=token,
+                contract=contract,
+                status=invoice_status,
+                issue_date=issue_date,
+            )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(_ov_user(self.user))
+
+    def _get(self, **params):
+        return self.client.get(
+            reverse("invoices-ov"), {"contract_token": self.CONTRACT_TOKEN, **params}
+        )
+
+    def _tokens(self, response):
+        self.assertEqual(response.status_code, 200)
+        return {item["invoice_token"] for item in response.data}
+
+    def test_without_dates_returns_whole_history(self):
+        self.assertEqual(self._tokens(self._get()), {"DF-JAN", "DF-FEB", "DF-MAR"})
+
+    def test_range_includes_both_limits(self):
+        response = self._get(date_from="2026-02-15", date_to="2026-03-15")
+
+        self.assertEqual(self._tokens(response), {"DF-FEB", "DF-MAR"})
+
+    def test_only_date_from(self):
+        self.assertEqual(
+            self._tokens(self._get(date_from="2026-02-01")), {"DF-FEB", "DF-MAR"}
+        )
+
+    def test_only_date_to(self):
+        self.assertEqual(
+            self._tokens(self._get(date_to="2026-02-14")), {"DF-JAN"}
+        )
+
+    def test_range_still_excludes_preinvoices(self):
+        response = self._get(date_from="2026-02-01", date_to="2026-02-28")
+
+        self.assertEqual(self._tokens(response), {"DF-FEB"})
+
+    def test_invalid_dates_return_400(self):
+        for params in (
+            {"date_from": "15/02/2026"},
+            {"date_to": "2026-2-1"},
+            {"date_from": "2026-02-30"},
+            {"date_to": "not-a-date"},
+        ):
+            with self.subTest(params=params):
+                response = self._get(**params)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    response.data,
+                    {"error": "Invalid date format (expected YYYY-MM-DD)"},
+                )
+
+    def test_inverted_range_returns_400(self):
+        response = self._get(date_from="2026-03-01", date_to="2026-02-01")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data, {"error": "date_from must be before or equal to date_to"}
+        )
+
+    def test_unknown_contract_with_valid_dates_returns_404(self):
+        response = self.client.get(
+            reverse("invoices-ov"),
+            {"contract_token": "UNKNOWN", "date_from": "2026-01-01"},
+        )
+
+        self.assertEqual(response.status_code, 404)
 
 
 class InvoiceStatusObjectTests(TestCase):
@@ -1882,7 +1990,7 @@ class SepaDocumentUploadTests(TestCase):
         )
 
     def setUp(self):
-        # El límit d'intents (20/min) va per cache i persisteix entre proves
+        # El límit d'intents (150/min) va per cache i persisteix entre proves
         cache.clear()
         self.client = APIClient()
         self.client.force_authenticate(_ov_user(self.user))
@@ -3629,7 +3737,7 @@ class PersonDataOVTests(TestCase):
 
     def test_endpoint_uses_dedicated_throttle(self):
         self.assertEqual(PersonDataOVView.throttle_classes, [PersonDataThrottle])
-        self.assertEqual(PersonDataThrottle.rate, "35/min")
+        self.assertEqual(PersonDataThrottle.rate, "150/min")
         self.assertEqual(PersonDataThrottle.scope, "ov_person_data_dni")
 
     def test_token_is_matched_case_insensitively(self):
@@ -4298,7 +4406,7 @@ class QuickPayOVTests(TestCase):
 
     def test_endpoint_uses_dedicated_throttle(self):
         self.assertEqual(QuickPayOVView.throttle_classes, [QuickPayThrottle])
-        self.assertEqual(QuickPayThrottle.rate, "35/min")
+        self.assertEqual(QuickPayThrottle.rate, "150/min")
         self.assertEqual(QuickPayThrottle.scope, "ov_quick_pay")
 
 
@@ -4774,7 +4882,7 @@ class PaymentReceiptOVTests(TestCase):
         self.assertEqual(
             PaymentReceiptOVView.throttle_classes, [PaymentReceiptThrottle]
         )
-        self.assertEqual(PaymentReceiptThrottle.rate, "35/min")
+        self.assertEqual(PaymentReceiptThrottle.rate, "150/min")
         self.assertEqual(PaymentReceiptThrottle.scope, "ov_payment_receipt")
 
 
@@ -5170,7 +5278,7 @@ class InvoiceReturnRequestOVTests(TestCase):
             InvoiceReturnRequestOVView.throttle_classes,
             [ReturnRequestThrottle],
         )
-        self.assertEqual(ReturnRequestThrottle.rate, "35/min")
+        self.assertEqual(ReturnRequestThrottle.rate, "150/min")
         self.assertEqual(
             ReturnRequestThrottle.scope, "ov_invoice_return_request"
         )
@@ -5311,7 +5419,7 @@ class ContractProcedureOVTests(TestCase):
         )
 
     def setUp(self):
-        # El throttle (35/min) usa la cache per defecte, que persisteix entre
+        # El throttle (150/min) usa la cache per defecte, que persisteix entre
         # tests: sense netejar-la, la classe sencera esgota el límit.
         cache.clear()
         self.client = APIClient()
@@ -5997,15 +6105,35 @@ class ContractProcedureOVTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+        # El SWIFT/BIC no és obligatori: sense IBAN no hi ha res a deduir.
         self.assertEqual(
             set(response.data["error"].keys()),
-            {
-                "iban",
-                "iban_holder_name",
-                "iban_holder_dni",
-                "iban_holder_swift",
-            },
+            {"iban", "iban_holder_name", "iban_holder_dni"},
         )
+
+    def test_direct_debit_without_swift_deduces_bic_from_spanish_iban(self):
+        response = self._post(iban_holder_swift="")
+
+        self.assertEqual(response.status_code, 201)
+        request_obj = self._created_request(response)
+        self.assertEqual(request_obj.payment.IBAN.swift, "CAIXESBBXXX")
+
+    def test_direct_debit_keeps_swift_sent(self):
+        response = self._post(iban_holder_swift="BSABESBBXXX")
+
+        self.assertEqual(response.status_code, 201)
+        request_obj = self._created_request(response)
+        self.assertEqual(request_obj.payment.IBAN.swift, "BSABESBBXXX")
+
+    def test_direct_debit_requires_swift_when_bic_cannot_be_deduced(self):
+        response = self._post(
+            iban="DE89 3704 0044 0532 0130 00", iban_holder_swift=None
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.data["error"]), {"iban_holder_swift"})
+        self.assertFalse(PersonBank.objects.exists())
+        self.assertFalse(ContractRequest.objects.exists())
 
     def test_requires_authentication(self):
         anonymous = APIClient()
@@ -6028,7 +6156,7 @@ class ContractProcedureOVTests(TestCase):
             ContractProcedureOVView.throttle_classes,
             [ContractProcedureThrottle],
         )
-        self.assertEqual(ContractProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_existing_procedures_endpoints(self):
         match = resolve(reverse("contract-procedure-ov"))
@@ -6924,7 +7052,7 @@ class ContractTerminationProcedureOVTests(TestCase):
         )
 
     def setUp(self):
-        # El throttle (35/min) usa la cache per defecte, que persisteix entre
+        # El throttle (150/min) usa la cache per defecte, que persisteix entre
         # tests: sense netejar-la, la classe sencera esgota el límit.
         cache.clear()
         self.client = APIClient()
@@ -7321,7 +7449,7 @@ class ContractTerminationProcedureOVTests(TestCase):
             ContractTerminationProcedureThrottle.scope,
             "ov_procedures_contract_termination",
         )
-        self.assertEqual(ContractTerminationProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractTerminationProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_other_procedures(self):
         self.assertEqual(
@@ -7823,12 +7951,30 @@ class ContractChangeProcedureOVTests(TestCase):
         self.assertEqual(response.status_code, 201)
 
     def test_direct_debit_requires_bank_fields_on_incoming(self):
-        response = self._post(incoming={"iban": "", "iban_holder_swift": None})
+        response = self._post(incoming={"iban": "", "iban_holder_name": None})
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
-            set(response.data["incoming"]), {"iban", "iban_holder_swift"}
+            set(response.data["incoming"]), {"iban", "iban_holder_name"}
         )
+        self._assert_nothing_created()
+
+    def test_direct_debit_without_swift_deduces_bic_on_incoming(self):
+        response = self._post(incoming={"iban_holder_swift": None})
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(PersonBank.objects.get().swift, "CAIXESBBXXX")
+
+    def test_direct_debit_requires_swift_on_incoming_when_not_deducible(self):
+        response = self._post(
+            incoming={
+                "iban": "DE89 3704 0044 0532 0130 00",
+                "iban_holder_swift": "",
+            }
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.data["incoming"]), {"iban_holder_swift"})
         self._assert_nothing_created()
 
     def test_missing_blocks_and_fields_return_nested_errors(self):
@@ -8287,7 +8433,7 @@ class ContractChangeProcedureOVTests(TestCase):
         self.assertEqual(
             ContractChangeProcedureThrottle.scope, "ov_procedures_contract_change"
         )
-        self.assertEqual(ContractChangeProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractChangeProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_other_procedures(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/procedures/contract-change/")
@@ -8812,7 +8958,7 @@ class PersonInvoicesOVTests(TestCase):
             PersonInvoicesOVView.throttle_classes, [PersonInvoicesThrottle]
         )
         self.assertEqual(PersonInvoicesThrottle.scope, "ov_person_invoices_dni")
-        self.assertEqual(PersonInvoicesThrottle.rate, "35/min")
+        self.assertEqual(PersonInvoicesThrottle.rate, "150/min")
 
     def test_route(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/person-invoices/")
@@ -9140,7 +9286,7 @@ class PersonContractsOVTests(TestCase):
             PersonContractsOVView.throttle_classes, [PersonContractsThrottle]
         )
         self.assertEqual(PersonContractsThrottle.scope, "ov_person_contracts_dni")
-        self.assertEqual(PersonContractsThrottle.rate, "35/min")
+        self.assertEqual(PersonContractsThrottle.rate, "150/min")
 
     def test_route(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/person-contracts/")
@@ -10209,3 +10355,41 @@ class OVBlockedDniTests(TestCase):
                     payload,
                     [block, field],
                 )
+
+
+class OVEndpointThrottleRatesTests(SimpleTestCase):
+    """Els endpoints de l'OV amb límit propi fan servir la taxa comuna; el general no canvia."""
+
+    def test_dedicated_throttles_use_common_rate(self):
+        from ov import throttles
+
+        dedicated = [
+            throttles.DniEnumerationThrottle,
+            throttles.PersonDataThrottle,
+            throttles.QuickPayThrottle,
+            throttles.SepaDocumentThrottle,
+            throttles.CancelDirectDebitThrottle,
+            throttles.PaymentReceiptThrottle,
+            throttles.ReturnRequestThrottle,
+            throttles.ContractProcedureThrottle,
+            throttles.ContractTerminationProcedureThrottle,
+            throttles.ContractChangeProcedureThrottle,
+            throttles.PersonInvoicesThrottle,
+            throttles.PersonContractsThrottle,
+            throttles.IbanUpdateThrottle,
+            throttles.InvoicePaidThrottle,
+            throttles.CreateReadingThrottle,
+        ]
+        for throttle_class in dedicated:
+            with self.subTest(throttle=throttle_class.__name__):
+                throttle = throttle_class()
+                self.assertEqual(throttle.rate, "150/min")
+                self.assertEqual((throttle.num_requests, throttle.duration), (150, 60))
+        # Cada endpoint manté el seu comptador
+        scopes = [throttle_class.scope for throttle_class in dedicated]
+        self.assertEqual(len(scopes), len(set(scopes)))
+
+    def test_general_throttle_keeps_its_rate(self):
+        from ov.throttles import OVGeneralThrottle
+
+        self.assertEqual(OVGeneralThrottle().rate, settings.OV_GENERAL_THROTTLE_RATE)

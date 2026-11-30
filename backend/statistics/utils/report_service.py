@@ -3005,6 +3005,9 @@ def generate_pending_invoices_values_report(request, black_fill=None, white_bold
 """
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar els reports per client: si existeix report_service_personalized,
 # s'usen les seves funcions en lloc de les d'aquest mòdul.
 try:

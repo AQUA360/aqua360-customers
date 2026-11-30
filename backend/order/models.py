@@ -53,6 +53,7 @@ class Operator(models.Model):
     email = models.EmailField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     is_team = models.BooleanField(default=False)
+    is_supervisor = models.BooleanField(default=False)
     description = models.JSONField(null=True, blank=True)
     
     app_user = models.ForeignKey(ReadingOperator, on_delete=models.SET_NULL, null=True, blank=True)

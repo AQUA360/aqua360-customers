@@ -108,6 +108,9 @@ const updateDescription = (val) => {
 };
 
 const locationTypeRadio = ref('SP');
+// La sol·licitud d'escomesa de l'ordre nova no té adreça: sense triar-ne una,
+// l'ordre no es pot enviar al GMAO.
+const connectionRequestWithoutAddress = ref(false);
 
 // Suppress the locationTypeRadio watch when restoring state from loaded order data
 const suppressLocationWatch = ref(false);
@@ -267,6 +270,9 @@ const getData = async () => {
       try {
         const connectionRequest = await $ConnectionRequestApiService.getDetail(props.connection_request_id);
         suppressLocationWatch.value = true;
+        // Amb «Sense adreça» o «Només coordenades» l'ordre no porta escomesa:
+        // només compta el carrer de la sol·licitud, tant si en té com si no.
+        connectionRequestWithoutAddress.value = !connectionRequest?.address_street;
         if (connectionRequest?.connection) {
           selectedConnection.value = connectionRequest.connection;
           locationTypeRadio.value = 'C';
@@ -899,6 +905,17 @@ const onIdLostFocus = async () => {
             <input type="radio" v-model="locationTypeRadio" value="N" /> {{ t('address_block.no_address') }}
           </label>
         </div>
+        <p v-if="connectionRequestWithoutAddress && ['N', 'G'].includes(locationTypeRadio)"
+          class="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
+          <strong>{{ t('order_block.connection_request_without_address') }}</strong>
+          {{ t('order_block.connection_request_without_address_hint', {
+            location: t('address_block.location'),
+            address: t('address_block.address'),
+            supply_point: t('supply_point'),
+            connection: t('connection'),
+            contract: t('contract'),
+          }) }}
+        </p>
       </div>
 
       <div v-if="selectedType && locationTypeRadio == 'A'" class="row grid grid-cols-1 md:grid-cols-2 gap-3">

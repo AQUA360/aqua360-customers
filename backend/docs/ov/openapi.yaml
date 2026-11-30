@@ -465,7 +465,7 @@ paths:
         Si varias personas comparten token (datos heredados), se devuelve la
         que tiene más contactos y, a
         igualdad, la de menor `id`. Responde `400` si falta el DNI y `404` si
-        no se encuentra la persona. El endpoint está limitado a 35
+        no se encuentra la persona. El endpoint está limitado a 150
         peticiones por minuto y cuenta.
       operationId: getPersonData
       security:
@@ -563,7 +563,7 @@ paths:
 
         Responde `400` si falta el DNI, si una fecha no tiene formato
         `YYYY-MM-DD` o si `date_from` es posterior a `date_to`. Un DNI sin
-        facturas devuelve `results` vacío. El endpoint está limitado a 35
+        facturas devuelve `results` vacío. El endpoint está limitado a 150
         peticiones por minuto y cuenta.
 
         Solo lo puede llamar la cuenta de servicio de la OV (usuarios del
@@ -691,7 +691,7 @@ paths:
 
         Responde `400` si falta el DNI, si `role` o `related_now` no tienen
         un valor admitido o si la página no existe. Un DNI sin contratos
-        devuelve `results` vacío. El endpoint está limitado a 35 peticiones
+        devuelve `results` vacío. El endpoint está limitado a 150 peticiones
         por minuto y cuenta.
 
         Solo lo puede llamar la cuenta de servicio de la OV (usuarios del
@@ -784,12 +784,36 @@ paths:
         tras la devolución, la factura queda `Confirmada` o `Vencida` (ver
         `InvoiceIsReturned`).
 
+        `date_from` y `date_to` (opcionales, formato `YYYY-MM-DD`) filtran por
+        la fecha de factura (`issue_date`, ambos inclusive), con el mismo
+        criterio que `GET /ov/person-invoices/`. Sin ninguno de los dos se
+        devuelve todo el historial del contrato.
+
+        `400` si falta el `contract_token`, si una fecha no tiene formato
+        `YYYY-MM-DD` o si `date_from` es posterior a `date_to`.
+
         `404` si el `contract_token` no corresponde a ningún contrato.
       operationId: listInvoices
       security:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - name: date_from
+          in: query
+          required: false
+          description: Fecha de factura (`issue_date`) mínima, inclusiva.
+          schema:
+            type: string
+            format: date
+          example: "2026-01-01"
+        - name: date_to
+          in: query
+          required: false
+          description: Fecha de factura (`issue_date`) máxima, inclusiva.
+          schema:
+            type: string
+            format: date
+          example: "2026-12-31"
       responses:
         "200":
           description: Lista de facturas
@@ -2868,7 +2892,8 @@ paths:
           copian las variables traspasables del contrato actual.
         - **No** se recogen lecturas ni se bloquea por deuda pendiente.
         - Los datos bancarios de `incoming` solo son obligatorios si la forma
-          de pago es domiciliación (`DIRECT_DEBIT`).
+          de pago es domiciliación (`DIRECT_DEBIT`); el SWIFT/BIC solo si no
+          se puede deducir del IBAN.
         - Los errores de validación se devuelven anidados por bloque
           (`outgoing` / `incoming`).
         - Cualquier error deshace todos los registros; las peticiones
@@ -4759,7 +4784,8 @@ components:
           type: string
           nullable: true
           maxLength: 11
-          description: SWIFT/BIC de la cuenta. Obligatorio si `payment_type_token` es `DIRECT_DEBIT`
+          description: >-
+            SWIFT/BIC de la cuenta. Opcional: si no se envía, se deduce del IBAN (registro oficial para los IBAN españoles). Con `DIRECT_DEBIT` solo es obligatorio cuando no se puede deducir.
         language:
           type: string
           nullable: true
@@ -5085,7 +5111,8 @@ components:
           type: string
           nullable: true
           maxLength: 11
-          description: Obligatorio si la forma de pago es `DIRECT_DEBIT`
+          description: >-
+            SWIFT/BIC de la cuenta. Opcional: si no se envía, se deduce del IBAN (registro oficial para los IBAN españoles). Con `DIRECT_DEBIT` solo es obligatorio cuando no se puede deducir.
         language:
           type: string
           nullable: true

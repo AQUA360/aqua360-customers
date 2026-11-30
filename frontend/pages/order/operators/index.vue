@@ -223,7 +223,12 @@ const tableColumns = computed(() => [
       </template>
 
       <template #cell-name="{ item }">
-        <span :title="item.name">{{ item.name }}</span>
+        <span :title="item.name">
+          {{ item.name }}
+          <span v-if="item.is_supervisor" class="text-slate-500 font-normal">
+            · {{ $t('order_block.is_supervisor') }}
+          </span>
+        </span>
       </template>
       <template #cell-surname="{ item }">
         <span :title="item.surname">{{ item.surname }}</span>
