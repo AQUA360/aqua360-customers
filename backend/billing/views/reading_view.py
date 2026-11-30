@@ -40,6 +40,7 @@ from billing.utils.reading_service import (
     READING_ESTIMATE_PERIOD_SAME_PERIOD_PREVIOUS_YEAR,
     READING_ESTIMATE_STATISTIC_CHOICES,
     READING_ESTIMATE_STATISTIC_MEAN,
+    find_previous_good_reading,
     modify_existing_readings,
     recalculate_estimated_readings,
 )
@@ -530,6 +531,43 @@ class ReadingViewSet(viewsets.ModelViewSet):
     )
     return Response(export_job_response(job), status=status.HTTP_202_ACCEPTED)
     
+  @action(detail=False, methods=['get'], url_path='previous-reading')
+  def get_previous_reading(self, request):
+    """
+    Previous good reading of a supply point before a date, for the reading
+    modification screen when the previous reading is not among the loaded ones.
+    Same contract first and, if it has none, any contract (change of ownership).
+    """
+    contract_id = request.query_params.get('contract_id') or None
+    supply_point_id = request.query_params.get('supply_point_id') or None
+    reading_date = request.query_params.get('reading_date') or None
+    meter_id = request.query_params.get('meter_id') or None
+    is_close = str(request.query_params.get('is_close', '')).lower() in ('1', 'true')
+    exclude_ids = []
+    for value in (request.query_params.get('exclude_ids') or '').split(','):
+      value = value.strip()
+      if value.lstrip('-').isdigit() and int(value) > 0:
+        exclude_ids.append(int(value))
+
+    if not supply_point_id or not reading_date:
+      return Response({
+        'error': 'supply_point_id and reading_date are required',
+        'status': 'error'
+      }, status=status.HTTP_400_BAD_REQUEST)
+
+    reading = find_previous_good_reading(
+      supply_point_id,
+      reading_date,
+      contract_id=contract_id,
+      meter_id=meter_id,
+      exclude_ids=exclude_ids,
+      is_close=is_close,
+    )
+    return Response({
+      'reading': ReadingSerializer(reading).data if reading else None,
+      'status': 'ok'
+    })
+
   @action(detail=False, methods=['post'], url_path='get-modification-data')
   def get_modification_data(self, request):
     contract_id = request.data.get('contract_id', None)
@@ -549,12 +587,30 @@ class ReadingViewSet(viewsets.ModelViewSet):
     mod_contract = Contract.objects.get(id=contract_id)
     mod_supply_point = SupplyPoint.objects.get(id=supply_point_id)
     
-    readings = Reading.objects.filter(
+    # The 15 newest GOOD readings plus every control reading of the same period.
+    # Counting control readings in the 15 left good readings (and their previous
+    # reading) out of the screen, so it saved them without a previous reading.
+    reading_ordering = ('-reading_date', '-created_at')
+    base_readings = Reading.objects.filter(
       contract__id=contract_id, supply_point__id=supply_point_id,
-      # is_control=False, 
       is_active=True
-      ).order_by('-reading_date', '-created_at')[:15]
-    
+      )
+    good_readings = list(
+      base_readings.filter(is_control=False)
+      .order_by(*reading_ordering)
+      .values_list('id', 'reading_date')[:15]
+    )
+    if good_readings:
+      good_ids = [reading_id for reading_id, _date in good_readings]
+      good_dates = [reading_date for _id, reading_date in good_readings if reading_date]
+      readings_q = Q(id__in=good_ids)
+      if good_dates:
+        readings_q |= Q(is_control=True, reading_date__gte=min(good_dates))
+      readings = base_readings.filter(readings_q).order_by(*reading_ordering)
+    else:
+      fallback_ids = list(base_readings.order_by(*reading_ordering).values_list('id', flat=True)[:15])
+      readings = base_readings.filter(id__in=fallback_ids).order_by(*reading_ordering)
+
     serialized_readings = ReadingSerializer(readings, many=True).data
     meters = Meter.objects.filter(
       Q(id__in=readings.values_list('meter', flat=True)) |
@@ -644,7 +700,7 @@ class ReadingViewSet(viewsets.ModelViewSet):
         supply_point__id=supply_point_id,
       ).distinct()
       latest_termination_reading = termination_readings.order_by('-reading_date').first()
-      latest_reading = readings.first()  # already ordered by -reading_date and sliced
+      latest_reading = readings.first()  # already ordered by -reading_date
       if latest_termination_reading and latest_reading and latest_termination_reading.id == latest_reading.id:
         termination_reading = latest_termination_reading.id
       

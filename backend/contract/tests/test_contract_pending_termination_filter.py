@@ -57,9 +57,17 @@ class ContractPendingTerminationFilterTest(TestCase):
         expected = {self.with_cancelled.id, self.with_completed.id, self.without_request.id}
         self.assertEqual(self._ids({'pending_termination': 'false'}), expected)
 
-    def test_combined_with_status_filter(self):
+    def test_combined_with_status_filter_adds_pending(self):
+        # Amb estats marcats, els pendents de baixa s'hi sumen: no restringeixen els estats.
         ids = self._ids({'pending_termination': 'true', 'status': str(self.terminated.id)})
-        self.assertEqual(ids, set())
+        self.assertEqual(ids, {self.with_completed.id, self.with_pending.id})
+
+    def test_combined_with_all_statuses_keeps_them_all(self):
+        statuses = f'{self.active.id},{self.terminated.id}'
+        self.assertEqual(
+            self._ids({'pending_termination': 'true', 'status': statuses}),
+            self._ids({'status': statuses}),
+        )
 
     def test_empty_or_invalid_value_does_not_filter(self):
         all_ids = self._ids({})

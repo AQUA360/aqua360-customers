@@ -13,6 +13,7 @@ def _order_item(order):
         'type': order.type.name if order.type else None,
         'created_at': order.created_at,
         'created_by': order.created_by.username if order.created_by else None,
+        'external_url': order.external_url,
     }
 
 

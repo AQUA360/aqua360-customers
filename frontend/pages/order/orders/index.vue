@@ -773,6 +773,7 @@ watch(() => route.query, () => {
               <div class="flex justify-between items-center">
                 <span class="text-sky-500 font-semibold">
                   <abbr :title="item.id" class="no-underline">{{ item.token }}</abbr>
+                  <AtomsOrderExternalLink :url="item.external_url" class="ml-2" />
                 </span>
                 <AtomsColorBadge :value="item.status?.name || item.status?.token" :color="item.status?.color" />
               </div>
@@ -855,6 +856,7 @@ watch(() => route.query, () => {
           <button class="group flex justify-between w-full items-center text-sky-500 text-nowrap text-left"
             @click="showDetail(item.id);">
             <abbr :title="item.id" class="no-underline">{{ item.token }}</abbr>
+            <AtomsOrderExternalLink :url="item.external_url" class="ml-2" />
           </button>
         </template>
 

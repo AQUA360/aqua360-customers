@@ -93,6 +93,7 @@ onMounted(async () => {
                     {{ order.token }}
                   </span>
                 </button>
+                <AtomsOrderExternalLink :url="order.external_url" />
               </div>
               <div>{{ order.type.name }}</div>
               <div>{{ formatDate(order.created_at) }}</div>

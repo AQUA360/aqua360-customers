@@ -8,6 +8,7 @@ from billing.models import Reading
 from got.serializers import ConnectionGotSerializer
 from got.models import OrderForm
 from order.models import Order
+from order.utils.order_address import order_has_address
 
 logger = logging.getLogger(__name__)
 
@@ -284,6 +285,14 @@ def publish_order_created(order: Order):
     Args:
         order: Instància del model Order
     """
+    # Les ordres que no passen pel formulari (reclamacions, altes...) no es
+    # validen en crear-les: una ordre sense adreça no s'envia al GMAO.
+    if not order_has_address(order):
+        logger.error(
+            "No s'envia l'ordre %s al GMAO: no té cap adreça", order.pk
+        )
+        return
+
     # Resolve customer details (fallback to connection_request person)
     customer_name = None
     customer_email = None

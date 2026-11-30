@@ -45,6 +45,8 @@ def lecturapp_auth_required(view_func):
             if operator and operator.is_active:
                 # Add the authenticated operator to the request
                 request.lecturapp_operator = operator
+                # Token de la sessió (per exemple, per mantenir-la en canviar la contrasenya)
+                request.lecturapp_token = token
                 return view_func(*args, **kwargs)
         
         # Authentication failed

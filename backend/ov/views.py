@@ -34,6 +34,7 @@ from billing.utils.biller_period_service import current_and_next_cycles
 from billing.utils.direct_debit_cancel_service import move_direct_debit_invoices
 from billing.utils.remittance_mark_service import in_pending_remittance
 from billing.views.invoice_pdf_view import generate_report_invoice_pdf
+from coredata.utils.iban_validator_utils import resolve_account_bic
 from coredata.utils.pdf_utils import merge_pdfs
 from coredata.models import (
     Address,
@@ -96,6 +97,8 @@ from ov.invoice_returns import annotate_ov_returns
 from ov.blocked_dni import OVBlockedDniQueryMixin
 from ov.serializers import (
     BASE64_TOO_LARGE_CODE,
+    PROCEDURE_BANK_FIELDS,
+    procedure_direct_debit_errors,
     SEPA_SIGNED_DEFAULT_FILENAME,
     base64_max_length,
     _normalize_person_dni,
@@ -157,12 +160,14 @@ from ov.throttles import (
     DniEnumerationThrottle,
     IbanUpdateThrottle,
     InvoicePaidThrottle,
+    CancelDirectDebitThrottle,
     PaymentReceiptThrottle,
     PersonContractsThrottle,
     PersonDataThrottle,
     PersonInvoicesThrottle,
     QuickPayThrottle,
     ReturnRequestThrottle,
+    SepaDocumentThrottle,
 )
 
 logger = logging.getLogger(__name__)
@@ -331,6 +336,14 @@ class BillingDataOVUpdateIBANView(APIView):
 
 
 class BillingContractInvoicesOVView(APIView):
+    """GET /ov/invoices/?contract_token=<token>[&date_from=YYYY-MM-DD][&date_to=YYYY-MM-DD]
+
+    Factures del contracte, sense prefactures ni factures amb data futura.
+    `date_from` i `date_to` filtren per `issue_date`, tots dos opcionals i
+    inclusius, amb la mateixa validació que `/ov/person-invoices/`; sense
+    cap dels dos es retorna tot l'historial, com abans.
+    """
+
     permission_classes = [IsAuthenticated, IsOVUser]
     throttle_classes = [OVGeneralThrottle]
     queryset = Contract.objects.all()
@@ -343,6 +356,21 @@ class BillingContractInvoicesOVView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        date_from_raw = request.query_params.get("date_from")
+        date_to_raw = request.query_params.get("date_to")
+        date_from = _parse_ov_iso_date(date_from_raw)
+        date_to = _parse_ov_iso_date(date_to_raw)
+        if (date_from_raw and not date_from) or (date_to_raw and not date_to):
+            return Response(
+                {"error": "Invalid date format (expected YYYY-MM-DD)"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if date_from and date_to and date_from > date_to:
+            return Response(
+                {"error": "date_from must be before or equal to date_to"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         contract = self.queryset.filter(token=contract_token).first()
         if not contract:
             return Response(
@@ -350,13 +378,16 @@ class BillingContractInvoicesOVView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        invoices = annotate_ov_returns(
-            exclude_future_invoices(
-                Invoice.objects.filter(contract=contract)
-                .exclude(status__token="1")  # excluïm les factures de pre-factura
-                .select_related("status", "contract", "payment_type")
-            )
+        invoices = exclude_future_invoices(
+            Invoice.objects.filter(contract=contract)
+            .exclude(status__token="1")  # excluïm les factures de pre-factura
+            .select_related("status", "contract", "payment_type")
         )
+        if date_from:
+            invoices = invoices.filter(issue_date__gte=date_from)
+        if date_to:
+            invoices = invoices.filter(issue_date__lte=date_to)
+        invoices = annotate_ov_returns(invoices)
 
         serializer = BillingContractInvoicesOVSerializer(invoices, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -1328,6 +1359,39 @@ class BillingPeriodsOVView(APIView):
         return Response(serializer.data)
 
 
+# Tipus de pagament als quals es pot passar en cancel·lar la domiciliació des de l'OV. Es poden
+# canviar amb el ConfigProject `ov_cancel_direct_debit_payment_types` (tokens separats per comes).
+CANCEL_DIRECT_DEBIT_DEFAULT_PAYMENT_TYPES = ("BANK_TRANSFER", "BARCODE")
+
+
+def _cancel_direct_debit_payment_types():
+    configured = _config_project_value("ov_cancel_direct_debit_payment_types")
+    if not configured:
+        return set(CANCEL_DIRECT_DEBIT_DEFAULT_PAYMENT_TYPES)
+    return {token.strip() for token in configured.split(",") if token.strip()}
+
+
+def _sepa_holder_dni_ok(contract, raw_dni):
+    """Segon factor del mandat i de la domiciliació: el DNI del titular (o del titular del
+    compte) ha de coincidir amb el del contracte.
+
+    Si s'envia, ha de coincidir sempre. Si no s'envia, només es rebutja quan el ConfigProject
+    `ov_sepa_require_holder_dni` està activat (1/true): així l'OV es pot actualitzar abans
+    d'exigir-ho.
+    """
+    dni = _normalize_person_dni(raw_dni) if raw_dni else None
+    if not dni:
+        required = str(_config_project_value("ov_sepa_require_holder_dni", "") or "").strip().lower()
+        return required not in ("1", "true", "yes", "si", "sí")
+    owners = []
+    if contract.holder:
+        owners.append(contract.holder.token)
+    payment = contract.payment
+    if payment and payment.IBAN and getattr(payment.IBAN, "person", None):
+        owners.append(payment.IBAN.person.token)
+    return any(_normalize_person_dni(owner) == dni for owner in owners if owner)
+
+
 def _archive_sepa_mandate(general_payment, file_obj, filename):
     """Desa el mandat SEPA signat al gestor documental i el deixa com a mandat
     de la forma de pagament (`GeneralPaymentSepaDocument`), substituint el que
@@ -1379,7 +1443,7 @@ class SepaDocumentUploadView(APIView):
     """
 
     permission_classes = [IsAuthenticated, IsOVUser]
-    throttle_classes = [OVGeneralThrottle]
+    throttle_classes = [SepaDocumentThrottle]
     parser_classes = [MultiPartParser, FormParser]
 
     @staticmethod
@@ -1398,6 +1462,12 @@ class SepaDocumentUploadView(APIView):
         serializer = SepaDocumentUploadSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        if not _sepa_holder_dni_ok(contract, serializer.validated_data.get("holder_dni")):
+            # Mateixa resposta que un contracte inexistent: no serveix per provar combinacions
+            return Response(
+                {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
+            )
 
         uploaded_iban = serializer.validated_data["iban"]
         uploaded_file = serializer.validated_data["sepa"]
@@ -1444,11 +1514,13 @@ class SepaDocumentDownloadView(APIView):
     """
 
     permission_classes = [IsAuthenticated, IsOVUser]
-    throttle_classes = [OVGeneralThrottle]
+    throttle_classes = [SepaDocumentThrottle]
 
     def get(self, request, contract_token):
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not _sepa_holder_dni_ok(
+            contract, request.query_params.get("holder_dni")
+        ):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1503,7 +1575,7 @@ class CancelDirectDebitView(APIView):
     """
 
     permission_classes = [IsAuthenticated, IsOVUser]
-    throttle_classes = [OVGeneralThrottle]
+    throttle_classes = [CancelDirectDebitThrottle]
 
     def post(self, request, contract_token):
         contract = Contract.objects.filter(token=contract_token).first()
@@ -1516,6 +1588,11 @@ class CancelDirectDebitView(APIView):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+        if not _sepa_holder_dni_ok(contract, serializer.validated_data.get("holder_dni")):
+            return Response(
+                {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
+            )
+
         if not contract.payment:
             return Response(
                 {"error": "Contract has no payment method"},
@@ -1524,6 +1601,11 @@ class CancelDirectDebitView(APIView):
 
         requested_payment_type = serializer.validated_data.get("new_payment_type")
         if requested_payment_type:
+            if requested_payment_type not in _cancel_direct_debit_payment_types():
+                return Response(
+                    {"error": "Invalid payment type token"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             target_payment_type = PaymentType.objects.filter(
                 token=requested_payment_type
             ).first()
@@ -3156,12 +3238,6 @@ class InvoiceReturnRequestOVView(APIView):
 
 
 CONTRACT_PROCEDURE_CLOSED_STATUS_TOKENS = ("-1", "3")
-CONTRACT_PROCEDURE_REQUIRED_PAYMENT_FIELDS = (
-    "iban",
-    "iban_holder_name",
-    "iban_holder_dni",
-    "iban_holder_swift",
-)
 
 
 def _generate_contract_request_token(is_change_of_name=False):
@@ -3245,11 +3321,17 @@ def _create_procedure_payment(holder, payment_type, bank_fields):
     transacció del tràmit. Retorna `(person_bank, general_payment)`."""
     person_bank = None
     if any(bank_fields.values()):
+        iban = bank_fields["iban"] or None
+        # El SWIFT/BIC és opcional a l'OV: si no s'envia, es dedueix de l'IBAN
+        # perquè la sol·licitud es pugui finalitzar al back office.
+        swift = bank_fields["iban_holder_swift"] or (
+            resolve_account_bic(iban) if iban else None
+        )
         person_bank = PersonBank.objects.create(
             token=check_token_exists(generate_token(PersonBank), PersonBank),
             person=holder,
-            iban=bank_fields["iban"] or None,
-            swift=bank_fields["iban_holder_swift"] or None,
+            iban=iban,
+            swift=swift,
             name=bank_fields["iban_holder_name"] or None,
             dni=bank_fields["iban_holder_dni"] or None,
             is_default=True,
@@ -3486,11 +3568,7 @@ class ContractProcedureOVView(APIView):
             )
 
         if payment_type.token == "DIRECT_DEBIT":
-            missing = {
-                field: "This field is required for direct debit."
-                for field in CONTRACT_PROCEDURE_REQUIRED_PAYMENT_FIELDS
-                if not data.get(field)
-            }
+            missing = procedure_direct_debit_errors(data)
             if missing:
                 return Response(
                     {"error": missing}, status=status.HTTP_400_BAD_REQUEST
@@ -3538,7 +3616,7 @@ class ContractProcedureOVView(APIView):
 
         bank_fields = {
             field: data.get(field)
-            for field in CONTRACT_PROCEDURE_REQUIRED_PAYMENT_FIELDS
+            for field in PROCEDURE_BANK_FIELDS
         }
 
         with transaction.atomic():
@@ -4187,7 +4265,7 @@ class ContractChangeProcedureOVView(APIView):
                 incoming["payment_type"],
                 {
                     field: incoming.get(field)
-                    for field in CONTRACT_PROCEDURE_REQUIRED_PAYMENT_FIELDS
+                    for field in PROCEDURE_BANK_FIELDS
                 },
             )
 

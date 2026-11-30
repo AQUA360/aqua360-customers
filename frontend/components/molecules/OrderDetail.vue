@@ -90,6 +90,12 @@ onMounted(async () => {
       </div>
       <div role="row" class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <FieldDetail :label='$t("common.code")' :value=localData.token />
+        <FieldDetail v-if="localData.external_url" :label='$t("order_block.external_url")' :value="localData.external_url" class="items-center">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="truncate">{{ localData.external_url }}</span>
+            <AtomsOrderExternalLink :url="localData.external_url" />
+          </div>
+        </FieldDetail>
         <FieldDetail :label='$t("common.status")' :value="localData.status?.name || localData.token" class="items-center">
           <div class="flex items-center gap-2">
             <AtomsColorBadge :color="localData.status?.color" :value="localData.status?.name"></AtomsColorBadge>
