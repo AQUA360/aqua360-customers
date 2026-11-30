@@ -38,6 +38,9 @@ const selectedNewUseType = ref(null);
 const selectedContractType = ref(null);
 const approveUseTypeChange = ref(false);
 const useTypeChangeDocument = ref(null);
+// Fitxer ja pujat en un intent de desat anterior: si el desat del contracte falla i es
+// torna a guardar, no es torna a pujar (el backend en crearia un duplicat).
+const uploadedUseTypeChangeDocument = ref(null);
 const selectedUseTypeChangeDocType = ref('');
 const docTypes = ref([]);
 const loadingDocTypes = ref(false);
@@ -412,6 +415,8 @@ const save = async () => {
 
     // S'espera que el desat acabi abans de sortir: si falla, l'usuari es queda a la
     // pantalla amb els canvis (el gestor de l'API ja mostra el missatge d'error).
+    // Mentre desa, el formulari queda bloquejat: un canvi fet durant la petició no s'enviaria.
+    closeAllRegions();
     saving.value = true;
     await emitChange();
     toast.success(t('common.saved_successfully'));
@@ -497,7 +502,7 @@ const downloadCommunicationPdf = async () => {
 
 const emitChange = async () => {
 
-  if (approveUseTypeChange.value && useTypeChangeDocument.value && isUseTypeDifferentFromContract.value && selectedUseTypeChangeDocType.value) {
+  if (approveUseTypeChange.value && useTypeChangeDocument.value && useTypeChangeDocument.value !== uploadedUseTypeChangeDocument.value && isUseTypeDifferentFromContract.value && selectedUseTypeChangeDocType.value) {
     try {
       let document_save_data = {
         id: contract.value.id,
@@ -508,6 +513,7 @@ const emitChange = async () => {
       }
       let response = await $ContractApiService.saveFile(document_save_data);
       if (response) {
+        uploadedUseTypeChangeDocument.value = useTypeChangeDocument.value;
         toast.success(t('common.document_saved'));
       } else {
         toast.error(t('common.error_saving'));
@@ -580,6 +586,7 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
     </div>
     <AtomsAppLoading v-else-if="loading" :text="`${$t('common.loading')}...`" />
     <template v-else>
+    <fieldset :disabled="saving" class="min-w-0 border-0 p-0 m-0">
     <div class="grid grid-cols-3 gap-3">
       <div v-if="useMultipleCompanies" class="mb-4 col-span-3">
         <label for="contractPriceRatesCompany" class="flex text-sm font-medium text-gray-700 mb-3 gap-2">
@@ -848,7 +855,7 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
                     {{ $t('common.usage_type') }}
                   </label>
                   <v-select id="newUseType" class="custom-select" v-model="selectedNewUseType" :options="useTypeOptions"
-                    label="name" :placeholder="$t('common.no_usage_type')" :disabled="isLoadingUseType"
+                    label="name" :placeholder="$t('common.no_usage_type')" :disabled="isLoadingUseType || saving"
                     :clearable="false" append-to-body />
                 </div>
                 <div class="flex-1 min-w-0">
@@ -857,7 +864,7 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
                   </label>
                   <v-select id="newContractType" class="custom-select" v-model="selectedContractType"
                     :options="contractTypeOptions" label="name" :placeholder="$t('common.select')"
-                    :disabled="isLoadingContractRequestType" :clearable="false" append-to-body />
+                    :disabled="isLoadingContractRequestType || saving" :clearable="false" append-to-body />
                 </div>
                 <div>
                   <button type="button"
@@ -909,6 +916,7 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
       </div>
 
     </div>
+    </fieldset>
     <div class="flex flex-row-reverse mt-4 h-fit">
       <button @click="save" class="button-primary disabled:opacity-60 disabled:cursor-not-allowed" :disabled="saving">
         <Icon :name="saving ? 'fa6-solid:spinner' : 'fa6-solid:floppy-disk'" :class="{ 'animate-spin': saving }" />&nbsp;
