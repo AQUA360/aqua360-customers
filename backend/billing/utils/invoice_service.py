@@ -3696,6 +3696,9 @@ def generate_serie_final(serie_token, date_str, invoice_type=None, exclude_statu
         return f"{prefix}/{next_num:06d}"
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix generate_serie_final_personalized,
 # s'usa la seva generate_serie_final en lloc de la d'aquest mòdul.
 try:
@@ -3706,6 +3709,9 @@ except ImportError:
     pass
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix budget_to_invoice_personalized, s'usa
 # la seva personalize_budget_to_invoice_data en lloc de la d'aquest modul (no-op).
 try:
@@ -3715,6 +3721,9 @@ try:
 except ImportError:
     pass
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix generate_budget_serie_final_personalized,
 # s'usa la seva generate_budget_serie_final en lloc de la lògica per defecte per a pressupostos.
 generate_budget_serie_final = None

@@ -45,6 +45,9 @@ def generate_mandate_id(general_payment, mandate_token, overwrite = None):
     return mandate_id
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix generate_mandate_id_personalized,
 # s'usa la seva generate_mandate_id en lloc de la d'aquest mòdul.
 try:
