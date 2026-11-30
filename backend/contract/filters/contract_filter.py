@@ -136,7 +136,7 @@ class ContractFilter(filters.FilterSet):
         normalized = str(value).lower()
         if normalized in ("true", "1"):
             # Amb estats marcats, els pendents de baixa s'hi sumen (ho resol filter_status).
-            if self.data.get('status'):
+            if self.form.cleaned_data.get('status'):
                 return queryset
             return filter_contract_queryset_by_pending_termination(queryset, True)
         if normalized in ("false", "0"):
@@ -144,7 +144,8 @@ class ContractFilter(filters.FilterSet):
         return queryset
 
     def _pending_termination_added(self):
-        return str(self.data.get('pending_termination') or '').lower() in ("true", "1")
+        # Mateix valor netejat pel formulari que rep filter_pending_termination.
+        return str(self.form.cleaned_data.get('pending_termination') or '').lower() in ("true", "1")
 
     def search_token(self, queryset, name, value):
         if value:
