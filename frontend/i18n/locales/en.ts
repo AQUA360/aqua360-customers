@@ -3160,6 +3160,8 @@ export default {
     only_coordinates: 'Coordinates only',
     only_coordinates_hint: 'Pick the location on the map. The order will not be linked to any contract, supply point or address.',
     only_coordinates_required: 'Latitude and longitude are required',
+    connection_request_without_address: 'This connection request has no address, so the order will be created without one.',
+    connection_request_without_address_hint: 'If it has to be sent to the GMAO, under «{location}» choose «{address}», «{supply_point}», «{connection}» or «{contract}» and select one that has an address.',
     update_connection_geolocation: 'Update connection point geolocation',
     description: 'Description',
     description_placeholder: 'Add additional details here...',
