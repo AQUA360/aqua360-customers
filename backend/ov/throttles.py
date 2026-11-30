@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.core.cache import caches
 from rest_framework.throttling import SimpleRateThrottle
 
 
@@ -26,6 +28,9 @@ class DniEnumerationThrottle(SimpleRateThrottle):
 
     scope = "ov_contracts_dni"
     rate = "10/min"
+    # Cache pròpia dels límits de l'OV: compartida entre processos si hi ha
+    # OV_THROTTLE_REDIS_URL (veure settings), en memòria per procés si no.
+    cache = caches["throttle"] if "throttle" in settings.CACHES else caches["default"]
 
     def get_cache_key(self, request, view):
         user = getattr(request, "user", None)
@@ -187,4 +192,28 @@ class InvoicePaidThrottle(DniEnumerationThrottle):
     """
 
     scope = "ov_invoice_paid"
+    rate = "35/min"
+
+
+class OVGeneralThrottle(DniEnumerationThrottle):
+    """
+    Límit general (per compte OV) per als endpoints que no en tenen un de propi: consultes
+    per token de contracte o de factura, diccionaris, descàrregues. Evita l'enumeració i la
+    força bruta en els que abans no tenien cap límit. La taxa és de tot el compte compartit
+    de l'OV, per això és generosa; es pot ajustar amb OV_GENERAL_THROTTLE_RATE.
+    """
+
+    scope = "ov_general"
+
+    def __init__(self):
+        self.rate = getattr(settings, "OV_GENERAL_THROTTLE_RATE", "600/min")
+        super().__init__()
+
+
+class CreateReadingThrottle(DniEnumerationThrottle):
+    """
+    Límit per a `POST /ov/readings/` (crea lectures que acaben a la facturació). Marge propi.
+    """
+
+    scope = "ov_create_reading"
     rate = "35/min"
