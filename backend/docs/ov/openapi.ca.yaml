@@ -53,6 +53,7 @@ info:
     | `/ov/dictionary/payment-types/` | GET | Diccionari de formes de pagament (`token`, `name`) |
     | `/ov/dictionary/invoice-statuses/` | GET | Diccionari d'estats de factura (`token`, `name`) |
     | `/ov/dictionary/contract-request-types/` | GET | Diccionari de tipus de sol·licitud de contracte actius amb les seves tarifes i el preu de contractació i de canvi de nom |
+    | `/ov/dictionary/contract-termination-types/` | GET | Diccionari de tipus de baixa (`token`, `name`, `is_default`), el `reason_token` de la baixa i del canvi de nom |
     | `/ov/dictionary/procedure-tariffs/` | GET | Diccionari de tarifes actives de tràmits amb preu fix o taula per calibre/consum |
     | `/ov/properties/` | GET | Autocompletat de propietats per adreça (resultats paginats) |
     | `/ov/addresses/` | GET | Autocompletat d'adreces de punts de subministrament amb escala, pis i porta (resultats paginats) |
@@ -2864,8 +2865,11 @@ paths:
         - La sol·licitud es crea amb l'estat per defecte (esborrany). El tipus de
           baixa (el "Motiu" de la plataforma de gestió) és l'indicat a
           `reason_token`, sense restricció per tipus (també admet els de
-          canvi de nom); és obligatori (l'endpoint no aplica cap tipus per
-          defecte si falta). La data de sol·licitud és la de recepció.
+          canvi de nom; els tipus són a
+          `/ov/dictionary/contract-termination-types/`). És opcional: si s'omet,
+          és nul o és buit, s'usa el tipus de baixa per defecte (el marcat amb
+          `is_default` al diccionari). La data de sol·licitud és la de
+          recepció.
         - **No** es recullen lectures, fotos, estimacions, dates ni dades de
           contacte: la lectura de tall la registra el personal de camp.
           Qualsevol camp addicional del cos s'ignora.
@@ -2946,7 +2950,7 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
-          description: No s'ha pogut crear la sol·licitud (estat o tipus de baixa per defecte no configurat)
+          description: No s'ha pogut crear la sol·licitud (estat per defecte no configurat, o `reason_token` omès sense cap tipus de baixa per defecte configurat)
           content:
             application/json:
               schema:
@@ -3517,6 +3521,42 @@ paths:
                   name: Pagada
                 - token: "-1"
                   name: Vencida
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /ov/dictionary/contract-termination-types/:
+    get:
+      tags:
+        - Diccionaris
+      summary: Tipus de baixa disponibles
+      description: |
+        Retorna els tipus de baixa amb token (el «Motiu» de la plataforma de
+        gestió), ordenats per la seva `position` de presentació. El `token` és
+        el que accepten `reason_token` a `/ov/procedures/contract-termination/`
+        i `outgoing.reason_token` a `/ov/procedures/contract-change/`.
+        `is_default` només és `true` al tipus que s'aplica a una baixa sense
+        `reason_token`; pot no haver-n'hi cap.
+      operationId: listContractTerminationTypesDictionary
+      security:
+        - tokenAuth: []
+      responses:
+        "200":
+          description: Tipus de baixa ordenats per `position`
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ContractTerminationTypeDictionaryItem"
+              example:
+                - token: "1"
+                  name: Petición del cliente
+                  is_default: true
+                - token: "2"
+                  name: Baja de oficio
+                  is_default: false
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -5099,7 +5139,6 @@ components:
       required:
         - contract_token
         - holder_dni
-        - reason_token
       properties:
         contract_token:
           type: string
@@ -5120,7 +5159,11 @@ components:
         reason_token:
           type: string
           maxLength: 255
-          description: Token del tipus de baixa (el «Motiu» de la plataforma de gestió).
+          nullable: true
+          description: |
+            Token del tipus de baixa (el «Motiu» de la plataforma de gestió), de
+            `/ov/dictionary/contract-termination-types/`. Opcional: si s'omet,
+            és nul o és buit s'usa el tipus de baixa per defecte.
           example: "1"
 
     ContractTerminationProcedureResponse:
@@ -6331,6 +6374,27 @@ components:
           nullable: true
           description: Suma dels conceptes fixos (import unitari sense impostos); `null` si no hi ha conceptes fixos
           example: 65.4
+
+    ContractTerminationTypeDictionaryItem:
+      type: object
+      required:
+        - token
+        - name
+        - is_default
+      properties:
+        token:
+          type: string
+          description: Token del tipus de baixa (el que espera `reason_token`)
+          example: "1"
+        name:
+          type: string
+          nullable: true
+          description: Etiqueta llegible per mostrar a l'usuari
+          example: Petición del cliente
+        is_default:
+          type: boolean
+          description: "`true` si és el tipus que s'aplica a una baixa sense `reason_token`"
+          example: true
 
     DictionaryItem:
       type: object
