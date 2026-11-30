@@ -39,6 +39,19 @@ const showDetail = function (component, id) {
     <FieldDetail :label='$t("common.name")' :value=data.name />
     <FieldDetail :label='$t("common.surname")' :value=data.surname />
   </div>
+
+  <div role="row" class="grid grid-cols-2">
+    <FieldDetail :label='$t("order_block.is_supervisor")'>
+      <div class="flex items-center gap-2">
+        <Icon
+          v-if="data.is_supervisor"
+          name="fa6-solid:user-tie"
+          class="text-slate-500"
+        />
+        <span>{{ data.is_supervisor ? $t('common.yes') : $t('common.no') }}</span>
+      </div>
+    </FieldDetail>
+  </div>
   
   <div role="row" class="grid grid-cols-2">
     <FieldDetail :label='$t("common.tlf")' :value=data.phone>

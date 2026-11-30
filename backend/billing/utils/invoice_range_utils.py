@@ -99,6 +99,9 @@ def filter_invoices_by_serie_final_range(queryset, serie_final_from=None, serie_
     return numeric_qs
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix invoice_range_utils_personalized,
 # s'usa la seva split_serie_final en lloc de la d'aquest modul (series amb prefix
 # alfabetic). `filter_invoices_by_serie_final_range` la resol per nom en cada

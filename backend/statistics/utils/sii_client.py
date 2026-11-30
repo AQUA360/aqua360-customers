@@ -58,12 +58,13 @@ class SiiSubmitResult:
     invoice_results: List[SiiInvoiceResult] = field(default_factory=list)
 
 
-def get_sii_endpoint() -> str:
+def _is_production() -> bool:
     env = (getattr(settings, "SII_ENVIRONMENT", "test") or "test").strip().lower()
-    if env in ("production", "prod", "pro"):
-        env_key = "prod"
-    else:
-        env_key = "test"
+    return env in ("production", "prod", "pro")
+
+
+def get_sii_endpoint() -> str:
+    env_key = "prod" if _is_production() else "test"
     use_seal = bool(getattr(settings, "SII_USE_SEAL_CERT", True))
     return _SII_ENDPOINTS[(env_key, use_seal)]
 
@@ -92,26 +93,51 @@ def _load_pfx_as_pem_files(
     if not certificate or not private_key:
         raise ValueError("PFX file does not contain both a certificate and a private key")
 
-    cert_fd, cert_pem = tempfile.mkstemp(suffix=".pem", prefix="sii_cert_")
-    key_fd, key_pem = tempfile.mkstemp(suffix=".pem", prefix="sii_key_")
+    # La clau privada surt sense xifrar perquè `requests` només la pot llegir d'un fitxer: va a
+    # una carpeta que només pot llegir aquest usuari (0700) i s'esborra en acabar.
+    pem_dir = tempfile.mkdtemp(prefix="sii_")
+    cert_pem = os.path.join(pem_dir, "cert.pem")
+    key_pem = os.path.join(pem_dir, "key.pem")
     try:
-        with os.fdopen(cert_fd, "wb") as cert_file:
-            cert_file.write(certificate.public_bytes(serialization.Encoding.PEM))
-        with os.fdopen(key_fd, "wb") as key_file:
-            key_file.write(
+        for path, content in (
+            (cert_pem, certificate.public_bytes(serialization.Encoding.PEM)),
+            (
+                key_pem,
                 private_key.private_bytes(
                     encoding=serialization.Encoding.PEM,
                     format=serialization.PrivateFormat.PKCS8,
                     encryption_algorithm=serialization.NoEncryption(),
-                )
-            )
+                ),
+            ),
+        ):
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as pem_file:
+                pem_file.write(content)
     except Exception:
-        for path in (cert_pem, key_pem):
-            if os.path.exists(path):
-                os.unlink(path)
+        _remove_pem_files(cert_pem, key_pem)
         raise
 
     return cert_pem, key_pem
+
+
+def _remove_pem_files(*paths) -> None:
+    """Esborra els PEM temporals (clau inclosa) i la carpeta que els conté."""
+    directories = set()
+    for path in paths:
+        if not path:
+            continue
+        directories.add(os.path.dirname(path))
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            logger.error("No s'ha pogut esborrar un fitxer temporal del certificat SII")
+    for directory in directories:
+        try:
+            os.rmdir(directory)
+        except OSError:
+            pass
 
 
 def _local_name(tag: str) -> str:
@@ -201,6 +227,10 @@ class SiiSubmitClient:
             if verify_ssl is not None
             else bool(getattr(settings, "SII_VERIFY_SSL", True))
         )
+        if not self.verify_ssl and _is_production():
+            # Sense verificar el servidor es podria enviar a un tercer amb el certificat de la companyia
+            logger.warning("SII_VERIFY_SSL desactivat ignorat: a producció sempre es verifica el servidor")
+            self.verify_ssl = True
         self.pfx_path = pfx_path
         self.pfx_password = pfx_password
 
@@ -216,13 +246,14 @@ class SiiSubmitClient:
         cert_pem = key_pem = None
         try:
             cert_pem, key_pem = _load_pfx_as_pem_files(self.pfx_path, self.pfx_password)
-        except Exception as e:
+        except Exception:
+            # El detall (ruta, contrasenya incorrecta...) només va al log, no al resultat que es desa.
             logger.exception("Failed to load SII client certificate")
             return SiiSubmitResult(
                 ok=False,
                 http_status=0,
                 submission_status="error",
-                error_message=f"Certificate error: {e}",
+                error_message="Certificate error: the SII client certificate could not be loaded",
             )
 
         try:
@@ -251,12 +282,7 @@ class SiiSubmitClient:
                 error_message=f"HTTP error contacting AEAT: {e}",
             )
         finally:
-            for path in (cert_pem, key_pem):
-                if path and os.path.exists(path):
-                    try:
-                        os.unlink(path)
-                    except OSError:
-                        pass
+            _remove_pem_files(cert_pem, key_pem)
 
         response_text = response.text or ""
         if response.status_code >= 400:

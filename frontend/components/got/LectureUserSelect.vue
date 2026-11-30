@@ -234,13 +234,19 @@ onBeforeUnmount(() => {
                 />
               </div>
               <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                   <p class="text-sm font-medium text-gray-900 truncate">{{ user.full_name }}</p>
                   <span 
                     v-if="user.is_current_user" 
                     class="px-1.5 py-0.5 text-[10px] font-medium bg-blue-100 text-blue-700 rounded"
                   >
                     {{ $t('GOT.you') }}
+                  </span>
+                  <span
+                    v-if="user.is_supervisor"
+                    class="px-1.5 py-0.5 text-[10px] font-medium bg-amber-100 text-amber-800 rounded"
+                  >
+                    {{ $t('GOT.supervisor') }}
                   </span>
                 </div>
                 <p class="text-xs text-gray-500 truncate">{{ user.operator_token }} · @{{ user.username }}</p>

@@ -46,6 +46,7 @@ from coredata.models import (
     PersonContact,
     StreetNumberType,
 )
+from coredata.utils.iban_validator_utils import resolve_account_bic
 from coredata.utils.iban_validator_utils import validate_iban as is_valid_iban
 from coredata.utils.person_dni_utils import normalize_person_dni, normalized_dni_expression
 from django.utils import timezone
@@ -3119,12 +3120,46 @@ class ContractTerminationProcedureResponseSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
-CONTRACT_CHANGE_BANK_FIELDS = (
+# Dades bancàries que es desen al compte d'un tràmit d'alta o de canvi de nom.
+PROCEDURE_BANK_FIELDS = (
     "iban",
     "iban_holder_name",
     "iban_holder_dni",
     "iban_holder_swift",
 )
+# Obligatòries per a domiciliació. El SWIFT/BIC no ho és: si no s'envia, es
+# dedueix de l'IBAN (registre oficial per als IBAN espanyols).
+PROCEDURE_DIRECT_DEBIT_REQUIRED_FIELDS = (
+    "iban",
+    "iban_holder_name",
+    "iban_holder_dni",
+)
+PROCEDURE_DIRECT_DEBIT_REQUIRED_MESSAGE = "This field is required for direct debit."
+PROCEDURE_SWIFT_NOT_DEDUCIBLE_MESSAGE = (
+    "This field is required for direct debit when the BIC cannot be "
+    "deduced from the IBAN."
+)
+
+
+def procedure_direct_debit_errors(data):
+    """Errors de les dades bancàries d'un tràmit domiciliat, `{camp: missatge}`.
+
+    Demana l'IBAN i el nom i el DNI del titular. El SWIFT/BIC només es demana
+    si no s'envia i no es pot deduir de l'IBAN: sense BIC, la sol·licitud no es
+    podria finalitzar al back office."""
+    errors = {
+        field: PROCEDURE_DIRECT_DEBIT_REQUIRED_MESSAGE
+        for field in PROCEDURE_DIRECT_DEBIT_REQUIRED_FIELDS
+        if not data.get(field)
+    }
+    iban = data.get("iban")
+    if (
+        iban
+        and not data.get("iban_holder_swift")
+        and resolve_account_bic(iban) is None
+    ):
+        errors["iban_holder_swift"] = PROCEDURE_SWIFT_NOT_DEDUCIBLE_MESSAGE
+    return errors
 
 
 class ContractChangeOutgoingSerializer(serializers.Serializer):
@@ -3234,7 +3269,8 @@ class ContractChangeIncomingSerializer(ProcedureNewHolderSerializer):
     def validate(self, attrs):
         """Return attrs with the procedure type, payment type and holder resolved.
 
-        Require all four bank fields for DIRECT_DEBIT, and the personal fields
+        Require the bank fields for DIRECT_DEBIT (the SWIFT/BIC only when it
+        cannot be deduced from the IBAN), and the personal fields
         when the holder does not exist. Raise ValidationError with
         field-specific errors for unknown types or missing fields.
         """
@@ -3250,9 +3286,8 @@ class ContractChangeIncomingSerializer(ProcedureNewHolderSerializer):
         if payment_type is None:
             errors["payment_type_token"] = ["Payment type not found."]
         elif payment_type.token == "DIRECT_DEBIT":
-            for field in CONTRACT_CHANGE_BANK_FIELDS:
-                if not attrs.get(field):
-                    errors[field] = ["This field is required for direct debit."]
+            for field, message in procedure_direct_debit_errors(attrs).items():
+                errors[field] = [message]
         if errors:
             raise serializers.ValidationError(errors)
         attrs["procedure_type"] = procedure_type
