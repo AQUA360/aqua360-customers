@@ -13,7 +13,7 @@ from django.conf import settings
 from auth.permissions import PermissionManager
 from service.filters.connection_filter import ConnectionFilter, annotate_supply_points_count
 from coredata.models import PostalCode
-from service.models import ConnectionObservation, Connection, ConnectionStatus, ClusterNozzleStatus, ConnectionInstallationType, ClusterNozzleType, ClusterStatus, Cluster, ClusterNozzle, ConnectionDocumentationType, ConnectionDocumentationFile
+from service.models import ConnectionObservation, Connection, ConnectionStatus, ClusterNozzleStatus, ConnectionInstallationType, ClusterNozzleType, ClusterStatus, Cluster, ClusterNozzle, ConnectionDocumentationType, ConnectionDocumentationFile, SupplyPointPlacement
 from service.serializers.connection_serializer import ConnectionSaveSerializer, ConnectionSerializer, ConnectionListSerializer
 from coredata.models import ConfigProject
 from documentmanager.utils.main_utils import upload_document
@@ -136,10 +136,23 @@ class ConnectionViewSet(viewsets.ModelViewSet):
             
             
             sp.cluster_nozzle = cluster_nozzle
+            # Ubicació de bateria configurable; si no existeix, el punt conserva la que tenia
+            placement = self._get_cluster_placement()
+            if placement:
+                sp.placement = placement
             sp.save()
-        
+
         return Response({'message': 'Connection converted to cluster'}, status=status.HTTP_200_OK)
-        
+
+    @staticmethod
+    def _get_cluster_placement():
+        """Ubicació que es posa al punt en convertir l'escomesa a bateria (ConfigProject)."""
+        config = ConfigProject.objects.filter(token='cluster_supply_point_placement_token').first()
+        token = (config.value or '').strip() if config else ''
+        if not token:
+            return None
+        return SupplyPointPlacement.objects.filter(token=token).order_by('id').first()
+
     @action(detail=True, methods=['put'], url_path='save-file')
     def save_file(self, request, pk=None):
         instance = self.get_object()
