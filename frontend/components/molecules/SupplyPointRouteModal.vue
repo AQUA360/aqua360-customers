@@ -38,13 +38,14 @@ const initState = () => {
   attempted.value = false;
   saving.value = false;
   resetting.value = false;
-  if (isOwnRoute.value) {
-    selectedRoute.value = { value: props.effectiveRoute.route_id, label: routeLabel(props.effectiveRoute) };
-    position.value = props.effectiveRoute.position ?? '';
-  } else {
-    selectedRoute.value = null;
-    position.value = '';
-  }
+  // La ruta actual (pròpia o de la finca) ve omplerta per defecte, perquè es vegi clarament
+  // en quina ruta és el punt. La posició només s'omple si la ruta és pròpia: si és la de la
+  // finca, buida vol dir al final de la ruta triada.
+  const currentRouteId = props.effectiveRoute?.route_id;
+  selectedRoute.value = currentRouteId
+    ? { value: currentRouteId, label: routeLabel(props.effectiveRoute) }
+    : null;
+  position.value = isOwnRoute.value ? (props.effectiveRoute.position ?? '') : '';
 };
 
 watch(open, (isOpen) => {
