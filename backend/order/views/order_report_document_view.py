@@ -48,8 +48,8 @@ class OrderReportDocumentViewSet(viewsets.ModelViewSet):
         uploaded = files[0]
         try:
             file_name = validate_uploaded_file(uploaded)
-        except UploadRejected as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except UploadRejected:
+            return Response({'error': "El fitxer adjunt no és vàlid."}, status=status.HTTP_400_BAD_REQUEST)
 
         serializer.is_valid(raise_exception=True)
         
