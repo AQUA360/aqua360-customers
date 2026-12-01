@@ -2,6 +2,7 @@ from datetime import date
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -145,6 +146,42 @@ class TestNormalizeBatchReadingDates(NormalizationFixture, TestCase):
         self.assertEqual(far.reading_date, date(2026, 9, 25))
         self.assertEqual(far.original_reading_date, date(2026, 10, 30))
 
+    def test_two_readings_of_same_meter_never_share_date(self, _today):
+        first = self._reading(date(2026, 9, 27))
+        second = self._reading(date(2026, 10, 5))
+        plan, moved = self._normalize(target_date=date(2026, 10, 1))
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual([item['status'] for item in plan], ['move', 'conflict'])
+        self.assertEqual(moved, 1)
+        self.assertEqual((first.reading_date, second.reading_date), (date(2026, 10, 1), date(2026, 10, 5)))
+
+    def test_skips_reading_with_future_date(self, _today):
+        reading = self._reading(date(2026, 12, 5))
+        plan, moved = self._normalize(target_date=date(2026, 11, 28))
+        reading.refresh_from_db()
+        self.assertEqual([item['status'] for item in plan], ['future'])
+        self.assertEqual(reading.reading_date, date(2026, 12, 5))
+
+    def test_recalculates_next_reading_days(self, _today):
+        reading = self._reading(date(2026, 9, 27))
+        following = Reading.objects.create(
+            meter=self.meter, supply_point=self.sp, previous_reading=reading,
+            reading_date=date(2026, 10, 30), reading_value=180, consumption_days=33,
+        )
+        self._normalize()
+        following.refresh_from_db()
+        self.assertEqual(following.consumption_days, (date(2026, 10, 30) - date(2026, 10, 1)).days)
+
+    def test_apply_rechecks_against_current_state(self, _today):
+        reading = self._reading(date(2026, 9, 27))
+        plan = plan_batch_reading_dates(self.batch, 5)
+        Reading.objects.create(meter=self.meter, supply_point=self.sp, reading_date=date(2026, 9, 30), reading_value=140)
+        moved = apply_reading_date_plan(plan)
+        reading.refresh_from_db()
+        self.assertEqual((moved, plan[0]['status']), (0, 'conflict'))
+        self.assertEqual(reading.reading_date, date(2026, 9, 27))
+
     def test_normalization_keeps_first_original_date(self, _today):
         reading = self._reading(date(2026, 9, 27))
         self._normalize()
@@ -163,10 +200,10 @@ class TestNormalizeDatesEndpoint(NormalizationFixture, TestCase):
         cls.pending_processing = ReadingBatchStatus.objects.create(token='NORM_PP', name='Pendent de processar')
         cls.user = get_user_model().objects.create_superuser(username='norm-dates', password='x', email='')
 
-    def _post(self, data):
+    def _post(self, data, user=None):
         view = ReadingBatchSummaryView.as_view({'post': 'normalize_dates'})
         request = APIRequestFactory().post(f'/billing/reading-batch-summary/{self.batch.id}/normalize-dates/', data, format='json')
-        force_authenticate(request, user=self.user)
+        force_authenticate(request, user=user or self.user)
         return view(request, pk=self.batch.id)
 
     def test_preview_then_apply(self, _today):
@@ -189,6 +226,20 @@ class TestNormalizeDatesEndpoint(NormalizationFixture, TestCase):
         self._reading(date(2026, 9, 27))
         response = self._post({'margin_days': 5, 'apply': True})
         self.assertEqual(response.status_code, 409)
+
+    def test_apply_requires_change_permission(self, _today):
+        self.batch.status = self.pending_processing
+        self.batch.save()
+        reading = self._reading(date(2026, 9, 27))
+        viewer = get_user_model().objects.create_user(username='norm-viewer', password='x')
+        viewer.user_permissions.add(Permission.objects.get(codename='view_reading', content_type__app_label='billing'))
+        viewer = get_user_model().objects.get(pk=viewer.pk)
+
+        preview = self._post({'margin_days': 5}, viewer)
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(self._post({'margin_days': 5, 'apply': True}, viewer).status_code, 403)
+        reading.refresh_from_db()
+        self.assertEqual(reading.reading_date, date(2026, 9, 27))
 
     def test_rejects_invalid_date(self, _today):
         self.batch.status = self.pending_processing

@@ -13,7 +13,8 @@ i primer en veu la previsualització. Hi ha dues formes:
 
 En tots dos casos una lectura només es mou si:
 - encara no té factura definitiva i no és de tancament, inicial ni de control,
-- la data nova no és futura,
+- ni la data actual ni la nova no són futures,
+- la lectura següent del comptador no està facturada (se'n recalculen els dies),
 - entre la data actual i la nova no hi ha cap altra lectura del comptador
   (no pot saltar per sobre de l'anterior ni de la següent).
 Les còpies de la lectura (comptador general) es mouen juntes. La data real
@@ -27,8 +28,9 @@ from django.utils import timezone
 
 from billing.models import Reading
 from billing.utils.biller_period_service import cycle_containing, cycle_dates
-from billing.utils.reading_filters import PENDING_READING_FILTER
+from billing.utils.reading_filters import BILLED_READING_FILTER, PENDING_READING_FILTER
 from billing.utils.reading_service import get_reading_copy_group
+from service.models import Meter, SupplyPoint
 from service.utils.route_scope import effective_route
 
 DEFAULT_MARGIN_DAYS = 5
@@ -103,6 +105,29 @@ def _previous_not_before(member, new_date):
     return bool(previous and previous.reading_date and previous.reading_date >= new_date)
 
 
+def _next_readings(group_ids):
+    """Lectures que tenen alguna lectura del grup com a anterior."""
+    return Reading.objects.filter(previous_reading_id__in=group_ids).exclude(id__in=group_ids)
+
+
+def _has_conflict(reading, members, new_date):
+    """El moviment trencaria l'ordre de lectures del comptador o tocaria lectures facturades."""
+    group_ids = [m.id for m in members]
+    pending = Reading.objects.filter(PENDING_READING_FILTER, id__in=group_ids).values('id').distinct().count()
+    if pending != len(group_ids):
+        return True
+    if _blocking_reading_exists(reading, group_ids, new_date):
+        return True
+    if any(_previous_not_before(m, new_date) for m in members):
+        return True
+    # Els dies de consum de la lectura següent canvien: no pot estar facturada.
+    return _next_readings(group_ids).filter(BILLED_READING_FILTER).exists()
+
+
+def _meter_key(reading):
+    return ('meter', reading.meter_id) if reading.meter_id else ('supply_point', reading.supply_point_id)
+
+
 def _batch_candidates(batch):
     return batch.readings.filter(
         is_active=True,
@@ -129,50 +154,76 @@ def plan_batch_reading_dates(batch, margin_days, target_date=None):
         return []
     today = timezone.localdate()
     plan = []
+    # Dates ja assignades a cada comptador dins del pla: dues lectures no poden acabar al mateix dia.
+    reserved = set()
     for reading in _batch_candidates(batch):
         new_date = normalized_reading_date(reading, margin_days, target_date)
         if new_date is None:
             continue
         members = [reading]
-        if new_date > today:
+        if reading.reading_date > today or new_date > today:
             status = STATUS_FUTURE
         else:
             members += list(get_reading_copy_group(reading).select_related('previous_reading'))
-            group_ids = [m.id for m in members]
-            pending_ids = set(
-                Reading.objects.filter(PENDING_READING_FILTER, id__in=group_ids).values_list('id', flat=True)
-            )
-            if (
-                len(pending_ids) != len(group_ids)
-                or _blocking_reading_exists(reading, group_ids, new_date)
-                or any(_previous_not_before(m, new_date) for m in members)
-            ):
+            key = (_meter_key(reading), new_date)
+            if key in reserved or _has_conflict(reading, members, new_date):
                 status = STATUS_CONFLICT
             else:
                 status = STATUS_MOVE
+                reserved.add(key)
         plan.append({'reading': reading, 'members': members, 'new_date': new_date, 'status': status})
     return plan
 
 
+def _lock_meters(items):
+    """Bloqueja els comptadors (o punts sense comptador) afectats, en ordre estable."""
+    members = [m for item in items for m in item['members']]
+    meter_ids = sorted({m.meter_id for m in members if m.meter_id})
+    sp_ids = sorted({m.supply_point_id for m in members if not m.meter_id and m.supply_point_id})
+    list(Meter.objects.select_for_update().filter(id__in=meter_ids).order_by('id').values_list('id', flat=True))
+    list(SupplyPoint.objects.select_for_update().filter(id__in=sp_ids).order_by('id').values_list('id', flat=True))
+
+
 def apply_reading_date_plan(plan):
-    """Aplica els moviments `move` del pla. Cada lectura (amb les còpies), atòmica."""
+    """Aplica els moviments `move` del pla. Cada lectura (amb les còpies), atòmica.
+
+    Amb els comptadors bloquejats, torna a comprovar cada moviment contra l'estat
+    actual: si ja no es pot fer, el marca com a conflicte i no el desa.
+    """
+    moves = [item for item in plan if item['status'] == STATUS_MOVE]
     moved = 0
-    for item in plan:
-        if item['status'] != STATUS_MOVE:
-            continue
-        new_date = item['new_date']
-        with transaction.atomic():
-            for member in item['members']:
-                if member.original_reading_date is None:
-                    member.original_reading_date = member.reading_date
-                member.reading_date = new_date
-                previous = member.previous_reading
-                if previous and previous.reading_date:
-                    member.consumption_days = (new_date - previous.reading_date).days
-                member.save(update_fields=[
-                    'reading_date', 'original_reading_date', 'consumption_days', 'updated_at',
-                ])
-        moved += 1
+    with transaction.atomic():
+        _lock_meters(moves)
+        for item in moves:
+            new_date = item['new_date']
+            ids = [m.id for m in item['members']]
+            fresh = {r.id: r for r in Reading.objects.select_related('previous_reading').filter(id__in=ids)}
+            reading = fresh.get(item['reading'].id)
+            members = [fresh[i] for i in ids if i in fresh]
+            if (
+                reading is None
+                or len(members) != len(ids)
+                or reading.reading_date != item['reading'].reading_date
+                or _has_conflict(reading, members, new_date)
+            ):
+                item['status'] = STATUS_CONFLICT
+                continue
+            with transaction.atomic():
+                for member in members:
+                    if member.original_reading_date is None:
+                        member.original_reading_date = member.reading_date
+                    member.reading_date = new_date
+                    previous = member.previous_reading
+                    if previous and previous.reading_date:
+                        member.consumption_days = (new_date - previous.reading_date).days
+                    member.save(update_fields=[
+                        'reading_date', 'original_reading_date', 'consumption_days', 'updated_at',
+                    ])
+                # La lectura següent comptava els dies des de la data antiga.
+                for next_reading in _next_readings(ids).filter(reading_date__isnull=False):
+                    next_reading.consumption_days = (next_reading.reading_date - new_date).days
+                    next_reading.save(update_fields=['consumption_days', 'updated_at'])
+            moved += 1
     return moved
 
 

@@ -40,6 +40,14 @@ logger = logging.getLogger(__name__)
 class ReadingBatchSummaryView(viewsets.ViewSet):
     permission_classes = [IsAuthenticated, ReadingPermission]
     queryset = ReadingBatch.objects.all().order_by('-created_at')
+
+    def get_permissions(self):
+        # normalize_dates és un POST que pot ser només de lectura (previsualització):
+        # els permisos els comprova la mateixa acció.
+        if self.action == 'normalize_dates':
+            return [IsAuthenticated()]
+        return super().get_permissions()
+
     def create(self, request):
         try:
             batch_id = request.data.get('id')
@@ -316,6 +324,13 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
         """
         margin_days = clamp_margin_days(request.data.get('margin_days', DEFAULT_MARGIN_DAYS))
         apply_changes = _coerce_to_bool(request.data.get('apply', False))
+        # La previsualització només llegeix; aplicar modifica lectures existents.
+        required_permission = 'billing.change_reading' if apply_changes else 'billing.view_reading'
+        if not request.user.has_perm(required_permission):
+            return Response(
+                {"error": "No tens permís per modificar les lectures d'aquest lot."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         target_date = request.data.get('target_date') or None
         if target_date:
             try:
