@@ -125,6 +125,8 @@ class AccountingAdditionalLineNestedSerializer(serializers.ModelSerializer):
             'declare_sign',
             'return_declare_as',
             'return_sign',
+            'return_declare_as_payment',
+            'return_sign_payment',
             'is_active',
             'created_at',
             'updated_at',
