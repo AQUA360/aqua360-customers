@@ -778,3 +778,122 @@ class ClaimExcelAddressAndVariablesTests(TestCase):
         flag = VariableType.objects.create(token='FLAG', data_type='bool')
         Variable.objects.create(contract=self.contract, type=flag, value='false')
         self.assertEqual(contract_variables_by_contract([self.contract.id]), {})
+
+
+class ExcludeContractsFromClaimTests(TestCase):
+    """Excloure d'una gestió d'impagats un contracte, una llista de contractes o titulars sencers."""
+
+    URL = '/claimrequest/claim-request-manage/exclude-contract/'
+
+    def setUp(self):
+        from billing.models import Invoice, Payment, PaymentStatus
+        from claimrequest.models import ClaimRequest, ClaimRequestPayment, ClaimRequestStatus
+
+        for token, value in (
+            ('contract_terminated_status', '99'),
+            ('payment_status_paid_token', '0'),
+            ('payment_status_expired_token', '-1'),
+            ('payment_status_returned_token', '-2'),
+            ('payment_status_cancelled_token', '-4'),
+            ('invoice_status_paid_token', 'PAID'),
+            ('invoice_status_cancelled_token', 'CANCELLED'),
+            ('claim_request_status_finalized_token', 'finalized'),
+            ('claim_request_status_cancelled_token', 'cancelled'),
+        ):
+            ConfigProject.objects.get_or_create(token=token, defaults={'value': value})
+
+        self.status_open = ClaimRequestStatus.objects.create(token='open', name='Oberta')
+        self.status_finalized = ClaimRequestStatus.objects.create(token='finalized', name='Finalitzada')
+        self.claim = ClaimRequest.objects.create(token='CR-EXCL', status=self.status_open)
+        expired = PaymentStatus.objects.get_or_create(token='-1', defaults={'name': 'Vençut'})[0]
+
+        self.holder_a = Person.objects.create(token='P-A', name='A')
+        self.holder_b = Person.objects.create(token='P-B', name='B')
+        self.contracts = {}
+        for token, holder in (('C-A1', self.holder_a), ('C-A2', self.holder_a), ('C-B1', self.holder_b)):
+            contract = Contract.objects.create(
+                token=token, holder=holder, supply_point_default=SupplyPoint.objects.create(token=f'SP-{token}'),
+            )
+            self.contracts[token] = contract
+            for amount in (10, 20):
+                payment = Payment.objects.create(
+                    invoice=Invoice.objects.create(contract=contract), status=expired, amount=amount,
+                )
+                ClaimRequestPayment.objects.create(claim_request=self.claim, payment=payment, contract=contract)
+
+        self.client = APIClient()
+        self.client.force_authenticate(User.objects.create_superuser('admin-excl', 'admin@test.local', 'x'))
+
+    def excluded_tokens(self):
+        from claimrequest.models import ClaimRequestPayment
+        return set(ClaimRequestPayment.objects.filter(
+            claim_request=self.claim, is_excluded=True,
+        ).values_list('contract__token', flat=True))
+
+    def logged_tokens(self):
+        from logger.models import LogClaimRequestContractChange
+        return sorted(LogClaimRequestContractChange.objects.filter(
+            object=self.claim,
+        ).values_list('deleted_contract__token', flat=True))
+
+    def test_single_contract_still_works(self):
+        response = self.client.post(self.URL, {
+            'request_id': self.claim.id, 'contract_id': self.contracts['C-A1'].id,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['updated_count'], 2)
+        self.assertEqual(self.excluded_tokens(), {'C-A1'})
+        self.assertEqual(self.logged_tokens(), ['C-A1'])
+
+    def test_holder_excludes_all_his_contracts(self):
+        response = self.client.post(self.URL, {
+            'request_id': self.claim.id, 'holder_ids': [self.holder_a.id],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['excluded_contracts'], 2)
+        self.assertEqual(self.excluded_tokens(), {'C-A1', 'C-A2'})
+        self.assertEqual(self.logged_tokens(), ['C-A1', 'C-A2'])
+
+    def test_contract_list_skips_already_excluded(self):
+        self.client.post(self.URL, {'request_id': self.claim.id, 'contract_id': self.contracts['C-A1'].id}, format='json')
+
+        response = self.client.post(self.URL, {
+            'request_id': self.claim.id,
+            'contract_ids': [self.contracts['C-A1'].id, self.contracts['C-B1'].id],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['excluded_contracts'], 1)
+        self.assertEqual(self.excluded_tokens(), {'C-A1', 'C-B1'})
+        self.assertEqual(self.logged_tokens(), ['C-A1', 'C-B1'])
+
+    def test_unknown_contract_or_holder_excludes_nothing(self):
+        outside = Contract.objects.create(token='C-OUT', supply_point_default=SupplyPoint.objects.create(token='SP-OUT'))
+        outside_holder = Person.objects.create(token='P-OUT', name='Out')
+        for data in (
+            {'contract_ids': [self.contracts['C-A1'].id, outside.id]},
+            {'holder_ids': [self.holder_a.id, outside_holder.id]},
+            {},
+        ):
+            with self.subTest(data=data):
+                response = self.client.post(self.URL, {'request_id': self.claim.id, **data}, format='json')
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.excluded_tokens(), set())
+
+    def test_excluding_everything_finalizes_the_claim(self):
+        response = self.client.post(self.URL, {
+            'request_id': self.claim.id, 'holder_ids': [self.holder_a.id, self.holder_b.id],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.claim.refresh_from_db()
+        self.assertEqual(self.claim.status, self.status_finalized)
+
+    def test_contract_list_returns_holder_id(self):
+        response = self.client.get(f'/claimrequest/claim-request-contracts/{self.claim.id}/')
+
+        self.assertEqual(response.status_code, 200)
+        holders = {row['token']: row['holder_id'] for row in response.data['results']}
+        self.assertEqual(holders['C-A2'], self.holder_a.id)

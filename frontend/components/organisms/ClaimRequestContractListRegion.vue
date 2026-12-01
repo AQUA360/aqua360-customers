@@ -157,15 +157,20 @@ const exportFilteredContracts = () => $ClaimRequestApiService.exportContracts(
   { claim_request_id: props.request.id }
 );
 
-const excludeContract = async (contractId) => {
-  if (!confirm(t('confirmation_text_block.confirm_exclude_contract'))) return;
+// Contractes encara no exclosos d'un titular dins la gestió (tots, no només els de la pàgina o el filtre)
+const getHolderActiveContracts = (holderId) =>
+  (localContracts.value.results || []).filter(contract => contract.holder_id === holderId && !contract.is_excluded);
 
-  loadingContractId.value = contractId;
+// Contractes que surten amb el filtre i que encara es poden excloure
+const filteredActiveContracts = computed(() => filteredContracts.value.filter(contract => !contract.is_excluded));
+
+const excluding = ref(false);
+
+const sendExclusion = async (data, spinnerContractId = null) => {
+  excluding.value = true;
+  loadingContractId.value = spinnerContractId;
   try {
-    await $ClaimRequestApiService.excludeContract({
-      request_id: props.request.id,
-      contract_id: contractId
-    });
+    await $ClaimRequestApiService.excludeContract({ request_id: props.request.id, ...data });
     toast.success(t('informative_block.info_exclude_correct'));
     await loadContracts();
     emit('change', false);
@@ -173,8 +178,26 @@ const excludeContract = async (contractId) => {
     toast.error(t('common.error'));
     console.error(error);
   } finally {
+    excluding.value = false;
     loadingContractId.value = null;
   }
+};
+
+const excludeContract = async (contractId) => {
+  if (!confirm(t('confirmation_text_block.confirm_exclude_contract'))) return;
+  await sendExclusion({ contract_id: contractId }, contractId);
+};
+
+const excludeHolder = async (contract) => {
+  const count = getHolderActiveContracts(contract.holder_id).length;
+  if (!count || !confirm(t('claim_block.confirm_exclude_holder', { count }))) return;
+  await sendExclusion({ holder_ids: [contract.holder_id] }, contract.id);
+};
+
+const excludeFiltered = async () => {
+  const contractIds = filteredActiveContracts.value.map(contract => contract.id);
+  if (!contractIds.length || !confirm(t('claim_block.confirm_exclude_filtered', { count: contractIds.length }))) return;
+  await sendExclusion({ contract_ids: contractIds });
 };
 
 const closeAllRegions = () => {
@@ -197,9 +220,18 @@ onMounted(async () => {
     <div class="h-full flex flex-col transition-all duration-500 ease" :class="{ 'mr-[48vw]': showRegion }">
       <div class="flex justify-between items-center mb-4">
         <h3 class="text-lg font-semibold">{{ $t('contract_block.contract_list') }}</h3>
-        <AtomsDownloadXlsxButton :columns="[]" :server-export-fn="exportFilteredContracts"
-          :disabled="loading || !filteredContracts.length"
-          :export-name="[$t('common.contracts'), request?.token].filter(Boolean).join(' – ')" />
+        <div class="flex items-center gap-2">
+          <button type="button" @click="excludeFiltered"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-red-600 border border-red-200 rounded hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            :disabled="loading || excluding || !filteredActiveContracts.length"
+            :title="$t('claim_block.exclude_filtered')">
+            <Icon name="fa6-solid:ban" />
+            {{ $t('claim_block.exclude_filtered') }} ({{ filteredActiveContracts.length }})
+          </button>
+          <AtomsDownloadXlsxButton :columns="[]" :server-export-fn="exportFilteredContracts"
+            :disabled="loading || !filteredContracts.length"
+            :export-name="[$t('common.contracts'), request?.token].filter(Boolean).join(' – ')" />
+        </div>
       </div>
 
       <div class="mb-4 space-y-4">
@@ -254,7 +286,7 @@ onMounted(async () => {
             <div
               class="sticky top-0 z-10 px-3 py-2 bg-slate-50 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
               <div
-                class="grid grid-cols-[28px_minmax(100px,1.1fr)_minmax(90px,0.9fr)_minmax(140px,1.6fr)_36px_88px_72px_100px_40px] gap-x-2 items-center">
+                class="grid grid-cols-[28px_minmax(100px,1.1fr)_minmax(90px,0.9fr)_minmax(140px,1.6fr)_36px_88px_72px_100px_64px] gap-x-2 items-center">
                 <span></span>
                 <span>{{ $t('contract') }}</span>
                 <span>{{ $t('common.identificator') }}</span>
@@ -283,7 +315,7 @@ onMounted(async () => {
                 </div>
 
                 <div
-                  class="grid grid-cols-[28px_minmax(100px,1.1fr)_minmax(90px,0.9fr)_minmax(140px,1.6fr)_36px_88px_72px_100px_40px] gap-x-2 items-center">
+                  class="grid grid-cols-[28px_minmax(100px,1.1fr)_minmax(90px,0.9fr)_minmax(140px,1.6fr)_36px_88px_72px_100px_64px] gap-x-2 items-center">
                   <button @click="toggleContract(contract.id)" class="text-gray-500 hover:text-gray-700"
                     :disabled="loadingContractId === contract.id"
                     :title="`${$t('common.expand')}/${$t('common.collapse')} ${$t('contract')}`">
@@ -336,9 +368,16 @@ onMounted(async () => {
                   </div>
 
                   <div class="flex justify-end">
+                    <button v-if="contract.holder_id && getHolderActiveContracts(contract.holder_id).length > 1"
+                      @click="excludeHolder(contract)"
+                      class="p-1.5 text-red-600 hover:text-red-900 hover:bg-red-50 rounded"
+                      :disabled="excluding"
+                      :title="`${$t('claim_block.exclude_holder')} (${getHolderActiveContracts(contract.holder_id).length})`">
+                      <Icon name="fa6-solid:user-slash" />
+                    </button>
                     <button v-if="!contract.is_excluded" @click="excludeContract(contract.id)"
                       class="p-1.5 text-red-600 hover:text-red-900 hover:bg-red-50 rounded"
-                      :disabled="loadingContractId === contract.id"
+                      :disabled="excluding"
                       :title="`${$t('billing_block.exclude')} ${$t('contract')}`">
                       <Icon name="fa6-solid:ban" />
                     </button>

@@ -4548,6 +4548,12 @@ export default {
     delete_contract: 'DELETE CONTRACT'
   },
   claim_block:   {
+    exclude_holder: 'Exclude all of the holder\'s contracts',
+    include_holder: 'Include the holder\'s contracts again',
+    exclude_filtered: 'Exclude filtered',
+    include_filtered: 'Include filtered again',
+    confirm_exclude_holder: 'Are you sure you want to exclude the {count} contracts of this holder?',
+    confirm_exclude_filtered: 'Are you sure you want to exclude the {count} contracts shown by the filter?',
     last_vulnerability_request: 'Last vulnerability request',
     claim_payments: 'Collections management',
     short_claim_payments: 'Collections mgmt.',

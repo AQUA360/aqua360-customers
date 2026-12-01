@@ -193,8 +193,23 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
         return instance 
 
 class ExcludeContractSerializer(serializers.Serializer):
+    """Què s'exclou d'una gestió: un contracte, una llista de contractes (p. ex. els
+    del filtre de la pantalla) o tots els contractes d'uns titulars."""
     request_id = serializers.IntegerField(required=True)
-    contract_id = serializers.IntegerField(required=True) 
+    contract_id = serializers.IntegerField(required=False)
+    contract_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+    holder_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+
+    def validate(self, attrs):
+        contract_ids = set(attrs.get('contract_ids') or [])
+        if attrs.get('contract_id') is not None:
+            contract_ids.add(attrs['contract_id'])
+        holder_ids = set(attrs.get('holder_ids') or [])
+        if not contract_ids and not holder_ids:
+            raise serializers.ValidationError("Cal indicar algun contracte o titular a excloure")
+        attrs['contract_ids'] = contract_ids
+        attrs['holder_ids'] = holder_ids
+        return attrs
 
 
 def add_working_days(start_date, work_days):

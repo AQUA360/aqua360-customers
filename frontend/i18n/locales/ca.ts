@@ -4683,6 +4683,12 @@ export default {
     delete_pre_invoice: 'ELIMINAR PRE-FACTURA',
   },
   claim_block:   {
+    exclude_holder: 'Excloure tots els contractes del titular',
+    include_holder: 'Tornar a incloure els contractes del titular',
+    exclude_filtered: 'Excloure els filtrats',
+    include_filtered: 'Tornar a incloure els filtrats',
+    confirm_exclude_holder: 'Segur que vols excloure els {count} contractes d\'aquest titular?',
+    confirm_exclude_filtered: 'Segur que vols excloure els {count} contractes que surten amb el filtre?',
     contract_application: 'La tarifa s\'aplicarà per a cada contracte a la gestió de reclamació',
     invoice_application: 'La tarifa s\'aplicarà per a cada factura a la gestió de reclamació',
     group_price_rates_with_invoice: 'Agrupar les despeses creades amb la factura?',

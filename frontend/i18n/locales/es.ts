@@ -4683,6 +4683,12 @@ supply_cut_actions:   {
     delete_pre_invoice: 'ELIMINAR PRE-FACTURA',
   },
   claim_block:   {
+    exclude_holder: 'Excluir todos los contratos del titular',
+    include_holder: 'Volver a incluir los contratos del titular',
+    exclude_filtered: 'Excluir los filtrados',
+    include_filtered: 'Volver a incluir los filtrados',
+    confirm_exclude_holder: '¿Seguro que quieres excluir los {count} contratos de este titular?',
+    confirm_exclude_filtered: '¿Seguro que quieres excluir los {count} contratos que salen con el filtro?',
     contract_application: 'La tarifa se aplicará por cada contrato en la gestión de reclamación',
     invoice_application: 'La tarifa se aplicará por cada factura en la gestión de reclamación',
     group_price_rates_with_invoice: '¿Agrupar los gastos creados con la factura?',

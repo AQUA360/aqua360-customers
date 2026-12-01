@@ -4548,6 +4548,12 @@ export default {
     delete_contract: 'ELIMINAR CONTRATO'
   },
   claim_block:   {
+    exclude_holder: 'Excluír todos os contratos do titular',
+    include_holder: 'Volver incluír os contratos do titular',
+    exclude_filtered: 'Excluír os filtrados',
+    include_filtered: 'Volver incluír os filtrados',
+    confirm_exclude_holder: 'Seguro que queres excluír os {count} contratos deste titular?',
+    confirm_exclude_filtered: 'Seguro que queres excluír os {count} contratos que saen co filtro?',
     last_vulnerability_request: 'Última solicitude de vulnerabilidade',
     claim_payments: 'Xestión de impagos',
     short_claim_payments: 'Xestión imp.',
