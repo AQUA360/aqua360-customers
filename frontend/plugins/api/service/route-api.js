@@ -151,6 +151,18 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  // Totes les posicions de la ruta amb coordenades, en ordre (per al mapa).
+  // Amb { around, count, exclude }: només les `count` d'abans i les d'després
+  // del número de posició `around` (mapa petit de l'edició d'una posició).
+  const getRoutePositionsMap = async (routeId, { around = null, count = null, exclude = null } = {}) => {
+    const params = new URLSearchParams({ route: routeId });
+    if (around !== null && around !== undefined) params.set('around', around);
+    if (count) params.set('count', count);
+    if (exclude) params.set('exclude', exclude);
+    const apiUrl = `${apiHost}/service/route-position/map/?${params}`;
+    return await $apiManager.fetch(apiUrl, 'GET');
+  }
+
   const getOccupiedPositions = async (routeId) => {
     const apiUrl = `${apiHost}/service/route-position/?route=${routeId}&page_size=5000&fields=position`;
 
@@ -448,6 +460,7 @@ export default defineNuxtPlugin(nuxtApp => {
     exportRouteSupplyPoints,
     getRouteSupplyPoints,
     getOccupiedPositions,
+    getRoutePositionsMap,
     checkPositionOccupied,
     getRoutePosition,
     createRoutePosition,

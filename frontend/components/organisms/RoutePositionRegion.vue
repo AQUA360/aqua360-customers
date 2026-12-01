@@ -1,7 +1,7 @@
 <script setup>
 // Detall d'una posició de ruta (subregió de RouteRegion): adreça, dades de
 // lectura i els punts de subministrament que hi ha a la posició.
-import { ref, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLoading from '~/components/atoms/AppLoading.vue';
 import H1Region from '~/components/atoms/H1Region.vue';
@@ -14,8 +14,9 @@ const { t } = useI18n();
 const props = defineProps({
   id: Number,
   isSubRegion: { type: Boolean, default: false },
-  // Permís de modificar rutes: mostra el menú amb «Modificar»
-  canChange: { type: Boolean, default: false },
+  // Permís de modificar rutes: mostra el menú amb «Modificar». Sense valor
+  // (p. ex. obert des d'un punt de subministrament), es consulta aquí.
+  canChange: { type: Boolean, default: null },
 });
 
 // «Modificar» obre l'edició de la ruta amb la regió d'aquesta posició oberta
@@ -25,6 +26,18 @@ const editPosition = () => {
 };
 
 const { $RouteApiService } = useNuxtApp();
+
+const routePermissions = ref(null);
+const canChange = computed(() => props.canChange ?? !!routePermissions.value?.can_change);
+onMounted(async () => {
+  if (props.canChange !== null) return;
+  try {
+    routePermissions.value = await $RouteApiService.getPermissions();
+  } catch (err) {
+    console.error(err);
+  }
+});
+
 const pending = ref(true);
 const error = ref(null);
 const data = ref(null);
@@ -84,6 +97,13 @@ watch(() => props.id, getData, { immediate: true });
       </div>
       <div role="row">
         <FieldDetail :label="t('common.reader_observation')" :value="data.reader_observation" wrapLabel />
+      </div>
+
+      <!-- Mapa petit: les posicions d'abans i d'després d'aquesta -->
+      <div v-if="data.route?.id && data.position != null" class="mt-4">
+        <label class="block text-xs font-medium text-slate-500 mb-0.5">{{ t('service_block.route_map_around') }}</label>
+        <MoleculesRoutePositionsMap :routeId="data.route.id" :around="Number(data.position)" :count="5"
+          :excludeId="data.id" :current="{ latitude: data.latitude, longitude: data.longitude }" :clickable="false" />
       </div>
 
       <h2 class="mt-6 mb-2 font-semibold text-gray-700">

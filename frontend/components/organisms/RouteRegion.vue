@@ -48,6 +48,8 @@ const routePositionsPending = ref(false);
 const routePositionsError = ref(null);
 
 const activeTab = ref('routepositions');
+// Posició ressaltada al mapa: la que té el ratolí a sobre a la llista o, si no, la que és oberta
+const hoveredPositionId = ref(null);
 
 // pagination (positions)
 const pagination = ref({
@@ -528,8 +530,9 @@ onUnmounted(() => {
               </div>
 
               <!-- Table Rows -->
-              <div class="max-h-[55vh] overflow-y-auto">
+              <div class="max-h-[30vh] overflow-y-auto">
                 <div v-for="routePosition in routePositions" :key="routePosition.id"
+                  @mouseenter="hoveredPositionId = routePosition.id" @mouseleave="hoveredPositionId = null"
                   class="grid grid-cols-[50px,200px,1fr,1fr] gap-3 p-1 border-b hover:bg-gray-50 transition-colors duration-200">
                   <span>{{ routePosition.position }}.</span>
                   <button type="button" class="text-sky-500 hover:underline text-left"
@@ -619,7 +622,7 @@ onUnmounted(() => {
               </p>
             </div>
             <div v-else>
-              <div class="max-h-[55vh] overflow-y-auto relative z-0">
+              <div class="max-h-[30vh] overflow-y-auto relative z-0">
                 <div class="grid grid-cols-[70px,1fr,1fr,1.2fr,1fr,80px,1.5fr,32px] gap-2 text-sm border-b items-center font-semibold text-gray-700 py-2 sticky top-0 bg-white z-[1]">
                   <span>{{ $t('order') }}</span>
                   <TableHeader
@@ -709,6 +712,12 @@ onUnmounted(() => {
               </div>
             </div>
           </section>
+        </div>
+        <!-- Mapa de tota la ruta, de consulta, sota les llistes -->
+        <div class="mt-2">
+          <label class="block text-xs font-medium text-slate-500 mb-0.5">{{ t('service_block.route_map') }}</label>
+          <MoleculesRoutePositionsMap :routeId="Number(props.id)" :clickable="false" heightClass="h-64"
+            :selectedId="hoveredPositionId ?? (showRegionDetailComponent === 'RoutePositionRegion' ? regionDetailId : null)" />
         </div>
       </div><!-- end if data -->
     </div><!-- end if pending -->

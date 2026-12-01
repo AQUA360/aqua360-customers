@@ -189,6 +189,15 @@ const positionChanged = () => {
   emit('position_changed', getPosition());
 }
 
+// Selector al mapa: amb el mode actiu, un clic al mapa posa la latitud i la longitud
+const picking = ref(false);
+const onMapPick = ({ latitude: lat, longitude: lng }) => {
+  latitude.value = lat;
+  longitude.value = lng;
+  picking.value = false;
+  positionChanged();
+};
+
 // Only regenerate the token when the route order changes and we are creating a new record
 const positionOrderChanged = () => {
   if (!props.editingPosition) {
@@ -419,7 +428,24 @@ onMounted(async () => {
       </div>
       <div>
         <label class="field-label">{{ t('common.longitude') }}</label>
-        <input type="number" step="any" v-model="longitude" class="input py-1.5" @change="positionChanged()" />
+        <div class="flex items-center gap-1">
+          <input type="number" step="any" v-model="longitude" class="input py-1.5 min-w-0" @change="positionChanged()" />
+          <button type="button" @click="picking = !picking" :aria-pressed="picking"
+            class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-sm text-slate-600 shadow-sm hover:bg-slate-100"
+            :class="{ '!bg-sky-100 !border-sky-400 !text-sky-700': picking }"
+            :title="t('service_block.route_map_pick')" :aria-label="t('service_block.route_map_pick')">
+            <Icon name="fa6-solid:crosshairs" />
+          </button>
+        </div>
+      </div>
+      <!-- Mapa petit: les 5 posicions d'abans i les 5 d'després d'aquesta; amb el
+           selector actiu, un clic hi posa les coordenades -->
+      <div v-if="props.routeId && Number(position) >= 1" class="col-span-4">
+        <label class="field-label">{{ t('service_block.route_map_around') }}</label>
+        <p v-if="picking" class="mb-1 text-xs text-sky-700">{{ t('service_block.route_map_pick_hint') }}</p>
+        <MoleculesRoutePositionsMap :routeId="props.routeId" :around="Number(position)" :count="5"
+          :excludeId="props.editingPosition?.id ?? null"
+          :current="{ latitude, longitude }" :clickable="false" :picking="picking" @pick="onMapPick" />
       </div>
       <!-- Adreça de la posició triada a mà (si no, la del primer punt) -->
       <div v-if="editingAddress" class="col-span-4 rounded border border-slate-200 p-2">

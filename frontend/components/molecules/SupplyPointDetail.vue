@@ -385,6 +385,9 @@ const onRouteSaved = async (newEffectiveRoute) => {
         <div class="flex flex-wrap items-center gap-2">
           <template v-if="effectiveRoute">
             <span v-if="isSubRegion">{{ effectiveRoute.position_token || effectiveRoute.route_token }}</span>
+            <!-- Enllaç a la posició (subregió de posició); si no n'hi ha, a la ruta -->
+            <button v-else-if="effectiveRoute.position_id" @click="showDetail('RoutePositionRegion', effectiveRoute.position_id)"
+              class="text-start text-sky-500 underline">{{ effectiveRoute.position_token || effectiveRoute.route_token }}</button>
             <button v-else @click="showDetail('RouteRegion', effectiveRoute.route_id)"
               class="text-start text-sky-500 underline">{{ effectiveRoute.position_token || effectiveRoute.route_token }}</button>
           </template>

@@ -63,6 +63,13 @@ const filteredPositions = computed(() => allPositions.value)
 const changesTab = ref('new') // 'new' | 'edited' | 'removed'
 const newPositions = ref([])
 const editedPositions = ref([])
+// Posicions desades mogudes arrossegant en aquesta sessió (per pintar-les al mapa)
+const movedPositionIds = ref([])
+const mapNewIds = computed(() => newPositions.value.map(p => p.id).filter(Boolean))
+const mapEditedIds = computed(() => [
+  ...editedPositions.value.map(p => p.id).filter(Boolean),
+  ...movedPositionIds.value,
+])
 const activeChanges = computed(() => {
   if (changesTab.value === 'edited') return editedPositions.value;
   if (changesTab.value === 'removed') return selected_positions_to_remove.value;
@@ -401,6 +408,7 @@ const onDraggableEnd = async (event) => {
   reordering.value = true;
   try {
     await $RouteApiService.moveRoutePosition(draggedItem.id, targetPosition, props.route.id);
+    if (!movedPositionIds.value.includes(draggedItem.id)) movedPositionIds.value.push(draggedItem.id);
   } catch (error) {
     console.error('Error movent la posició de ruta:', error);
   } finally {
@@ -411,10 +419,12 @@ const onDraggableEnd = async (event) => {
     allPositions.value = [];
     await getPositions(1, false);
     reordering.value = false;
+    refreshMap();
   }
 }
 
 const newPosition = async (position) => {
+  refreshMap();
   // Only shift the contiguous occupied block starting at the insertion point.
   // Stop at the first free gap — positions beyond a gap don't need to move.
   const hasConflict = allPositions.value.some(p => Number(p.position) === Number(position.position));
@@ -699,11 +709,14 @@ const scrollToPosition = (positionNum) => {
   });
 };
 
-// ?position=<id>: obre directament la regió d'edició d'aquesta posició
-// (p. ex. des de «Modificar» de la subregió de posició de RouteRegion)
-const pageRoute = useRoute();
-const openPositionFromQuery = async () => {
-  const positionId = Number(pageRoute.query.position);
+// Mapa de les posicions (en ordre de ruta). Es torna a carregar quan
+// canvien les posicions desades (alta, edició o reordenació).
+const showMap = ref(true);
+const mapRefreshKey = ref(0);
+const refreshMap = () => { mapRefreshKey.value++; };
+
+// Obre la regió d'edició d'una posició pel seu id (des del mapa o de ?position)
+const openPositionById = async (positionId) => {
   if (!positionId || !props.route?.id) return;
   let position = allPositions.value.find(p => p.id === positionId);
   if (!position) {
@@ -718,6 +731,11 @@ const openPositionFromQuery = async () => {
   editPosition(position);
   scrollToPosition(position.position);
 };
+
+// ?position=<id>: obre directament la regió d'edició d'aquesta posició
+// (p. ex. des de «Modificar» de la subregió de posició de RouteRegion)
+const pageRoute = useRoute();
+const openPositionFromQuery = () => openPositionById(Number(pageRoute.query.position));
 
 onMounted(async () => {
   await getData();
@@ -1036,6 +1054,20 @@ const positionPropertiesLabel = (element) => {
                 class="shrink-0 whitespace-nowrap px-3 py-1 text-base text-sky-600 border-b border-l hover:bg-slate-200 active:bg-slate-300 flex items-center gap-1">
                 <Icon name="fa6-solid:road" /> {{ t('service_block.route_add_street') }}</button>
             </div>
+          </div>
+          <!-- Mapa de la ruta: posicions unides en ordre; clicar un punt l'obre -->
+          <div v-if="props.route?.id" class="mt-3">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm text-slate-500">{{ t('service_block.route_map') }}</span>
+              <button type="button" @click="showMap = !showMap" :aria-expanded="showMap"
+                class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-sm text-sky-600 hover:bg-slate-100">
+                <Icon :name="showMap ? 'fa6-solid:eye-slash' : 'fa6-solid:map-location-dot'" class="text-xs" aria-hidden="true" />
+                {{ showMap ? t('service_block.route_map_hide') : t('service_block.route_map_show') }}
+              </button>
+            </div>
+            <MoleculesRoutePositionsMap v-if="showMap" :routeId="props.route.id" :refreshKey="mapRefreshKey"
+              :selectedId="editingPosition?.id ?? null" :newIds="mapNewIds" :editedIds="mapEditedIds"
+              @select="openPositionById" />
           </div>
         </div>
 

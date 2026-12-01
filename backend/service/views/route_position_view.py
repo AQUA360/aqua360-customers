@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from lecturapp.mixins import LecturappAuthMixin
 from auth.permissions import PermissionManager
 from service.models import Cluster, Route, RoutePosition
-from service.serializers.route_serializer import RoutePositionAppSerializer, RoutePositionSerializer, RoutePositionListSerializer
+from service.serializers.route_serializer import RoutePositionAppSerializer, RoutePositionSerializer, RoutePositionListSerializer, position_address
 from service.filters.route_position_filter import RoutePositionFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from service.permissions import RoutePermission
@@ -71,6 +71,79 @@ class RoutePositionViewSet(viewsets.ModelViewSet):
             'available_positions': available_positions,
             'last_position': max_pos
         })
+
+    @action(detail=False, methods=['get'], url_path='map')
+    def map(self, request):
+        """
+        Totes les posicions d'una ruta amb coordenades, en ordre de ruta, per
+        dibuixar-les en un mapa (sense paginar).
+
+        Query params: ?route=<id>
+        Opcionals, per al mapa petit de l'edició d'una posició:
+        ?around=<número de posició>&count=<n, 5 per defecte>&exclude=<id>
+        → només les n posicions amb coordenades més properes abans (position
+        < around) i les n després (position >= around), sense la `exclude`.
+        A més, `beyond_before` i `beyond_after`: les coordenades de la següent
+        posició fora de la finestra per cada costat, o null si per aquell costat
+        ja es veu l'extrem de la ruta.
+        """
+        try:
+            route_id = int(request.query_params.get('route'))
+        except (TypeError, ValueError):
+            return Response({'detail': 'route és obligatori i ha de ser un enter.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        positions = (
+            RoutePosition.objects.filter(route_id=route_id)
+            .select_related('address_street', 'address_street_number__number_type', 'address_city')
+            .order_by(F('position').asc(nulls_last=True), 'id')
+        )
+        around = request.query_params.get('around')
+        if around not in (None, ''):
+            try:
+                around = int(around)
+                count = min(max(int(request.query_params.get('count') or 5), 1), 50)
+                exclude = request.query_params.get('exclude')
+                exclude = int(exclude) if exclude not in (None, '') else None
+            except (TypeError, ValueError):
+                return Response({'detail': 'around, count i exclude han de ser enters.'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            with_coordinates = (
+                positions.exclude(latitude__isnull=True).exclude(longitude__isnull=True)
+                .exclude(latitude=0).exclude(longitude=0).filter(position__isnull=False)
+            )
+            if exclude is not None:
+                with_coordinates = with_coordinates.exclude(id=exclude)
+            # Un de més per cada costat: si hi és, la ruta continua més enllà
+            before = list(with_coordinates.filter(position__lt=around).order_by('-position', '-id')[:count + 1])
+            after = list(with_coordinates.filter(position__gte=around).order_by('position', 'id')[:count + 1])
+            beyond = {
+                'beyond_before': before.pop() if len(before) > count else None,
+                'beyond_after': after.pop() if len(after) > count else None,
+            }
+            positions = list(reversed(before)) + after
+        else:
+            beyond = {}
+
+        points, without_coordinates = [], 0
+        for rp in positions:
+            # 0,0 és un valor per defecte, no una coordenada
+            if rp.latitude in (None, 0) or rp.longitude in (None, 0):
+                without_coordinates += 1
+                continue
+            points.append({
+                'id': rp.id,
+                'token': rp.token,
+                'position': rp.position,
+                'latitude': rp.latitude,
+                'longitude': rp.longitude,
+                'address': position_address(rp),
+            })
+        extra = {
+            key: ({'latitude': rp.latitude, 'longitude': rp.longitude} if rp else None)
+            for key, rp in beyond.items()
+        }
+        return Response({'positions': points, 'without_coordinates': without_coordinates, **extra})
 
     @action(detail=False, methods=['get'])
     def check_position(self, request):
