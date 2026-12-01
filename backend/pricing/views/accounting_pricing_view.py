@@ -125,8 +125,6 @@ class AccountingPricingViewSet(viewsets.ModelViewSet):
             filters |= Q(products__in=products)
         if line_item_types:
             filters |= Q(line_item_types__in=line_item_types)
-        if exploitation:
-            filters |= Q(exploitation__id=exploitation)
         if outgoing_payments and banks:
             filters |= Q(outgoing_payments=outgoing_payments)
         if incoming_payments and banks:
@@ -148,6 +146,12 @@ class AccountingPricingViewSet(viewsets.ModelViewSet):
                     filters &= Q(origins__isnull=True)
                 
         possible_existing_objects = possible_existing_objects.filter(filters)
+        # Apply after relation ORs so Q precedence cannot widen the match:
+        # same concept/relations on another exploitation must not block saving.
+        if exploitation not in (None, '', []):
+            possible_existing_objects = possible_existing_objects.filter(
+                exploitation__id=exploitation,
+            )
         if category == "payment":
             possible_existing_objects = possible_existing_objects.filter(banks__in=banks)
             payment_origin = data.get('payment_origin') or None
