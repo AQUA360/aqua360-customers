@@ -490,6 +490,9 @@ if OV_THROTTLE_REDIS_URL:
     }
 # Taxa general de l'OV (per compte) per als endpoints que no en tenen una de pròpia
 OV_GENERAL_THROTTLE_RATE = config("OV_GENERAL_THROTTLE_RATE", default="600/min")
+# Taxa (per compte i per endpoint) dels endpoints de l'OV amb límit propi: consultes per DNI,
+# pagaments, tràmits, IBAN i SEPA. Cada endpoint té el seu comptador.
+OV_ENDPOINT_THROTTLE_RATE = "150/min"
 
 # Optional: contract list first-page cache TTL in seconds (default 300 = 5 min)
 CONTRACT_LIST_CACHE_TIMEOUT = config("CONTRACT_LIST_CACHE_TIMEOUT", default=1500, cast=int)

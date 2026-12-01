@@ -90,7 +90,7 @@ class ReadingSerializer(serializers.ModelSerializer):
     
     def to_representation(self, instance):
         representation = super().to_representation(instance)
-        representation['batch'] = {'id': instance.batch.id, 'name': instance.batch.name, 'processed_at': instance.batch.processed_at, 'status_name': instance.batch.status.name, 'status_color': instance.batch.status.color } if instance.batch else None
+        representation['batch'] = {'id': instance.batch.id, 'name': instance.batch.name, 'processed_at': instance.batch.processed_at, 'status_name': instance.batch.status.name if instance.batch.status else None, 'status_color': instance.batch.status.color if instance.batch.status else None } if instance.batch else None
         representation['real_consumption'] = instance.real_consumption if instance.real_consumption else instance.calculated_value
         representation['is_fire'] = instance.is_fire
         # Facturada = té factura definitiva (mateix criteri que BILLED_READING_FILTER). El

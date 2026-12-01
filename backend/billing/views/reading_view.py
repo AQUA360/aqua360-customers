@@ -11,6 +11,7 @@ from rest_framework.pagination import PageNumberPagination
 from django.db.models import Q, Prefetch, F, CharField, Value
 from django.db.models.functions import Concat
 from django.utils.translation import gettext as _
+from django.utils import timezone
 
 from auth.permissions import PermissionManager
 from billing.models import Reading, ReadingBatch
@@ -53,6 +54,7 @@ from billing.tasks import export_batch_readings_task, export_readings_task
 from documentmanager.utils.export_jobs import enqueue_export, export_job_response
 from documentmanager.utils.export_permissions import export_permission_class
 from communication.utils.communication_process_service import add_reading_to_communication_process
+from lecturapp.utils.batch_scope_service import pending_manual_batch_for_reading
 from billing.permissions import ReadingModelPermission
 class ReadingViewSet(viewsets.ModelViewSet):
   """
@@ -642,14 +644,22 @@ class ReadingViewSet(viewsets.ModelViewSet):
       ).count() > 0,
     } for contract in contracts_in_meter]
     
+    # Lot obert on aniran les lectures manuals noves (la data de la lectura ha de ser
+    # igual o posterior a la creació del lot): la pantalla l'ofereix i el preselecciona.
+    pending_batch = pending_manual_batch_for_reading(mod_supply_point.meter, timezone.now().date())
+    batches = list(batches)
+    if pending_batch and pending_batch not in batches:
+      batches.insert(0, pending_batch)
+
     batches_serialized =[
       {
         'id': batch.id,
         'name': batch.name,
         'token': batch.token,
-        'status': batch.status.name,
-        'status_token': batch.status.token,
-        'status_color': batch.status.color,
+        'status': batch.status.name if batch.status else None,
+        'status_token': batch.status.token if batch.status else None,
+        'status_color': batch.status.color if batch.status else None,
+        'created_date': timezone.localdate(batch.created_at) if batch.created_at else None,
       } for batch in batches
     ]
     PERIOD_MONTHS_MAP = {
@@ -710,6 +720,9 @@ class ReadingViewSet(viewsets.ModelViewSet):
       'readings': serialized_readings,
       'meters': serialized_meters,
       'batches': batches_serialized,
+      'pending_batch_id': pending_batch.id if pending_batch else None,
+      # El lot s'ha buscat per al comptador actual del punt: només val per a les seves lectures
+      'pending_batch_meter_id': mod_supply_point.meter_id if pending_batch else None,
       'contracts': contracts_serialized,
       'period_data': billing_period_serialized,
       'contract_created_at': mod_contract.registration_date if mod_contract.registration_date else mod_contract.created_at,   #IN CASE OF INITIAL READING FOR NEW CONTRACT

@@ -2377,6 +2377,14 @@ def _replace_reading_copy_group(reading, new_reading, user, skip_ids=()):
   return [r for r in replacements.values() if r.id != new_reading.id]
 
 
+def _pending_batch_for_manual_reading(meter, reading_date, is_estimated=False, is_close=False):
+  """Lot obert de lectura manual per a una lectura entrada sense lot (None si no toca)."""
+  if is_estimated or is_close:
+    return None
+  from lecturapp.utils.batch_scope_service import pending_manual_batch_for_reading
+  return pending_manual_batch_for_reading(meter, reading_date)
+
+
 def modify_existing_readings(readings_data, readings_to_update, readings_to_delete=None, user=None):
   
   if readings_to_delete:
@@ -2488,7 +2496,9 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
                 
                 new_reading = Reading.objects.create(
                     token=f"{supply_point.meter.code}/MOD",
-                    batch=batch,
+                    batch=batch or _pending_batch_for_manual_reading(
+                      meter, reading_date, is_estimated=is_estimated, is_close=reading.is_close,
+                    ),
                     contract=reading.contract,
                     supply_point=reading.supply_point,
                     meter=meter,
@@ -2562,6 +2572,9 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
             
             if not is_control and not previous_from_screen:
               consumption_days = _consumption_days_from_previous(reading_date, previous_reading, consumption_days)
+            if batch is None and not is_control and not is_initial:
+              # Un sol cop per lectura: amb add_to_all, la de cada contracte va al mateix lot
+              batch = _pending_batch_for_manual_reading(meter, reading_date, is_estimated=is_estimated)
             for cr in contracts:
               new_cal_value = calculated_value
               if cr.id == contract.id:

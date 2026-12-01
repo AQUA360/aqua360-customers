@@ -203,28 +203,38 @@ def release_termination_draft_orders(termination_request):
 
 def cancel_contract_termination(instance, user):
     from django.db import transaction
-    from contract.models import Contract, ContractStatus, ContractTerminationStatus
-    from integrations.outbound.webhooks.events import emit_contract_termination_cancelled
+    from contract.models import Contract, ContractStatus, ContractTerminationRequest, ContractTerminationStatus
+    from integrations.outbound.webhooks.events import (
+        emit_contract_termination_cancelled,
+        emit_contract_termination_request_cancelled,
+    )
 
     cancel_status = ContractTerminationStatus.objects.get(
         token=ConfigProject.objects.get(token='contract_termination_cancelled_token').value
     )
-    instance.status = cancel_status
-    instance.save()
-    readings = instance.readings.all()
-    readings.update(is_control=True)
     contract = instance.contract
     terminated_token = ConfigProject.objects.get(token='contract_terminated_status').value
-    # La reactivació i l'avís es desen junts
+    # L'anul·lació, la reactivació i l'avís es desen junts
     with transaction.atomic():
+        previous_status_id = (
+            ContractTerminationRequest.objects.select_for_update()
+            .filter(pk=instance.pk).values_list('status_id', flat=True).first()
+        )
+        already_cancelled = previous_status_id == cancel_status.id
+        instance.status = cancel_status
+        instance.save()
+        instance.readings.all().update(is_control=True)
         locked = Contract.objects.select_for_update(of=("self",)).select_related("status").get(pk=contract.pk)
         was_terminated = bool(locked.status_id) and locked.status.token == terminated_token
         contract.status = ContractStatus.objects.get(token=ConfigProject.objects.get(token='contract_active_token').value)
         contract.termination_date = None
         contract.save()
-        # Només si ja s'havia avisat de la baixa (el contracte era de baixa)
         if was_terminated:
+            # Ja s'havia avisat de la baixa (el contracte era de baixa): es desfà
             emit_contract_termination_cancelled(contract, instance)
+        elif not already_cancelled:
+            # La baixa no s'havia confirmat: s'avisa que la sol·licitud queda anul·lada
+            emit_contract_termination_request_cancelled(contract, instance)
 
     # reset bails status back to "No Retornat" if the termination is cancelled
     from contract.models import Bail, BailStatus

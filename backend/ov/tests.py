@@ -16,7 +16,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
 from django.db import connection
 from django.template import TemplateDoesNotExist
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 from django.utils import timezone, translation
@@ -1990,7 +1990,7 @@ class SepaDocumentUploadTests(TestCase):
         )
 
     def setUp(self):
-        # El límit d'intents (20/min) va per cache i persisteix entre proves
+        # El límit d'intents (150/min) va per cache i persisteix entre proves
         cache.clear()
         self.client = APIClient()
         self.client.force_authenticate(_ov_user(self.user))
@@ -2991,6 +2991,7 @@ class DictionaryEndpointsTests(TestCase):
             "invoice-statuses-dictionary-ov",
             "procedure-tariffs-dictionary-ov",
             "contract-request-types-dictionary-ov",
+            "contract-termination-types-dictionary-ov",
         ):
             with self.subTest(endpoint=name):
                 self.assertEqual(anonymous.get(reverse(name)).status_code, 401)
@@ -3737,7 +3738,7 @@ class PersonDataOVTests(TestCase):
 
     def test_endpoint_uses_dedicated_throttle(self):
         self.assertEqual(PersonDataOVView.throttle_classes, [PersonDataThrottle])
-        self.assertEqual(PersonDataThrottle.rate, "35/min")
+        self.assertEqual(PersonDataThrottle.rate, "150/min")
         self.assertEqual(PersonDataThrottle.scope, "ov_person_data_dni")
 
     def test_token_is_matched_case_insensitively(self):
@@ -4406,7 +4407,7 @@ class QuickPayOVTests(TestCase):
 
     def test_endpoint_uses_dedicated_throttle(self):
         self.assertEqual(QuickPayOVView.throttle_classes, [QuickPayThrottle])
-        self.assertEqual(QuickPayThrottle.rate, "35/min")
+        self.assertEqual(QuickPayThrottle.rate, "150/min")
         self.assertEqual(QuickPayThrottle.scope, "ov_quick_pay")
 
 
@@ -4882,7 +4883,7 @@ class PaymentReceiptOVTests(TestCase):
         self.assertEqual(
             PaymentReceiptOVView.throttle_classes, [PaymentReceiptThrottle]
         )
-        self.assertEqual(PaymentReceiptThrottle.rate, "35/min")
+        self.assertEqual(PaymentReceiptThrottle.rate, "150/min")
         self.assertEqual(PaymentReceiptThrottle.scope, "ov_payment_receipt")
 
 
@@ -5278,7 +5279,7 @@ class InvoiceReturnRequestOVTests(TestCase):
             InvoiceReturnRequestOVView.throttle_classes,
             [ReturnRequestThrottle],
         )
-        self.assertEqual(ReturnRequestThrottle.rate, "35/min")
+        self.assertEqual(ReturnRequestThrottle.rate, "150/min")
         self.assertEqual(
             ReturnRequestThrottle.scope, "ov_invoice_return_request"
         )
@@ -5419,7 +5420,7 @@ class ContractProcedureOVTests(TestCase):
         )
 
     def setUp(self):
-        # El throttle (35/min) usa la cache per defecte, que persisteix entre
+        # El throttle (150/min) usa la cache per defecte, que persisteix entre
         # tests: sense netejar-la, la classe sencera esgota el límit.
         cache.clear()
         self.client = APIClient()
@@ -6156,7 +6157,7 @@ class ContractProcedureOVTests(TestCase):
             ContractProcedureOVView.throttle_classes,
             [ContractProcedureThrottle],
         )
-        self.assertEqual(ContractProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_existing_procedures_endpoints(self):
         match = resolve(reverse("contract-procedure-ov"))
@@ -7052,7 +7053,7 @@ class ContractTerminationProcedureOVTests(TestCase):
         )
 
     def setUp(self):
-        # El throttle (35/min) usa la cache per defecte, que persisteix entre
+        # El throttle (150/min) usa la cache per defecte, que persisteix entre
         # tests: sense netejar-la, la classe sencera esgota el límit.
         cache.clear()
         self.client = APIClient()
@@ -7252,6 +7253,121 @@ class ContractTerminationProcedureOVTests(TestCase):
         self.assertFalse(ContractTerminationRequest.objects.exists())
         self.assertFalse(ContractTerminationRequestObservation.objects.exists())
 
+    def test_omitted_null_or_blank_reason_token_uses_default_type(self):
+        # El tipus per defecte de canvi de nom (token "4") no s'escull mai.
+        for value in (None, "", "   ", "omit"):
+            with self.subTest(reason_token=value):
+                ContractTerminationRequest.objects.all().delete()
+                payload = {
+                    "contract_token": self.contract.token,
+                    "holder_dni": self.holder.token,
+                    "reason_token": value,
+                }
+                if value == "omit":
+                    payload.pop("reason_token")
+
+                response = self.client.post(
+                    reverse(self.URL_NAME), payload, format="json"
+                )
+
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(
+                    response.data["type"],
+                    {"token": "1", "name": "Petició del client"},
+                )
+                termination = ContractTerminationRequest.objects.get(
+                    token=response.data["contract_termination_token"]
+                )
+                self.assertEqual(termination.type, self.client_type)
+
+    def test_omitted_reason_token_without_default_type_returns_500(self):
+        ContractTerminationType.objects.update(is_default=False)
+
+        payload = {
+            "contract_token": self.contract.token,
+            "holder_dni": self.holder.token,
+        }
+        response = self.client.post(reverse(self.URL_NAME), payload, format="json")
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(ContractTerminationRequest.objects.exists())
+
+    # --- diccionari de tipus de baixa ---------------------------------------
+
+    def test_termination_types_dictionary_lists_all_types(self):
+        ContractTerminationType.objects.filter(token="2").update(position=1)
+        ContractTerminationType.objects.filter(token="1").update(position=2)
+
+        response = self.client.get(
+            reverse("contract-termination-types-dictionary-ov")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        by_token = {item["token"]: item for item in response.data}
+        # També els de canvi de nom: `reason_token` els accepta.
+        self.assertTrue({"1", "2", "4", "5"} <= set(by_token))
+        self.assertEqual(
+            by_token["1"],
+            {"token": "1", "name": "Petició del client", "is_default": True},
+        )
+        # Només el tipus que s'aplica sense `reason_token` és per defecte,
+        # encara que el de canvi de nom també el tingui marcat.
+        self.assertEqual(
+            [item["token"] for item in response.data if item["is_default"]],
+            ["1"],
+        )
+        tokens = [item["token"] for item in response.data]
+        self.assertLess(tokens.index("2"), tokens.index("1"))
+
+    def test_termination_types_dictionary_without_default(self):
+        ContractTerminationType.objects.update(is_default=False)
+
+        response = self.client.get(
+            reverse("contract-termination-types-dictionary-ov")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(item["is_default"] for item in response.data))
+
+    def test_termination_types_dictionary_default_is_by_pk(self):
+        # Un tipus de canvi de nom amb el mateix token que el per defecte no
+        # es marca per defecte; els tipus sense token no es llisten.
+        ContractTerminationType.objects.create(
+            token="1", name="Duplicat", is_change_of_name=True
+        )
+        ContractTerminationType.objects.create(token=None, name="Sense token")
+        ContractTerminationType.objects.create(token="", name="Token buit")
+
+        response = self.client.get(
+            reverse("contract-termination-types-dictionary-ov")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        defaults = [item for item in response.data if item["is_default"]]
+        self.assertEqual(
+            defaults,
+            [{"token": "1", "name": "Petició del client", "is_default": True}],
+        )
+        names = {item["name"] for item in response.data}
+        self.assertIn("Duplicat", names)
+        self.assertNotIn("Sense token", names)
+        self.assertNotIn("Token buit", names)
+
+    def test_termination_types_dictionary_uses_general_throttle(self):
+        from rest_framework.permissions import IsAuthenticated
+        from ov.permissions import IsOVUser
+        from ov.throttles import OVGeneralThrottle
+        from ov.views import ContractTerminationTypeDictionaryOVView
+
+        self.assertEqual(
+            ContractTerminationTypeDictionaryOVView.throttle_classes,
+            [OVGeneralThrottle],
+        )
+        self.assertEqual(
+            ContractTerminationTypeDictionaryOVView.permission_classes,
+            [IsAuthenticated, IsOVUser],
+        )
+
     def test_reason_token_does_not_need_a_default_type(self):
         ContractTerminationType.objects.update(is_default=False)
 
@@ -7364,7 +7480,7 @@ class ContractTerminationProcedureOVTests(TestCase):
     # --- validació i configuració -----------------------------------------
 
     def test_missing_or_blank_fields_return_400(self):
-        for field in ("contract_token", "holder_dni", "reason_token"):
+        for field in ("contract_token", "holder_dni"):
             for value in (None, "", "   "):
                 with self.subTest(field=field, value=value):
                     payload = {
@@ -7398,7 +7514,7 @@ class ContractTerminationProcedureOVTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("observation", response.data)
 
-    def test_old_reason_field_is_no_longer_accepted(self):
+    def test_old_reason_field_is_ignored(self):
         response = self.client.post(
             reverse(self.URL_NAME),
             {
@@ -7409,9 +7525,9 @@ class ContractTerminationProcedureOVTests(TestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("reason_token", response.data)
-        self.assertFalse(ContractTerminationRequest.objects.exists())
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["type"]["token"], "1")
+        self.assertFalse(ContractTerminationRequestObservation.objects.exists())
 
     def test_missing_default_status_returns_500(self):
         ContractTerminationStatus.objects.update(is_default=False)
@@ -7449,7 +7565,7 @@ class ContractTerminationProcedureOVTests(TestCase):
             ContractTerminationProcedureThrottle.scope,
             "ov_procedures_contract_termination",
         )
-        self.assertEqual(ContractTerminationProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractTerminationProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_other_procedures(self):
         self.assertEqual(
@@ -8433,7 +8549,7 @@ class ContractChangeProcedureOVTests(TestCase):
         self.assertEqual(
             ContractChangeProcedureThrottle.scope, "ov_procedures_contract_change"
         )
-        self.assertEqual(ContractChangeProcedureThrottle.rate, "35/min")
+        self.assertEqual(ContractChangeProcedureThrottle.rate, "150/min")
 
     def test_route_does_not_shadow_other_procedures(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/procedures/contract-change/")
@@ -8958,7 +9074,7 @@ class PersonInvoicesOVTests(TestCase):
             PersonInvoicesOVView.throttle_classes, [PersonInvoicesThrottle]
         )
         self.assertEqual(PersonInvoicesThrottle.scope, "ov_person_invoices_dni")
-        self.assertEqual(PersonInvoicesThrottle.rate, "35/min")
+        self.assertEqual(PersonInvoicesThrottle.rate, "150/min")
 
     def test_route(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/person-invoices/")
@@ -9286,7 +9402,7 @@ class PersonContractsOVTests(TestCase):
             PersonContractsOVView.throttle_classes, [PersonContractsThrottle]
         )
         self.assertEqual(PersonContractsThrottle.scope, "ov_person_contracts_dni")
-        self.assertEqual(PersonContractsThrottle.rate, "35/min")
+        self.assertEqual(PersonContractsThrottle.rate, "150/min")
 
     def test_route(self):
         self.assertEqual(reverse(self.URL_NAME), "/ov/person-contracts/")
@@ -10355,3 +10471,41 @@ class OVBlockedDniTests(TestCase):
                     payload,
                     [block, field],
                 )
+
+
+class OVEndpointThrottleRatesTests(SimpleTestCase):
+    """Els endpoints de l'OV amb límit propi fan servir la taxa comuna; el general no canvia."""
+
+    def test_dedicated_throttles_use_common_rate(self):
+        from ov import throttles
+
+        dedicated = [
+            throttles.DniEnumerationThrottle,
+            throttles.PersonDataThrottle,
+            throttles.QuickPayThrottle,
+            throttles.SepaDocumentThrottle,
+            throttles.CancelDirectDebitThrottle,
+            throttles.PaymentReceiptThrottle,
+            throttles.ReturnRequestThrottle,
+            throttles.ContractProcedureThrottle,
+            throttles.ContractTerminationProcedureThrottle,
+            throttles.ContractChangeProcedureThrottle,
+            throttles.PersonInvoicesThrottle,
+            throttles.PersonContractsThrottle,
+            throttles.IbanUpdateThrottle,
+            throttles.InvoicePaidThrottle,
+            throttles.CreateReadingThrottle,
+        ]
+        for throttle_class in dedicated:
+            with self.subTest(throttle=throttle_class.__name__):
+                throttle = throttle_class()
+                self.assertEqual(throttle.rate, "150/min")
+                self.assertEqual((throttle.num_requests, throttle.duration), (150, 60))
+        # Cada endpoint manté el seu comptador
+        scopes = [throttle_class.scope for throttle_class in dedicated]
+        self.assertEqual(len(scopes), len(set(scopes)))
+
+    def test_general_throttle_keeps_its_rate(self):
+        from ov.throttles import OVGeneralThrottle
+
+        self.assertEqual(OVGeneralThrottle().rate, settings.OV_GENERAL_THROTTLE_RATE)
