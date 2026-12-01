@@ -301,6 +301,12 @@ class ContractViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_404_NOT_FOUND
             )
             
+    @action(detail=True, methods=['get'], url_path='billed-accounts')
+    def billed_accounts(self, request, pk=None):
+        """Comptes bancaris i pagadors als quals s'han facturat les factures del contracte."""
+        from contract.utils.contract_billed_accounts import contract_billed_accounts
+        return Response(contract_billed_accounts(self.get_object()), status=status.HTTP_200_OK)
+
     @action(detail=True, methods=['get'], url_path='logs')
     def logs(self, request, pk=None):
         try:
