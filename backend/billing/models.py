@@ -621,6 +621,8 @@ class Reading(models.Model):
     supply_point = models.ForeignKey(SupplyPoint, on_delete=models.SET_NULL, null=True, blank=True)
     meter = models.ForeignKey(Meter, on_delete=models.SET_NULL, null=True, blank=True)
     reading_date = models.DateField(null=True, blank=True)
+    # Data real de la lectura quan la normalització de dates del lot l'ha moguda.
+    original_reading_date = models.DateField(null=True, blank=True)
     reading_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     calculated_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     leak_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
