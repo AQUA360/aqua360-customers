@@ -37,19 +37,19 @@ class OrderReportDocumentViewSet(viewsets.ModelViewSet):
 
         report_id = request.data.get('id')
         if not str(report_id or '').isdigit():
-            return Response({'error': "Cal indicar l'informe (id)."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': "The report id is required."}, status=status.HTTP_400_BAD_REQUEST)
         order_report = OrderReport.objects.select_related('order').filter(id=int(report_id)).first()
         if order_report is None:
-            return Response({'error': "L'informe no existeix."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({'error': "The report does not exist."}, status=status.HTTP_404_NOT_FOUND)
 
         files = request.FILES.getlist('file')
         if len(files) != 1:
-            return Response({'error': 'Cal adjuntar un únic fitxer (file).'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': 'A single file must be attached.'}, status=status.HTTP_400_BAD_REQUEST)
         uploaded = files[0]
         try:
             file_name = validate_uploaded_file(uploaded)
-        except UploadRejected as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except UploadRejected:
+            return Response({'error': "The attached file is not valid."}, status=status.HTTP_400_BAD_REQUEST)
 
         serializer.is_valid(raise_exception=True)
         
