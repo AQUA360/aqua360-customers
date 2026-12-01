@@ -105,13 +105,29 @@ class ReadingPermission(permissions.BasePermission):
         
         return request.user.has_perm(f'billing.{required_permission}')
 
+
+def parse_apply_flag(value):
+    """`apply` de la petició: només True, 1 o els textos '1', 'true', 'yes' i 'on'.
+
+    La vista i el permís fan servir aquesta mateixa regla: si no coincidissin,
+    una petició que el permís veu com a previsualització podria aplicar canvis.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value == 1
+    if isinstance(value, str):
+        return value.strip().lower() in ('1', 'true', 'yes', 'on')
+    return False
+
+
 class NormalizeReadingDatesPermission(permissions.BasePermission):
     """Normalitzar dates d'un lot: previsualitzar demana veure lectures; aplicar, modificar-les."""
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
             return False
-        apply_changes = str(request.data.get('apply', '')).strip().lower() in ('1', 'true', 'yes', 'on')
+        apply_changes = parse_apply_flag(request.data.get('apply', False))
         required = 'change_reading' if apply_changes else 'view_reading'
         return request.user.has_perm(f'billing.{required}')
 

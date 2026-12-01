@@ -6,7 +6,8 @@ from django.contrib.auth.models import Permission
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from billing.models import Biller, Reading, ReadingBatch, ReadingBatchStatus
+from billing.models import Biller, Billing, Reading, ReadingBatch, ReadingBatchStatus
+from billing.permissions import parse_apply_flag
 from billing.utils.reading_date_normalization import (
     apply_reading_date_plan, clamp_margin_days, nearest_cycle_start, plan_batch_reading_dates,
 )
@@ -27,6 +28,10 @@ class TestNearestCycleStart(SimpleTestCase):
         # Trimestres que comencen al febrer: 1/2, 1/5, 1/8, 1/11.
         self.assertEqual(nearest_cycle_start(date(2026, 4, 28), 'trimestral', 'feb'), date(2026, 5, 1))
         self.assertEqual(nearest_cycle_start(date(2026, 3, 30), 'mensual', 'jan'), date(2026, 4, 1))
+
+    def test_parse_apply_flag(self):
+        self.assertTrue(all(parse_apply_flag(v) for v in (True, 1, '1', 'true', ' Yes ', 'on')))
+        self.assertFalse(any(parse_apply_flag(v) for v in (False, 0, 2, -1, 1.0, None, '', 'no', [1])))
 
     def test_clamp_margin(self):
         self.assertEqual(clamp_margin_days('7'), 7)
@@ -182,6 +187,20 @@ class TestNormalizeBatchReadingDates(NormalizationFixture, TestCase):
         self.assertEqual((moved, plan[0]['status']), (0, 'conflict'))
         self.assertEqual(reading.reading_date, date(2026, 9, 27))
 
+    def test_skips_readings_in_a_billing(self, _today):
+        billing = Billing.objects.create()
+        reading = self._reading(date(2026, 9, 27))
+        following = Reading.objects.create(
+            meter=self.meter, supply_point=self.sp, previous_reading=reading, billing=billing,
+            reading_date=date(2026, 10, 30), reading_value=180, consumption_days=33,
+        )
+        plan, moved = self._normalize()
+        self.assertEqual(([item['status'] for item in plan], moved), (['conflict'], 0))
+        Reading.objects.filter(id=following.id).update(billing=None)
+        Reading.objects.filter(id=reading.id).update(billing=billing)
+        plan, moved = self._normalize()
+        self.assertEqual(([item['status'] for item in plan], moved), (['conflict'], 0))
+
     def test_normalization_keeps_first_original_date(self, _today):
         reading = self._reading(date(2026, 9, 27))
         self._normalize()
@@ -238,6 +257,8 @@ class TestNormalizeDatesEndpoint(NormalizationFixture, TestCase):
         preview = self._post({'margin_days': 5}, viewer)
         self.assertEqual(preview.status_code, 200)
         self.assertEqual(self._post({'margin_days': 5, 'apply': True}, viewer).status_code, 403)
+        # Un valor que no és «cert» per a la vista tampoc no ho és per al permís: només previsualitza.
+        self.assertFalse(self._post({'margin_days': 5, 'apply': 2}, viewer).data['applied'])
         reading.refresh_from_db()
         self.assertEqual(reading.reading_date, date(2026, 9, 27))
 

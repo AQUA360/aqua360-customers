@@ -14,7 +14,8 @@ i primer en veu la previsualització. Hi ha dues formes:
 En tots dos casos una lectura només es mou si:
 - encara no té factura definitiva i no és de tancament, inicial ni de control,
 - ni la data actual ni la nova no són futures,
-- la lectura següent del comptador no està facturada (se'n recalculen els dies),
+- ni la lectura ni la següent del comptador no són en cap facturació ni facturades
+  (de la següent se'n recalculen els dies),
 - entre la data actual i la nova no hi ha cap altra lectura del comptador
   (no pot saltar per sobre de l'anterior ni de la següent).
 Les còpies de la lectura (comptador general) es mouen juntes. La data real
@@ -113,6 +114,9 @@ def _next_readings(group_ids):
 def _has_conflict(reading, members, new_date):
     """El moviment trencaria l'ordre de lectures del comptador o tocaria lectures facturades."""
     group_ids = [m.id for m in members]
+    # Una lectura ja assignada a una facturació la pot estar calculant (i desant) la facturació.
+    if any(m.billing_id for m in members):
+        return True
     pending = Reading.objects.filter(PENDING_READING_FILTER, id__in=group_ids).values('id').distinct().count()
     if pending != len(group_ids):
         return True
@@ -120,8 +124,12 @@ def _has_conflict(reading, members, new_date):
         return True
     if any(_previous_not_before(m, new_date) for m in members):
         return True
-    # Els dies de consum de la lectura següent canvien: no pot estar facturada.
-    return _next_readings(group_ids).filter(BILLED_READING_FILTER).exists()
+    # Els dies de consum de la lectura següent canvien: no pot estar facturada ni en una facturació.
+    next_readings = _next_readings(group_ids)
+    return (
+        next_readings.filter(billing__isnull=False).exists()
+        or next_readings.filter(BILLED_READING_FILTER).exists()
+    )
 
 
 def _meter_key(reading):

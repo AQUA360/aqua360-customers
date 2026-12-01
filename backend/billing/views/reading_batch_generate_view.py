@@ -11,9 +11,9 @@ from django.db import transaction
 
 from billing.models import ReadingBatch, ReadingBatchStatus, Reading
 from billing.serializers.reading_batch_serializer import ReadingBatchStatusSerializer
-from billing.tasks import process_reading_batch, assign_readings_task, _coerce_to_bool
+from billing.tasks import process_reading_batch, assign_readings_task
 from django.db.models import Count, F, ExpressionWrapper, fields, Q
-from billing.permissions import NormalizeReadingDatesPermission, ReadingPermission
+from billing.permissions import NormalizeReadingDatesPermission, ReadingPermission, parse_apply_flag
 from coredata.models import ConfigProject
 from service.models import Meter, SupplyPoint
 from billing.utils.reading_filters import PENDING_READING_FILTER, BILLED_READING_FILTER
@@ -323,7 +323,7 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
         és buit, `margin_days` al voltant de l'inici del període del facturador.
         """
         margin_days = clamp_margin_days(request.data.get('margin_days', DEFAULT_MARGIN_DAYS))
-        apply_changes = _coerce_to_bool(request.data.get('apply', False))
+        apply_changes = parse_apply_flag(request.data.get('apply', False))
         target_date = request.data.get('target_date') or None
         if target_date:
             try:
