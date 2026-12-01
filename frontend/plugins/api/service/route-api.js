@@ -208,6 +208,14 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  // Assigna punts a una posició de ruta: un a un, per finca o per bateria
+  // (tots els punts de la bateria a la mateixa posició).
+  // data: { supply_point_ids, property_ids, cluster_ids, position_id | route_id + position, name }
+  const assignSupplyPoints = async (data) => {
+    const apiUrl = `${apiHost}/service/route-position/assign-supply-points/`;
+    return await $apiManager.fetch(apiUrl, 'POST', data, { 'Content-Type': 'application/json' });
+  }
+
   const moveRoutePosition = async (id, newPosition, routeId) => {
     let apiUrl = `${apiHost}/service/route-position/${id}/move/`;
 
@@ -445,6 +453,7 @@ export default defineNuxtPlugin(nuxtApp => {
     createRoutePosition,
     updateRoutePosition,
     moveRoutePosition,
+    assignSupplyPoints,
     deleteRoutePosition,
     getRouteZones,
     createZone,

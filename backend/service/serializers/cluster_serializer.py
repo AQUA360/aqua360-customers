@@ -6,8 +6,7 @@ from coredata.models import City, PostalCode, Street, StreetNumber, StreetNumber
 from coredata.serializers import StreetSerializer, StreetNumberSerializer, PostalCodeSerializer, CitySerializer
 from service.serializers.property_serializer import PropertyListSerializer, PropertySerializer
 from coredata.utils.name_utils import generate_token, check_token_exists
-from service.utils.property_route_service import auto_assign_route_to_property
-from ..models import Cluster, ClusterObservation, ClusterNozzle, ClusterStatus, Connection, Property, Route, RoutePosition
+from ..models import Cluster, ClusterObservation, ClusterNozzle, ClusterStatus, Connection, Property, Route, RoutePosition, SupplyPoint
 from .value_objects_serializer import ClusterStatusSerializer, ClusterDocumentationFileSerializer
 from .connection_serializer import ConnectionReducedSerializer, ConnectionSerializer
 from .cluster_nozzle_serializer import ClusterNozzleSerializer, ClusterNozzleSaveSerializer
@@ -32,11 +31,37 @@ class ClusterSerializer(serializers.ModelSerializer):
     address_city = CitySerializer(required=False, allow_null=True)
     property = PropertyListSerializer(required=False, allow_null=True)
     documentation_files = ClusterDocumentationFileSerializer(many=True, read_only=True, required=False)
+    routes = serializers.SerializerMethodField()
 
     class Meta:
         model = Cluster
         fields = '__all__'
-    
+
+    def get_routes(self, obj):
+        """Posicions de ruta dels punts de la bateria, amb quants punts hi ha a
+        cadascuna i quants n'hi ha sense ruta (la ruta és dels punts)."""
+        supply_points = SupplyPoint.objects.filter(cluster_nozzle__cluster=obj).select_related('route_position__route')
+        positions = {}
+        without_route = 0
+        for sp in supply_points:
+            rp = sp.route_position
+            if rp is None:
+                without_route += 1
+                continue
+            if rp.id not in positions:
+                route = rp.route if rp.route_id else None
+                positions[rp.id] = {
+                    'route_id': route.id if route else None,
+                    'route_token': route.token if route else None,
+                    'route_name': route.name if route else None,
+                    'position_id': rp.id,
+                    'position': rp.position,
+                    'position_token': rp.token,
+                    'supply_points': 0,
+                }
+            positions[rp.id]['supply_points'] += 1
+        return {'positions': list(positions.values()), 'without_route': without_route}
+
     def get_nozzles(self, obj):
         nozzles = obj.nozzles.all().order_by('position')
         return ClusterNozzleSerializer(nozzles, many=True).data
@@ -180,23 +205,10 @@ class ClusterSaveSerializer(serializers.ModelSerializer):
                         number_type=number_type
                     )
 
-        route_position = None
-        if(validated_data.get('route')):
-            route = Route.objects.get(id=validated_data.pop('route'))
-            route_position = RoutePosition.objects.create(
-                position=0,
-                route=route,
-                token=route.token + '/' + str(street) + '-' + str(street_number_number) + '-' + str(postal_code),
-                address_street=street,
-                address_street_number=street_number,
-                address_city=city,
-                address_postal_code=postal_code,
-                latitude=None,
-                longitude=None,
-                notebook = None,
-                reader_observation = None
-            )
-        
+        # La ruta és dels punts: el frontend assigna la bateria sencera a la
+        # ruta un cop desades les boquilles (route-position/assign-supply-points).
+        validated_data.pop('route', None)
+
         prop_token = generate_token(Property, args=['PROPN'])
         prop_token = check_token_exists(prop_token, Property)
         status = ClusterStatus.objects.get(is_default=True)
@@ -204,7 +216,6 @@ class ClusterSaveSerializer(serializers.ModelSerializer):
             token = prop_token,
             cadastral = validated_data.pop('property_cadastral', None),
             name = (str(street) + ' ' + str(street_number) + ' ' + str(postal_code)).strip(),
-            route_position = route_position if route_position else None,
             address_street = street,
             address_street_number = street_number,
             address_city = city,
@@ -213,8 +224,6 @@ class ClusterSaveSerializer(serializers.ModelSerializer):
             longitude = None,
             is_active = True
         )
-        if not route_position:
-            auto_assign_route_to_property(property)
         cluster = Cluster.objects.create(
             status = status,
             address_street = street,
@@ -254,11 +263,8 @@ class ClusterSaveSerializer(serializers.ModelSerializer):
         city_id = validated_data.pop('address_city_id', None)
         postal_code_id = validated_data.pop('address_postal_code_id', None)
         
-        route = validated_data.pop('route', None)
-        
-        if route:
-            instance.route = route
-        
+        validated_data.pop('route', None)
+
         city = None
         postal_code = None
 

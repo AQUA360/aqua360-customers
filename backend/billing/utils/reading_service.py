@@ -2124,7 +2124,7 @@ def recalculate_estimated_readings(reading_ids):
     'supply_point__meter', 'supply_point__meter__status',
     'contract__use_type', 'supply_point__connection', 'supply_point__connection__use_type',
     'supply_point__route_position__route__biller',
-    'supply_point__property__route_position__route__biller',
+    'supply_point__route_position__route__biller',
   )
 
   updated_readings = []

@@ -841,7 +841,6 @@ const saveResolveReview = async () => {
                     <div class="px-3 mb-3" v-if="selectedSuppplyPoint.meter_id">
                       <FieldDetail :label="t('meter')" :strong="true" :value="'#' + selectedSuppplyPoint.meter_code" />
                       <FieldDetail :label="t('service_block.model')" :value="selectedSuppplyPoint.meter_manufacturer + ' ' + selectedSuppplyPoint.meter_model" />
-                      <FieldDetail :label="t('address_block.address')" :value="selectedSuppplyPoint.meter_address_street" />
                     </div>
                   </div>
 

@@ -28,17 +28,26 @@ def _reading_mode_flags(context):
 
 
 def _position_properties(position, supply_point_filter=Q()):
-    """Finques amb algun punt que pertany efectivament a la posició, més les
-    finques de la posició que encara no tenen cap punt.
+    """Finques dels punts de la posició (versió 1 de l'app, que agrupa per
+    finca). La posició és dels punts: la finca només serveix per agrupar-los.
 
-    Inclou les finques d'altres posicions si tenen un punt amb aquesta posició
-    pròpia, i exclou les finques de la posició si tots els seus punts són en
-    una altra ruta.
+    Els punts sense finca no s'envien en aquesta versió.
     """
     supply_points = SupplyPoint.objects.filter(position_supply_points_q(position)).filter(supply_point_filter)
-    return Property.objects.filter(
-        Q(supply_points__in=supply_points) | Q(route_position=position, supply_points__isnull=True)
-    ).distinct()
+    return Property.objects.filter(supply_points__in=supply_points).distinct()
+
+
+def _app_property_location(instance, context, representation):
+    """Camps comuns de la finca per a l'app: la posició on s'envia (no la
+    còpia històrica de la finca) i les coordenades de la finca o, si no en
+    té, les de la posició."""
+    route_position = context.get('route_position')
+    representation['route_position'] = route_position.id if route_position is not None else None
+    latitude, longitude = instance.latitude, instance.longitude
+    if not latitude and route_position is not None and route_position.latitude:
+        latitude, longitude = route_position.latitude, route_position.longitude
+    representation['latitude'] = latitude if latitude else 0
+    representation['longitude'] = longitude if longitude else 0
 
 
 def _property_supply_points(instance, context):
@@ -99,7 +108,7 @@ def property_meter_entries(property_obj, context):
 
     supply_points = property_obj.supply_points.select_related(
         'meter__status', 'status', 'address', 'cluster_nozzle__cluster',
-        'route_position__route', 'property__route_position__route',
+        'route_position__route',
     ).order_by('id')
     in_position_ids = None
     if route_position is not None:
@@ -506,9 +515,8 @@ class PropertyAppDetailedSerializer(serializers.ModelSerializer):
         # té una lectura per contracte
         representation['num_readings'] = len(meter_ids & batch_readings_by_meter.keys())
         
-        representation['latitude'] = instance.latitude if instance.latitude else 0
-        representation['longitude'] = instance.longitude if instance.longitude else 0
-        
+        _app_property_location(instance, self.context, representation)
+
         representation['address_complete'] = str(instance.address_street) + ' ' + str(instance.address_street_number)
         return representation
    
@@ -569,9 +577,8 @@ class PropertyAppSerializer(serializers.ModelSerializer):
         representation['num_meters'] = len(meter_ids)
         representation['num_readings'] = len(read_meter_ids)
         
-        representation['latitude'] = instance.latitude if instance.latitude else 0
-        representation['longitude'] = instance.longitude if instance.longitude else 0
-        
+        _app_property_location(instance, self.context, representation)
+
         representation['address_complete'] = str(instance.address_street) + ' ' + str(instance.address_street_number)
         return representation
     

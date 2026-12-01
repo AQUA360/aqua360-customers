@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from contract.models import Contract
 from service.models import SupplyPoint
-from service.utils.route_scope import effective_route, effective_route_position, has_own_route_position
+from service.utils.route_scope import effective_route, effective_route_position
 
 
 class RouteSupplyPointTabContractSerializer(serializers.ModelSerializer):
@@ -30,8 +30,8 @@ class RouteSupplyPointTabContractSerializer(serializers.ModelSerializer):
 class RouteSupplyPointTabSerializer(serializers.ModelSerializer):
     route = serializers.SerializerMethodField()
     route_position = serializers.SerializerMethodField()
-    own_route_position = serializers.SerializerMethodField()
     property = serializers.SerializerMethodField()
+    cluster = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
     meter = serializers.SerializerMethodField()
     has_reading = serializers.SerializerMethodField()
@@ -44,8 +44,8 @@ class RouteSupplyPointTabSerializer(serializers.ModelSerializer):
             'id',
             'route',
             'route_position',
-            'own_route_position',
             'property',
+            'cluster',
             'token',
             'status',
             'meter',
@@ -65,13 +65,16 @@ class RouteSupplyPointTabSerializer(serializers.ModelSerializer):
         if not route_position:
             return None
         return {
+            'id': route_position.id,
             'token': route_position.token,
             'position': route_position.position,
         }
 
-    def get_own_route_position(self, obj):
-        # True si el punt té posició de ruta pròpia (no heretada de la finca)
-        return has_own_route_position(obj)
+    def get_cluster(self, obj):
+        nozzle = obj.cluster_nozzle
+        if not nozzle or not nozzle.cluster_id:
+            return None
+        return {'id': nozzle.cluster_id, 'token': nozzle.cluster.token}
 
     def get_property(self, obj):
         prop = obj.property

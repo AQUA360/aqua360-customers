@@ -218,9 +218,11 @@ def reading_batch_routes(request, reading_batch_id):
         for meter in reading_batch.fix_meters.all():
             
             sp = meter.supply_points.first()
-            property = sp.property
+            property = sp.property if sp else None
             position = effective_route_position(sp)
-            
+            if property is None or position is None:
+                continue
+
             # Check if position already exists
             existing_position = next((p for p in positions if p['id'] == position.id), None)
             

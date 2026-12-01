@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand
-from service.models import Route, RoutePosition
+from service.models import Property, Route, RoutePosition
 from service.utils.route_positions_service import build_route_position_token
 
 
@@ -22,7 +22,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--sync-properties",
             action="store_true",
-            help="Un cop actualitzat l'Ident. de la posició, també l'aplica a les finques vinculades.",
+            help="Un cop actualitzat l'Ident. de la posició, també l'aplica a les finques dels seus punts.",
         )
         parser.add_argument(
             "--dry-run",
@@ -60,7 +60,7 @@ class Command(BaseCommand):
                 route_position.save(update_fields=["token"])
 
                 if sync_properties:
-                    for prop in route_position.properties.all():
+                    for prop in Property.objects.filter(supply_points__route_position=route_position).distinct():
                         if prop.token != new_token:
                             prop.token = new_token
                             prop.save(update_fields=["token"])

@@ -24,6 +24,9 @@ const cadastral = ref(null);
 const latitude = ref(null);
 const longitude = ref(null);
 
+// Posicions de ruta dels punts de la finca (la ruta és dels punts)
+const routes = ref([]);
+// Posició que s'edita: { id, token, position, route: { id, token } }
 const route_position = ref(null);
 
 const showRegion = ref(false);
@@ -34,11 +37,6 @@ const assigningRoute = ref(false);
 
 const address_data = ref({});
 
-// Punts de la finca que tenen una ruta pròpia (diferent de la de la finca)
-const supplyPointsOtherRoutes = computed(() => {
-  const list = props.property?.supply_points_other_routes;
-  return Array.isArray(list) ? list : [];
-});
 
 const getData = async () => {
 
@@ -106,7 +104,22 @@ const setValues = () => {
   cadastral.value = props.property.cadastral;
   latitude.value = props.property.latitude;
   longitude.value = props.property.longitude;
-  route_position.value = props.property.route_position;
+  routes.value = Array.isArray(props.property.routes) ? props.property.routes : [];
+}
+
+const reloadRoutes = async () => {
+  const updatedProperty = await $PropertyApiService.getDetail(props.property.id);
+  routes.value = Array.isArray(updatedProperty.routes) ? updatedProperty.routes : [];
+}
+
+const editPosition = (item) => {
+  route_position.value = {
+    id: item.position_id,
+    token: item.position_token,
+    position: item.position,
+    route: { id: item.route_id, token: item.route_token, name: item.route_name }
+  };
+  openRegion('edit_position');
 }
 
 const isValid = () => {
@@ -147,48 +160,27 @@ const handleSubRegionEvent = (event) => {
   isSubRegionOpen.value = event;
 };
 
-const onPositionUpdated = (updatedPosition) => {
-  route_position.value = updatedPosition;
+const onPositionUpdated = async () => {
   toast.success(t('common.saved_successfully'));
   closeAllRegions();
+  await reloadRoutes();
 };
 
+// Tots els punts de la finca a una posició nova al final de la ruta
 const onRouteSelected = async (route) => {
   if (assigningRoute.value) return;
   assigningRoute.value = true;
 
   try {
-    const occupied = await $RouteApiService.getOccupiedPositions(route.id);
-    const position = (occupied.last_position || 0) + 1;
-    const routeToken = route.token;
-
-    const data = {
-      name: '',
-      token: `${routeToken}_${position}`,
-      notebook: '',
-      reader_observation: '',
-      position,
-      supply_points_ids: [],
+    await $RouteApiService.assignSupplyPoints({
       property_ids: [props.property.id],
       route_id: route.id,
-      address_postal_code: null,
-      address_city: null,
-      address_street: null,
-      address_street_number: null,
-      latitude: 0,
-      longitude: 0,
-    };
-
-    await $RouteApiService.createRoutePosition(data);
-
-    const updatedProperty = await $PropertyApiService.getDetail(props.property.id);
-    route_position.value = updatedProperty.route_position;
-
+    });
+    await reloadRoutes();
     toast.success(t('common.saved_successfully'));
     closeAllRegions();
   } catch (error) {
     console.error(error);
-    toast.error(t('common.error'));
   } finally {
     assigningRoute.value = false;
   }
@@ -237,48 +229,29 @@ const deleteProperty = async () => {
           <input type="text" v-model="cadastral" class="input" :class="{ 'invalid': attemptedSave && cadastral == '' || attemptedSave && cadastral == null }"/>
         </div>
         <MoleculesAddPartialAddress class="col-span-2" :attempted_save="attemptedSave" :data="props.property" @valueChanged="handleUpdateAddressData" />
-        <div v-if="route_position" class="col-span-2 mb-4">
+        <div v-if="props.property != null" class="col-span-2 mb-4">
           <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('route') }}</label>
-          <div class="grid grid-cols-[2fr,1fr,1fr,auto] gap-2 items-end">
-            <div>
-              <input type="text"
-                :value="`${route_position.route?.token} - ${route_position.route?.name}`"
-                class="input w-full"
-                disabled />
+          <p class="text-xs text-slate-500 mb-2">{{ t('service_block.property_routes_help') }}</p>
+          <div v-if="routes.length" class="divide-y rounded shadow text-sm">
+            <div v-for="item in routes" :key="item.position_id"
+              class="grid grid-cols-[1fr,auto] gap-2 items-center p-2">
+              <div class="min-w-0">
+                <span class="font-medium">{{ [item.route_token, item.route_name].filter(Boolean).join(' - ') }}</span>
+                <span class="text-slate-500"> · {{ t('order') }} {{ item.position }} ({{ item.position_token }})</span>
+                <span class="block text-xs text-slate-500 break-words">
+                  {{ (item.supply_points || []).map(sp => sp.token).join(', ') }}
+                </span>
+              </div>
+              <button type="button" @click="editPosition(item)"
+                class="button-default h-9 w-9 flex items-center justify-center"
+                :title="t('common.modify')" :aria-label="t('common.modify')">
+                <Icon name="fa6-solid:pencil" />
+              </button>
             </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">{{ t('order') }}</label>
-              <input type="text" :value="route_position.position" class="input w-full text-center" disabled />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">{{ t('common.identificator') }}</label>
-              <input type="text" :value="route_position.token" class="input w-full" disabled />
-            </div>
-            <button @click="openRegion('edit_position')"
-              class="button-default h-11 w-11 flex items-center justify-center"
-              :title="t('common.modify')">
-              <Icon name="fa6-solid:pencil" />
-            </button>
           </div>
-        </div>
-        <div v-else-if="props.property != null" class="col-span-2 mb-4">
-          <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('route') }}</label>
-          <button @click="openRegion('route')" class="button-default">
-            <Icon name="fa6-solid:plus" />&nbsp; {{ t('common.add') }} {{ t('route').toLowerCase() }}</button>
-        </div>
-        <div v-if="supplyPointsOtherRoutes.length > 0" role="note"
-          class="col-span-2 mb-4 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-          <p class="flex items-center gap-2 font-medium">
-            <Icon name="fa6-solid:circle-info" class="text-sky-600" />
-            {{ t('service_block.property_supply_points_other_routes') }}
-          </p>
-          <ul class="mt-1 ml-6 list-disc space-y-0.5">
-            <li v-for="sp in supplyPointsOtherRoutes" :key="sp.id">
-              <span class="font-medium">{{ sp.token }}</span>
-              <span class="text-sky-700"> → {{ sp.route_token }}</span>
-              <span v-if="sp.position_token" class="text-sky-600 text-xs"> ({{ sp.position_token }})</span>
-            </li>
-          </ul>
+          <p v-else class="text-sm text-slate-400">{{ t('service_block.property_no_routes') }}</p>
+          <button type="button" @click="openRegion('route')" class="button-default mt-2" :disabled="assigningRoute">
+            <Icon name="fa6-solid:route" />&nbsp; {{ t('service_block.property_assign_route') }}</button>
         </div>
         <div class="mb-4">
           <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('common.latitude') }}</label>

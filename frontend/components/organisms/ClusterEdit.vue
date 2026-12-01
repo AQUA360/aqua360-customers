@@ -12,7 +12,7 @@ import AddRoute from '~/components/molecules/AddRoute.vue';
 
 const { t } = useI18n();
 const route = useRoute();
-const { $ClusterApiService, $ClusterNozzleApiService, $ConfiglistApiService, $ConnectionApiService, $AddressHelper, $SupplyPointApiService, $ConfigProjectApiService } = useNuxtApp();
+const { $ClusterApiService, $ClusterNozzleApiService, $ConfiglistApiService, $ConnectionApiService, $AddressHelper, $SupplyPointApiService, $ConfigProjectApiService, $RouteApiService } = useNuxtApp();
 const emits = defineEmits(['saved']);
 const toast = useToast();
 
@@ -63,6 +63,9 @@ const selected_positions = ref([])
 const selected_connection = ref(null); // Default to 1 nozzle
 const selected_route = ref(null)
 const selected_route_token = ref(null)
+// La ruta és dels punts: si se'n tria una, en desar s'hi posen tots els punts
+// de la bateria (una posició nova al final de la ruta).
+const routeChanged = ref(false)
 
 const showRegion = ref(false);
 const isSubRegionOpen = ref(false);
@@ -521,9 +524,6 @@ const saveCluster = async () => {
     data.property_cadastral = clusterCadastral.value;
   }
 
-  if (selected_route.value) {
-    data.route = selected_route.value.id;
-  }
   if (clusterReportFileDelete.value) {
     data.report_file_delete = true;
   }
@@ -723,6 +723,14 @@ const saveCluster = async () => {
     nozzlesBD.value = nozzlesBD.value.filter(n => !removedNozzles.includes(n));
     console.log("9. nozzlesBD.value",nozzlesBD.value)
 
+    if (routeChanged.value && selected_route.value && cluster.value?.id) {
+      await $RouteApiService.assignSupplyPoints({
+        cluster_ids: [cluster.value.id],
+        route_id: selected_route.value.id,
+      });
+      routeChanged.value = false;
+    }
+
     toast.success(t('common.saved_successfully'));
     emits('saved', response);
 
@@ -742,6 +750,7 @@ const saveCluster = async () => {
 const onRouteSelected = async (item) => {
   selected_route.value = item;
   selected_route_token.value = item.token
+  routeChanged.value = true
   //emitChange();
   closeAllRegions();
 };
@@ -1340,6 +1349,7 @@ watch(() => showDefaultValues.value, (newVal) => {
         <div v-else class="mb-4">
           <label for="clusterRoute" class="block text-sm font-medium text-gray-700">{{ t('route')
             }}</label>
+          <p class="text-xs text-slate-500 mb-1">{{ t('service_block.route_assign_cluster_help') }}</p>
           <span id="clusterRoute" name="clusterRoute"
             class="block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm flex items-center justify-between group pr-7">
             <span class="text-gray-700">

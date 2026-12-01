@@ -49,7 +49,7 @@ class ClaimRequestReadingBatchTemplateFilterTests(TestCase):
     def test_filter_by_reading_batch_template(self):
         filters, *_ = _build_claim_request_filters({'selectedReadingBatchTemplatesIds': [3, 5]})
         self.assertIn(
-            ('supply_point_default__property__route_position__route__reading_batch_template__id__in', [3, 5]),
+            ('supply_point_default__route_position__route__reading_batch_template__id__in', [3, 5]),
             q_lookups(filters),
         )
 

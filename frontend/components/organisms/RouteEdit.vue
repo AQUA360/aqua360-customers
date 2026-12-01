@@ -699,14 +699,43 @@ const scrollToPosition = (positionNum) => {
   });
 };
 
-onMounted(() => {
-  getData()
+// ?position=<id>: obre directament la regió d'edició d'aquesta posició
+// (p. ex. des de «Modificar» de la subregió de posició de RouteRegion)
+const pageRoute = useRoute();
+const openPositionFromQuery = async () => {
+  const positionId = Number(pageRoute.query.position);
+  if (!positionId || !props.route?.id) return;
+  let position = allPositions.value.find(p => p.id === positionId);
+  if (!position) {
+    try {
+      position = await $RouteApiService.getRoutePosition(positionId);
+    } catch (error) {
+      console.error('Error loading route position:', error);
+      return;
+    }
+  }
+  if (!position || (position.route?.id && position.route.id !== props.route.id)) return;
+  editPosition(position);
+  scrollToPosition(position.position);
+};
+
+onMounted(async () => {
+  await getData();
+  await openPositionFromQuery();
 });
 
 onUnmounted(() => {
   removeScrollListener();
 });
 
+
+// Punts de la posició (la posició és dels punts) i, com a referència, les seves finques
+const positionSupplyPoints = (element) => element?.selected_supply_points || element?.supply_points || [];
+const positionSupplyPointsLabel = (element) => positionSupplyPoints(element).map(sp => sp.token).filter(Boolean).join(', ');
+const positionPropertiesLabel = (element) => {
+  const tokens = positionSupplyPoints(element).map(sp => sp.property_token || sp.property?.token).filter(Boolean);
+  return [...new Set(tokens)].join(', ');
+};
 </script>
 
 <template>
@@ -789,11 +818,11 @@ onUnmounted(() => {
 
           <div class="text-gray-900 rounded shadow">
             <div v-if="activeChanges.length > 0"
-              class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center border-b leading-4 ">
+              class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center border-b leading-4 ">
               <span class="p-1 text-slate-400">{{ t('order') }}</span>
               <span class="p-1 text-slate-400">{{ t('common.identification') }}</span>
-              <span class="p-1 text-slate-400">{{ t('common.name') }}</span>
-              <span class="p-1 text-slate-400">{{ t('common.properties') }}</span>
+              <span class="p-1 text-slate-400">{{ t('address_block.address') }}</span>
+              <span class="p-1 text-slate-400">{{ t('common.supply_points') }}</span>
             </div>
 
             <div v-if="activeChanges.length === 0" class="p-3 text-center text-slate-400 text-sm">
@@ -801,24 +830,15 @@ onUnmounted(() => {
             </div>
 
             <div v-for="element in activeChanges" :key="element.id || element.token"
-              class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
+              class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
               :class="{ 'bg-yellow-50': element.is_new, 'bg-sky-50': element.is_edited && !element.is_new, 'bg-red-50': changesTab === 'removed' }">
               <div class="p-2 text-slate-800">{{ element.position }}</div>
-              <div class="p-2 text-slate-800">{{ element.token }}</div>
-              <div class="p-2 text-slate-800">{{ element.name || '-' }}</div>
+              <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.token }}</div>
+              <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.address || '-' }}</div>
               <div class="p-2 text-slate-800 relative">
-                <template v-if="element._properties_display">
-                  <span v-for="(prop, i) in element._properties_display" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                </template>
-                <template v-else-if="element.properties && element.properties.length > 0">
-                  <template v-if="typeof element.properties[0] === 'object'">
-                    <span v-for="(prop, i) in element.properties" :key="prop.id">
-                      {{ i > 0 ? ', ' : '' }}{{ prop.name || [prop.address_street?.name, prop.address_street_number?.name, prop.address_city?.name].filter(Boolean).join(' ') || prop.token }}
-                    </span>
-                  </template>
-                  <template v-else>
-                    <span v-for="(prop, i) in element.properties" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                  </template>
+                <template v-if="positionSupplyPointsLabel(element)">
+                  <span class="block break-words">{{ positionSupplyPointsLabel(element) }}</span>
+                  <span v-if="positionPropertiesLabel(element)" class="block text-xs text-slate-500 break-words">{{ positionPropertiesLabel(element) }}</span>
                 </template>
                 <span v-else class="text-slate-400">-</span>
                 <div v-if="changesTab !== 'removed'" class="absolute right-1 top-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-300">
@@ -860,8 +880,9 @@ onUnmounted(() => {
               <Icon name="fa6-solid:spinner" class="animate-spin text-sky-600" />
               <span class="text-sm text-slate-600">{{ t('common.loading') }}...</span>
             </div>
+            <!-- Mateixa reserva de barra de desplaçament que la llista, perquè les columnes quadrin -->
             <div v-if="allPositions.length > 0"
-              class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center border-b leading-4 ">
+              class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center border-b leading-4 overflow-hidden [scrollbar-gutter:stable]">
               <span class="p-1 text-slate-400 cursor-pointer hover:text-slate-600 transition-colors duration-200 flex items-center justify-center gap-1"
                 @click="handleSort('position')">
                 {{ t('order') }}
@@ -879,24 +900,17 @@ onUnmounted(() => {
                 <Icon v-else name="fa6-solid:sort" class="text-xs opacity-50" />
               </span>
               <span class="p-1 text-slate-400 cursor-pointer hover:text-slate-600 transition-colors duration-200 flex items-center justify-center gap-1"
-                @click="handleSort('name')">
-                {{ t('common.name') }}
-                <Icon v-if="sortBy === 'name'" 
+                @click="handleSort('address_street__name')">
+                {{ t('address_block.address') }}
+                <Icon v-if="sortBy === 'address_street__name'" 
                   :name="sortDesc ? 'fa6-solid:arrow-down' : 'fa6-solid:arrow-up'" 
                   class="text-xs" />
                 <Icon v-else name="fa6-solid:sort" class="text-xs opacity-50" />
               </span>
-              <span class="p-1 text-slate-400 cursor-pointer hover:text-slate-600 transition-colors duration-200 flex items-center justify-center gap-1"
-                @click="handleSort('properties')">
-                {{ t('common.properties') }}
-                <Icon v-if="sortBy === 'properties'" 
-                  :name="sortDesc ? 'fa6-solid:arrow-down' : 'fa6-solid:arrow-up'" 
-                  class="text-xs" />
-                <Icon v-else name="fa6-solid:sort" class="text-xs opacity-50" />
-              </span>
+              <span class="p-1 text-slate-400 flex items-center justify-center">{{ t('common.supply_points') }}</span>
             </div>
 
-            <div class="dragArea max-h-96 overflow-y-auto">
+            <div class="dragArea max-h-96 overflow-y-auto [scrollbar-gutter:stable]">
               <template v-if="!hasPositionSearch">
                 <!-- Insert-before-first button -->
                 <div class="relative h-1 flex items-center justify-center group/insert cursor-pointer z-10"
@@ -912,7 +926,7 @@ onUnmounted(() => {
                   @end="onDraggableEnd">
                   <template #item="{ element, index }">
                     <div>
-                      <div class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
+                      <div class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
                         :class="{ 'bg-yellow-50': element.is_new }"
                         :id="'pos-' + (element.id || element.token)">
                         <div class="p-2 text-slate-800 flex">
@@ -925,21 +939,12 @@ onUnmounted(() => {
                             {{ element.position }}
                           </div>
                         </div>
-                        <div class="p-2 text-slate-800">{{ element.token }}</div>
-                        <div class="p-2 text-slate-800">{{ element.name || '-' }}</div>
+                        <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.token }}</div>
+                        <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.address || '-' }}</div>
                         <div class="p-2 text-slate-800 relative">
-                          <template v-if="element._properties_display">
-                            <span v-for="(prop, i) in element._properties_display" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                          </template>
-                          <template v-else-if="element.properties && element.properties.length > 0">
-                            <template v-if="typeof element.properties[0] === 'object'">
-                              <span v-for="(prop, i) in element.properties" :key="prop.id">
-                                {{ i > 0 ? ', ' : '' }}{{ prop.name || [prop.address_street?.name, prop.address_street_number?.name, prop.address_city?.name].filter(Boolean).join(' ') || prop.token }}
-                              </span>
-                            </template>
-                            <template v-else>
-                              <span v-for="(prop, i) in element.properties" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                            </template>
+                          <template v-if="positionSupplyPointsLabel(element)">
+                            <span class="block break-words">{{ positionSupplyPointsLabel(element) }}</span>
+                            <span v-if="positionPropertiesLabel(element)" class="block text-xs text-slate-500 break-words">{{ positionPropertiesLabel(element) }}</span>
                           </template>
                           <span v-else class="text-slate-400">-</span>
                           <div class="absolute right-1 top-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-300">
@@ -975,7 +980,7 @@ onUnmounted(() => {
               </template>
               <template v-else>
                 <div v-for="element in filteredPositions" :key="element.id || element.token"
-                  class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
+                  class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
                   :class="{ 'bg-yellow-50': element.is_new }"
                   :id="'pos-' + (element.id || element.token)">
                   <div class="p-2 text-slate-800 flex">
@@ -983,21 +988,12 @@ onUnmounted(() => {
                       {{ element.position }}
                     </div>
                   </div>
-                  <div class="p-2 text-slate-800">{{ element.token }}</div>
-                  <div class="p-2 text-slate-800">{{ element.name || '-' }}</div>
+                  <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.token }}</div>
+                  <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.address || '-' }}</div>
                   <div class="p-2 text-slate-800 relative">
-                    <template v-if="element._properties_display">
-                      <span v-for="(prop, i) in element._properties_display" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                    </template>
-                    <template v-else-if="element.properties && element.properties.length > 0">
-                      <template v-if="typeof element.properties[0] === 'object'">
-                        <span v-for="(prop, i) in element.properties" :key="prop.id">
-                          {{ i > 0 ? ', ' : '' }}{{ prop.name || [prop.address_street?.name, prop.address_street_number?.name, prop.address_city?.name].filter(Boolean).join(' ') || prop.token }}
-                        </span>
-                      </template>
-                      <template v-else>
-                        <span v-for="(prop, i) in element.properties" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                      </template>
+                    <template v-if="positionSupplyPointsLabel(element)">
+                      <span class="block break-words">{{ positionSupplyPointsLabel(element) }}</span>
+                      <span v-if="positionPropertiesLabel(element)" class="block text-xs text-slate-500 break-words">{{ positionPropertiesLabel(element) }}</span>
                     </template>
                     <span v-else class="text-slate-400">-</span>
                     <div class="absolute right-1 top-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-300">
