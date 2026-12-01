@@ -9,7 +9,7 @@ from unittest import mock
 
 import requests
 from django.core.management import CommandError, call_command
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -354,7 +354,9 @@ class ContractEventsTest(TestCase):
         cls.active, _ = ContractStatus.objects.get_or_create(token="ACTIVE", defaults={"name": "Actiu"})
         cls.terminated, _ = ContractStatus.objects.get_or_create(token="TERMINATED", defaults={"name": "Baixa"})
         cls.ct_pending, _ = ContractTerminationStatus.objects.get_or_create(token="CT_PENDING", defaults={"name": "Pendent"})
-        ContractTerminationStatus.objects.get_or_create(token="CT_CANCELLED", defaults={"name": "Anul·lada"})
+        cls.ct_cancelled, _ = ContractTerminationStatus.objects.get_or_create(
+            token="CT_CANCELLED", defaults={"name": "Anul·lada"}
+        )
         BailStatus.objects.get_or_create(token="BAIL_UNRETURNED", defaults={"name": "No retornada"})
         cls.holder = Person.objects.create(name="Titular", surname="Prova", token="00000000T")
 
@@ -434,6 +436,61 @@ class ContractEventsTest(TestCase):
         cancel_contract_termination(termination, None)
         event = WebhookEvent.objects.get(event_type="contract_termination.cancelled")
         self.assertEqual(event.payload["data"]["contract"], {"id": contract.id, "code": "C-4"})
+
+    def test_cancel_pending_request_emits_request_cancelled(self, _schedule):
+        contract = self._contract("C-6")
+        termination = ContractTerminationRequest.objects.create(contract=contract, status=self.ct_pending, token="B-6")
+
+        cancel_contract_termination(termination, None)
+
+        termination.refresh_from_db()
+        self.assertEqual(termination.status, self.ct_cancelled)
+        event = WebhookEvent.objects.get(event_type="contract_termination_request.cancelled")
+        self.assertEqual(event.object_type, "contract_termination_request")
+        self.assertEqual(event.object_id, str(termination.id))
+        self.assertEqual(event.payload["data"], {
+            "termination_request": {"id": termination.id, "code": "B-6", "is_change_of_name": False},
+            "contract": {"id": contract.id, "code": "C-6"},
+        })
+        self.assertFalse(WebhookEvent.objects.filter(event_type="contract_termination.cancelled").exists())
+
+        # Tornar a anul·lar una sol·licitud ja anul·lada no repeteix l'avís
+        cancel_contract_termination(termination, None)
+        self.assertEqual(WebhookEvent.objects.filter(event_type="contract_termination_request.cancelled").count(), 1)
+
+    def test_cancel_terminated_contract_does_not_emit_request_cancelled(self, _schedule):
+        contract = self._contract("C-7")
+        termination = ContractTerminationRequest.objects.create(contract=contract, status=self.ct_pending, token="B-7")
+        mark_contract_terminated(contract, termination)
+
+        cancel_contract_termination(termination, None)
+
+        self.assertTrue(WebhookEvent.objects.filter(event_type="contract_termination.cancelled").exists())
+        self.assertFalse(WebhookEvent.objects.filter(event_type="contract_termination_request.cancelled").exists())
+
+    def test_cancel_change_of_name_request_flags_it(self, _schedule):
+        contract = self._contract("C-8")
+        termination = ContractTerminationRequest.objects.create(contract=contract, status=self.ct_pending, token="B-8")
+        contract_request = ContractRequest.objects.create(token="CR-8", is_change_of_name=True)
+        contract_request.contract_termination_requests.add(termination)
+
+        cancel_contract_termination(termination, None)
+
+        event = WebhookEvent.objects.get(event_type="contract_termination_request.cancelled")
+        self.assertTrue(event.payload["data"]["termination_request"]["is_change_of_name"])
+
+    def test_cancel_survives_webhook_save_error(self, _schedule):
+        contract = self._contract("C-9")
+        termination = ContractTerminationRequest.objects.create(contract=contract, status=self.ct_pending, token="B-9")
+
+        with mock.patch.object(WebhookEvent.objects, "create", side_effect=DatabaseError("db")):
+            cancel_contract_termination(termination, None)
+
+        termination.refresh_from_db()
+        contract.refresh_from_db()
+        self.assertEqual(termination.status, self.ct_cancelled)
+        self.assertEqual(contract.status, self.active)
+        self.assertFalse(WebhookEvent.objects.exists())
 
 
 @ACTIVE

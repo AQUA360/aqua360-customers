@@ -4,6 +4,8 @@ Avisos (event_type):
 - contract.created: contracte nou en confirmar una sol·licitud d'alta.
 - contract_termination.confirmed: el contracte passa realment a baixa.
 - contract_termination.cancelled: es desfà una baixa.
+- contract_termination_request.cancelled: s'anul·la una sol·licitud de baixa abans
+  que el contracte hagi passat a baixa.
 - invoice.issued: factura solta que rep el número legal (no pressupostos).
 - billing.issued: facturació massiva confirmada, amb les factures en paquets.
 - contract_request.cancelled: una sol·licitud d'alta passa a anul·lada (senyal, vegeu signals.py).
@@ -28,6 +30,7 @@ from .dispatcher import emit, webhooks_configured, webhooks_enabled
 CONTRACT_CREATED = "contract.created"
 CONTRACT_TERMINATION_CONFIRMED = "contract_termination.confirmed"
 CONTRACT_TERMINATION_CANCELLED = "contract_termination.cancelled"
+CONTRACT_TERMINATION_REQUEST_CANCELLED = "contract_termination_request.cancelled"
 INVOICE_ISSUED = "invoice.issued"
 BILLING_ISSUED = "billing.issued"
 CONTRACT_REQUEST_CANCELLED = "contract_request.cancelled"
@@ -155,6 +158,27 @@ def emit_contract_termination_cancelled(contract, termination_request):
     return emit(
         CONTRACT_TERMINATION_CANCELLED, "contract", contract.id,
         lambda: contract_termination_cancelled_data(contract, termination_request),
+    )
+
+
+def contract_termination_request_cancelled_data(contract, termination_request):
+    return {
+        "termination_request": {
+            "id": termination_request.id,
+            "code": termination_request.token,
+            "is_change_of_name": _termination_is_change_of_name(termination_request),
+        },
+        "contract": _contract_ref(contract),
+    }
+
+
+def emit_contract_termination_request_cancelled(contract, termination_request):
+    """Sol·licitud de baixa anul·lada sense que el contracte hagi arribat a ser de
+    baixa. Sense clau: qui la crida (cancel_contract_termination) només ho fa quan
+    l'estat passa a anul·lat."""
+    return emit(
+        CONTRACT_TERMINATION_REQUEST_CANCELLED, "contract_termination_request", termination_request.id,
+        lambda: contract_termination_request_cancelled_data(contract, termination_request),
     )
 
 

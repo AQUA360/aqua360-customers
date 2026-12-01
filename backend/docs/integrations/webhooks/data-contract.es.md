@@ -49,7 +49,8 @@ Respuesta: cualquier `2xx` es entregado. `408`, `429`, `5xx` y errores de red se
 |---|---|---|
 | `contract.created` | Se crea un contrato al confirmar una solicitud de alta | `contract`, `contract_request`, `holder`, `supply_point` |
 | `contract_termination.confirmed` | El contrato pasa a baja | `contract`, `termination_request`, `holder` |
-| `contract_termination.cancelled` | Se deshace una baja | `contract`, `termination_request` |
+| `contract_termination.cancelled` | Se deshace una baja (el contrato había pasado a baja) | `contract`, `termination_request` |
+| `contract_termination_request.cancelled` | Se anula una solicitud de baja antes de que el contrato pase a baja (también al anular un cambio de titular); el contrato sigue activo | `termination_request {id, code, is_change_of_name}`, `contract {id, code}` |
 | `contract_request.cancelled` | Una solicitud de alta pasa al estado anulado | `contract_request {id, code}`, `status {token, name}` |
 | `invoice.issued` | Una factura suelta recibe el número legal (no presupuestos) | factura (ver `invoice_data`) |
 | `billing.issued` | Facturación masiva confirmada | `billing`, `part`, `parts`, `invoices[]` |
