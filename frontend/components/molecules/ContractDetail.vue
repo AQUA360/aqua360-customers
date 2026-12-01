@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import FieldDetail from '~/components/atoms/FieldDetail.vue';
 import BankDetail from '~/components/molecules/BankDetail.vue';
 import SepaQuickActions from '~/components/molecules/SepaQuickActions.vue';
+import ContractBilledAccounts from '~/components/molecules/ContractBilledAccounts.vue';
 import DeliquencyLevel from '~/components/atoms/DelinquencyLevel.vue';
 import ContractStatusBadges from '~/components/molecules/ContractStatusBadges.vue';
 import { AVAILABLE_LANGUAGES } from '~/utils/languages';
@@ -615,8 +616,9 @@ watch(() => props.data, (newValue) => {
         <div v-if="showPayment || showCommunication" class="grid grid-cols-2 gap-2">
           <hr class="my-2 col-span-2" />
 
-          <fieldset v-if="showPayment" id="setup__box" class="mb-3 border px-3 py-2 bg-sky-50">
+          <fieldset v-if="showPayment" id="setup__box" class="relative mb-3 border px-3 py-2 bg-sky-50">
             <legend class="px-3 font-semibold bg-white shadow">{{ t('billing_block.payment') }}</legend>
+            <ContractBilledAccounts v-if="localData?.id" :contract-id="localData.id" class="!absolute top-1 right-3" />
             <div v-if="localData.general_invoice"
               class="flex items-center gap-2 mb-2 px-2 py-1 bg-sky-50 border-l-2 border-sky-500 text-sky-700 text-xs font-medium rounded-r">
               <Icon name="fa6-solid:circle-info" class="text-sky-500 flex-shrink-0" />

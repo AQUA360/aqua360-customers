@@ -536,6 +536,12 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  // Comptes bancaris i pagadors als quals s'han facturat les factures del contracte.
+  const getBilledAccounts = async (id) => {
+    const apiUrl = `${apiHost}${entity}${id}/billed-accounts/`;
+    return await $apiManager.fetch(apiUrl, 'GET');
+  }
+
   const getPermissions = async () => {
     const apiUrl = `${apiHost}${entity}permissions/`;
     try {
@@ -755,6 +761,7 @@ export default defineNuxtPlugin(nuxtApp => {
     setBopPriceRate,
     processBankChange,
     getLogs,
+    getBilledAccounts,
     saveFile,
     getAllByHolder,
     getPermissions,
