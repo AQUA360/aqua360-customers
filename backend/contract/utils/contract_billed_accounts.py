@@ -71,21 +71,33 @@ def contract_billed_accounts(contract):
 
     rows = list(rows)
     holders = _holders_by_iban({row['iban'] for row in rows if not row['payer_token'] and not row['payer_name']})
-    result = []
+    # Un grup sense pagador completat amb el titular del compte pot coincidir amb un
+    # grup que ja tenia aquell pagador: és el mateix compte i pagador, i s'ajunten.
+    merged = {}
     for row in rows:
         payer_name = row['payer_name']
         payer_token = row['payer_token'] or None
         if not payer_name and not payer_token and row['iban'] in holders:
             payer_name, payer_token = holders[row['iban']]
-        result.append({
-            'iban': row['iban'],
-            'payer_name': payer_name or None,
-            'payer_token': payer_token or None,
-            'first_date': row['first_date'],
-            'last_date': row['last_date'],
-            'invoices': row['invoice_count'],
-            'is_current': bool(current_iban) and row['iban'] == current_iban,
-        })
+        payer_token = payer_token or None
+        key = (row['iban'], payer_token)
+        item = merged.get(key)
+        if item is None:
+            merged[key] = {
+                'iban': row['iban'],
+                'payer_name': payer_name or None,
+                'payer_token': payer_token,
+                'first_date': row['first_date'],
+                'last_date': row['last_date'],
+                'invoices': row['invoice_count'],
+                'is_current': bool(current_iban) and row['iban'] == current_iban,
+            }
+            continue
+        item['payer_name'] = item['payer_name'] or payer_name or None
+        item['invoices'] += row['invoice_count']
+        item['first_date'] = min(filter(None, [item['first_date'], row['first_date']]), default=None)
+        item['last_date'] = max(filter(None, [item['last_date'], row['last_date']]), default=None)
+    result = list(merged.values())
     result.sort(key=lambda r: (r['last_date'] is not None, r['last_date'], r['first_date'] is not None, r['first_date']),
                 reverse=True)
     return result

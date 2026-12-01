@@ -15,27 +15,36 @@ const { t } = useI18n();
 const { $ContractApiService } = useNuxtApp();
 
 const PANEL_WIDTH = 384;
+const PANEL_MAX_HEIGHT = 320;
 const open = ref(false);
 const anchor = ref(null);
 const panel = ref(null);
-const position = ref({ top: 0, left: 0 });
+const panelStyle = ref({});
 const accounts = ref([]);
 const loading = ref(false);
 const error = ref(false);
 const loadedFor = ref(null);
+// Cada consulta té un número: només la darrera pot escriure el resultat, perquè
+// una resposta endarrerida d'un altre contracte no el sobreescrigui.
+let requestSeq = 0;
 
 const load = async () => {
-  if (loadedFor.value === props.contractId) return;
+  const contractId = props.contractId;
+  if (loadedFor.value === contractId) return;
+  const seq = ++requestSeq;
   loading.value = true;
   error.value = false;
   try {
-    accounts.value = await $ContractApiService.getBilledAccounts(props.contractId) || [];
-    loadedFor.value = props.contractId;
+    const data = await $ContractApiService.getBilledAccounts(contractId);
+    if (seq !== requestSeq) return;
+    accounts.value = data || [];
+    loadedFor.value = contractId;
   } catch (e) {
+    if (seq !== requestSeq) return;
     error.value = true;
     accounts.value = [];
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) loading.value = false;
   }
 };
 
@@ -49,7 +58,14 @@ const updatePosition = () => {
   if (left + PANEL_WIDTH + margin > window.innerWidth) {
     left = Math.max(margin, window.innerWidth - PANEL_WIDTH - margin);
   }
-  position.value = { top: rect.bottom + 4, left };
+  // S'obre per sota del botó; si no hi cap i a sobre hi ha més espai, per sobre.
+  const below = window.innerHeight - rect.bottom - 4 - margin;
+  const above = rect.top - 4 - margin;
+  if (below >= PANEL_MAX_HEIGHT || below >= above) {
+    panelStyle.value = { top: `${rect.bottom + 4}px`, left: `${left}px`, maxHeight: `${Math.min(PANEL_MAX_HEIGHT, below)}px` };
+  } else {
+    panelStyle.value = { bottom: `${window.innerHeight - rect.top + 4}px`, left: `${left}px`, maxHeight: `${Math.min(PANEL_MAX_HEIGHT, above)}px` };
+  }
 };
 
 // Es tanca en fer scroll a la pàgina, però no en fer-ne dins el desplegable.
@@ -79,7 +95,11 @@ watch(open, async (isOpen) => {
 });
 
 watch(() => props.contractId, () => {
+  requestSeq++;
   loadedFor.value = null;
+  loading.value = false;
+  error.value = false;
+  accounts.value = [];
   open.value = false;
 });
 
@@ -106,8 +126,8 @@ const period = (account) => {
           :aria-label="t('common.close')" @click.stop="open = false" />
 
         <div ref="panel"
-          class="absolute bg-white border border-slate-200 shadow-lg rounded-md text-xs overflow-auto max-h-80"
-          :style="{ top: position.top + 'px', left: position.left + 'px', width: PANEL_WIDTH + 'px' }"
+          class="absolute bg-white border border-slate-200 shadow-lg rounded-md text-xs overflow-auto"
+          :style="{ ...panelStyle, width: PANEL_WIDTH + 'px' }"
           @click.stop @mousedown.stop>
           <div class="px-3 py-2 border-b border-slate-100 sticky top-0 bg-white z-10">
             <div class="font-medium text-slate-600">{{ t('contract_block.billed_accounts') }}</div>
