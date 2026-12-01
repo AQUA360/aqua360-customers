@@ -1,19 +1,23 @@
-"""Normalització de la data de les lectures d'un lot.
+"""Normalització de la data de les lectures d'un lot (pas 3).
 
 Algunes explotacions volen que les lectures preses uns dies abans o després
-de l'inici d'un cicle de facturació (p. ex. el dia 1 del trimestre) quedin
-datades just a l'inici del cicle, perquè els períodes facturats tinguin
-sempre els mateixos dies.
+d'una data (p. ex. el dia 1 del trimestre) quedin datades just en aquella
+data, perquè els períodes facturats tinguin sempre els mateixos dies.
 
-El cicle és el del facturador de la ruta del punt de subministrament
-(`period_type` i `initial_month`); sense facturador, el trimestral que
-comença al gener. Una lectura només es mou si:
-- és a `margin_days` dies o menys de l'inici d'un cicle,
+L'usuari ho llança des del pas 3 del lot, quan ja hi ha totes les lectures,
+i primer en veu la previsualització. Hi ha dues formes:
+- Marge de dies: les lectures a `margin_days` dies o menys de l'inici de cicle
+  més proper del facturador de la ruta del punt (`period_type` i
+  `initial_month`; sense facturador, trimestral des de gener) passen a aquell dia.
+- Data concreta: totes les lectures del lot passen a la data triada, sense marge.
+
+En tots dos casos una lectura només es mou si:
 - encara no té factura definitiva i no és de tancament, inicial ni de control,
 - la data nova no és futura,
 - entre la data actual i la nova no hi ha cap altra lectura del comptador
   (no pot saltar per sobre de l'anterior ni de la següent).
-Les còpies de la lectura (comptador general) es mouen juntes.
+Les còpies de la lectura (comptador general) es mouen juntes. La data real
+es guarda a `original_reading_date`.
 """
 
 from datetime import timedelta
@@ -28,7 +32,10 @@ from billing.utils.reading_service import get_reading_copy_group
 from service.utils.route_scope import effective_route
 
 DEFAULT_MARGIN_DAYS = 5
-MAX_MARGIN_DAYS = 15
+
+STATUS_MOVE = 'move'
+STATUS_FUTURE = 'future'
+STATUS_CONFLICT = 'conflict'
 
 
 def nearest_cycle_start(reading_date, period_type=None, initial_month=None):
@@ -41,15 +48,28 @@ def nearest_cycle_start(reading_date, period_type=None, initial_month=None):
     return start
 
 
+def clamp_margin_days(value):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_MARGIN_DAYS
+    return max(0, value)
+
+
 def _biller_of(reading):
     route = effective_route(reading.supply_point) if reading.supply_point_id else None
     return route.biller if route and route.biller_id else None
 
 
-def normalized_reading_date(reading, margin_days):
-    """Data normalitzada de la lectura, o None si no s'ha de moure."""
+def normalized_reading_date(reading, margin_days, target_date=None):
+    """Data normalitzada de la lectura, o None si no s'ha de moure.
+
+    Amb `target_date`, la lectura va a aquella data sense mirar el marge.
+    """
     if not reading.reading_date:
         return None
+    if target_date is not None:
+        return None if target_date == reading.reading_date else target_date
     biller = _biller_of(reading)
     target = nearest_cycle_start(
         reading.reading_date,
@@ -83,29 +103,8 @@ def _previous_not_before(member, new_date):
     return bool(previous and previous.reading_date and previous.reading_date >= new_date)
 
 
-def clamp_margin_days(value):
-    try:
-        value = int(value)
-    except (TypeError, ValueError):
-        return DEFAULT_MARGIN_DAYS
-    return max(0, min(value, MAX_MARGIN_DAYS))
-
-
-def normalize_batch_reading_dates(batch, margin_days=None):
-    """Normalitza la data de les lectures pendents del lot.
-
-    Retorna {'normalized', 'skipped_future', 'skipped_conflict'}. Els consums
-    i les alertes els recalcula el processament del lot (pas 3 → 4).
-    """
-    if margin_days is None:
-        margin_days = batch.normalize_reading_dates_margin
-    margin_days = clamp_margin_days(margin_days)
-    result = {'normalized': 0, 'skipped_future': 0, 'skipped_conflict': 0}
-    if margin_days == 0:
-        return result
-
-    today = timezone.localdate()
-    readings = batch.readings.filter(
+def _batch_candidates(batch):
+    return batch.readings.filter(
         is_active=True,
         is_control=False,
         is_initial=False,
@@ -113,34 +112,57 @@ def normalize_batch_reading_dates(batch, margin_days=None):
         copied_from__isnull=True,
         reading_date__isnull=False,
     ).filter(PENDING_READING_FILTER).select_related(
+        'contract',
         'previous_reading',
         'supply_point__route_position__route__biller',
         'supply_point__property__route_position__route__biller',
-    ).distinct()
+    ).distinct().order_by('reading_date', 'id')
 
-    for reading in readings:
-        new_date = normalized_reading_date(reading, margin_days)
+
+def plan_batch_reading_dates(batch, margin_days, target_date=None):
+    """Lectures del lot que la normalització mouria, sense canviar res.
+
+    Retorna una llista de {'reading', 'members', 'new_date', 'status'}.
+    """
+    margin_days = clamp_margin_days(margin_days)
+    if target_date is None and margin_days == 0:
+        return []
+    today = timezone.localdate()
+    plan = []
+    for reading in _batch_candidates(batch):
+        new_date = normalized_reading_date(reading, margin_days, target_date)
         if new_date is None:
             continue
+        members = [reading]
         if new_date > today:
-            result['skipped_future'] += 1
-            continue
+            status = STATUS_FUTURE
+        else:
+            members += list(get_reading_copy_group(reading).select_related('previous_reading'))
+            group_ids = [m.id for m in members]
+            pending_ids = set(
+                Reading.objects.filter(PENDING_READING_FILTER, id__in=group_ids).values_list('id', flat=True)
+            )
+            if (
+                len(pending_ids) != len(group_ids)
+                or _blocking_reading_exists(reading, group_ids, new_date)
+                or any(_previous_not_before(m, new_date) for m in members)
+            ):
+                status = STATUS_CONFLICT
+            else:
+                status = STATUS_MOVE
+        plan.append({'reading': reading, 'members': members, 'new_date': new_date, 'status': status})
+    return plan
 
-        members = [reading] + list(get_reading_copy_group(reading).select_related('previous_reading'))
-        group_ids = [m.id for m in members]
-        pending_ids = set(
-            Reading.objects.filter(PENDING_READING_FILTER, id__in=group_ids).values_list('id', flat=True)
-        )
-        if (
-            len(pending_ids) != len(group_ids)
-            or _blocking_reading_exists(reading, group_ids, new_date)
-            or any(_previous_not_before(m, new_date) for m in members)
-        ):
-            result['skipped_conflict'] += 1
-            continue
 
+def apply_reading_date_plan(plan):
+    """Aplica els moviments `move` del pla. Cada lectura (amb les còpies), atòmica."""
+    moved = 0
+    for item in plan:
+        if item['status'] != STATUS_MOVE:
+            continue
+        new_date = item['new_date']
         with transaction.atomic():
-            for member in members:
+            for member in item['members']:
                 if member.original_reading_date is None:
                     member.original_reading_date = member.reading_date
                 member.reading_date = new_date
@@ -150,6 +172,19 @@ def normalize_batch_reading_dates(batch, margin_days=None):
                 member.save(update_fields=[
                     'reading_date', 'original_reading_date', 'consumption_days', 'updated_at',
                 ])
-        result['normalized'] += 1
+        moved += 1
+    return moved
 
-    return result
+
+def serialize_plan_item(item):
+    reading = item['reading']
+    return {
+        'id': reading.id,
+        'contract': reading.contract.token if reading.contract_id else None,
+        'reading_value': reading.reading_value,
+        'is_estimated': reading.is_estimated,
+        'reading_date': reading.reading_date,
+        'new_date': item['new_date'],
+        'status': item['status'],
+        'copies': len(item['members']) - 1,
+    }

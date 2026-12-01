@@ -17,8 +17,6 @@ const props = defineProps({
   num_no_meters: Number,
   counters: Object,
   missing_billing_data: Object,
-  normalize_reading_dates: Boolean,
-  normalize_reading_dates_margin: { type: Number, default: 5 },
 });
 
 const emit = defineEmits(['change', 'show-subregion']);
@@ -34,13 +32,10 @@ const selectedOriginType = ref(null);
 const reading_date = ref(null);
 const minimum_date = ref(null);
 const has_missing_billing_data = ref(false);
-// Normalització: les lectures a pocs dies de l'inici del període es daten a l'inici.
-const normalizeReadingDates = ref(!!props.normalize_reading_dates);
-const normalizeReadingDatesMargin = ref(props.normalize_reading_dates_margin ?? 5);
 
 const regularCounters = computed(() => {
   if (!props.counters) return null;
-  const { reader_alert_breakdown, date_normalization, ...rest } = props.counters;
+  const { reader_alert_breakdown, ...rest } = props.counters;
   return rest;
 });
 
@@ -77,8 +72,6 @@ const emitChange = () => {
   }
 
   data.origin_type = selectedOriginType.value;
-  data.normalize_reading_dates = normalizeReadingDates.value;
-  data.normalize_reading_dates_margin = Number(normalizeReadingDatesMargin.value) || 0;
   emit('change', data);
 };
 
@@ -151,12 +144,7 @@ onMounted(async () => {
 });
 
 // Observa canvis per emetre l'esdeveniment
-watch(() => [props.normalize_reading_dates, props.normalize_reading_dates_margin], ([enabled, margin]) => {
-  normalizeReadingDates.value = !!enabled;
-  normalizeReadingDatesMargin.value = margin ?? 5;
-});
-
-watch([selectedOriginType, reading_date, readingFiles, minimum_date, normalizeReadingDates, normalizeReadingDatesMargin], () => {
+watch([selectedOriginType, reading_date, readingFiles, minimum_date], () => {
   emitChange();
 }, { immediate: true });
 
@@ -293,17 +281,6 @@ watch([selectedOriginType, reading_date, readingFiles, minimum_date, normalizeRe
     </div>
     <div v-else-if="selectedOriginType == 'NOT_BILLED'" class="mb-4">
       <AtomsInputDate v-model="minimum_date" :label="t('billing_block.minimum_date')" class="max-w-md mb-2" />
-    </div>
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4">
-      <label class="flex items-center" :title="t('billing_block.normalize_reading_dates_help')">
-        <input type="checkbox" v-model="normalizeReadingDates" class="mr-2">
-        {{ t('billing_block.normalize_reading_dates') }}
-      </label>
-      <label v-if="normalizeReadingDates" class="flex items-center text-sm text-slate-600">
-        {{ t('billing_block.normalize_reading_dates_margin') }}
-        <input type="number" min="1" max="15" v-model.number="normalizeReadingDatesMargin"
-          class="ml-2 w-16 rounded border border-slate-300 px-2 py-1">
-      </label>
     </div>
     <div v-if="counters && !has_missing_billing_data"  class="p-4 border rounded-lg bg-gray-50">
       <h3 class="text-lg font-medium mb-3">{{ $t('billing_block.batch_readings') }}</h3>

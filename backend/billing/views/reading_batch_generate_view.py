@@ -1,3 +1,4 @@
+from datetime import datetime
 from rest_framework.decorators import action
 from decimal import Decimal
 
@@ -16,8 +17,14 @@ from billing.permissions import ReadingPermission
 from coredata.models import ConfigProject
 from service.models import Meter, SupplyPoint
 from billing.utils.reading_filters import PENDING_READING_FILTER, BILLED_READING_FILTER
-from billing.utils.reading_date_normalization import clamp_margin_days
-from billing.utils.reading_batch_return import ReturnToPendingError, return_reading_batch_to_pending
+from billing.utils.reading_batch_return import (
+    ReturnToPendingError, estimation_in_progress, return_reading_batch_to_pending,
+    _task_in_progress as task_in_progress,
+)
+from billing.utils.reading_date_normalization import (
+    DEFAULT_MARGIN_DAYS, apply_reading_date_plan, clamp_margin_days, plan_batch_reading_dates,
+    serialize_plan_item,
+)
 from billing.utils.reading_batch_service import (
     count_supply_point_meters, get_batch_supply_counts, get_photo_readings_queryset,
     get_setup_filter_supply_point_ids,
@@ -247,8 +254,6 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
                 "allow_force_manual": allow_force_manual,
                 "last_task_status": batch.last_task_status,
                 "last_task_errors": batch.last_task_errors,
-                "normalize_reading_dates": batch.normalize_reading_dates,
-                "normalize_reading_dates_margin": batch.normalize_reading_dates_margin,
             }, status=status.HTTP_200_OK)
             
         except Exception as e:
@@ -276,15 +281,6 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
                         "detail": "Assign readings task already in progress."
                     }, status=status.HTTP_409_CONFLICT)
 
-            # Opció de normalitzar les dates (pas 2): es desa al lot perquè la reapliqui
-            # també el processament (pas 3 → 4) a les lectures entrades al pas 3.
-            if 'normalize_reading_dates' in request.data:
-                reading_batch.normalize_reading_dates = _coerce_to_bool(request.data.get('normalize_reading_dates'))
-                reading_batch.normalize_reading_dates_margin = clamp_margin_days(
-                    request.data.get('normalize_reading_dates_margin', reading_batch.normalize_reading_dates_margin)
-                )
-                reading_batch.save(update_fields=['normalize_reading_dates', 'normalize_reading_dates_margin'])
-
             task = assign_readings_task.delay(reading_batch.id, payload)
             reading_batch.assign_readings_task_id = task.id
             reading_batch.save(update_fields=['assign_readings_task_id'])
@@ -309,6 +305,53 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
             {"status": ReadingBatchStatusSerializer(reading_batch.status).data},
             status=status.HTTP_200_OK,
         )
+
+    @action(detail=True, methods=['post'], url_path='normalize-dates')
+    def normalize_dates(self, request, pk=None):
+        """Pas 3: normalitza la data de les lectures del lot.
+
+        `apply` fals (per defecte) només en torna la previsualització. Amb
+        `target_date`, totes les lectures van a aquella data (sense marge); si
+        és buit, `margin_days` al voltant de l'inici del període del facturador.
+        """
+        margin_days = clamp_margin_days(request.data.get('margin_days', DEFAULT_MARGIN_DAYS))
+        apply_changes = _coerce_to_bool(request.data.get('apply', False))
+        target_date = request.data.get('target_date') or None
+        if target_date:
+            try:
+                target_date = datetime.strptime(str(target_date)[:10], '%Y-%m-%d').date()
+            except ValueError:
+                return Response({"error": "Invalid target date."}, status=status.HTTP_400_BAD_REQUEST)
+        if target_date is None and margin_days == 0:
+            return Response({"error": "The margin must be at least one day."}, status=status.HTTP_400_BAD_REQUEST)
+
+        pending_processing_token = ConfigProject.objects.get(token='reading_batch_pending_processing_token').value
+        with transaction.atomic():
+            # Bloqueig de fila: no es barreja amb una assignació, estimació o retorn al pas 2.
+            try:
+                reading_batch = (
+                    ReadingBatch.objects.select_for_update(of=('self',))
+                    .select_related('status')
+                    .get(id=pk)
+                )
+            except ReadingBatch.DoesNotExist:
+                return Response({"error": "Reading batch not found"}, status=status.HTTP_404_NOT_FOUND)
+            if not reading_batch.status or reading_batch.status.token != pending_processing_token:
+                return Response({"error": "El lot no és al pas de gestió de lectures."}, status=status.HTTP_409_CONFLICT)
+            if task_in_progress(reading_batch.assign_readings_task_id) or estimation_in_progress(reading_batch):
+                return Response({"error": "Encara hi ha una tasca en curs en aquest lot."}, status=status.HTTP_409_CONFLICT)
+
+            plan = plan_batch_reading_dates(reading_batch, margin_days, target_date)
+            moved = apply_reading_date_plan(plan) if apply_changes else 0
+
+        return Response({
+            "applied": apply_changes,
+            "normalized": moved,
+            "to_move": sum(1 for item in plan if item['status'] == 'move'),
+            "skipped_future": sum(1 for item in plan if item['status'] == 'future'),
+            "skipped_conflict": sum(1 for item in plan if item['status'] == 'conflict'),
+            "readings": [serialize_plan_item(item) for item in plan],
+        }, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['put'], url_path='update-force-manual')
     def update_force_manual_readings(self, request, pk=None):
