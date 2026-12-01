@@ -26,7 +26,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from billing.models import Reading
+from billing.models import Invoice, Reading
 from billing.utils.biller_period_service import cycle_containing, cycle_dates
 from billing.utils.reading_filters import BILLED_READING_FILTER, PENDING_READING_FILTER
 from billing.utils.reading_service import get_reading_copy_group
@@ -184,6 +184,21 @@ def _lock_meters(items):
     list(SupplyPoint.objects.select_for_update().filter(id__in=sp_ids).order_by('id').values_list('id', flat=True))
 
 
+def _lock_readings_and_invoices(ids):
+    """Bloqueja les lectures del grup, les següents i les seves factures.
+
+    Vincular una lectura a una factura o fer definitiva una factura ja vinculada
+    espera aquests bloquejos: la comprovació de «no facturada» que es fa després
+    no pot quedar obsoleta abans d'escriure.
+    """
+    locked_ids = sorted(set(ids) | set(_next_readings(ids).values_list('id', flat=True)))
+    list(Reading.objects.select_for_update().filter(id__in=locked_ids).order_by('id').values_list('id', flat=True))
+    list(
+        Invoice.objects.select_for_update(of=('self',))
+        .filter(readings__id__in=locked_ids).order_by('id').values_list('id', flat=True)
+    )
+
+
 def apply_reading_date_plan(plan):
     """Aplica els moviments `move` del pla. Cada lectura (amb les còpies), atòmica.
 
@@ -197,6 +212,7 @@ def apply_reading_date_plan(plan):
         for item in moves:
             new_date = item['new_date']
             ids = [m.id for m in item['members']]
+            _lock_readings_and_invoices(ids)
             fresh = {r.id: r for r in Reading.objects.select_related('previous_reading').filter(id__in=ids)}
             reading = fresh.get(item['reading'].id)
             members = [fresh[i] for i in ids if i in fresh]

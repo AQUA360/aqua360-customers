@@ -13,7 +13,7 @@ from billing.models import ReadingBatch, ReadingBatchStatus, Reading
 from billing.serializers.reading_batch_serializer import ReadingBatchStatusSerializer
 from billing.tasks import process_reading_batch, assign_readings_task, _coerce_to_bool
 from django.db.models import Count, F, ExpressionWrapper, fields, Q
-from billing.permissions import ReadingPermission
+from billing.permissions import NormalizeReadingDatesPermission, ReadingPermission
 from coredata.models import ConfigProject
 from service.models import Meter, SupplyPoint
 from billing.utils.reading_filters import PENDING_READING_FILTER, BILLED_READING_FILTER
@@ -43,9 +43,9 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
 
     def get_permissions(self):
         # normalize_dates és un POST que pot ser només de lectura (previsualització):
-        # els permisos els comprova la mateixa acció.
+        # demana veure lectures per previsualitzar i modificar-les per aplicar.
         if self.action == 'normalize_dates':
-            return [IsAuthenticated()]
+            return [IsAuthenticated(), NormalizeReadingDatesPermission()]
         return super().get_permissions()
 
     def create(self, request):
@@ -324,13 +324,6 @@ class ReadingBatchSummaryView(viewsets.ViewSet):
         """
         margin_days = clamp_margin_days(request.data.get('margin_days', DEFAULT_MARGIN_DAYS))
         apply_changes = _coerce_to_bool(request.data.get('apply', False))
-        # La previsualització només llegeix; aplicar modifica lectures existents.
-        required_permission = 'billing.change_reading' if apply_changes else 'billing.view_reading'
-        if not request.user.has_perm(required_permission):
-            return Response(
-                {"error": "No tens permís per modificar les lectures d'aquest lot."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
         target_date = request.data.get('target_date') or None
         if target_date:
             try:

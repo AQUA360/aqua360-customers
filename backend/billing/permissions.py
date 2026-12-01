@@ -105,6 +105,17 @@ class ReadingPermission(permissions.BasePermission):
         
         return request.user.has_perm(f'billing.{required_permission}')
 
+class NormalizeReadingDatesPermission(permissions.BasePermission):
+    """Normalitzar dates d'un lot: previsualitzar demana veure lectures; aplicar, modificar-les."""
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        apply_changes = str(request.data.get('apply', '')).strip().lower() in ('1', 'true', 'yes', 'on')
+        required = 'change_reading' if apply_changes else 'view_reading'
+        return request.user.has_perm(f'billing.{required}')
+
+
 class ReadingBatchPermission(permissions.BasePermission):
     
     def has_permission(self, request, view):
