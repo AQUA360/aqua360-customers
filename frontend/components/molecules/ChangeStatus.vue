@@ -89,6 +89,11 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  // El pare encara no deixa desar (p. ex. l'slot `extra` està comprovant dades)
+  blockSave: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const saving = ref(false);
@@ -171,6 +176,7 @@ const showReason = computed(() => {
 });
 
 const saveChanges = async () => {
+  if (props.blockSave) return;
   saving.value = true;
   try {
     await doSaveChanges();
@@ -303,7 +309,7 @@ watch(() => statusSelected.value, (newVal) => {
   </div>
   
   <div class="mt-4">
-    <button class="button-primary" :disabled="saving" @click="saveChanges">
+    <button class="button-primary" :disabled="saving || blockSave" @click="saveChanges">
       <Icon :name="saving ? 'fa6-solid:spinner' : 'fa6-solid:floppy-disk'" :class="{ 'animate-spin': saving }" />
       &nbsp;{{ t('common.save') }}
     </button>

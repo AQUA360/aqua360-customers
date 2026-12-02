@@ -82,6 +82,7 @@ const status_canceled_token = ref(null);
 const status_dropped_token = ref(null);
 // Treure la factura de les gestions d'impagats obertes en anul·lar-la
 const excludeFromClaims = ref(false);
+const checkingClaims = ref(false);
 const status_payoff_token = ref(null);
 const invoice_token = ref(null)
 const origin_reading = ref(null)
@@ -1088,11 +1089,11 @@ const handleRefactor = async () => {
           <ChangeStatus v-if="showRegionDetailComponent === 'ChangeStatus'" entity="invoice" parent_entity="invoice"
             :id="invoiceId" :status="data.status?.id" module="billing" :reasonToken="status_irrecoverable_token"
             @changed="updateSubRegion" :forceToken="forceToken"
-            :extraPayload="{ exclude_from_claims: excludeFromClaims }">
+            :extraPayload="{ exclude_from_claims: excludeFromClaims }" :blockSave="checkingClaims">
             <template #extra="{ statusToken }">
               <InvoiceClaimExclusionNotice
                 v-if="[status_canceled_token, status_dropped_token].filter(Boolean).map(String).includes(String(statusToken))"
-                :invoiceId="invoiceId" v-model="excludeFromClaims" />
+                :invoiceId="invoiceId" v-model="excludeFromClaims" @busy="checkingClaims = $event" />
             </template>
           </ChangeStatus>
           <IncidentEdit v-if="showRegionDetailComponent == 'IncidentEdit'" :invoice_id="regionDetailId"

@@ -181,3 +181,27 @@ class ExcludeCancelledInvoiceFromClaimTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual([claim['token'] for claim in response.data['results']], ['CR-EXCL'])
+
+    def test_paid_invoices_do_not_keep_the_contract_in_the_claim(self):
+        from billing.models import PaymentStatus
+        from claimrequest.utils.claim_invoice_exclusion_service import invoice_open_claims
+
+        from billing.models import Payment
+
+        _, other_payment = self.claim_invoice(8)
+        # Sense signals: aquí només compta l'estat del pagament
+        Payment.objects.filter(id=other_payment.id).update(
+            status=PaymentStatus.objects.get_or_create(token='0', defaults={'name': 'Pagat'})[0],
+        )
+
+        self.assertFalse(invoice_open_claims(self.invoice)[0]['has_other_payments'])
+
+        self.claim_invoice(12)
+        self.assertTrue(invoice_open_claims(self.invoice)[0]['has_other_payments'])
+
+    def test_creating_an_invoice_ignores_exclude_from_claims(self):
+        from billing.serializers.invoice_serializer import InvoiceFullSerializer
+
+        invoice = InvoiceFullSerializer().create({'contract': self.contract, 'exclude_from_claims': True})
+
+        self.assertEqual(invoice.contract, self.contract)

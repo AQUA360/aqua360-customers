@@ -1,7 +1,8 @@
 <script setup>
 // Avís en anul·lar o abonar una factura que és dins una gestió d'impagats oberta:
 // diu quina gestió és i ofereix treure-la'n (v-model: si s'ha de treure).
-import { ref, watch } from 'vue';
+// Mentre comprova la gestió emet `busy` perquè el pare no deixi desar sense l'avís.
+import { ref, watch, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
   invoiceId: {
@@ -14,7 +15,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'busy']);
 
 const { $InvoiceApiService } = useNuxtApp();
 const { t } = useI18n();
@@ -29,8 +30,13 @@ const fetchClaims = async () => {
   claims.value = [];
   failed.value = false;
   emit('update:modelValue', false);
-  if (!props.invoiceId) return;
+  if (!props.invoiceId) {
+    loading.value = false;
+    emit('busy', false);
+    return;
+  }
   loading.value = true;
+  emit('busy', true);
   try {
     const results = await $InvoiceApiService.getOpenClaims(props.invoiceId);
     if (currentRequest !== requestId) return;
@@ -42,11 +48,19 @@ const fetchClaims = async () => {
     console.error(error);
     failed.value = true;
   } finally {
-    if (currentRequest === requestId) loading.value = false;
+    if (currentRequest === requestId) {
+      loading.value = false;
+      emit('busy', false);
+    }
   }
 };
 
 watch(() => props.invoiceId, fetchClaims, { immediate: true });
+// Si l'avís desapareix (p. ex. es tria un altre estat), el pare no s'ha de quedar bloquejat
+onBeforeUnmount(() => {
+  requestId++;
+  emit('busy', false);
+});
 </script>
 
 <template>
@@ -56,6 +70,7 @@ watch(() => props.invoiceId, fetchClaims, { immediate: true });
   </div>
   <div v-else-if="failed" class="mt-4 rounded bg-red-50 border border-red-200 p-2 text-sm text-red-600">
     {{ t('claim_block.open_claims_error') }}
+    <button type="button" class="ml-2 underline font-semibold" @click="fetchClaims">{{ t('common.retry') }}</button>
   </div>
   <div v-else-if="claims.length" class="mt-4 rounded bg-orange-50 border border-orange-200 p-3 text-sm">
     <p class="font-semibold text-orange-600">

@@ -62,17 +62,21 @@ def invoice_open_claims(invoice):
         if claim_payment.contract_id:
             entry['contract_ids'].add(claim_payment.contract_id)
 
+    paid_payment_token = _config_value('payment_status_paid_token')
     result = []
     for entry in claims.values():
         contract_ids = entry.pop('contract_ids')
-        remaining = ClaimRequestPayment.objects.filter(
+        # Només el que encara s'ha de cobrar manté oberta la gestió (com a check_paid_claim_request)
+        still_pending = ClaimRequestPayment.objects.filter(
             claim_request_id=entry['id'],
             contract_id__in=contract_ids,
             is_excluded=False,
         ).exclude(payment__invoice=invoice)
+        if paid_payment_token:
+            still_pending = still_pending.exclude(payment__status__token=paid_payment_token)
         # Els pagaments de les factures de despeses de la gestió porten el pas que les ha generat
-        entry['has_expenses'] = remaining.filter(claim_step__isnull=False).exists()
-        entry['has_other_payments'] = remaining.exists()
+        entry['has_expenses'] = still_pending.filter(claim_step__isnull=False).exists()
+        entry['has_other_payments'] = still_pending.exists()
         result.append(entry)
     return result
 
@@ -97,11 +101,15 @@ def _remove_invoice_from_joined_payments(invoice, claim_ids, user):
     cancelled_status = JoinedPaymentStatus.objects.filter(token=cancelled_token).first() if cancelled_token else None
 
     invoice_payment_ids = list(invoice.payments.values_list('id', flat=True))
-    joined_payments = JoinedPayment.objects.filter(
-        claim_request_id__in=claim_ids,
-        payments__id__in=invoice_payment_ids,
-        status__token__in=open_tokens,
-    ).distinct()
+    # Bloquejats i en ordre: dues anul·lacions alhora del mateix agrupat no s'han de trepitjar
+    # l'import. Postgres no admet FOR UPDATE amb DISTINCT, d'aquí la subconsulta d'ids.
+    joined_payments = JoinedPayment.objects.select_for_update(of=('self',)).filter(
+        id__in=JoinedPayment.objects.filter(
+            claim_request_id__in=claim_ids,
+            payments__id__in=invoice_payment_ids,
+            status__token__in=open_tokens,
+        ).values('id'),
+    ).order_by('id')
     observation = _("Invoice %(invoice)s cancelled") % {'invoice': invoice.serie_final or invoice.token}
 
     for joined_payment in joined_payments:

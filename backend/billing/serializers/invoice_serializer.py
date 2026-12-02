@@ -409,7 +409,7 @@ class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
     status_token = serializers.CharField(write_only=True, required=False, allow_null=True)
     delete_payments = serializers.BooleanField(write_only=True, required=False, allow_null=True)
     # En anul·lar-la, treure-la de les gestions d'impagats obertes on és
-    exclude_from_claims = serializers.BooleanField(write_only=True, required=False, default=False)
+    exclude_from_claims = serializers.BooleanField(write_only=True, required=False)
     class Meta:
         model = Invoice
         fields = '__all__'
@@ -599,6 +599,8 @@ class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
         return None
     
     def create(self, validated_data):
+        # Només té sentit en anul·lar-la: no és un camp de la factura
+        validated_data.pop('exclude_from_claims', None)
         instance = Invoice.objects.create(**validated_data)
         
         return instance

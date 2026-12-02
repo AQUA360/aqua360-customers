@@ -785,6 +785,7 @@ const showDetail = (component, id) => {
 const cancelAllowedTokens = ref([]);
 // Treure la factura de les gestions d'impagats obertes en anul·lar-la
 const excludeFromClaims = ref(false);
+const checkingClaims = ref(false);
 
 const toNumber = (value) => {
   if (value === null || value === undefined || value === '') return null;
@@ -1530,11 +1531,11 @@ watch(() => props.object_id, () => {
           :allowedTokens="cancelAllowedTokens"
           :reasonToken="[cancelStatusToken, droppedStatusToken]" reasonLabel="billing_block.reason_cancellation"
           reasonPlaceholder="billing_block.write_reason_cancellation" :reasonRequired="true"
-          :extraPayload="{ exclude_from_claims: excludeFromClaims }">
+          :extraPayload="{ exclude_from_claims: excludeFromClaims }" :blockSave="checkingClaims">
           <template #extra="{ statusToken }">
             <InvoiceClaimExclusionNotice
               v-if="[cancelStatusToken, droppedStatusToken].filter(Boolean).map(String).includes(String(statusToken))"
-              :invoiceId="regionDetailId" v-model="excludeFromClaims" />
+              :invoiceId="regionDetailId" v-model="excludeFromClaims" @busy="checkingClaims = $event" />
           </template>
         </ChangeStatus>
         <AddContracts v-if="showRegionComponent == 'AddContracts'" :multiple="false"
