@@ -250,19 +250,32 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  // El servidor genera el PDF en segon pla: es demana la tasca i se'n consulta l'estat
+  // fins que és llest. Torna el PDF com a Blob, igual que abans, perquè les pantalles
+  // que el baixen no han de canviar.
   const downloadClaimDocument = async (data) => {
     const apiUrl = `${apiHost}/claimrequest/download-claim-document/${data.id}/`;
+    const pollEveryMs = 2000;
+    const maxWaitMs = 15 * 60 * 1000;
 
-    try {
-      const response = await $apiManager.fetch(apiUrl, 'PUT', data, { 'Content-Type': 'application/json' })
-      if (response) {
-        return response;
-      } else {
-        throw new Error('Error estructura `results` no trobat');
-      }
-    } catch (error) {
-      throw error;
+    const task = await $apiManager.fetch(apiUrl, 'PUT', data, { 'Content-Type': 'application/json' });
+    if (!task?.task_id) {
+      throw new Error('Error: el servidor no ha tornat cap tasca');
     }
+
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < maxWaitMs) {
+      await new Promise(resolve => setTimeout(resolve, pollEveryMs));
+      const result = await $apiManager.fetch(`${apiUrl}?task_id=${encodeURIComponent(task.task_id)}`, 'GET');
+      if (result?.status === 'SUCCESS' && result.pdf) {
+        const bytes = Uint8Array.from(atob(result.pdf), (c) => c.charCodeAt(0));
+        return new Blob([bytes], { type: 'application/pdf' });
+      }
+      if (result?.status === 'FAILURE' || result?.error) {
+        throw new Error(result?.error || 'Error generant el PDF');
+      }
+    }
+    throw new Error('Temps d\'espera esgotat generant el PDF');
   }
 
   const updateClaimRequestNextStep = async (id) => {
