@@ -1523,6 +1523,7 @@ export default {
     routes_map_show_all: 'Mostra-ho tot',
     batch_progress_map: 'Mapa del lot (progrés de lectura)',
     route_position_loading: 'Carregant les dades de la posició…',
+    route_position_load_error: 'No s\'han pogut carregar les dades de la posició; no es pot desar fins que es carreguin.',
     duplicate_token_error: 'El codi de posició ja existeix en aquesta ruta',
     duplicate_token_auto_renamed: 'El codi de posició ja existia; s\'ha assignat automàticament el codi "{token}"',
     route_positions: 'Posicions de ruta',

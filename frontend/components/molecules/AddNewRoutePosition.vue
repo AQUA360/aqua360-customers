@@ -16,8 +16,11 @@ const emit = defineEmits(['position_changed', 'show-subregion', 'loading']);
 // Mentre arriba el detall de la posició (coordenades, adreça, punts) el formulari
 // es mostra com a «carregant» i no com si aquests camps fossin buits
 const loadingDetail = ref(false);
+// No s'ha pogut carregar el detall: els punts podrien ser incomplets, així que
+// no es pot desar (es quedaria la posició sense els que falten) fins a tornar-ho a provar
+const detailError = ref(false);
 let detailRequest = 0;
-watch(loadingDetail, (value) => emit('loading', value));
+watch([loadingDetail, detailError], ([loading, failed]) => emit('loading', loading || failed));
 const props = defineProps({
   isSubRegionOpen: Boolean,
   routeToken: {
@@ -239,6 +242,7 @@ watch(() => props.selected_supply_points, (newValue) => {
 
 const loadData = async () => {
   positionDetail.value = null;
+  detailError.value = false;
   addressData.value = null;
   editingAddress.value = false;
   if (props.editingPosition) {
@@ -275,6 +279,9 @@ const loadData = async () => {
         longitude.value = detail.longitude ?? '';
       } catch (error) {
         console.error(error);
+        if (requestId === detailRequest) detailError.value = true;
+        // Sense el detall no s'envia res al pare (la selecció de punts pot ser incompleta)
+        return;
       } finally {
         if (requestId === detailRequest) loadingDetail.value = false;
       }
@@ -348,6 +355,11 @@ onMounted(async () => {
     <p v-if="loadingDetail" role="status" class="mb-2 flex items-center gap-2 rounded bg-sky-50 px-2 py-1 text-sm text-sky-700">
       <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />
       {{ t('service_block.route_position_loading') }}
+    </p>
+    <p v-else-if="detailError" role="alert" class="mb-2 flex items-center gap-2 rounded bg-red-50 px-2 py-1 text-sm text-red-700">
+      <Icon name="fa6-solid:triangle-exclamation" aria-hidden="true" />
+      {{ t('service_block.route_position_load_error') }}
+      <button type="button" class="ml-auto underline hover:no-underline" @click="loadData">{{ t('common.load_again') }}</button>
     </p>
     <!-- Formulari compacte: etiquetes petites i camps curts en una mateixa fila -->
     <div class="grid grid-cols-4 gap-x-3 gap-y-2" :aria-busy="loadingDetail"

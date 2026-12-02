@@ -120,22 +120,26 @@ def property_meter_entries(property_obj, context):
 def supply_point_meter_entries(supply_points, in_position_ids, context):
     """(punt, comptador, motiu) dels punts donats, en el seu ordre, amb el
     motiu pel qual el comptador no es pot llegir (None si es pot llegir). Un
-    comptador només hi surt un cop (el del primer punt) i només si encaixa amb
-    el mode del lot. Si `in_position_ids` no és None, els punts que no hi són
-    surten com a «d'una altra ruta»."""
+    comptador només hi surt un cop i només si encaixa amb el mode del lot: amb
+    el punt des d'on es pot llegir si n'hi ha algun (p. ex. un punt de baixa i
+    el seu successor amb el mateix comptador) i, si no, amb el primer. Si
+    `in_position_ids` no és None, els punts que no hi són surten com a «d'una
+    altra ruta»."""
     include_telecontrol, include_manual = _reading_mode_flags(context)
     active_token = _config_value(context, 'supply_point_status_activate_token')
     no_meter_token = _config_value(context, 'token_meter_status_no_meter')
 
     entries = []
-    seen_meter_ids = set()
+    index_by_meter_id = {}
     for supply_point in supply_points:
         meter = supply_point.meter
-        if not meter or meter.id in seen_meter_ids:
+        if not meter:
             continue
+        index = index_by_meter_id.get(meter.id)
+        if index is not None and entries[index][2] is None:
+            continue  # ja surt amb un punt llegible
         if not _meter_matches_mode(meter, include_telecontrol, include_manual):
             continue
-        seen_meter_ids.add(meter.id)
         meter_token = meter.status.token if meter.status else None
         if meter_token is None or meter_token == '-1':
             reason = DISABLED_METER_INACTIVE
@@ -147,7 +151,12 @@ def supply_point_meter_entries(supply_points, in_position_ids, context):
             reason = DISABLED_OTHER_ROUTE
         else:
             reason = None
-        entries.append((supply_point, meter, reason))
+        if index is None:
+            index_by_meter_id[meter.id] = len(entries)
+            entries.append((supply_point, meter, reason))
+        elif reason is None:
+            # El comptador es manté al seu lloc, ara amb el punt llegible
+            entries[index] = (supply_point, meter, None)
     return entries
 
 

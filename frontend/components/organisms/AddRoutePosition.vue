@@ -84,8 +84,12 @@ const addSupplyPoints = (supplyPoints) => {
   }
 };
 
-// Una finca o una bateria afegeixen tots els seus punts a la posició
+// Una finca o una bateria afegeixen tots els seus punts a la posició. Es pot
+// clicar més d'una abans que acabin: es continua «carregant» (i sense poder
+// desar) fins que acaben totes.
+let pendingLoads = 0;
 const loadAndAdd = async (loader) => {
+  pendingLoads++;
   loadingSupplyPoints.value = true;
   try {
     const response = await loader();
@@ -93,7 +97,8 @@ const loadAndAdd = async (loader) => {
   } catch (error) {
     console.error(error);
   } finally {
-    loadingSupplyPoints.value = false;
+    pendingLoads--;
+    if (pendingLoads === 0) loadingSupplyPoints.value = false;
   }
 };
 

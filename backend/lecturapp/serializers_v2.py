@@ -102,6 +102,12 @@ def group_split_clusters(positions, context):
             if reason is None and cluster_id:
                 readable_by_cluster.setdefault(cluster_id, {}).setdefault(position.pk, set()).add(meter.id)
 
+    # Entrada llegible de cada comptador a la seva posició d'origen: és la que es
+    # trasllada (amb el seu punt, observació i contracte)
+    readable_entry = {
+        meter.id: (supply_point, meter, None)
+        for position in positions for supply_point, meter, reason in cache[position.pk] if reason is None
+    }
     read_at = context.setdefault('_read_at_position', {})
     for per_position in readable_by_cluster.values():
         if len(per_position) < 2:
@@ -112,9 +118,11 @@ def group_split_clusters(positions, context):
             read_at[meter_id] = positions_by_id[main_id]
         for position_id in per_position:
             if position_id == main_id:
-                # Els de la bateria que eren «d'una altra posició» passen a llegibles
+                # Els de la bateria que es llegeixen a les altres posicions passen
+                # aquí amb l'entrada llegible d'origen (no amb un altre punt que
+                # comparteixi el comptador)
                 cache[position_id] = [
-                    (sp, meter, None if meter.id in moved else reason)
+                    readable_entry[meter.id] if meter.id in moved else (sp, meter, reason)
                     for sp, meter, reason in cache[position_id]
                 ]
             else:
