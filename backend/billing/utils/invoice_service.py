@@ -2582,6 +2582,13 @@ def invoice_contract_termination_generate(
         pending = get_pending_previous_readings(reading)
         if pending:
             pending_by_reading[reading.id] = pending
+    # Per als recàlculs: les pendents ja són dins del consum i no s'hi han de tornar a sumar
+    # (ni el consum ni la fuita) quan la lectura de baixa és de tancament.
+    readings_with_pending = list(readings or []) + [
+        pending_reading
+        for pending_readings in pending_by_reading.values()
+        for pending_reading in pending_readings
+    ]
 
     def _pending_value(reading, net=False):
         total = 0.0
@@ -2641,7 +2648,7 @@ def invoice_contract_termination_generate(
             consumption = 0
             for reading in readings:
                 consumption_returned, added_leak_by_reading = recalc_consumption_gen_meter(
-                    reading, float(reading.calculated_value) + _pending_value(reading), reading.supply_point, added_leak_by_reading, readings
+                    reading, float(reading.calculated_value) + _pending_value(reading), reading.supply_point, added_leak_by_reading, readings_with_pending
                 )
                 consumption += consumption_returned
         except:
@@ -2703,7 +2710,7 @@ def invoice_contract_termination_generate(
                         consumption_total = consumption
                     else:
                         consumption_total, added_leak_by_reading = recalc_consumption_gen_meter(
-                            reading, reading_calculated_value, reading.supply_point, added_leak_by_reading, readings
+                            reading, reading_calculated_value, reading.supply_point, added_leak_by_reading, readings_with_pending
                         )
                         reading.real_consumption = consumption_total
                         reading.save()
@@ -2931,11 +2938,7 @@ def invoice_contract_termination_generate(
         # print(f"invoice created: {invoice.id}")
         # Les lectures pendents queden vinculades a la baixa: així la facturació del lot no
         # les torna a cobrar.
-        invoice.readings.set(list(readings) + [
-            pending_reading
-            for pending_readings in pending_by_reading.values()
-            for pending_reading in pending_readings
-        ])
+        invoice.readings.set(readings_with_pending)
 
         k = 0
         for line_item_data in ordered_invoice_line_items_data:

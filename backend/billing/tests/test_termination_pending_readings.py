@@ -12,6 +12,8 @@ class TestPendingPreviousReadings(TerminationCloseReadingTestBase):
     def setUp(self):
         super().setUp()
         invoice_service.invoice_cancelled_status = None
+        invoice_service.invoice_pending_status = None
+        InvoiceStatus.objects.get_or_create(token='PENDING', defaults={'name': 'Pendent'})
         self.cancelled, _ = InvoiceStatus.objects.get_or_create(token='CANCELLED', defaults={'name': 'Anul·lada'})
         self.pending = self._reading(self.old, date(2026, 6, 16), 155, previous_reading=self.billed)
         self.close = self._reading(self.old, date(2026, 11, 4), 159, previous_reading=self.pending)
@@ -56,3 +58,21 @@ class TestPendingPreviousReadings(TerminationCloseReadingTestBase):
         self.close.save()
 
         self.assertEqual(get_pending_previous_readings(self.close), [])
+
+    def test_recalculation_does_not_add_again_a_pending_reading_already_included(self):
+        # Canvi de titular: la lectura de baixa és de tancament i la seva anterior és la pendent.
+        self.close.is_close = True
+        self.close.calculated_value = 5
+        self.close.save()
+        self.pending.calculated_value = 20
+        self.pending.real_consumption = 20
+        self.pending.leak_value = 3
+        self.pending.save()
+        consumption_with_pending = 5 + 20
+
+        consumption, added_leak = invoice_service.recalc_consumption_gen_meter(
+            self.close, consumption_with_pending, self.sp, {}, [self.close, self.pending]
+        )
+
+        self.assertEqual(float(consumption), 25)
+        self.assertEqual(invoice_service.get_added_leak(added_leak, self.close), 0)
