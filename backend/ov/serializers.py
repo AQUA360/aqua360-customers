@@ -35,6 +35,7 @@ from billing.utils.payment_service import (
     split_general_payment,
 )
 from billing.utils.remittance_mark_service import in_pending_remittance
+from billing.utils.estimated_reading_value import get_displayed_reading_value
 from decouple import config
 from coredata.models import (
     ConfigProject,
@@ -855,7 +856,7 @@ class InvoiceConsumptionSerializer(serializers.ModelSerializer):
     def get_reading(self, obj):
         # Get the latest reading for this invoice, or '' if none exist
         reading = obj.readings.order_by("-reading_date").first()
-        return reading.reading_value if reading else ""
+        return get_displayed_reading_value(reading) if reading else ""
 
     def get_is_estimated(self, obj):
         reading = obj.readings.order_by("-reading_date").first()
@@ -1863,7 +1864,7 @@ class ConsumptionHistoryItemSerializer(serializers.ModelSerializer):
     `reading_date` (nomenclatura HF `{any}-{q}T`)."""
 
     period = serializers.SerializerMethodField()
-    reading = serializers.FloatField(source="reading_value", read_only=True, allow_null=True)
+    reading = serializers.SerializerMethodField()
     consumption = serializers.FloatField(source="real_consumption", read_only=True, allow_null=True)
     reading_date = serializers.DateField(read_only=True, allow_null=True)
     is_estimated = serializers.BooleanField(read_only=True)
@@ -1895,10 +1896,14 @@ class ConsumptionHistoryItemSerializer(serializers.ModelSerializer):
                 return f"{obj.reading_date.year}-{q}T"
         return None
 
+    def get_reading(self, obj):
+        value = get_displayed_reading_value(obj)
+        return float(value) if value is not None else None
+
     def get_previous_reading(self, obj):
         if not obj.previous_reading or obj.previous_reading.reading_value is None:
             return None
-        return float(obj.previous_reading.reading_value)
+        return float(get_displayed_reading_value(obj.previous_reading))
 
 
 class ConsumptionDownloadRequestSerializer(serializers.Serializer):
