@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from billing.filter.invoice_filter import InvoiceFilter
 from billing.models import Invoice, Payment, PaymentStatus
 from billing.permissions import PaymentPermission
-from billing.utils.invoice_service import get_invoice_status
+from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, get_invoice_status
 from billing.utils.payment_service import (
     check_claim_payments_for_paid_invoice,
     disconnect_payment_signals,
@@ -254,3 +254,4 @@ class InvoiceManageMassivelyViewSet(APIView):
         invoice.left_to_pay = 0
         invoice.save()
         check_claim_payments_for_paid_invoice(invoice, user)
+        check_paid_invoice_cut_supply_point(invoice, user)

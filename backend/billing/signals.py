@@ -19,7 +19,7 @@ from notification.models import Notification
 from contract.middleware import get_current_user
 from coredata.utils.validators_utils import validate_nif
 from logger.models import LogBailStatus, LogCommitmentDepositMovement
-from billing.utils.invoice_service import change_status_logger, check_piggy_bank, generate_serie_final, get_invoice_status, invoice_claim_paid_generate, invoice_return_charge
+from billing.utils.invoice_service import change_status_logger, check_paid_invoice_cut_supply_point, check_piggy_bank, generate_serie_final, get_invoice_status, invoice_claim_paid_generate, invoice_return_charge
 from verifactu.utils.save_verifactu_info import create_verifactu_invoice
 import uuid
 
@@ -28,6 +28,8 @@ def invoice_pre_save(sender, instance, **kwargs):
     if instance.pk:  # This is an update
         try:
             old_instance = Invoice.objects.get(pk=instance.pk)
+            # Permet a post_save saber si l'estat ha canviat en aquest save.
+            instance._previous_status_id = old_instance.status_id
             current_user = get_current_user()
             
             # Only proceed if we have a real user (not AnonymousUser)
@@ -322,6 +324,7 @@ def update_payment(sender, instance, created, **kwargs):
                 # check_paid_invoice estigui desconnectat en altres fluxos.
                 if instance.status == status:
                     check_claim_payments_for_paid_invoice(invoice, user)
+                check_paid_invoice_cut_supply_point(invoice, user)
             if instance.status == status:
                 try:
                     commitment_deposit = CommitmentDeposit.objects.filter(invoices=invoice).exclude(status__token=commitment_cancelled).get()
@@ -470,6 +473,10 @@ def check_paid_invoice(sender, instance, **kwargs):
                 bail.status = BailStatus.objects.get(token=bail_paid_token)
                 bail.save()
         check_claim_payments_for_paid_invoice(instance, user)
+        # Només quan la factura passa a pagada en aquest save: editar una factura
+        # ja pagada no ha de generar ordres de reposició.
+        if getattr(instance, '_previous_status_id', None) != instance.status_id:
+            check_paid_invoice_cut_supply_point(instance, user)
 
 @receiver(post_save, sender=Invoice)
 def check_cancel_invoice(sender, instance, **kwargs):

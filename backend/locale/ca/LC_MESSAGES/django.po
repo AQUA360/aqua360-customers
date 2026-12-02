@@ -6647,3 +6647,7 @@ msgstr "L'enllaç no és vàlid o ha caducat. Demana'n un de nou."
 #: contract/serializers/contract_serializer.py
 msgid "Only the author can edit this observation."
 msgstr "Només l'autor pot editar aquesta observació."
+
+#: billing/utils/invoice_service.py
+msgid "Supply restoration after payment of unpaid invoice."
+msgstr "Reposició del subministrament després del pagament d'una factura impagada."

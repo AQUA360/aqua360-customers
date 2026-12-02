@@ -6691,3 +6691,7 @@ msgstr "El enlace no es válido o ha caducado. Pide uno nuevo."
 #: contract/serializers/contract_serializer.py
 msgid "Only the author can edit this observation."
 msgstr "Solo el autor puede editar esta observación."
+
+#: billing/utils/invoice_service.py
+msgid "Supply restoration after payment of unpaid invoice."
+msgstr "Reposición del suministro tras el pago de una factura impagada."

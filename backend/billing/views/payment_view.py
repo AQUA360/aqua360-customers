@@ -21,7 +21,7 @@ from billing.filter.payment_filter import PaymentFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
 
-from billing.utils.invoice_service import invoice_return_charge
+from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
 from billing.utils.payment_return_warnings import is_rectified_invoice
 from billing.utils.remittance_mark_service import payment_in_pending_remittance
 from billing.utils.sepa_invalid_account_service import get_invalid_account_reject_tokens, handle_invalid_account_return, invalid_account_return_has_changes, is_invalid_account_reject_token
@@ -750,6 +750,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 payment.invoice.refresh_from_db()
                 if used_token == paid_status_token:
                     check_claim_payments_for_paid_invoice(payment.invoice, user)
+                    check_paid_invoice_cut_supply_point(payment.invoice, user)
             finally:
                 reconnect_payment_signals()
         if used_token == paid_status_token:
