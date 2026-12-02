@@ -53,15 +53,18 @@ RUN pip install pip==26.3 && pip install -r /app/requirements.txt
 
 # El client de PostgreSQL (pg_dump, psql) és sempre l'últim, del repositori de PostgreSQL
 # (apt.postgresql.org), no el de Debian: un pg_dump més antic que la base no la pot copiar
-# («server version mismatch»), i un de més nou sí. BUILD_DATE (el passa imatges.yml) canvia a cada
-# build i fa que aquesta capa no surti de la memòria cau: cada imatge porta l'últim que hi hagi.
+# («server version mismatch»), i un de més nou sí. Perquè aquesta capa no surti de la memòria cau
+# amb un client vell: BUILD_DATE (el passa imatges.yml) canvia a cada build de GitHub, i l'índex del
+# repositori (ADD, es torna a baixar a cada build) canvia quan s'hi publica una versió nova, també
+# en els builds que es fan al servidor sense BUILD_DATE.
 # Si no s'ha pogut llegir el repositori de PostgreSQL, el build falla (no es queda el de Debian).
 ARG BUILD_DATE=
+ADD https://apt.postgresql.org/pub/repos/apt/dists/bookworm-pgdg/InRelease /tmp/pgdg-InRelease
 RUN echo "Client de PostgreSQL, build ${BUILD_DATE}" \
     && apt-get update && apt-get install -y --no-install-recommends postgresql-common \
     && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
     && apt-get install -y --no-install-recommends postgresql-client \
-    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /var/lib/apt/lists/* /tmp/pgdg-InRelease \
     && dpkg-query -W -f='${Version}' postgresql-client | grep -q pgdg \
     && pg_dump --version
 
