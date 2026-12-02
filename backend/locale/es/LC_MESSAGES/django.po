@@ -6691,3 +6691,8 @@ msgstr "El enlace no es válido o ha caducado. Pide uno nuevo."
 #: contract/serializers/contract_serializer.py
 msgid "Only the author can edit this observation."
 msgstr "Solo el autor puede editar esta observación."
+
+#: claimrequest/utils/claim_invoice_exclusion_service.py
+#, python-format
+msgid "Invoice %(invoice)s cancelled"
+msgstr "Factura %(invoice)s anulada"
