@@ -78,7 +78,7 @@ const openClaimRequest = () => {
       <p><button @click="getData" class="underline text-sky-500 hover:no-underline">{{ $t('common.load_again')
           }}</button></p>
     </div>
-    <div v-else-if="data" id="item_data" :data-rel="id" class="min-w-0">
+    <div v-else-if="data" id="item_data" :data-rel="id" class="claim-region min-w-0">
       <div class="flex justify-between items-start gap-2 mb-3">
         <H1Region class="min-w-0">
           {{ $t('claim_block.claim_payments') }}: {{ data.token }}
@@ -107,7 +107,7 @@ const openClaimRequest = () => {
            Mateixos comptadors que ClaimRequestManage -->
       <hr class="my-4" />
 
-      <div class="grid grid-cols-3 gap-3">
+      <div class="claim-boxes">
         <fieldset class="claim-box">
           <legend>{{ $t('billing_block.payments') }}</legend>
           <dl class="claim-box-list">
@@ -241,6 +241,12 @@ const openClaimRequest = () => {
 </template>
 
 <style scoped>
+/* La regió s'adapta a l'amplada del panell on és (no de la finestra): sovint s'obre com a
+   subregió estreta al costat de la fitxa del contracte */
+.claim-region {
+  container-type: inline-size;
+}
+
 .claim-header {
   display: grid;
   /* Amplada fixa de l'etiqueta perquè totes les llistes de la regió quedin alineades */
@@ -318,5 +324,39 @@ const openClaimRequest = () => {
 
 .claim-box-list dt {
   color: rgb(71 85 105);
+}
+
+/* Caixes de resum: tantes per fila com hi càpiguen (tres en un panell ample) */
+.claim-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+
+/* Panell estret: una parella etiqueta / valor per fila */
+@container (max-width: 560px) {
+  .claim-summary {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .claim-summary dt {
+    grid-column-start: 1;
+  }
+
+  .claim-summary .span-3,
+  .claim-summary .row-rest {
+    grid-column: auto;
+  }
+}
+
+/* Molt estret: l'etiqueta damunt del valor */
+@container (max-width: 400px) {
+  .claim-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .claim-header dd {
+    margin-bottom: 0.25rem;
+  }
 }
 </style>

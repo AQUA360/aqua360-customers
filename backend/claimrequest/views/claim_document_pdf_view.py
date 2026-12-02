@@ -1,75 +1,69 @@
-from io import BytesIO
+import logging
 
-from django.http import HttpResponse, JsonResponse
-from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
+from celery.result import AsyncResult
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from pypdf import PdfWriter
-
-from billing.models import Invoice
-from claimrequest.models import ClaimRequest, ClaimRequestPayment
+from claimrequest.models import ClaimRequest
 from claimrequest.permissions import ClaimRequestPermission
-from claimrequest.tasks import generate_claim_document_pdf
-from documentmanager.utils.sign_certificate_service import sign_pdf
-from service.models import Exploitation
-from service.serializers.company_serializer import CompanySerializer
+from claimrequest.tasks import generate_claim_documents_pdf
+
+logger = logging.getLogger(__name__)
+
 
 class ClaimDocumentPDFDownloadViewSet(APIView):
+    """
+    PDF amb les cartes de la reclamació, generat en segon pla.
+
+    PUT llança la tasca i torna el task_id (202). GET ?task_id=... en torna l'estat i, quan
+    és llest, el PDF en base64. Només el pot llegir qui l'ha demanat (o un superusuari).
+    """
     permission_classes = [IsAuthenticated, ClaimRequestPermission]
     queryset = ClaimRequest.objects.all().order_by('-created_at')
+
     def put(self, request, id, *args, **kwargs):
-        print("in generating claim document pdf")
-        claim_request = ClaimRequest.objects.get(id=id)
-        claim_payments = ClaimRequestPayment.objects.filter(claim_request=claim_request)
-        #get contract in each claim payment in contracts
-        contracts = [cp.contract for cp in claim_payments]
-        
+        claim_request = get_object_or_404(ClaimRequest, id=id)
+
         step_id = request.data.get("step_id", None)
-        
-        task_results = []
-        print("before going into contract generation")
-        for contract in contracts:
-            task_result = generate_claim_document_pdf.delay(claim_request.id, contract.id, step_id)
-            task_results.append(task_result)
-        
-        pdf_buffers = []
-        for task_result in task_results:
-            try:
-                result = task_result.get(timeout=60)  
-                if result["status"] == "success":
-                    pdf_buffers.append(BytesIO(result["pdf_content"]))
-                else:
-                    
-                    print(f"Task failed: {result['message']}")
-                    
-            except Exception as e:
-                
-                print(f"Error getting task result: {e}")
-        
-        merger = PdfWriter()
-        for pdf_buffer in pdf_buffers:
-            merger.append(pdf_buffer)
+        if isinstance(step_id, bool) or not isinstance(step_id, (int, str)) or not str(step_id).isdigit():
+            return Response({"error": "Cal indicar el pas (step_id)."}, status=status.HTTP_400_BAD_REQUEST)
 
-        merged_pdf_buffer = BytesIO()
-        merger.write(merged_pdf_buffer)
-        merger.close()
-        
-        exploitation = Exploitation.objects.filter(is_active=True).first()
-        company = CompanySerializer(exploitation.company).data
-        
-        #SIGNATURE
-        signed_pdf_buffer = sign_pdf(
-            merged_pdf_buffer, 
-            company, 
-            claim_request.current_step.document_type.name if claim_request.current_step.document_type else '',
-            claim_request.current_step.document_type.token if claim_request.current_step.document_type else ''
-            )
+        task = generate_claim_documents_pdf.delay(claim_request.id, int(step_id), request.user.id)
+        return Response({
+            "task_id": task.id,
+            "status": "pending",
+            "message": "Generant el PDF de la reclamació. Utilitza el task_id per comprovar l'estat.",
+        }, status=status.HTTP_202_ACCEPTED)
 
-        response = HttpResponse(
-            signed_pdf_buffer.getvalue(), content_type="application/pdf"
-        )
-        response[
-            "Content-Disposition"
-        ] = f'attachment; filename="claim_documents_{id}.pdf"'
+    def get(self, request, id, *args, **kwargs):
+        task_id = request.query_params.get('task_id')
+        if not task_id:
+            return Response({"error": "Cal proporcionar el paràmetre task_id"}, status=status.HTTP_400_BAD_REQUEST)
 
-        return response
+        task_result = AsyncResult(task_id)
+        if task_result.state == 'FAILURE':
+            logger.error("Error a la tasca del PDF de reclamació %s: %s", task_id, task_result.info)
+            return Response({
+                'status': task_result.state,
+                'error': "No s'ha pogut generar el PDF de la reclamació.",
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        if task_result.state == 'SUCCESS':
+            result = dict(task_result.result or {})
+            if result.get('requested_by') != request.user.id and not request.user.is_superuser:
+                return Response({'error': 'No autoritzat.'}, status=status.HTTP_403_FORBIDDEN)
+            if result.get('status') != 'success':
+                return Response({
+                    'status': 'FAILURE',
+                    'error': result.get('message') or "No s'ha pogut generar el PDF de la reclamació.",
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response({
+                'status': 'SUCCESS',
+                'filename': result.get('filename'),
+                'pdf': result.get('pdf'),
+            })
+
+        return Response({'status': task_result.state, 'task_id': task_id})
