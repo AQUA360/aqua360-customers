@@ -21,6 +21,7 @@ from .cluster_views import _serialize_cluster
 from .decorators import lecturapp_auth_required
 from .serializers_v2 import RouteAppPreviewV2Serializer, fix_meters_positions, ROUTE_PREVIEW_POSITIONS
 from .tasks import process_reading_batch_routes_detailed
+from .utils import batch_updates_service
 from .utils.batch_scope_service import get_open_reading_batch, open_reading_batches, position_in_open_batch
 
 logger = logging.getLogger(__name__)
@@ -97,9 +98,11 @@ def position_clusters(request, position_id):
 
 @lecturapp_auth_required
 def position_observation(request, position_id):
-    """PATCH: desa només l'observació per al lector de la posició. No accepta
-    cap altre camp, perquè una app amb dades velles no pugui tornar a escriure
-    el número o l'Ident. d'una posició que s'ha desplaçat."""
+    """PATCH: desa l'observació per al lector de la posició i/o la ubicació
+    GPS presa pel lector. No accepta cap altre camp, perquè una app amb dades
+    velles no pugui tornar a escriure el número o l'Ident. d'una posició que
+    s'ha desplaçat. La ubicació només s'aplica si la posició no en té (no
+    trepitja la que s'hagi posat des del Customers)."""
     if request.method != 'PATCH':
         return JsonResponse({'error': 'Method not allowed'}, status=405)
     if not position_in_open_batch(position_id):
@@ -108,13 +111,57 @@ def position_observation(request, position_id):
         body = json.loads(request.body or b'{}')
     except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
-    if not isinstance(body, dict) or 'reader_observation' not in body:
-        return JsonResponse({'error': 'reader_observation is required'}, status=400)
-    observation = body.get('reader_observation')
-    if observation is not None and not isinstance(observation, str):
+    has_observation = isinstance(body, dict) and 'reader_observation' in body
+    has_location = isinstance(body, dict) and ('latitude' in body or 'longitude' in body)
+    if not has_observation and not has_location:
+        return JsonResponse({'error': 'reader_observation or latitude/longitude is required'}, status=400)
+
+    observation = body.get('reader_observation') if has_observation else None
+    if has_observation and observation is not None and not isinstance(observation, str):
         return JsonResponse({'error': 'reader_observation must be a string or null'}, status=400)
 
+    location = None
+    if has_location:
+        latitude, longitude = body.get('latitude'), body.get('longitude')
+        valid = all(
+            isinstance(value, (int, float)) and not isinstance(value, bool) for value in (latitude, longitude)
+        ) and -90 <= latitude <= 90 and -180 <= longitude <= 180 and not (latitude == 0 and longitude == 0)
+        if not valid:
+            return JsonResponse({'error': 'latitude and longitude must be valid coordinates'}, status=400)
+        location = (float(latitude), float(longitude))
+
     position = get_object_or_404(RoutePosition, id=position_id)
-    position.reader_observation = observation
-    position.save(update_fields=['reader_observation', 'updated_at'])
-    return JsonResponse({'id': position.id, 'reader_observation': position.reader_observation})
+    update_fields = []
+    if has_observation:
+        position.reader_observation = observation
+        update_fields.append('reader_observation')
+    location_applied = False
+    # 0,0 és un valor per defecte, no una coordenada
+    if location and position.latitude in (None, 0) and position.longitude in (None, 0):
+        position.latitude, position.longitude = location
+        update_fields += ['latitude', 'longitude']
+        location_applied = True
+    if update_fields:
+        position.save(update_fields=update_fields + ['updated_at'])
+    return JsonResponse({
+        'id': position.id,
+        'reader_observation': position.reader_observation,
+        'latitude': position.latitude,
+        'longitude': position.longitude,
+        'location_applied': location_applied,
+    })
+
+
+@lecturapp_auth_required
+def reading_batch_updates(request, reading_batch_id):
+    """GET: estat actual de les lectures, l'estat dels comptadors i les
+    observacions d'un lot assignat (vegeu utils/batch_updates_service.py).
+    Amb ?version=<el darrer rebut>, si no ha canviat res només torna
+    {"changed": false}; si ha canviat, només el que és diferent d'aquella
+    versió ("partial": true) o, si ja no es recorda, l'estat sencer."""
+    if request.method != 'GET':
+        return JsonResponse({'error': 'Method not allowed'}, status=405)
+    reading_batch = get_object_or_404(open_reading_batches(), id=reading_batch_id)
+    return JsonResponse(batch_updates_service.reading_batch_updates_response(
+        reading_batch, _batch_context(reading_batch), request.GET.get('version') or None,
+    ))

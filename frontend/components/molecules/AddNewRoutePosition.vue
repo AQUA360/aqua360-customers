@@ -59,6 +59,8 @@ const props = defineProps({
     default: null
   }
 });
+// Des del primer render: el detall encara no hi és (vegeu loadData)
+if (props.editingPosition?.id) loadingDetail.value = true;
 
 const selected_supply_points = ref([]);
 
@@ -328,8 +330,15 @@ watch(() => props.insertAfterPosition, (insertAfter) => {
 });
 
 onMounted(async () => {
-  await fetchOccupiedPositions();
-  await loadData();
+  if (props.editingPosition) {
+    // Editant: el darrer número de la ruta només cal per a posicions noves, així
+    // que no s'espera abans de carregar el detall (si no, el formulari es veu buit)
+    fetchOccupiedPositions();
+    await loadData();
+  } else {
+    await fetchOccupiedPositions();
+    await loadData();
+  }
 });
 
 </script>
@@ -478,10 +487,12 @@ onMounted(async () => {
         <div v-if="loadingDetail" role="status" class="flex h-56 items-center justify-center gap-2 rounded bg-slate-100 text-sm text-slate-500">
           <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('service_block.route_map_loading') }}
         </div>
-        <p v-if="picking" class="mb-1 text-xs text-sky-700">{{ t('service_block.route_map_pick_hint') }}</p>
-        <MoleculesRoutePositionsMap v-else :routeId="props.routeId" :around="Number(position)" :count="5"
-          :excludeId="props.editingPosition?.id ?? null"
-          :current="{ latitude, longitude }" :clickable="false" :picking="picking" @pick="onMapPick" />
+        <template v-else>
+          <p v-if="picking" class="mb-1 text-xs text-sky-700">{{ t('service_block.route_map_pick_hint') }}</p>
+          <MoleculesRoutePositionsMap :routeId="props.routeId" :around="Number(position)" :count="5"
+            :excludeId="props.editingPosition?.id ?? null"
+            :current="{ latitude, longitude }" :clickable="false" :picking="picking" @pick="onMapPick" />
+        </template>
       </div>
       <!-- Adreça de la posició triada a mà (si no, la del primer punt) -->
       <div v-if="editingAddress" class="col-span-4 rounded border border-slate-200 p-2">

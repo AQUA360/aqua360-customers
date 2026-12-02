@@ -733,12 +733,30 @@ const openPositionById = async (positionId) => {
 };
 
 // ?position=<id>: obre directament la regió d'edició d'aquesta posició
-// (p. ex. des de «Modificar» de la subregió de posició de RouteRegion)
+// (p. ex. des de «Modificar» de la subregió de posició de RouteRegion). La
+// regió s'obre de seguida amb un indicador de càrrega mentre arriben la ruta i
+// la posició, perquè no sembli que no passa res.
 const pageRoute = useRoute();
-const openPositionFromQuery = () => openPositionById(Number(pageRoute.query.position));
+const openingPosition = ref(false);
+const openPositionFromQuery = async () => {
+  const positionId = Number(pageRoute.query.position);
+  if (!positionId) {
+    await getData();
+    return;
+  }
+  openingPosition.value = true;
+  showRegion.value = true;
+  try {
+    await getData();
+    await openPositionById(positionId);
+  } finally {
+    openingPosition.value = false;
+    // No s'ha pogut obrir (no existeix o és d'una altra ruta): es tanca la regió buida
+    if (!editingPosition.value) showRegion.value = false;
+  }
+};
 
 onMounted(async () => {
-  await getData();
   await openPositionFromQuery();
 });
 
@@ -1090,7 +1108,20 @@ const positionPropertiesLabel = (element) => {
           <Icon name="fa6-solid:angles-right" class="text-slate-500" /></button>
       </div>
       <div class="flex-1 min-h-0" :class="{ 'overflow-y-auto px-10 pb-24': !editingPositions }">
-        <div :class="{ 'pl-10 pr-4 h-full': editingPositions }">
+        <div v-if="openingPosition" role="status" aria-live="polite"
+          class="flex h-full flex-col items-center justify-center gap-3 px-10 pb-24 text-slate-500">
+          <Icon name="fa6-solid:spinner" class="animate-spin text-3xl text-sky-500" aria-hidden="true" />
+          <span class="text-base">{{ t('service_block.route_position_loading') }}</span>
+          <div class="mt-4 w-full max-w-md space-y-3" aria-hidden="true">
+            <div class="h-4 w-1/3 rounded bg-slate-200 animate-pulse" />
+            <div class="grid grid-cols-4 gap-3">
+              <div v-for="n in 4" :key="n" class="h-9 rounded bg-slate-100 animate-pulse" />
+            </div>
+            <div class="h-24 rounded bg-slate-100 animate-pulse" />
+            <div class="h-56 rounded bg-slate-100 animate-pulse" />
+          </div>
+        </div>
+        <div v-else :class="{ 'pl-10 pr-4 h-full': editingPositions }">
           <OrganismsAddRoutePosition v-if="editingPositions" :routeToken="token+''" :selectedOptions="selected_positions" @selected="loadPositions"
             :numPositions="totalPositionsCount" :isSubRegionOpen="isSubRegionOpen" :route_id="props.route?.id" @created="newPosition"
             :editingPosition="editingPosition" :insertAfterPosition="insertAfterPositionValue"

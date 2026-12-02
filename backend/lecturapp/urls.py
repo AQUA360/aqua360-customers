@@ -5,7 +5,7 @@ from billing.views.reader_alert_view import ReaderAlertAppViewSet
 from notification.views.incident_view import IncidentAppViewSet
 from service.views.route_position_view import RoutePositionAppViewSet
 from service.views.supply_point_placement_view import SupplyPointPlacementAppViewSet
-from . import cluster_views, views, views_v2
+from . import announcement_views, cluster_views, views, views_v2
 
 # Create a router for ViewSets
 router = DefaultRouter()
@@ -13,6 +13,8 @@ router.register(r'reader-alerts', ReaderAlertAppViewSet, basename='reader-alert-
 router.register(r'supply-placements', SupplyPointPlacementAppViewSet, basename='supply-placement-app')
 router.register(r'positions', RoutePositionAppViewSet, basename='route-position-app')
 router.register(r'incidents', IncidentAppViewSet, basename='incident-app')
+# Gestió dels avisos de l'app des del Customers (usuaris del Customers, no operaris)
+router.register(r'announcements', announcement_views.AppAnnouncementViewSet, basename='lecturapp-announcement')
 
 urlpatterns = [
     # Authentication endpoints
@@ -37,6 +39,10 @@ urlpatterns = [
     path('v2/reading-batch/<int:reading_batch_id>/routes/detailed/', views_v2.reading_batch_routes_detailed, name='lecturapp-v2-reading-batch-routes-detailed'),
     path('v2/positions/<int:position_id>/clusters/', views_v2.position_clusters, name='lecturapp-v2-position-clusters'),
     path('v2/positions/<int:position_id>/', views_v2.position_observation, name='lecturapp-v2-position-observation'),
+    # Lectures, estat dels comptadors i observacions d'un lot ja assignat (l'app ho demana periòdicament)
+    path('v2/reading-batch/<int:reading_batch_id>/updates/', views_v2.reading_batch_updates, name='lecturapp-v2-reading-batch-updates'),
+    # Avisos per a l'app (cada un es mostra un sol cop a cada dispositiu)
+    path('v2/announcements/', announcement_views.app_announcements, name='lecturapp-v2-announcements'),
     # Include router URLs (all require authentication)
     path('', include(router.urls)),
 ] 

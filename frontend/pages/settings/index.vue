@@ -271,6 +271,7 @@ const settingsSections = computed(() => {
       key: 'readings', title: t('readings'), visible: perms.view_reading,
       general: [
         link(t('settings_block.config_reading_batch_template'), '/reading/reading-batch-templates/'),
+        link(t('settings_block.lecturapp_announcements'), '/reading/app-announcements/'),
         link(t('settings_block.reading_batch_export_file'), '/statistics/reading-batch-export-config'),
       ],
       master: [
