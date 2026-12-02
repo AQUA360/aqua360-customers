@@ -22,6 +22,7 @@ from billing.utils.invoice_period import (
     invoice_billing_cycles, invoice_payment_states, invoice_payment_summaries, invoice_relations_map,
 )
 from billing.utils.invoice_suppression_service import invoice_needs_return, suppress_invoice
+from claimrequest.utils.claim_invoice_exclusion_service import exclude_invoice_from_open_claims
 from contract.serializers.contract_termination_request_serializer import ContractTerminationRequestMinimalSerializer
 from communication.utils.communication_process_service import filter_readings_by_active_process
 from coredata.models import ConfigProject
@@ -403,6 +404,8 @@ class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
     
     status_token = serializers.CharField(write_only=True, required=False, allow_null=True)
     delete_payments = serializers.BooleanField(write_only=True, required=False, allow_null=True)
+    # En anul·lar-la, treure-la de les gestions d'impagats obertes on és
+    exclude_from_claims = serializers.BooleanField(write_only=True, required=False)
     class Meta:
         model = Invoice
         fields = '__all__'
@@ -592,6 +595,8 @@ class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
         return None
     
     def create(self, validated_data):
+        # Només té sentit en anul·lar-la: no és un camp de la factura
+        validated_data.pop('exclude_from_claims', None)
         instance = Invoice.objects.create(**validated_data)
         
         return instance
@@ -600,6 +605,8 @@ class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
         user = self.context['request'].user
         status_token = validated_data.pop('status_token', None)
         delete_payments = validated_data.pop('delete_payments', False)
+        exclude_from_claims = validated_data.pop('exclude_from_claims', False)
+        cancels_invoice = False
         payments = instance.payments.all()
         
         do_confirm = False
@@ -621,7 +628,10 @@ class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
             if status_token in [cancelled_token, dropped_token] and invoice_needs_return(instance):
                 for attr, value in validated_data.items():
                     setattr(instance, attr, value)
-                suppress_invoice(instance, user, return_paid_total=True, target_status=status)
+                suppress_invoice(
+                    instance, user, return_paid_total=True, target_status=status,
+                    exclude_from_claims=exclude_from_claims,
+                )
                 notify_cancelled_invoices([instance])
                 return instance
             invoice_status_irrecoverable_token = ConfigProject.objects.get(token='invoice_status_irrecoverable_token').value
@@ -649,6 +659,7 @@ class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
             
             change_status_logger(user, instance, status)
             instance.status = status
+            cancels_invoice = status_token in [cancelled_token, dropped_token]
             if status.token == cancelled_token:
                 notify_cancelled_invoices([instance])
         
@@ -656,6 +667,8 @@ class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
             setattr(instance, attr, value)
         
         instance.save()
+        if cancels_invoice and exclude_from_claims:
+            exclude_invoice_from_open_claims(instance, user)
         if delete_payments:
             
             payments.update(is_active=False)

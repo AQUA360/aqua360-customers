@@ -2552,6 +2552,8 @@ def generate_bails_report(request, black_fill=None, white_bold_font=None, task=N
             
             municipi = resolve_municipi(contract.supply_point_default)
             
+            # Persona declarada a la fiança (no el titular actual, que pot haver canviat)
+            holder_token, holder_surname, holder_name = bail_contract.get_declared_holder()
             lines_content = [
                 "FI", contract.token, bail_contract.created_at.strftime('%d/%m/%Y'),
                 bail_total, street_type, 
@@ -2561,8 +2563,8 @@ def generate_bails_report(request, black_fill=None, white_bold_font=None, task=N
                 "", address.postal_code if address else "", municipi,
                 
                 address.building if address else "", "",
-                contract.holder.token, 
-                (f"{contract.holder.surname + ', ' if contract.holder.surname else ''}{contract.holder.name if contract.holder.name else ''}").upper()[:50],
+                holder_token,
+                (f"{holder_surname + ', ' if holder_surname else ''}{holder_name}").upper()[:50],
                 
                 "", "", ""
             ]
@@ -2592,6 +2594,8 @@ def generate_bails_report(request, black_fill=None, white_bold_font=None, task=N
             
             municipi = resolve_municipi(contract.supply_point_default)
 
+            # Persona declarada a la fiança (no el titular actual, que pot haver canviat)
+            holder_token, holder_surname, holder_name = bail_ter.get_declared_holder()
             lines_content = [
                 "CA", contract.token, bail_ter.return_date.strftime('%d/%m/%Y'),
                 -bail_total, street_type,
@@ -2601,8 +2605,8 @@ def generate_bails_report(request, black_fill=None, white_bold_font=None, task=N
                 "", address.postal_code if address else "", municipi,
                 
                 address.building if address else "", "",
-                contract.holder.token, 
-                (f"{contract.holder.surname + ', ' if contract.holder.surname else ''}{contract.holder.name if contract.holder.name else ''}").upper()[:50],
+                holder_token,
+                (f"{holder_surname + ', ' if holder_surname else ''}{holder_name}").upper()[:50],
                 
                 "", "", ""
             ]

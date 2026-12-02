@@ -84,6 +84,16 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // Camps que el pare afegeix a la petició de canvi d'estat (p. ex. des de l'slot `extra`)
+  extraPayload: {
+    type: Object,
+    default: () => ({}),
+  },
+  // El pare encara no deixa desar (p. ex. l'slot `extra` està comprovant dades)
+  blockSave: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const saving = ref(false);
@@ -166,6 +176,7 @@ const showReason = computed(() => {
 });
 
 const saveChanges = async () => {
+  if (props.blockSave) return;
   saving.value = true;
   try {
     await doSaveChanges();
@@ -220,7 +231,8 @@ const doSaveChanges = async () => {
     'status_token': statusObj?.token || statusSelectedToken.value,
     'status_name': statusObj?.name,
     'observation': observation.value,
-    'close_associated_orders': closeAssociatedOrders
+    'close_associated_orders': closeAssociatedOrders,
+    ...props.extraPayload,
   }
 
   // Només enviem el motiu si el camp és visible i s'ha omplert, per no esborrar el que ja
@@ -288,13 +300,16 @@ watch(() => statusSelected.value, (newVal) => {
     <AtomsInputTextarea :autosave="false" @update:text="handleReasonTextareaUpdate" :text="reasonDefault" :placeholder="reasonPlaceholder"></AtomsInputTextarea>
   </div>
 
+  <!-- Contingut del pare que depèn de l'estat triat -->
+  <slot name="extra" :statusToken="forceToken ?? statusSelectedToken" />
+
   <div v-if="has_observation" class="mt-4">
     <label>{{ t('common.observations') }}:</label>
     <AtomsInputTextarea :autosave="false" @update:text="handleTextareaUpdate" text="" :placeholder="'common.write_comment'"></AtomsInputTextarea>
   </div>
   
   <div class="mt-4">
-    <button class="button-primary" :disabled="saving" @click="saveChanges">
+    <button class="button-primary" :disabled="saving || blockSave" @click="saveChanges">
       <Icon :name="saving ? 'fa6-solid:spinner' : 'fa6-solid:floppy-disk'" :class="{ 'animate-spin': saving }" />
       &nbsp;{{ t('common.save') }}
     </button>
