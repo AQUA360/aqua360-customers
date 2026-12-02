@@ -3,6 +3,11 @@ from coredata.models import Street
 from service.models import RoutePosition, SupplyPoint
 
 
+# True si una instal·lació substitueix el ganxo (bloc del final del mòdul). Per
+# defecte no fa res i els desplaçaments en bloc se'l poden saltar.
+SYNC_PROPERTY_TOKENS_PERSONALIZED = False
+
+
 def sync_property_tokens_with_route_position(route_position):
     """No-op per defecte. Es pot personalitzar per client (veure el bloc
     try/except al final del mòdul) per fer que l'identificador (token) de
@@ -118,5 +123,6 @@ try:
     from service.utils import property_route_service_personalized
     if hasattr(property_route_service_personalized, 'sync_property_tokens_with_route_position'):
         sync_property_tokens_with_route_position = property_route_service_personalized.sync_property_tokens_with_route_position
+        SYNC_PROPERTY_TOKENS_PERSONALIZED = True
 except ImportError:
     pass

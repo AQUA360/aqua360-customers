@@ -1,7 +1,9 @@
+from django.utils import timezone
 from rest_framework import serializers
 from django_filters import rest_framework as filters
 from coredata.serializers import CitySerializer, PostalCodeSerializer, StreetNumberSerializer, StreetSerializer
-from service.utils.route_positions_service import route_count_total_readings, route_position_change, regenerate_route_position_token
+from django.db import transaction
+from service.utils.route_positions_service import route_count_total_readings, make_room_for_position, regenerate_route_position_token
 from service.utils.property_route_service import sync_property_tokens_with_route_position
 from service.utils.route_bulk_service import address_values_from, move_supply_points, resolve_supply_points
 from service.utils.position_address_service import address_input_serializer_fields, apply_address_input, pop_address_input
@@ -83,6 +85,27 @@ def _fill_address_from_supply_points(route_position):
         update_fields += ['latitude', 'longitude']
     if update_fields:
         route_position.save(update_fields=update_fields)
+
+
+def _apply_route_positions(route, positions_data):
+    """Posa les posicions {id, position} a la ruta amb el seu número, en bloc.
+    Se salten les que ja hi són amb aquest número (p. ex. les que el servidor
+    ja ha desplaçat en inserir-ne una): en una ruta llarga, el desat no torna
+    a escriure-les una a una."""
+    wanted = {int(item['id']): item['position'] for item in positions_data}
+    current = {
+        rp_id: (route_id, position)
+        for rp_id, route_id, position in RoutePosition.objects.filter(id__in=wanted)
+        .values_list('id', 'route_id', 'position')
+    }
+    now = timezone.now()
+    changed = [
+        RoutePosition(id=rp_id, route_id=route.id, position=position, updated_at=now)
+        for rp_id, position in wanted.items()
+        if rp_id in current and current[rp_id] != (route.id, position)
+    ]
+    if changed:
+        RoutePosition.objects.bulk_update(changed, ['route', 'position', 'updated_at'], batch_size=500)
 
 
 def position_address(route_position):
@@ -189,13 +212,18 @@ class RoutePositionSerializer(_SupplyPointsRepresentationMixin, serializers.Mode
         route_position = RoutePosition(**validated_data)
         if address is not None:
             apply_address_input(route_position, address)
-        route_position.save()
 
-        if route_id and route_id != 0:
-            route = Route.objects.get(id=route_id)
-            if route:
-                route.positions.add(route_position)
-                route.save()
+        with transaction.atomic():
+            # Número ja ocupat: aquesta s'hi insereix i les següents corren un número
+            if route_id and route_position.position is not None:
+                make_room_for_position(route_id, route_position.position)
+            route_position.save()
+
+            if route_id and route_id != 0:
+                route = Route.objects.get(id=route_id)
+                if route:
+                    route.positions.add(route_position)
+                    route.save()
 
         _apply_supply_points(route_position, supply_points_ids, property_ids, cluster_ids)
 
@@ -237,12 +265,14 @@ class RoutePositionSerializer(_SupplyPointsRepresentationMixin, serializers.Mode
         # Si la posició ha canviat o se'ns demana explícitament (new_position)
         # Executem la lògica de reordenació si tenim ruta
         position_changed = new_position is not None and (new_position != old_position or route_id != old_route_id)
-        if position_changed:
-            instance.position = new_position
-            if instance.route:
-                route_position_change(instance.route.id, new_position, exclude_id=instance.id)
+        with transaction.atomic():
+            if position_changed:
+                instance.position = new_position
+                if instance.route:
+                    # Número ja ocupat: aquesta s'hi insereix i les següents corren un número
+                    make_room_for_position(instance.route.id, new_position, exclude_id=instance.id)
 
-        instance.save()
+            instance.save()
 
         if position_changed:
             regenerate_route_position_token(instance)
@@ -320,12 +350,7 @@ class RouteSerializer(serializers.ModelSerializer):
             route.route_zone = zone
 
         if position_ids_to_add:
-            for position_data in position_ids_to_add:
-                position = RoutePosition.objects.get(id=position_data['id'])
-                if position:
-                    position.position = position_data['position']
-                    position.save()
-                    route.positions.add(position)
+            _apply_route_positions(route, position_ids_to_add)
                     
         if position_ids_to_remove:
             for position_id in position_ids_to_remove:
@@ -345,13 +370,7 @@ class RouteSerializer(serializers.ModelSerializer):
             instance.route_zone = zone
 
         if position_ids_to_add:
-            # Ordre descendent per evitar col·lisions de unique_together(route, position):
-            # primer desplacem les posicions altes (que no xoquen amb ningú) i
-            # després assignem les baixes (que ja estan lliures).
-            for position_data in sorted(position_ids_to_add, key=lambda x: x['position'], reverse=True):
-                RoutePosition.objects.filter(id=position_data['id']).update(position=position_data['position'])
-                rp = RoutePosition.objects.get(id=position_data['id'])
-                instance.positions.add(rp)
+            _apply_route_positions(instance, position_ids_to_add)
                     
         if position_ids_to_remove:
             for position_id in position_ids_to_remove:

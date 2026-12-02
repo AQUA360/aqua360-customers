@@ -272,16 +272,16 @@ const deleteProperty = async () => {
 
     </div>
     <div role="region" id="right_page"
-      class="fixed h-full border-l border-gray-100 top-0 right-0 transition-all duration-500 ease py-2 text-base bg-white z-10 overflow-x-hidden"
+      class="fixed flex flex-col h-full border-l border-gray-100 top-0 right-0 transition-all duration-500 ease py-2 text-base bg-white z-10 overflow-x-hidden"
       :class="{ 'translate-x-0': showRegion, 'translate-x-full': !showRegion, 'w-[95%]': isSubRegionOpen, 'w-1/2': !isSubRegionOpen }">
-      <div id="region_nav" class="mb-3 px-3">
+      <div id="region_nav" class="mb-3 px-3 shrink-0">
         <button @click="toggleRegion(false)"
           class="px-2 py-1 text-sky-500 hover:bg-slate-200 active:bg-slate-300"><Icon name="fa6-solid:angles-right"
             class="text-slate-500" /></button>
       </div>
-      <div class="h-full" :class="{ 'overflow-y-auto px-10 pb-24': !editingRoutePosition }">
+      <div class="flex-1 min-h-0" :class="{ 'overflow-y-auto px-10 pb-24': !editingRoutePosition }">
         <MoleculesAddRoute v-if="addingToRoute" :selected_items="[]" @item-clicked="onRouteSelected" />
-        <div :class="{ 'px-10 pb-24 h-full': editingRoutePosition }">
+        <div :class="{ 'pl-10 pr-4 h-full': editingRoutePosition }">
           <OrganismsAddRoutePosition v-if="editingRoutePosition"
             :routeToken="route_position?.route?.token + ''"
             :route_id="route_position?.route?.id"

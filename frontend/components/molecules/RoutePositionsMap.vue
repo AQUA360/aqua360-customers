@@ -39,6 +39,8 @@ const pending = ref(true);
 const error = ref(null);
 const positions = ref([]);
 const withoutCoordinates = ref(0);
+// Fins al primer dibuix (Leaflet es carrega a part) el mapa encara no es veu
+const drawn = ref(false);
 // Mapa petit: posició següent fora de la finestra per cada costat (null = extrem de la ruta)
 const beyond = ref({ before: null, after: null });
 
@@ -153,6 +155,7 @@ const draw = (fit = true) => {
   if (!points.length && !current) return;
   const latlngs = neighbourMode.value ? drawNeighbours(points, current) : drawRoute(points);
   if (!neighbourMode.value) restyle(); // afegides/modificades i seleccionada per sobre
+  drawn.value = true;
   // Mapa acabat de crear (encara sense vista) o posició fora de la vista: cal encaixar-lo
   if (!fit && (!map._loaded || !(current && map.getBounds().contains([current.latitude, current.longitude])))) fit = true;
   if (!fit) return;
@@ -248,7 +251,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <div v-if="pending && !positions.length && !currentPoint" :class="mapHeight" class="rounded bg-slate-100 animate-pulse" />
+    <div v-if="pending && !positions.length && !currentPoint" :class="mapHeight" role="status"
+      class="flex items-center justify-center gap-2 rounded bg-slate-100 text-sm text-slate-500">
+      <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('service_block.route_map_loading') }}
+    </div>
     <p v-else-if="error" class="text-sm text-red-600" role="alert">
       {{ t('common.error') }}: {{ error.message }}
       <button type="button" class="ml-2 underline text-sky-500 hover:no-underline" @click="load">{{ t('common.load_again') }}</button>
@@ -258,6 +264,11 @@ onBeforeUnmount(() => {
     <div v-show="positions.length || currentPoint" class="relative z-0"
       :class="{ 'map-readonly': !clickable, 'map-picking': picking }">
       <div ref="mapEl" :class="mapHeight" class="rounded border border-slate-200" />
+      <!-- Recarregant (després de desar, reordenar o canviar de posició): els punts d'abans es queden fins que arriben els nous -->
+      <div v-if="(pending || !drawn) && (positions.length || currentPoint)" role="status"
+        class="absolute right-2 top-2 z-[1000] flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-xs text-slate-600 shadow">
+        <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('common.loading') }}…
+      </div>
     </div>
     <!-- Llegenda dels colors de les posicions afegides/modificades -->
     <p v-if="!neighbourMode && hasChanges && positions.length" class="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">

@@ -53,6 +53,8 @@ const selected_supply_points = ref([])
 const isEditing = computed(() => props.editingPosition !== null);
 
 const positionData = ref(null);
+// El formulari encara espera el detall de la posició: no es pot desar
+const loadingPosition = ref(false);
 
 const positionChanged = (position) => {
   positionData.value = position;
@@ -279,11 +281,11 @@ onMounted(() => {
 
 <template>
   <div class="region__content h-full" :class="{ 'grid grid-cols-2 gap-4': openSubRegion }">
-    <div class="h-full overflow-y-auto pb-24 pr-2" :class="{ 'pr-5': openSubRegion }">
+    <div class="h-full overflow-y-auto pb-6 pr-2" :class="{ 'pr-5': openSubRegion }">
       <h2 class="text-lg font-semibold mb-3">{{ t('common.select') }} {{ t('service_block.route_position') }}</h2>
 
       <div>
-        <MoleculesAddNewRoutePosition @show-subregion="openRegion" @position_changed="positionChanged"
+        <MoleculesAddNewRoutePosition @show-subregion="openRegion" @position_changed="positionChanged" @loading="loadingPosition = $event"
           :selectedOptions="props.selectedOptions"
           :selected_supply_points="selected_supply_points" :loadingSupplyPoints="loadingSupplyPoints"
           :isSubRegionOpen="props.isSubRegionOpen" :routeToken="selectedRouteToken" :numPositions="props.numPositions"
@@ -291,7 +293,7 @@ onMounted(() => {
           :insertAfterPosition="props.insertAfterPosition" />
       </div>
 
-      <button @click="save" :disabled="!positionData || loadingSupplyPoints" class="button-primary mt-3">
+      <button @click="save" :disabled="!positionData || loadingSupplyPoints || loadingPosition" class="button-primary mt-3">
         {{ isEditing ? t('common.save') : `${t('common.assign')} ${t('common.position')}` }}</button>
     </div>
     <!-- Subregió (selector de punts / finca / bateria / ruta), com a la resta del

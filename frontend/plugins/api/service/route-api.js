@@ -144,10 +144,11 @@ export default defineNuxtPlugin(nuxtApp => {
 
     try {
       const response = await $apiManager.fetch(apiUrl, 'GET')
-      return !!response?.occupied;
+      // { occupied, occupant: { id, token, address } | null }
+      return { occupied: !!response?.occupied, occupant: response?.occupant || null };
     } catch (error) {
       console.error('Error checking position occupancy:', error);
-      return false;
+      return { occupied: false, occupant: null };
     }
   }
 

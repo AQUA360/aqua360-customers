@@ -11,7 +11,13 @@ import Pagination from '~/components/molecules/Pagination.vue';
 const { t } = useI18n();
 const { $AddressHelper, $RouteApiService } = useNuxtApp();
 
-const emit = defineEmits(['position_changed', 'show-subregion']);
+const emit = defineEmits(['position_changed', 'show-subregion', 'loading']);
+
+// Mentre arriba el detall de la posició (coordenades, adreça, punts) el formulari
+// es mostra com a «carregant» i no com si aquests camps fossin buits
+const loadingDetail = ref(false);
+let detailRequest = 0;
+watch(loadingDetail, (value) => emit('loading', value));
 const props = defineProps({
   isSubRegionOpen: Boolean,
   routeToken: {
@@ -102,6 +108,8 @@ const editingAddress = ref(false);
 const lastPosition = ref(0);
 // null: no comprovat / valor invàlid, 'checking', 'free' o 'occupied'
 const positionStatus = ref(null);
+// Posició que ara té el número (per explicar que, en desar, correrà un número)
+const positionOccupant = ref(null);
 let positionCheckToken = 0;
 
 const positionAddress = computed(() => {
@@ -136,8 +144,9 @@ const checkPositionStatus = async (pos) => {
   }
 
   positionStatus.value = 'checking';
-  const occupied = await $RouteApiService.checkPositionOccupied(props.routeId, Number(pos));
+  const { occupied, occupant } = await $RouteApiService.checkPositionOccupied(props.routeId, Number(pos));
   if (requestId !== positionCheckToken) return; // a newer check superseded this one
+  positionOccupant.value = occupied ? occupant : null;
   positionStatus.value = occupied ? 'occupied' : 'free';
 };
 
@@ -248,8 +257,14 @@ const loadData = async () => {
     }
     if (props.editingPosition.id) {
       // Detall de la posició: adreça i punts actualitzats
+      const requestId = ++detailRequest;
+      // Les coordenades de la fila de la llista poden no ser-hi: buides fins que arribi el detall
+      latitude.value = '';
+      longitude.value = '';
+      loadingDetail.value = true;
       try {
         const detail = await $RouteApiService.getRoutePosition(props.editingPosition.id);
+        if (requestId !== detailRequest) return; // s'ha obert una altra posició mentrestant
         positionDetail.value = detail;
         if (!props.editingPosition.selected_supply_points) {
           selected_supply_points.value = [...(detail.supply_points || [])];
@@ -258,9 +273,13 @@ const loadData = async () => {
         longitude.value = detail.longitude ?? '';
       } catch (error) {
         console.error(error);
+      } finally {
+        if (requestId === detailRequest) loadingDetail.value = false;
       }
     }
   } else {
+    detailRequest++;
+    loadingDetail.value = false;
     // New position
     name.value = '';
     notebook.value = '';
@@ -317,8 +336,13 @@ onMounted(async () => {
 
 <template>
   <div>
+    <p v-if="loadingDetail" role="status" class="mb-2 flex items-center gap-2 rounded bg-sky-50 px-2 py-1 text-sm text-sky-700">
+      <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />
+      {{ t('service_block.route_position_loading') }}
+    </p>
     <!-- Formulari compacte: etiquetes petites i camps curts en una mateixa fila -->
-    <div class="grid grid-cols-4 gap-x-3 gap-y-2">
+    <div class="grid grid-cols-4 gap-x-3 gap-y-2" :aria-busy="loadingDetail"
+      :class="{ 'opacity-60 pointer-events-none select-none': loadingDetail }">
       <div class="col-span-2">
         <label class="field-label">{{ t('route') }}</label>
         <div class="flex items-center gap-1">
@@ -347,7 +371,11 @@ onMounted(async () => {
         <label class="field-label">{{ t('service_block.route_order') }} *</label>
         <input type="number" min="1" step="1" v-model.number="position" @change="positionOrderChanged()" class="input py-1.5 required" />
         <p v-if="positionStatus === 'free'" class="mt-0.5 text-xs text-green-600">{{ t('service_block.position_free') }}</p>
-        <p v-else-if="positionStatus === 'occupied'" class="mt-0.5 text-xs text-red-600">{{ t('service_block.position_occupied') }}</p>
+        <!-- Número ocupat: no bloqueja; en desar, aquesta s'hi insereix i les següents corren un número -->
+        <p v-else-if="positionStatus === 'occupied'" class="mt-0.5 text-xs text-amber-700" role="status">
+          {{ t('service_block.position_occupied_insert', { token: positionOccupant?.token || '—' }) }}
+          <span v-if="positionOccupant?.address" class="block text-slate-500">{{ positionOccupant.address }}</span>
+        </p>
         <p v-else-if="positionStatus === 'checking'" class="mt-0.5 text-xs text-slate-400">{{ t('common.loading') }}...</p>
       </div>
       <div class="col-span-2">
@@ -365,7 +393,7 @@ onMounted(async () => {
 
       <div class="col-span-4">
         <label class="field-label">{{ $t('common.supply_points') }}</label>
-        <div v-if="selected_supply_points.length > 0 || loadingSupplyPoints" class="text-gray-900 divide-y rounded shadow">
+        <div v-if="selected_supply_points.length > 0 || loadingSupplyPoints || loadingDetail" class="text-gray-900 divide-y rounded shadow">
           <div v-if="selected_supply_points.length > 0"
             class="grid grid-cols-[1fr,0.8fr,2fr,1fr] divide-x text-sm text-center leading-4">
             <span class="p-1 text-slate-400">{{ t('common.code') }}</span>
@@ -394,7 +422,9 @@ onMounted(async () => {
           <div v-if="selected_supply_points.length > perPage" class="p-2 border-t">
             <Pagination :pagination="pagination" @update:page="handlePageChange" />
           </div>
-          <div v-if="loadingSupplyPoints" class="p-2 text-sm text-slate-400">{{ t('common.loading') }}...</div>
+          <div v-if="loadingSupplyPoints || loadingDetail" role="status" class="flex items-center gap-2 p-2 text-sm text-slate-500">
+            <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('common.loading') }}...
+          </div>
         </div>
         <!-- Afegir punts: tres opcions a part de la llista, amb la icona de cada
              entitat (la mateixa del menú lateral) -->
@@ -412,7 +442,8 @@ onMounted(async () => {
         <label class="field-label">{{ $t('service_block.route_address') }}</label>
         <div class="flex items-center gap-1">
           <p class="flex-1 py-1.5 text-sm text-slate-800">
-            {{ positionAddress || $t('service_block.route_address_from_supply_point') }}
+            <span v-if="loadingDetail" class="inline-block h-4 w-48 rounded bg-slate-200 animate-pulse align-middle" />
+            <template v-else>{{ positionAddress || $t('service_block.route_address_from_supply_point') }}</template>
           </p>
           <button type="button" @click="editingAddress = !editingAddress"
             class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-sm text-slate-600 shadow-sm hover:bg-slate-100"
@@ -424,12 +455,14 @@ onMounted(async () => {
       </div>
       <div>
         <label class="field-label">{{ t('common.latitude') }}</label>
-        <input type="number" step="any" v-model="latitude" class="input py-1.5" @change="positionChanged()" />
+        <input type="number" step="any" v-model="latitude" class="input py-1.5" :class="{ 'animate-pulse bg-slate-100': loadingDetail }"
+          :placeholder="loadingDetail ? t('common.loading') + '…' : ''" @change="positionChanged()" />
       </div>
       <div>
         <label class="field-label">{{ t('common.longitude') }}</label>
         <div class="flex items-center gap-1">
-          <input type="number" step="any" v-model="longitude" class="input py-1.5 min-w-0" @change="positionChanged()" />
+          <input type="number" step="any" v-model="longitude" class="input py-1.5 min-w-0" :class="{ 'animate-pulse bg-slate-100': loadingDetail }"
+            :placeholder="loadingDetail ? t('common.loading') + '…' : ''" @change="positionChanged()" />
           <button type="button" @click="picking = !picking" :aria-pressed="picking"
             class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-sm text-slate-600 shadow-sm hover:bg-slate-100"
             :class="{ '!bg-sky-100 !border-sky-400 !text-sky-700': picking }"
@@ -442,8 +475,11 @@ onMounted(async () => {
            selector actiu, un clic hi posa les coordenades -->
       <div v-if="props.routeId && Number(position) >= 1" class="col-span-4">
         <label class="field-label">{{ t('service_block.route_map_around') }}</label>
+        <div v-if="loadingDetail" role="status" class="flex h-56 items-center justify-center gap-2 rounded bg-slate-100 text-sm text-slate-500">
+          <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('service_block.route_map_loading') }}
+        </div>
         <p v-if="picking" class="mb-1 text-xs text-sky-700">{{ t('service_block.route_map_pick_hint') }}</p>
-        <MoleculesRoutePositionsMap :routeId="props.routeId" :around="Number(position)" :count="5"
+        <MoleculesRoutePositionsMap v-else :routeId="props.routeId" :around="Number(position)" :count="5"
           :excludeId="props.editingPosition?.id ?? null"
           :current="{ latitude, longitude }" :clickable="false" :picking="picking" @pick="onMapPick" />
       </div>

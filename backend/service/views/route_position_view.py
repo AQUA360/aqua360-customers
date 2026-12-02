@@ -16,7 +16,7 @@ from service.filters.route_position_filter import RoutePositionFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from service.permissions import RoutePermission
 from service.utils.property_route_service import sync_property_tokens_with_route_position
-from service.utils.route_positions_service import regenerate_route_position_token
+from service.utils.route_positions_service import regenerate_route_position_token, refresh_shifted_positions
 from service.utils.route_bulk_service import RouteBulkError, assign_supply_points, resolve_supply_points
 
 
@@ -171,8 +171,19 @@ class RoutePositionViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        occupied = RoutePosition.objects.filter(route_id=route_id, position=position).exists()
-        return Response({'position': position, 'occupied': occupied})
+        occupant = (
+            RoutePosition.objects.filter(route_id=route_id, position=position)
+            .select_related('address_street', 'address_street_number__number_type', 'address_city')
+            .order_by('id').first()
+        )
+        return Response({
+            'position': position,
+            'occupied': occupant is not None,
+            # Qui l'ocupa, per explicar-ho al formulari (en desar, aquesta correrà un número)
+            'occupant': {
+                'id': occupant.id, 'token': occupant.token, 'address': position_address(occupant),
+            } if occupant else None,
+        })
 
     @action(detail=True, methods=['post'])
     def move(self, request, pk=None):
@@ -233,13 +244,9 @@ class RoutePositionViewSet(viewsets.ModelViewSet):
         route_position.refresh_from_db()
         regenerate_route_position_token(route_position)
         sync_property_tokens_with_route_position(route_position)
-        # El desplaçament de les posicions veïnes es fa amb un update() de
-        # queryset (bulk), que no torna a carregar els objectes ni recalcula
-        # tokens per si sol: cal regenerar-los i sincronitzar-los explícitament un a un.
-        for shifted_id in shifted_ids:
-            shifted_position = RoutePosition.objects.get(pk=shifted_id)
-            regenerate_route_position_token(shifted_position)
-            sync_property_tokens_with_route_position(shifted_position)
+        # Les veïnes s'han desplaçat amb un update() en bloc: Ident. en bloc i
+        # ganxo només si és personalitzat.
+        refresh_shifted_positions(route_id, shifted_ids)
 
         serializer = self.get_serializer(route_position)
         return Response(serializer.data)
