@@ -440,6 +440,7 @@ export default defineNuxtPlugin(nuxtApp => {
    * @param {number} [data.contract_id] - ID d'un contracte a excloure
    * @param {number[]} [data.contract_ids] - IDs de diversos contractes a excloure
    * @param {number[]} [data.holder_ids] - IDs de titulars: se n'exclouen tots els contractes
+   * @param {boolean} [data.include] - Tornar a incloure en lloc d'excloure
    * @returns {Promise<Object>} - Resposta de l'API
    * @throws {Error} - Error si la petició falla
    */

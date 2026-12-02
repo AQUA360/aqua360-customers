@@ -193,9 +193,10 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
         return instance 
 
 class ExcludeContractSerializer(serializers.Serializer):
-    """Què s'exclou d'una gestió: un contracte, una llista de contractes (p. ex. els
-    del filtre de la pantalla) o tots els contractes d'uns titulars."""
+    """Què s'exclou d'una gestió (o es torna a incloure, amb `include`): un contracte, una
+    llista de contractes (p. ex. els del filtre de la pantalla) o tots els contractes d'uns titulars."""
     request_id = serializers.IntegerField(required=True)
+    include = serializers.BooleanField(default=False)
     contract_id = serializers.IntegerField(required=False)
     contract_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
     holder_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
@@ -206,7 +207,7 @@ class ExcludeContractSerializer(serializers.Serializer):
             contract_ids.add(attrs['contract_id'])
         holder_ids = set(attrs.get('holder_ids') or [])
         if not contract_ids and not holder_ids:
-            raise serializers.ValidationError("Cal indicar algun contracte o titular a excloure")
+            raise serializers.ValidationError("Cal indicar algun contracte o titular")
         attrs['contract_ids'] = contract_ids
         attrs['holder_ids'] = holder_ids
         return attrs

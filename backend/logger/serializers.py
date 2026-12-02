@@ -161,6 +161,7 @@ class LogContractExpiredBonificationsVariablesSerializer(serializers.ModelSerial
 
 class LogClaimRequestContractChangeSerializer(serializers.ModelSerializer):
     deleted_contract = ContractMinimalSerializer(required=False, allow_null=True)
+    included_contract = ContractMinimalSerializer(required=False, allow_null=True)
     current_debt_management = ContractDebtManagementSerializer(required=False, allow_null=True)
     previous_status = ClaimRequestStatusSerializer(required=False, allow_null=True)
     current_status = ClaimRequestStatusSerializer(required=False, allow_null=True)

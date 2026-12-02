@@ -4548,6 +4548,13 @@ export default {
     delete_contract: 'ELIMINAR CONTRATO'
   },
   claim_block:   {
+    include_contract: 'Volver incluír o contrato',
+    included_again: 'Volto incluír',
+    confirm_include_contract: 'Seguro que queres volver incluír este contrato?',
+    confirm_include_holder: 'Seguro que queres volver incluír os {count} contratos deste titular?',
+    confirm_include_filtered: 'Seguro que queres volver incluír os {count} contratos excluídos que saen co filtro?',
+    info_include_correct: 'Volveuse incluír correctamente',
+    info_nothing_to_include: 'Non hai nada que volver incluír: as facturas xa están cobradas',
     exclude_holder: 'Excluír todos os contratos do titular',
     include_holder: 'Volver incluír os contratos do titular',
     exclude_filtered: 'Excluír os filtrados',

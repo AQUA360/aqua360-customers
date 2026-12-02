@@ -4683,6 +4683,13 @@ supply_cut_actions:   {
     delete_pre_invoice: 'ELIMINAR PRE-FACTURA',
   },
   claim_block:   {
+    include_contract: 'Volver a incluir el contrato',
+    included_again: 'Vuelto a incluir',
+    confirm_include_contract: '¿Seguro que quieres volver a incluir este contrato?',
+    confirm_include_holder: '¿Seguro que quieres volver a incluir los {count} contratos de este titular?',
+    confirm_include_filtered: '¿Seguro que quieres volver a incluir los {count} contratos excluidos que salen con el filtro?',
+    info_include_correct: 'Se ha vuelto a incluir correctamente',
+    info_nothing_to_include: 'No hay nada que volver a incluir: las facturas ya están cobradas',
     exclude_holder: 'Excluir todos los contratos del titular',
     include_holder: 'Volver a incluir los contratos del titular',
     exclude_filtered: 'Excluir los filtrados',

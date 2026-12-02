@@ -852,7 +852,7 @@ class ExcludeContractsFromClaimTests(TestCase):
         }, format='json')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['excluded_contracts'], 2)
+        self.assertEqual(response.data['changed_contracts'], 2)
         self.assertEqual(self.excluded_tokens(), {'C-A1', 'C-A2'})
         self.assertEqual(self.logged_tokens(), ['C-A1', 'C-A2'])
 
@@ -865,7 +865,7 @@ class ExcludeContractsFromClaimTests(TestCase):
         }, format='json')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['excluded_contracts'], 1)
+        self.assertEqual(response.data['changed_contracts'], 1)
         self.assertEqual(self.excluded_tokens(), {'C-A1', 'C-B1'})
         self.assertEqual(self.logged_tokens(), ['C-A1', 'C-B1'])
 
@@ -890,6 +890,69 @@ class ExcludeContractsFromClaimTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.claim.refresh_from_db()
         self.assertEqual(self.claim.status, self.status_finalized)
+
+    def test_excluding_everything_logs_the_status_change(self):
+        from logger.models import LogClaimRequestContractChange
+        self.client.post(self.URL, {
+            'request_id': self.claim.id, 'holder_ids': [self.holder_a.id, self.holder_b.id],
+        }, format='json')
+
+        log = LogClaimRequestContractChange.objects.get(object=self.claim, current_status__isnull=False)
+        self.assertEqual((log.previous_status, log.current_status), (self.status_open, self.status_finalized))
+
+    def test_include_holder_again(self):
+        from logger.models import LogClaimRequestContractChange
+        self.client.post(self.URL, {'request_id': self.claim.id, 'holder_ids': [self.holder_a.id]}, format='json')
+
+        response = self.client.post(self.URL, {
+            'request_id': self.claim.id, 'holder_ids': [self.holder_a.id], 'include': True,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['changed_contracts'], 2)
+        self.assertEqual(self.excluded_tokens(), set())
+        self.assertEqual(sorted(LogClaimRequestContractChange.objects.filter(
+            object=self.claim, included_contract__isnull=False,
+        ).values_list('included_contract__token', flat=True)), ['C-A1', 'C-A2'])
+
+    def test_include_keeps_paid_payments_excluded(self):
+        from claimrequest.models import ClaimRequestPayment
+        contract = self.contracts['C-B1']
+        self.client.post(self.URL, {'request_id': self.claim.id, 'contract_id': contract.id}, format='json')
+        paid = ClaimRequestPayment.objects.filter(claim_request=self.claim, contract=contract).first()
+        ClaimRequestPayment.objects.filter(id=paid.id).update(is_paid=True)
+
+        response = self.client.post(self.URL, {
+            'request_id': self.claim.id, 'contract_ids': [contract.id], 'include': True,
+        }, format='json')
+
+        self.assertEqual(response.data['updated_count'], 1)
+        self.assertEqual(set(ClaimRequestPayment.objects.filter(
+            claim_request=self.claim, is_excluded=True,
+        ).values_list('id', flat=True)), {paid.id})
+
+    def test_exclude_refused_on_finalized_claim(self):
+        self.claim.status = self.status_finalized
+        self.claim.save()
+
+        response = self.client.post(self.URL, {
+            'request_id': self.claim.id, 'contract_id': self.contracts['C-A1'].id,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.excluded_tokens(), set())
+
+    def test_include_refused_on_finalized_claim(self):
+        self.client.post(self.URL, {
+            'request_id': self.claim.id, 'holder_ids': [self.holder_a.id, self.holder_b.id],
+        }, format='json')
+
+        response = self.client.post(self.URL, {
+            'request_id': self.claim.id, 'holder_ids': [self.holder_a.id], 'include': True,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.excluded_tokens(), {'C-A1', 'C-A2', 'C-B1'})
 
     def test_contract_list_returns_holder_id(self):
         response = self.client.get(f'/claimrequest/claim-request-contracts/{self.claim.id}/')

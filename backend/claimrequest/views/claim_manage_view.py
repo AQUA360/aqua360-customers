@@ -73,10 +73,22 @@ class ClaimManageViewSet(APIView):
         })
 
 
-# Vista per excloure contractes d'una reclamació
+def _claim_status_tokens():
+    tokens = dict(ConfigProject.objects.filter(token__in=[
+        'payment_status_paid_token',
+        'claim_request_status_finalized_token',
+        'claim_request_status_cancelled_token',
+    ]).values_list('token', 'value'))
+    return (
+        tokens.get('payment_status_paid_token'),
+        {tokens.get('claim_request_status_finalized_token'), tokens.get('claim_request_status_cancelled_token')} - {None},
+    )
+
+
+# Vista per excloure contractes d'una reclamació, o tornar-los a incloure (`include`)
 # Marca com exclosos tots els pagaments dels contractes indicats dins la reclamació: un contracte,
 # una llista (p. ex. el que surt amb el filtre de la pantalla) o tots els d'uns titulars.
-# Deixa un registre per contracte exclòs per mantenir l'històric dels canvis.
+# Deixa un registre per contracte per mantenir l'històric dels canvis.
 
 class ExcludeContractViewSet(APIView):
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
@@ -93,14 +105,23 @@ class ExcludeContractViewSet(APIView):
         request_id = serializer.validated_data['request_id']
         contract_ids = serializer.validated_data['contract_ids']
         holder_ids = serializer.validated_data['holder_ids']
+        include = serializer.validated_data['include']
 
-        claim_request = ClaimRequest.objects.filter(id=request_id).first()
+        claim_request = ClaimRequest.objects.select_related('status').filter(id=request_id).first()
         if not claim_request:
             return Response({"error": "La reclamació no existeix"}, status=status.HTTP_404_NOT_FOUND)
 
+        paid_token, closed_status_tokens = _claim_status_tokens()
+        # Una gestió tancada no es toca: per excloure o tornar a incloure, primer se n'ha de canviar l'estat
+        if claim_request.status and claim_request.status.token in closed_status_tokens:
+            return Response(
+                {"error": "La gestió està finalitzada o cancel·lada: canvia'n l'estat per excloure o incloure contractes"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         claim_payments = ClaimRequestPayment.objects.filter(claim_request=claim_request)
 
-        # Tot el que es demana ha de ser a la gestió: si no, no s'exclou res
+        # Tot el que es demana ha de ser a la gestió: si no, no es canvia res
         found_contract_ids = set(
             claim_payments.filter(contract_id__in=contract_ids).values_list('contract_id', flat=True)
         )
@@ -113,30 +134,43 @@ class ExcludeContractViewSet(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        to_exclude = claim_payments.filter(
+        # Només els que canvien: en excloure, els inclosos; en tornar a incloure, els exclosos
+        to_change = claim_payments.filter(
             Q(contract_id__in=contract_ids) | Q(contract__holder_id__in=holder_ids),
-            is_excluded=False,
+            is_excluded=include,
         )
+        if include:
+            # Els pagaments ja cobrats es queden exclosos: no hi ha res a reclamar
+            to_change = to_change.filter(is_paid=False)
+            if paid_token:
+                to_change = to_change.exclude(payment__status__token=paid_token)
 
         from logger.models import LogClaimRequestContractChange
         user = request.user
+        contract_field = 'included_contract_id' if include else 'deleted_contract_id'
 
         with transaction.atomic():
-            excluded_contract_ids = set(to_exclude.values_list('contract_id', flat=True))
-            updated_count = to_exclude.update(is_excluded=True)
+            changed_contract_ids = set(to_change.values_list('contract_id', flat=True))
+            updated_count = to_change.update(is_excluded=not include)
             LogClaimRequestContractChange.objects.bulk_create([
-                LogClaimRequestContractChange(object=claim_request, deleted_contract_id=contract_id, user=user)
-                for contract_id in excluded_contract_ids
+                LogClaimRequestContractChange(object=claim_request, user=user, **{contract_field: contract_id})
+                for contract_id in changed_contract_ids
             ])
 
-        try:
-            payment_status_paid_token = ConfigProject.objects.get(token="payment_status_paid_token").value
-            check_paid_claim_request(claim_request, payment_status_paid_token)
-        except Exception:
-            logger.exception("Error comprovant si la reclamació %s queda pagada", claim_request.id)
+        if not include:
+            # Si ja no queda res per cobrar, la gestió es finalitza; es deixa constància del canvi d'estat
+            previous_status = claim_request.status
+            try:
+                check_paid_claim_request(claim_request, paid_token)
+            except Exception:
+                logger.exception("Error comprovant si la reclamació %s queda pagada", claim_request.id)
+            if previous_status and claim_request.status_id != previous_status.id:
+                LogClaimRequestContractChange.objects.create(
+                    object=claim_request, previous_status=previous_status,
+                    current_status=claim_request.status, user=user,
+                )
 
         return Response({
-            "message": f"S'han exclòs {updated_count} pagaments de {len(excluded_contract_ids)} contractes",
             "updated_count": updated_count,
-            "excluded_contracts": len(excluded_contract_ids),
+            "changed_contracts": len(changed_contract_ids),
         })
