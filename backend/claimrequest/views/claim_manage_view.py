@@ -91,7 +91,7 @@ def _claim_status_tokens():
 # Deixa un registre per contracte per mantenir l'històric dels canvis.
 
 class ExcludeContractViewSet(APIView):
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, CanChangeClaimRequest]
     queryset = ClaimRequest.objects.all().order_by('-created_at')
 
     def get(self, request, *args, **kwargs):

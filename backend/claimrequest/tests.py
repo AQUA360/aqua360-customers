@@ -954,6 +954,17 @@ class ExcludeContractsFromClaimTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.excluded_tokens(), {'C-A1', 'C-A2', 'C-B1'})
 
+    def test_requires_change_permission(self):
+        client = APIClient()
+        client.force_authenticate(User.objects.create_user('sense-permis', 'user@test.local', 'x'))
+
+        response = client.post(self.URL, {
+            'request_id': self.claim.id, 'contract_id': self.contracts['C-A1'].id,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.excluded_tokens(), set())
+
     def test_contract_list_returns_holder_id(self):
         response = self.client.get(f'/claimrequest/claim-request-contracts/{self.claim.id}/')
 
