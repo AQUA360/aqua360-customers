@@ -1413,11 +1413,26 @@ def get_statistical_daily_avg(contract, month, target_year, offset_days):
   Per a cada any, busca el mes sol·licitat, i si no el té, busca el mes més proper 
   d'aquell any. Després fa la mitjana d'aquests valors anuals recollits.
   """
+  records = list(ContractConsumption.objects.filter(contract=contract).order_by('pk'))
+  return statistical_daily_avg_from_records(records, month, target_year, offset_days)
+
+
+def statistical_daily_avg_from_records(records, month, target_year, offset_days):
+  """
+  El càlcul de get_statistical_daily_avg sobre els registres de
+  ContractConsumption d'un contracte ja carregats (ordenats per pk), per
+  poder-los llegir en bloc per a molts contractes alhora.
+  """
   import datetime
-  
+
   if target_year is None:
       target_year = datetime.datetime.now().year
-      
+
+  # El primer registre de cada (any, mes)
+  by_year_period = {}
+  for r in records:
+      by_year_period.setdefault((r.year, r.period), r)
+
   dailies = []
   
   # Prioritat de cerca mensual: mateix mes, -1, +1, -2, +2...
@@ -1431,7 +1446,7 @@ def get_statistical_daily_avg(contract, month, target_year, offset_days):
       for m_off in month_offsets:
           search_month = ((month + m_off - 1) % 12) + 1
           
-          record = ContractConsumption.objects.filter(contract=contract, year=y, period=search_month).first()
+          record = by_year_period.get((y, search_month))
           if record:
               record_found = record
               break
@@ -1453,14 +1468,10 @@ def get_statistical_daily_avg(contract, month, target_year, offset_days):
       return sum(dailies) / len(dailies)
       
   # Fallback a registres antics sense any 'legacy' o global
-  query = ContractConsumption.objects.filter(contract=contract)
-  if target_year:
-      query = query.filter(Q(year__lte=target_year) | Q(year__isnull=True))
-      
-  records = query.all()
-  if records:
+  fallback = [r for r in records if r.year is None or r.year <= target_year]
+  if fallback:
       global_dailies = []
-      for r in records:
+      for r in fallback:
           if r.daily_consumption is not None:
               global_dailies.append(Decimal(str(r.daily_consumption)))
           elif r.consumption is not None:
@@ -1508,10 +1519,15 @@ def get_average_consumption_object(contract, month, target_year=None):
   # Retorna un "pseudoregistre" o el primer que trobi (ja no s'utilitza per a l'estimació principal)
   return ContractConsumption.objects.filter(contract=contract, period=month).order_by('-year').first()
 
-def get_average_consumption(contract, month):
+def get_average_consumption(contract, month, records=None):
+  """Consum mitjà mensual del contracte. `records`: els seus registres de
+  ContractConsumption ja carregats (ordenats per pk), si se'n tenen."""
   from datetime import datetime
   # Fem servir la nova lògica de mitjana multi-anual (assumint mensualitat per defecte en aquest wrapper)
-  daily_avg = get_statistical_daily_avg(contract, month, datetime.now().year, 30)
+  if records is None:
+    daily_avg = get_statistical_daily_avg(contract, month, datetime.now().year, 30)
+  else:
+    daily_avg = statistical_daily_avg_from_records(records, month, datetime.now().year, 30)
   if daily_avg is not None:
     return daily_avg * Decimal('30.44')
   return None

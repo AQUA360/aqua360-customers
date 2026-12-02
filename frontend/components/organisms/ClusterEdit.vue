@@ -8,11 +8,10 @@ import FastSupplyPointEdit from './FastSupplyPointEdit.vue';
 import Draggable from 'vuedraggable';
 import ButtonSeleccio from '~/components/atoms/ButtonSeleccio.vue';
 import ClusterNozzleEdit from '~/components/organisms/ClusterNozzleEdit.vue';
-import AddRoute from '~/components/molecules/AddRoute.vue';
 
 const { t } = useI18n();
 const route = useRoute();
-const { $ClusterApiService, $ClusterNozzleApiService, $ConfiglistApiService, $ConnectionApiService, $AddressHelper, $SupplyPointApiService, $ConfigProjectApiService, $RouteApiService } = useNuxtApp();
+const { $ClusterApiService, $ClusterNozzleApiService, $ConfiglistApiService, $ConnectionApiService, $AddressHelper, $SupplyPointApiService, $ConfigProjectApiService } = useNuxtApp();
 const emits = defineEmits(['saved']);
 const toast = useToast();
 
@@ -61,17 +60,11 @@ const clusterNbNozzles = ref(1); // Default to 1 nozzle
 
 const selected_positions = ref([])
 const selected_connection = ref(null); // Default to 1 nozzle
-const selected_route = ref(null)
-const selected_route_token = ref(null)
-// La ruta és dels punts: si se'n tria una, en desar s'hi posen tots els punts
-// de la bateria (una posició nova al final de la ruta).
-const routeChanged = ref(false)
 
 const showRegion = ref(false);
 const isSubRegionOpen = ref(false);
 const editingConnection = ref(false);
 const editingOptions = ref(false);
-const editingRoute = ref(false);
 const editingSupplyPoint = ref(false);
 const viewingSupplyPoint = ref(false);
 const viewingMeter = ref(false);
@@ -723,14 +716,6 @@ const saveCluster = async () => {
     nozzlesBD.value = nozzlesBD.value.filter(n => !removedNozzles.includes(n));
     console.log("9. nozzlesBD.value",nozzlesBD.value)
 
-    if (routeChanged.value && selected_route.value && cluster.value?.id) {
-      await $RouteApiService.assignSupplyPoints({
-        cluster_ids: [cluster.value.id],
-        route_id: selected_route.value.id,
-      });
-      routeChanged.value = false;
-    }
-
     toast.success(t('common.saved_successfully'));
     emits('saved', response);
 
@@ -745,14 +730,6 @@ const saveCluster = async () => {
   } finally {
     saving.value = false;
   }
-};
-
-const onRouteSelected = async (item) => {
-  selected_route.value = item;
-  selected_route_token.value = item.token
-  routeChanged.value = true
-  //emitChange();
-  closeAllRegions();
 };
 
 const deleteCluster = async () => {
@@ -775,9 +752,6 @@ const openRegion = (region) => {
   if (region == 'connection') {
     editingConnection.value = true;
   }
-  if (region == 'route') {
-    editingRoute.value = true;
-  }
   showRegion.value = true;
 };
 
@@ -792,7 +766,6 @@ const closeAllRegions = () => {
   // tanquem tots els components
   editingConnection.value = false;
   editingOptions.value = false;
-  editingRoute.value = false;
   editingSupplyPoint.value = false;
   viewingSupplyPoint.value = false;
   viewingMeter.value = false;
@@ -1337,32 +1310,6 @@ watch(() => showDefaultValues.value, (newVal) => {
         </div>
       </div>
 
-      <div class="row grid grid-cols-2 gap-3">
-        <div v-if="!selected_route" class="my-4">
-
-          <ButtonSeleccio @click="openRegion('route')"
-            class="block  w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-            <Icon name="fa-solid:plus" class="text-slate-500" />
-            {{ $t('common.add') }} {{ $t('route') }}
-          </ButtonSeleccio>
-        </div>
-        <div v-else class="mb-4">
-          <label for="clusterRoute" class="block text-sm font-medium text-gray-700">{{ t('route')
-            }}</label>
-          <p class="text-xs text-slate-500 mb-1">{{ t('service_block.route_assign_cluster_help') }}</p>
-          <span id="clusterRoute" name="clusterRoute"
-            class="block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm flex items-center justify-between group pr-7">
-            <span class="text-gray-700">
-              {{ selected_route_token }}
-            </span>
-            <button @click="openRegion('route')"
-              class="flex items-center opacity-0 group-hover:opacity-100 focus:outline-none transition-opacity duration-200 ease-in-out">
-              <Icon name="fa6-solid:pencil" class="text-slate-500 mr-1" />
-            </button>
-          </span>
-        </div>
-      </div>
-
       <div class="mb-2 col-span-2">
         <div class="field">
           <label for="connection" class="block text-sm font-medium text-slate-500 mb-2">
@@ -1635,7 +1582,6 @@ watch(() => showDefaultValues.value, (newVal) => {
       </button>
     </div>
     <div class="px-10">
-      <AddRoute v-if="editingRoute" :selected_items="[]" @item-clicked="onRouteSelected" />
       <MoleculesAddConnections v-if="editingConnection" :selected_items="[selected_connection]" @item-clicked="connectionClicked" :multiple="false" />
       <MoleculesSupplyPointOptions v-if="editingOptions" :nozzle="selected_nozzle" @save="changeSupplyOptions" />
 

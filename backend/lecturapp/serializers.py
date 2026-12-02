@@ -102,10 +102,6 @@ def property_meter_entries(property_obj, context):
     if key in cache:
         return cache[key]
 
-    include_telecontrol, include_manual = _reading_mode_flags(context)
-    active_token = _config_value(context, 'supply_point_status_activate_token')
-    no_meter_token = _config_value(context, 'token_meter_status_no_meter')
-
     supply_points = property_obj.supply_points.select_related(
         'meter__status', 'status', 'address', 'cluster_nozzle__cluster',
         'route_position__route',
@@ -115,6 +111,21 @@ def property_meter_entries(property_obj, context):
         in_position_ids = set(
             supply_points.filter(position_supply_points_q(route_position)).values_list('id', flat=True)
         )
+
+    entries = supply_point_meter_entries(supply_points, in_position_ids, context)
+    cache[key] = entries
+    return entries
+
+
+def supply_point_meter_entries(supply_points, in_position_ids, context):
+    """(punt, comptador, motiu) dels punts donats, en el seu ordre, amb el
+    motiu pel qual el comptador no es pot llegir (None si es pot llegir). Un
+    comptador només hi surt un cop (el del primer punt) i només si encaixa amb
+    el mode del lot. Si `in_position_ids` no és None, els punts que no hi són
+    surten com a «d'una altra ruta»."""
+    include_telecontrol, include_manual = _reading_mode_flags(context)
+    active_token = _config_value(context, 'supply_point_status_activate_token')
+    no_meter_token = _config_value(context, 'token_meter_status_no_meter')
 
     entries = []
     seen_meter_ids = set()
@@ -137,7 +148,6 @@ def property_meter_entries(property_obj, context):
         else:
             reason = None
         entries.append((supply_point, meter, reason))
-    cache[key] = entries
     return entries
 
 
@@ -265,6 +275,7 @@ class ReadingBatchAppSerializer(serializers.ModelSerializer):
     status = ReadingBatchStatusSerializer(read_only=True, required=False, allow_null=True)
     num_routes = serializers.SerializerMethodField()
     num_properties = serializers.SerializerMethodField()
+    num_positions = serializers.SerializerMethodField()
     num_meters = serializers.SerializerMethodField()
     num_readings = serializers.SerializerMethodField()
 
@@ -277,6 +288,7 @@ class ReadingBatchAppSerializer(serializers.ModelSerializer):
             'token',
             'num_routes',
             'num_properties',
+            'num_positions',
             'num_meters',
             'num_readings',
         ]
@@ -325,6 +337,23 @@ class ReadingBatchAppSerializer(serializers.ModelSerializer):
             )
         )['total'] or 0
     
+    def get_num_positions(self, obj):
+        """Posicions amb algun comptador per llegir (versió 2 de l'app, que
+        agrupa per posició). Lot de comptadors fixats: posicions dels seus punts."""
+        if obj.fix_meters.count() > 0:
+            return obj.fix_meters.aggregate(
+                total=Count('supply_points__route_position', distinct=True)
+            )['total'] or 0
+        context = {
+            'include_telecontrol': obj.include_telecontrol,
+            'include_manual': obj.include_manual,
+        }
+        supply_points = readable_supply_points_for_mode(
+            SupplyPoint.objects.filter(routes_supply_points_q(obj.routes.all())), context)
+        return supply_points.aggregate(
+            total=Count('route_position', distinct=True)
+        )['total'] or 0
+
     def get_num_meters(self, obj):
         # Count meters excluding those with status token '-1'
         token_meter_status_no_meter = ConfigProject.objects.get(token='token_meter_status_no_meter').value
@@ -397,6 +426,87 @@ class RoutePositionAppDetailedSerializer(serializers.ModelSerializer):
         return PropertyAppDetailedSerializer(_position_properties(obj), many=True, context=context).data
     
 # ROUTES
+
+def readable_supply_points_for_mode(supply_points, context):
+    """Punts actius amb un comptador que es pot llegir (amb estat, que no sigui
+    inactiu ni «sense comptador») i que encaixa amb el mode del lot."""
+    include_telecontrol, include_manual = _reading_mode_flags(context)
+    token_meter_status_no_meter = _config_value(context, 'token_meter_status_no_meter')
+    active_token = _config_value(context, 'supply_point_status_activate_token')
+    supply_points = supply_points.filter(meter__status__isnull=False).filter(
+        active_supply_point_q(active_token)).exclude(
+        meter__status__token__in=[token_meter_status_no_meter, '-1'])
+    if not include_telecontrol:
+        supply_points = supply_points.filter(Q(meter__has_remote_reading=False) | Q(meter__force_manual_reading=True))
+    elif not include_manual:
+        supply_points = supply_points.filter(meter__has_remote_reading=True, meter__force_manual_reading=False)
+    return supply_points
+
+
+def preload_meter_data(supply_points, context):
+    """Carrega en bloc el que MeterAppSerializer necessita per a cada punt
+    (contracte actiu i titular, registres de consum i última lectura del
+    comptador), en lloc de fer-ho comptador a comptador. Els punts que no
+    s'han carregat aquí es continuen consultant un a un."""
+    from contract.models import Contract
+
+    rows = list(supply_points.values_list('id', 'meter_id'))
+    supply_point_ids = {sp_id for sp_id, _ in rows}
+    meter_ids = {meter_id for _, meter_id in rows if meter_id}
+
+    contract_active_token = context.get('contract_active_token')
+    if contract_active_token is None:
+        contract_active_token = ConfigProject.objects.get(token='contract_active_token').value
+        context['contract_active_token'] = contract_active_token
+    # El primer contracte actiu de cada punt (per pk, com el .first() d'un a un)
+    links = Contract.supply_points.through.objects.filter(
+        supplypoint_id__in=supply_point_ids, contract__is_active=True,
+        contract__status__token=contract_active_token,
+    ).select_related('contract__holder').order_by('contract_id')
+    contract_by_supply_point = {}
+    for link in links:
+        contract_by_supply_point.setdefault(link.supplypoint_id, link.contract)
+
+    contract_ids = {contract.id for contract in contract_by_supply_point.values()}
+    consumption_by_contract = {}
+    for record in ContractConsumption.objects.filter(contract_id__in=contract_ids).order_by('pk'):
+        consumption_by_contract.setdefault(record.contract_id, []).append(record)
+
+    # Última lectura de cada comptador, sense les del lot ni les seves còpies
+    batch_reading_ids = [reading.id for reading in (context.get('batch_readings_by_meter') or {}).values()]
+    readings = Reading.objects.filter(meter_id__in=meter_ids)
+    if batch_reading_ids:
+        readings = readings.exclude(Q(id__in=batch_reading_ids) | Q(copied_from_id__in=batch_reading_ids))
+    last_reading_by_meter = {
+        reading.meter_id: reading
+        for reading in readings.order_by('meter_id', '-reading_date', '-created_at').distinct('meter_id')
+    }
+
+    context['preloaded_supply_point_ids'] = supply_point_ids
+    context['contract_by_supply_point'] = contract_by_supply_point
+    context['consumption_by_contract'] = consumption_by_contract
+    context['preloaded_meter_ids'] = meter_ids
+    context['last_reading_by_meter'] = last_reading_by_meter
+    _minimum_consumption(context)
+
+
+def _minimum_consumption(context):
+    if '_minimum_consumption' not in context:
+        min_consumption = ConfigProject.objects.filter(token='minimum_consumption').first()
+        context['_minimum_consumption'] = float(min_consumption.value) if min_consumption else 6
+    return context['_minimum_consumption']
+
+
+def route_readable_positions(route, context):
+    """Posicions de la ruta amb algun comptador que es pot llegir."""
+    supply_points = readable_supply_points_for_mode(
+        SupplyPoint.objects.filter(route_supply_points_q(route)), context)
+    position_ids = supply_points.annotate(
+        effective_position=effective_route_position_expr()
+    ).values('effective_position')
+    return route.positions.filter(id__in=position_ids)
+
+
 
 class RouteAppSerializer(serializers.ModelSerializer):
     route_zone = RouteZoneSerializer(required=False, allow_null=True)
@@ -472,24 +582,7 @@ class RouteAppDetailSerializer(serializers.ModelSerializer):
         fields = '__all__'
         
     def get_positions(self, obj):
-        # Pass context down to RoutePositionAppSerializer
-        include_telecontrol, include_manual = _reading_mode_flags(self.context)
-        token_meter_status_no_meter = ConfigProject.objects.get(token='token_meter_status_no_meter').value
-        # Posicions amb algun comptador vàlid entre els punts que hi pertanyen
-        # efectivament (posició pròpia del punt o, si no en té, la de la finca)
-        active_token = _config_value(self.context, 'supply_point_status_activate_token')
-        supply_points = SupplyPoint.objects.filter(
-            route_supply_points_q(obj), meter__status__isnull=False,
-        ).filter(active_supply_point_q(active_token)).exclude(
-            meter__status__token__in=[token_meter_status_no_meter, '-1'])
-        if not include_telecontrol:
-            supply_points = supply_points.filter(Q(meter__has_remote_reading=False) | Q(meter__force_manual_reading=True))
-        elif not include_manual:
-            supply_points = supply_points.filter(meter__has_remote_reading=True, meter__force_manual_reading=False)
-        position_ids = supply_points.annotate(
-            effective_position=effective_route_position_expr()
-        ).values('effective_position')
-        positions_filtered = list(obj.positions.filter(id__in=position_ids))
+        positions_filtered = list(route_readable_positions(obj, self.context))
         return RoutePositionAppDetailedSerializer(positions_filtered, many=True, context=self.context).data
     
 # PROPERTIES
@@ -617,8 +710,10 @@ class MeterAppSerializer(serializers.ModelSerializer):
                     progress_percentage = 30
                 progress_recorder.set_progress(int(progress_percentage), 100, f"Serialized {progress_recorder._meter_count}/{total_meters} meters...")
         
-        # Use pre-fetched supply point data
-        supply_point = instance.supply_points.first()
+        # El punt del comptador: el que indica el context (v2: el de la
+        # posició) o, si no, el primer
+        supply_point = (self.context.get('supply_point_by_meter') or {}).get(instance.id) \
+            or instance.supply_points.first()
         
         # Initialize min_value and max_value with default values
         min_value = None
@@ -634,7 +729,10 @@ class MeterAppSerializer(serializers.ModelSerializer):
             if contract_active_token is None:
                 contract_active_token = ConfigProject.objects.get(token='contract_active_token').value
                 self.context['contract_active_token'] = contract_active_token
-            if hasattr(supply_point, '_prefetched_objects_cache') and 'contracts' in supply_point._prefetched_objects_cache:
+            preloaded = supply_point.id in self.context.get('preloaded_supply_point_ids', ())
+            if preloaded:
+                contract = self.context['contract_by_supply_point'].get(supply_point.id)
+            elif hasattr(supply_point, '_prefetched_objects_cache') and 'contracts' in supply_point._prefetched_objects_cache:
                 for c in supply_point.contracts.all():
                     if c.is_active and c.status and c.status.token == contract_active_token:
                         contract = c
@@ -643,21 +741,20 @@ class MeterAppSerializer(serializers.ModelSerializer):
                 contract = supply_point.contracts.filter(is_active=True, status__token=contract_active_token).first()
             
             if contract:
-                avg_consumption = get_average_consumption(contract, month)
+                records = self.context['consumption_by_contract'].get(contract.id, []) if preloaded else None
+                avg_consumption = get_average_consumption(contract, month, records)
             
                 if avg_consumption:
                     avg_consumption_value = float(avg_consumption)
                     min_value = avg_consumption_value * 0.3
                     max_value = avg_consumption_value * 1.7
                 else:
-                    min_consumption = ConfigProject.objects.filter(token='minimum_consumption').first()
-                    value = float(min_consumption.value) if min_consumption else 6
+                    value = _minimum_consumption(self.context)
                     min_value = value * 0.3
                     max_value = value * 1.7
             else:
                 # If no contract, use default minimum consumption values
-                min_consumption = ConfigProject.objects.filter(token='minimum_consumption').first()
-                value = float(min_consumption.value) if min_consumption else 6
+                value = _minimum_consumption(self.context)
                 min_value = value * 0.3
                 max_value = value * 1.7
             
@@ -704,7 +801,9 @@ class MeterAppSerializer(serializers.ModelSerializer):
             representation['reader_alert'] = None
         
         # For last reading, we still need to query as it's not in the batch
-        if batch_reading:
+        if instance.id in self.context.get('preloaded_meter_ids', ()):
+            reading = self.context['last_reading_by_meter'].get(instance.id)
+        elif batch_reading:
             # Sense la lectura del lot ni les seves còpies (altres contractes)
             reading = Reading.objects.exclude(
                 Q(id=batch_reading.id) | Q(copied_from_id=batch_reading.id)

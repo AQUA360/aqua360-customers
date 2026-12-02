@@ -9,7 +9,11 @@ from billing.models import ReadingBatch, Reading
 from service.models import SupplyPoint
 from service.utils.route_scope import effective_route_position, effective_route_select_related, routes_supply_points_q
 from coredata.models import ConfigProject
-from .serializers import RouteAppDetailSerializer, MeterAppSerializer, active_supply_point_q
+from .serializers import RouteAppDetailSerializer, MeterAppSerializer, active_supply_point_q, preload_meter_data, readable_supply_points_for_mode
+from .serializers_v2 import (
+    RouteAppDetailV2Serializer, batch_ordered_positions, fix_meters_positions, group_split_clusters,
+    prefill_position_entries,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +33,7 @@ def meter_included_for_batch(meter, include_telecontrol, include_manual):
 
 
 @shared_task(bind=True)
-def process_reading_batch_routes_detailed(self, reading_batch_id, include_disabled_meters=False):
+def process_reading_batch_routes_detailed(self, reading_batch_id, include_disabled_meters=False, api_version=1):
     """
     Process reading batch routes detailed data in background with progress tracking
     """
@@ -76,6 +80,12 @@ def process_reading_batch_routes_detailed(self, reading_batch_id, include_disabl
         for reading in batch_readings:
             if reading.meter_id:
                 batch_readings_by_meter.setdefault(reading.meter_id, reading)
+
+        if api_version == 2:
+            return _routes_detailed_v2(
+                progress_recorder, reading_batch, routes, num_fix_meters, batch_readings_by_meter,
+                include_disabled_meters, token_meter_status_no_meter,
+            )
 
         # Handle fix_meters case (when no routes exist)
         if not routes and num_fix_meters > 0:
@@ -318,3 +328,61 @@ def process_reading_batch_routes_detailed(self, reading_batch_id, include_disabl
             'status': 'error',
             'message': 'Error processing reading batch routes',
         } 
+
+
+def _routes_detailed_v2(progress_recorder, reading_batch, routes, num_fix_meters, batch_readings_by_meter,
+                        include_disabled_meters, token_meter_status_no_meter):
+    """Versió 2 de l'app: ruta → posicions → comptadors (sense finques)."""
+    context = {
+        'reading_batch_id': reading_batch.id,
+        'batch_readings_by_meter': batch_readings_by_meter,
+        'include_telecontrol': reading_batch.include_telecontrol,
+        'include_manual': reading_batch.include_manual,
+        'include_disabled_meters': include_disabled_meters,
+        'token_meter_status_no_meter': token_meter_status_no_meter,
+        'month': reading_batch.created_at.month,
+        '_config_cache': {},
+        'batch_route_ids': set(routes.values_list('id', flat=True)),
+    }
+    # Progrés per comptador serialitzat (MeterAppSerializer el va actualitzant)
+    if not routes and num_fix_meters > 0:
+        total_meters = num_fix_meters
+        readable_supply_points = SupplyPoint.objects.filter(
+            meter__in=reading_batch.fix_meters.all(), route_position__isnull=False)
+    else:
+        readable_supply_points = readable_supply_points_for_mode(
+            SupplyPoint.objects.filter(routes_supply_points_q(routes)), context,
+        )
+        total_meters = readable_supply_points.values('meter').distinct().count()
+    progress_recorder.set_progress(20, 100, "Loading contracts and readings...")
+    # Contractes, consums i últimes lectures en bloc, no comptador a comptador
+    preload_meter_data(readable_supply_points, context)
+    context.update({
+        'progress_recorder': progress_recorder,
+        'seen_meter_ids': set(),
+        'total_meters': total_meters,
+    })
+    progress_recorder.set_progress(30, 100, "Serializing data...")
+    if not routes and num_fix_meters > 0:
+        positions = fix_meters_positions(reading_batch, context)
+        route_id = random.randint(100000, 999999)
+        data = [{
+            'id': route_id,
+            'token': f'CR-{route_id}',
+            'name': 'Ruta correctiva',
+            'positions': positions,
+        }]
+    else:
+        routes = routes.order_by('name', 'id')
+        # Totes les posicions del lot alhora, per agrupar les bateries repartides
+        positions = batch_ordered_positions(routes, context)
+        prefill_position_entries(positions, context)
+        group_split_clusters(positions, context)
+        data = RouteAppDetailV2Serializer(routes, many=True, context=context).data
+    progress_recorder.set_progress(100, 100, "Processing completed")
+    return {
+        'kind': LECTURAPP_ROUTES_TASK_KIND,
+        'status': 'completed',
+        'data': data,
+        'message': f'Successfully processed {len(data)} routes',
+    }

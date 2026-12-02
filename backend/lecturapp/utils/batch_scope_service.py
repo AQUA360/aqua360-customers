@@ -90,3 +90,10 @@ def cluster_in_open_batch(cluster_id):
     return SupplyPoint.objects.filter(property_id__in=property_ids).filter(
         _supply_points_in_open_batches_q(),
     ).exists()
+
+
+def position_in_open_batch(position_id):
+    """La posició té algun punt en un lot obert (per ruta o per comptador fixat)."""
+    return SupplyPoint.objects.filter(route_position_id=position_id).filter(
+        _supply_points_in_open_batches_q(),
+    ).exists()

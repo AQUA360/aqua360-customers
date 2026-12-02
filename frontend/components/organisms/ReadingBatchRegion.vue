@@ -63,7 +63,9 @@ const resolveTaskFileMediaUrl = (path) => {
 const pendingReadings = ref(true);
 const error = ref(null);
 const data = ref([]);
-const activeTab = ref('contracts');
+const activeTab = ref('readings');
+// Per tornar a carregar el mapa de progrés (p. ex. després de canviar l'estat del lot)
+const progressRefreshKey = ref(0);
 const SubRegion = ref(props.isSubRegionOpen);
 
 const readingBatchStatuses = ref([]);
@@ -90,7 +92,8 @@ const pagination = ref({
 const sortBy = ref('routeposition_position');
 const sortDesc = ref(false);
 
-const readingsGridCols = '140px 100px 140px 100px 90px 90px 90px 150px';
+// Fraccions (amb mínim 0) perquè la llista no tingui scroll horitzontal
+const readingsGridCols = 'minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,0.8fr) minmax(0,0.8fr) minmax(0,1.4fr)';
 
 // Un lot d'excloses (is_excluded) no té rutes pròpies: hereta la informació
 // de rutes/agregats del lot original (excluded_from) en lloc de comptar
@@ -304,6 +307,7 @@ const changeStatus = async () => {
 }
 
 const handleStatusChanged = () => {
+  progressRefreshKey.value++;
   editingChangeStatus.value = false;
   SubRegion.value = false;
   emit('show-subregion', false)
@@ -541,9 +545,8 @@ const formatDate = (date) => {
 
 <template>
   <div class="region__content h-full">
-    <div class="px-10 flex flex-col h-full overflow-hidden transition-all duration-500 ease"
-      :class="{ 'mr-[48vw]': SubRegion }">
-      <div v-if="pending || loading" class="h-full">
+    <div class="px-10 h-full transition-all duration-500 ease" :class="{ 'mr-[48vw]': SubRegion }">
+      <div v-if="pending || loading" class="h-full min-h-[400px]">
         <AppLoading :text="$t('common.loading')" />
       </div>
       <div v-else-if="error">
@@ -551,200 +554,171 @@ const formatDate = (date) => {
         <p><button @click="getData" class="underline text-sky-500 hover:no-underline">{{ $t('common.load_again')
             }}</button></p>
       </div>
-      <div v-else-if="objectPermissions?.can_view" class="flex flex-col h-full overflow-hidden">
-        <div class="flex justify-between relative flex-shrink-0">
+      <div v-else-if="objectPermissions?.can_view" class="pr-2 h-full overflow-y-auto">
+        <div class="flex justify-between relative">
           <H1Region class="mb-3">{{ $t('common.reading_batch_detail') }}</H1Region>
-          <OptionsDropdown v-if="objectPermissions?.can_change" id="ReadingBatchRegionOptions">
-            <DropdownOption :name="`${t('common.modify')} ${t('common.reading_batch_detail')}`" @click="edit"></DropdownOption>
-            <DropdownOption :name="`${t('common.cancel')} ${t('common.reading_batch_detail')}`" @click="changeStatus"></DropdownOption>
-          </OptionsDropdown>
-        </div>
-        <!-- <StatusesNav v-if="readingBatchStatuses" :active="readingBatchStatus" :statuses="readingBatchStatuses" class="flex-shrink-0"/> -->
-
-        <div class="mt-4 flex-1 overflow-y-auto" v-if="batchData" id="item_data" :data-rel="id">
-          <div class="flex flex-col mb-4">
-            <div class="flex justify-end mb-1" v-if="objectPermissions?.can_change">
-              <button
-                v-if="!isEditingBatchMeta"
-                type="button"
+          <div class="flex items-start gap-1">
+            <!-- Edició ràpida d'identificació, nom i data -->
+            <template v-if="objectPermissions?.can_change && batchData">
+              <button v-if="!isEditingBatchMeta" type="button"
                 class="px-2 py-1 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded"
-                :title="t('common.modify')"
-                @click="startEditBatchMeta">
+                :title="t('common.modify')" :aria-label="t('common.modify')" @click="startEditBatchMeta">
                 <Icon name="fa6-solid:pencil" />
               </button>
-              <div v-else class="flex items-center gap-1">
-                <button
-                  type="button"
+              <template v-else>
+                <button type="button"
                   class="px-2 py-1 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded disabled:opacity-50"
-                  :disabled="savingBatchMeta"
-                  :title="t('common.save')"
-                  @click="saveBatchMeta">
+                  :disabled="savingBatchMeta" :title="t('common.save')" :aria-label="t('common.save')" @click="saveBatchMeta">
                   <Icon :name="savingBatchMeta ? 'fa6-solid:spinner' : 'fa6-solid:floppy-disk'" :class="{ 'animate-spin': savingBatchMeta }" />
                 </button>
-                <button
-                  type="button"
+                <button type="button"
                   class="px-2 py-1 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded disabled:opacity-50"
-                  :disabled="savingBatchMeta"
-                  :title="t('common.cancel')"
-                  @click="cancelEditBatchMeta">
+                  :disabled="savingBatchMeta" :title="t('common.cancel')" :aria-label="t('common.cancel')" @click="cancelEditBatchMeta">
                   <Icon name="fa6-solid:xmark" />
                 </button>
-              </div>
-            </div>
-            <div v-if="!isEditingBatchMeta" class="grid grid-cols-2 gap-3">
-              <FieldDetail :label='$t("common.identification")' :value="batchData.token"></FieldDetail>
-              <FieldDetail :label='$t("common.name")' :value="batchData.name"></FieldDetail>
-              <FieldDetail :label='$t("common.date")' :value="formatDate(batchData.created_at)"></FieldDetail>
-              <FieldDetail
-                v-if="isExcludedBatch"
-                :label='$t("common.excluded_from")'>
-                <button
-                  type="button"
-                  class="text-sky-500 hover:underline text-left disabled:text-slate-400 disabled:no-underline disabled:cursor-default"
-                  :disabled="originBatchLoading || !batchData.excluded_from"
-                  @click="emit('select-batch', batchData.excluded_from)">
-                  <span v-if="originBatchLoading">{{ $t('common.loading') }}...</span>
-                  <span v-else>
-                    {{ originBatchData?.name || originBatchData?.token || ('#' + batchData.excluded_from) }}
-                  </span>
+              </template>
+            </template>
+            <OptionsDropdown v-if="objectPermissions?.can_change" id="ReadingBatchRegionOptions">
+              <DropdownOption :name="`${t('common.modify')} ${t('common.reading_batch_detail')}`" @click="edit"></DropdownOption>
+              <DropdownOption :name="`${t('common.cancel')} ${t('common.reading_batch_detail')}`" @click="changeStatus"></DropdownOption>
+            </OptionsDropdown>
+          </div>
+        </div>
+
+        <div v-if="batchData" id="item_data" :data-rel="id">
+          <!-- Dades del lot -->
+          <div v-if="!isEditingBatchMeta" role="row" class="grid grid-cols-2">
+            <FieldDetail :label='$t("common.identification")' :value="batchData.token"></FieldDetail>
+            <FieldDetail :label='$t("common.name")' :value="batchData.name"></FieldDetail>
+            <FieldDetail :label='$t("common.date")' :value="formatDate(batchData.created_at)"></FieldDetail>
+            <FieldDetail v-if="isExcludedBatch" :label='$t("common.excluded_from")'>
+              <button type="button"
+                class="text-sky-500 hover:underline text-left disabled:text-slate-400 disabled:no-underline disabled:cursor-default"
+                :disabled="originBatchLoading || !batchData.excluded_from"
+                @click="emit('select-batch', batchData.excluded_from)">
+                <span v-if="originBatchLoading">{{ $t('common.loading') }}...</span>
+                <span v-else>{{ originBatchData?.name || originBatchData?.token || ('#' + batchData.excluded_from) }}</span>
+              </button>
+            </FieldDetail>
+          </div>
+          <div v-else role="row" class="grid grid-cols-2 gap-x-3">
+            <FieldDetail :label='$t("common.identification")'>
+              <input type="text" v-model="editToken" class="input w-full" :disabled="savingBatchMeta" />
+            </FieldDetail>
+            <FieldDetail :label='$t("common.name")'>
+              <input type="text" v-model="editName" class="input w-full" :disabled="savingBatchMeta" />
+            </FieldDetail>
+            <FieldDetail :label='$t("common.date")'>
+              <input type="date" v-model="editDate" class="input w-full" :disabled="savingBatchMeta" />
+            </FieldDetail>
+          </div>
+          <!-- Recomptes -->
+          <div role="row" class="grid grid-cols-2">
+            <FieldDetail :label="$t('common.num_routes')" :value="numRoutes"></FieldDetail>
+            <FieldDetail :label="$t('billing_block.batch_readings')" :value="numReadings"></FieldDetail>
+            <FieldDetail :label="$t('common.total_supply_points')" :value="numSupplies"></FieldDetail>
+            <FieldDetail :label="$t('common.active_supply_points')" :value="numActiveSupplies != null ? numActiveSupplies : '—'"></FieldDetail>
+          </div>
+
+          <hr class="my-2" />
+
+          <AtomsTabs>
+            <li class="me-2">
+              <a href="#tab_readings" @click.prevent="setActiveTab('readings')"
+                :class="{ 'text-sky-600 border-sky-600': activeTab === 'readings', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'readings' }">
+                <Icon name="fa6-solid:gauge" class="display-inline mr-2" />{{ $t('billing_block.batch_readings') }} ({{ pagination?.total || 0 }})
+              </a>
+            </li>
+            <li class="me-2">
+              <a href="#tab_routes" @click.prevent="setActiveTab('routes')"
+                :class="{ 'text-sky-600 border-sky-600': activeTab === 'routes', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'routes' }">
+                <Icon name="fa6-solid:route" class="display-inline mr-2" />{{ $t('common.routes') }} ({{ displayRoutes.length }})
+              </a>
+            </li>
+          </AtomsTabs>
+
+          <div id="tabpanels">
+            <section v-show="activeTab === 'readings'" role="tabpanel" id="tab_readings" class="bg-white antialiased py-3">
+              <div class="flex justify-end gap-2 mb-2">
+                <button @click="exportSupplyPointsCsv" :disabled="downloadingSupplyPointsCsv"
+                  class="px-3 py-1 border border-slate-300 text-slate-600 bg-white rounded hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  :title="t('common.export_supply_points_csv')">
+                  <Icon :name="downloadingSupplyPointsCsv ? 'fa6-solid:spinner' : 'fa6-solid:file-csv'"
+                    class="text-sm text-slate-500" :class="{ 'animate-spin': downloadingSupplyPointsCsv }" />
+                  {{ t('common.export_supply_points_csv') }}
+                  <span v-if="downloadingSupplyPointsCsv" class="text-xs font-semibold text-slate-500">{{ supplyPointsCsvExportProgress }}%</span>
                 </button>
-              </FieldDetail>
-            </div>
-            <div v-else class="grid grid-cols-2 gap-3">
-              <FieldDetail :label='$t("common.identification")'>
-                <input type="text" v-model="editToken" class="input w-full" :disabled="savingBatchMeta" />
-              </FieldDetail>
-              <FieldDetail :label='$t("common.name")'>
-                <input type="text" v-model="editName" class="input w-full" :disabled="savingBatchMeta" />
-              </FieldDetail>
-              <FieldDetail :label='$t("common.date")'>
-                <input type="date" v-model="editDate" class="input w-full" :disabled="savingBatchMeta" />
-              </FieldDetail>
-            </div>
-          </div>
-
-          <hr class="my-4">
-
-          <div class="mb-4 grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <div class="text-slate-500">{{ $t('common.num_routes') }}</div>
-              <div class="text-slate-800 font-semibold tabular-nums">{{ numRoutes }}</div>
-            </div>
-            <div>
-              <div class="text-slate-500">{{ $t('billing_block.batch_readings') }}</div>
-              <div class="text-slate-800 font-semibold tabular-nums">{{ numReadings }}</div>
-            </div>
-            <div>
-              <div class="text-slate-500">{{ $t('common.total_supply_points') }}</div>
-              <div class="text-slate-800 font-semibold tabular-nums">{{ numSupplies }}</div>
-            </div>
-            <div>
-              <div class="text-slate-500">{{ $t('common.active_supply_points') }}</div>
-              <div class="text-slate-800 font-semibold tabular-nums">
-                {{ numActiveSupplies != null ? numActiveSupplies : '—' }}
+                <button @click="exportCsv" :disabled="downloadingCsv || numReadings === 0"
+                  class="button button-secondary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                  <Icon :name="downloadingCsv ? 'fa6-solid:spinner' : 'fa6-solid:file-csv'" class="text-sm"
+                    :class="{ 'animate-spin': downloadingCsv }" />
+                  {{ t('common.export_csv') }}
+                  <span v-if="downloadingCsv" class="text-xs font-semibold">{{ csvExportProgress }}%</span>
+                </button>
               </div>
-            </div>
-          </div>
 
-          <div>
-            <details v-if="displayRoutes.length > 0" class="mb-2">
-              <summary class="text-sm text-slate-500">
-                {{ $t('common.routes') }}:
-              </summary>
-              <div class="px-4 mt-2 space-y-1 divide-y divide-slate-300">
-                <div v-for="route in displayRoutes" :key="route.id" class="grid grid-cols-[1fr,auto] gap-4 items-center">
-                  <span class="text-sm text-slate-700">{{ route.name }}</span>
-                  <span class="text-sm text-slate-500">{{ route.num_total_readings }} {{ $t('common.supplys') }}</span>
+              <!-- Llista d'alçada fixa: el mapa del lot queda a sota -->
+              <div class="h-[30vh] overflow-y-auto relative">
+                <div class="grid gap-2 text-sm border-b items-center font-semibold text-gray-700 py-2 sticky top-0 bg-white z-[1]"
+                  :style="{ gridTemplateColumns: readingsGridCols }">
+                  <TableHeader :label="t('service_block.route_position')" sortKey="routeposition_position"
+                    :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+                  <TableHeader :label="t('billing_block.reading_date')" sortKey="reading_date"
+                    :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+                  <TableHeader :label="t('contract')" sortKey="contract"
+                    :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+                  <TableHeader :label="t('meter')" sortKey="meter_code"
+                    :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+                  <TableHeader :label="t('reading')" sortKey="reading_value"
+                    :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+                  <TableHeader :label="t('billing_block.consumption')" sortKey="calculated_value"
+                    :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+                  <TableHeader :label="t('common.origin')" sortKey="origin"
+                    :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+                  <TableHeader :label="t('billing_block.reader_alert')" sortKey="alert_notes"
+                    :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
                 </div>
+                <div v-if="pendingReadings" class="flex justify-center items-center h-[calc(30vh-3rem)]">
+                  <AppLoading :text="$t('common.loading')" :size="40" />
+                </div>
+                <template v-else-if="data.length > 0">
+                  <div v-for="item in data" :key="item.id"
+                    class="grid gap-2 text-sm p-1 border-b hover:bg-gray-50 transition-colors duration-200 items-center"
+                    :style="{ gridTemplateColumns: readingsGridCols }">
+                    <span class="truncate" :title="item.routeposition_code || ''">{{ item.routeposition_code || '—' }}</span>
+                    <span class="truncate">{{ item.reading_date || '—' }}</span>
+                    <span class="truncate" :title="item.contract || ''">{{ item.contract || '—' }}</span>
+                    <span class="truncate" :title="item.meter_code || ''">{{ item.meter_code || '—' }}</span>
+                    <span class="tabular-nums truncate">{{ item.read2 ?? '—' }}</span>
+                    <span class="tabular-nums truncate">{{ parseInt(item.calculated_value) || 0 }}</span>
+                    <span class="truncate" :title="item.origin || ''">{{ item.origin || '—' }}</span>
+                    <span class="truncate" :title="item.alert_notes || ''">{{ item.alert_notes || '—' }}</span>
+                  </div>
+                </template>
+                <div v-else class="py-4 text-sm text-slate-500">{{ $t('common.no_records') }}</div>
               </div>
-              <hr class="mt-2">
-            </details>
-            <div v-else>
-              <span class="text-sm text-orange-500">
-                {{ $t('common.no_records') }}
-              </span>
-            </div>
-          </div>
 
-          <div class="pb-3 flex justify-end gap-2">
-            <button
-              @click="exportSupplyPointsCsv"
-              :disabled="downloadingSupplyPointsCsv"
-              class="px-3 py-1 border border-slate-300 text-slate-600 bg-white rounded hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              :title="t('common.export_supply_points_csv')">
-              <Icon
-                :name="downloadingSupplyPointsCsv ? 'fa6-solid:spinner' : 'fa6-solid:file-csv'"
-                class="text-sm text-slate-500"
-                :class="{ 'animate-spin': downloadingSupplyPointsCsv }" />
-              {{ t('common.export_supply_points_csv') }}
-              <span v-if="downloadingSupplyPointsCsv" class="text-xs font-semibold text-slate-500">
-                {{ supplyPointsCsvExportProgress }}%
-              </span>
-            </button>
-            <button
-              @click="exportCsv"
-              :disabled="downloadingCsv || numReadings === 0"
-              class="px-3 py-1 bg-green-500 text-white rounded hover:bg-green-600 active:bg-green-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-              <Icon
-                :name="downloadingCsv ? 'fa6-solid:spinner' : 'fa6-solid:download'"
-                class="text-sm"
-                :class="{ 'animate-spin': downloadingCsv }" />
-              {{ t('common.export_csv') }}
-              <span v-if="downloadingCsv" class="text-xs font-semibold">
-                {{ csvExportProgress }}%
-              </span>
-            </button>
-          </div>
-
-          <div v-if="pendingReadings" class="flex justify-center items-center h-[44vh]">
-            <AppLoading :text="$t('common.loading')" :size="40" />
-          </div>
-
-          <div class="divide-y divide-slate-300" v-else-if="data.length > 0">
-            <div class="overflow-x-auto">
-              <div
-                class="grid gap-2 pt-2 pb-1 font-bold bg-white sticky top-0 z-10 border-b border-slate-200 text-sm items-center"
-                :style="{ gridTemplateColumns: readingsGridCols }">
-                <TableHeader :label="t('service_block.route_position')" sortKey="routeposition_position"
-                  :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-                <TableHeader :label="t('billing_block.reading_date')" sortKey="reading_date"
-                  :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-                <TableHeader :label="t('contract')" sortKey="contract"
-                  :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-                <TableHeader :label="t('meter')" sortKey="meter_code"
-                  :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-                <TableHeader :label="t('reading')" sortKey="reading_value"
-                  :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-                <TableHeader :label="t('billing_block.consumption')" sortKey="calculated_value"
-                  :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-                <TableHeader :label="t('common.origin')" sortKey="origin"
-                  :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-                <TableHeader :label="t('billing_block.reader_alert')" sortKey="alert_notes"
-                  :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <div v-if="data.length > 0" class="mt-4">
+                <Pagination :pagination="pagination" @update:page="handlePageChange" />
               </div>
-              <div
-                v-for="item in data"
-                :key="item.id"
-                class="grid gap-2 py-2 border-b border-slate-100 text-sm items-center"
-                :style="{ gridTemplateColumns: readingsGridCols }">
-                <span class="truncate" :title="item.routeposition_code || ''">{{ item.routeposition_code || '—' }}</span>
-                <span class="truncate">{{ item.reading_date || '—' }}</span>
-                <span class="truncate" :title="item.contract || ''">{{ item.contract || '—' }}</span>
-                <span class="truncate" :title="item.meter_code || ''">{{ item.meter_code || '—' }}</span>
-                <span class="tabular-nums">{{ item.read2 ?? '—' }}</span>
-                <span class="tabular-nums">{{ parseInt(item.calculated_value) || 0 }}</span>
-                <span class="truncate" :title="item.origin || ''">{{ item.origin || '—' }}</span>
-                <span class="truncate" :title="item.alert_notes || ''">{{ item.alert_notes || '—' }}</span>
+            </section>
+
+            <section v-show="activeTab === 'routes'" role="tabpanel" id="tab_routes" class="bg-white antialiased py-3">
+              <div class="h-[30vh] overflow-y-auto">
+                <div v-for="route in displayRoutes" :key="route.id"
+                  class="grid grid-cols-[1fr,auto] gap-4 p-1 border-b text-sm items-center hover:bg-gray-50 transition-colors duration-200">
+                  <span class="text-slate-700">{{ route.name }}</span>
+                  <span class="text-slate-500 tabular-nums">{{ route.num_total_readings }} {{ $t('common.supplys') }}</span>
+                </div>
+                <div v-if="!displayRoutes.length" class="py-4 text-sm text-slate-500">{{ $t('common.no_records') }}</div>
               </div>
-            </div>
+            </section>
           </div>
 
-          <div v-else class="py-4">
-            <span class="text-sm text-slate-500">{{ $t('common.no_records') }}</span>
-          </div>
-
-          <div id="list__footer" class="mt-4">
-            <Pagination v-if="data.length > 0" :pagination="pagination" @update:page="handlePageChange" />
+          <!-- Mapa del lot: rutes i progrés de lectura de cada posició -->
+          <div v-if="!isExcludedBatch && displayRoutes.length" class="mt-2 pb-6">
+            <label class="block text-xs font-medium text-slate-500 mb-0.5">{{ t('service_block.batch_progress_map') }}</label>
+            <MoleculesRoutesMap :batchId="Number(props.id)" :refreshKey="progressRefreshKey" heightClass="h-64" />
           </div>
         </div><!-- end if batchData -->
       </div><!-- end if objectPermissions -->

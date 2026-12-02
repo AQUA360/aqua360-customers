@@ -5,7 +5,7 @@ from billing.views.reader_alert_view import ReaderAlertAppViewSet
 from notification.views.incident_view import IncidentAppViewSet
 from service.views.route_position_view import RoutePositionAppViewSet
 from service.views.supply_point_placement_view import SupplyPointPlacementAppViewSet
-from . import cluster_views, views
+from . import cluster_views, views, views_v2
 
 # Create a router for ViewSets
 router = DefaultRouter()
@@ -32,6 +32,11 @@ urlpatterns = [
     path('properties/<int:property_id>/clusters/', cluster_views.property_clusters, name='lecturapp-property-clusters'),
     path('clusters/<int:cluster_id>/photos/', cluster_views.upload_cluster_photo, name='lecturapp-cluster-photo-upload'),
     path('clusters/<int:cluster_id>/photos/<int:photo_id>/', cluster_views.cluster_photo, name='lecturapp-cluster-photo'),
+    # Versió 2 de l'app: per posicions, sense finques (la v1 de dalt no es toca)
+    path('v2/reading-batch/<int:reading_batch_id>/routes/', views_v2.reading_batch_routes, name='lecturapp-v2-reading-batch-routes'),
+    path('v2/reading-batch/<int:reading_batch_id>/routes/detailed/', views_v2.reading_batch_routes_detailed, name='lecturapp-v2-reading-batch-routes-detailed'),
+    path('v2/positions/<int:position_id>/clusters/', views_v2.position_clusters, name='lecturapp-v2-position-clusters'),
+    path('v2/positions/<int:position_id>/', views_v2.position_observation, name='lecturapp-v2-position-observation'),
     # Include router URLs (all require authentication)
     path('', include(router.urls)),
 ] 
