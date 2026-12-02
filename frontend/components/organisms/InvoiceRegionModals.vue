@@ -6,6 +6,7 @@ import { useToast } from 'vue-toastification';
 import BankDetail from '../molecules/BankDetail.vue';
 import ButtonSeleccio from '../atoms/ButtonSeleccio.vue';
 import SelectPaymentType from '~/components/molecules/SelectPaymentType.vue';
+import InvoiceClaimExclusionNotice from '~/components/molecules/InvoiceClaimExclusionNotice.vue';
 import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
 import { formatMoneyWithCurrency } from '~/utils/money';
 const { t } = useI18n();
@@ -83,6 +84,9 @@ const add_invoice = ref(false);
 // Returning goes through the balance in the backend, so it also sends `return_paid_total`.
 const return_paid_total = ref(true)
 const return_paid_total_balance = ref(false)
+// Treure la factura de les gestions d'impagats obertes en abonar-la
+const exclude_from_claims = ref(false);
+const checking_claims = ref(false);
 watch(return_paid_total, (value) => {
   if (value) return_paid_total_balance.value = false
 })
@@ -171,7 +175,8 @@ const returnInvoice = async () => {
       return_paid_total: return_paid_total.value || return_paid_total_balance.value,
       return_paid_total_balance: return_paid_total_balance.value,
       return_paid_total_balance_type: return_paid_total_balance.value ? return_paid_total_balance_type.value : null,
-      return_paid_total_balance_type_iban: return_paid_total_balance.value ? selected_payment_bank.value : null
+      return_paid_total_balance_type_iban: return_paid_total_balance.value ? selected_payment_bank.value : null,
+      exclude_from_claims: exclude_from_claims.value
     };
     
     const response = await $InvoiceApiService.returnInvoice(save_data);
@@ -674,10 +679,12 @@ defineExpose({
           </div>
           <div v-if="props.is_paid && return_paid_total" class="flex items-center gap-2">
           </div>
+          <InvoiceClaimExclusionNotice :invoiceId="props.invoiceId" v-model="exclude_from_claims"
+            @busy="checking_claims = $event" />
         </div>
         <div class="flex justify-end">
           <button class="button-primary flex items-center justify-center gap-2" @click="returnInvoice"
-            :disabled="!selected_liquidation_reason || returningInvoice || (return_paid_total_balance && (!return_paid_total_balance_type || (!selected_payment_bank && paymentTypeOptionsById[return_paid_total_balance_type]?.token == 'BANK_TRANSFER')))">
+            :disabled="!selected_liquidation_reason || returningInvoice || checking_claims || (return_paid_total_balance && (!return_paid_total_balance_type || (!selected_payment_bank && paymentTypeOptionsById[return_paid_total_balance_type]?.token == 'BANK_TRANSFER')))">
             <Icon v-if="returningInvoice" name="fa6-solid:spinner" class="animate-spin" />
             <span v-if="!returningInvoice">{{ $t('billing_block.return') }}</span>
             <span v-else>{{ $t('common.processing') }}</span>

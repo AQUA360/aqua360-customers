@@ -6651,3 +6651,8 @@ msgstr "Només l'autor pot editar aquesta observació."
 #: billing/utils/invoice_service.py
 msgid "Supply restoration after payment of unpaid invoice."
 msgstr "Reposició del subministrament després del pagament d'una factura impagada."
+
+#: claimrequest/utils/claim_invoice_exclusion_service.py
+#, python-format
+msgid "Invoice %(invoice)s cancelled"
+msgstr "Factura %(invoice)s anul·lada"

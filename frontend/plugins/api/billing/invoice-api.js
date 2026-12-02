@@ -823,6 +823,13 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
 
+    // Gestions d'impagats obertes on és la factura (per avisar abans d'anul·lar-la o abonar-la)
+    const getOpenClaims = async (id) => {
+      const apiUrl = `${apiHost}${entity}${id}/open-claims/`;
+      const response = await $apiManager.fetch(apiUrl, 'GET');
+      return response?.results || [];
+    }
+
     const getPermissions = async () => {
       const apiUrl = `${apiHost}${entity}permissions/`;
       try {
@@ -962,6 +969,7 @@ export default defineNuxtPlugin(nuxtApp => {
       generateInvoiceBudget,
       manageNewBudgetLine,
       returnInvoice,
+      getOpenClaims,
       passToPending,
       saveToPiggyBank,
       markForRemittance,

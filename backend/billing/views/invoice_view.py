@@ -27,6 +27,7 @@ from billing.utils.invoice_service import apply_invoice_payment_method, get_elec
 from billing.utils.invoice_list_queryset import invoice_list_queryset
 from billing.utils.invoice_period import period_year_counts
 from billing.utils.invoice_suppression_service import suppress_invoice
+from claimrequest.utils.claim_invoice_exclusion_service import invoice_open_claims
 from communication.permissions import CommunicationProcessChangePermission
 from communication.utils.communication_process_service import add_reading_to_communication_process, filter_readings_by_active_process
 from coredata.models import ConfigProject, PersonAddress, PersonPiggyBankMovement
@@ -93,6 +94,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     return_paid_total_balance = request.data.get('return_paid_total_balance', False)
     return_paid_total_balance_type = request.data.get('return_paid_total_balance_type', False)
     return_paid_total_balance_type_iban = request.data.get('return_paid_total_balance_type_iban', False)
+    exclude_from_claims = request.data.get('exclude_from_claims') is True
     
     reason = InvoiceSuppressionReason.objects.get(id=reason_id)
     suppress_invoice(
@@ -101,9 +103,15 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         return_paid_total_balance=return_paid_total_balance,
         return_paid_total_balance_type=return_paid_total_balance_type,
         return_paid_total_balance_type_iban=return_paid_total_balance_type_iban,
+        exclude_from_claims=exclude_from_claims,
     )
     
     return Response({'message': 'Invoice returned successfully'}, status=status.HTTP_200_OK)
+
+  @action(detail=True, methods=['get'], url_path='open-claims')
+  def open_claims(self, request, pk=None):
+    """Gestions d'impagats obertes on és la factura, per avisar abans d'anul·lar-la o abonar-la."""
+    return Response({'results': invoice_open_claims(self.get_object())})
    
   @action(detail=True, methods=['put'], url_path='change-payment-method')
   def change_payment_method_invoice(self, request, pk=None):
