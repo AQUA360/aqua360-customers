@@ -15,7 +15,9 @@ class BailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Bail
         fields = '__all__'
-    
+        # La persona declarada es fixa en crear la fiança; no es modifica des de l'API
+        read_only_fields = ['holder_token_final', 'holder_name_final', 'holder_surname_final']
+
     def get_return_invoice_disabled(self, obj):
         from contract.utils.bail_service import is_bail_return_invoice_disabled
         return is_bail_return_invoice_disabled()

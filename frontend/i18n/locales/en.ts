@@ -2661,6 +2661,7 @@ export default {
     appropiate_bail: 'Deposit appropriation',
     return_bail: 'Return deposit',
     bail_return_date: 'Deposit return date',
+    bail_declared_holder: 'Declarant',
     selected_payments: 'Selected payments',
     excluded_payments: 'Excluded payments',
     single_pay: 'Pay individually',

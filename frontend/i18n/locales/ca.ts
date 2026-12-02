@@ -2721,6 +2721,7 @@ export default {
     appropiate_bail: 'Apropiació de fiança',
     return_bail: 'Retornar fiança',
     bail_return_date: 'Data de retorn de la fiança',
+    bail_declared_holder: 'Declarant',
     selected_payments: 'Pagaments seleccionats',
     excluded_payments: 'Pagaments exclosos',
     single_pay: 'Pagar individualment',
