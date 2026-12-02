@@ -33,25 +33,16 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
-# El client de PostgreSQL (pg_dump, psql) és sempre l'últim, del repositori de PostgreSQL
-# (apt.postgresql.org), no el de Debian: un pg_dump més antic que la base no la pot copiar
-# («server version mismatch»), i un de més nou sí. A cada build, el que hi hagi d'últim.
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-common \
-    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
-    && rm -rf /var/lib/apt/lists/*
-
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
-    postgresql-client \
     libcairo2-dev \
     libpango1.0-dev \
     libgdk-pixbuf-2.0-dev \
     libffi-dev \
     pkg-config \
     gettext \
-    && rm -rf /var/lib/apt/lists/* \
-    && pg_dump --version
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -59,6 +50,20 @@ COPY requirements.ubuntu.txt /app/requirements.txt
 # pip a una versió fixa (els paquets ja ho són a requirements): dues construccions del mateix commit
 # han de donar la mateixa imatge.
 RUN pip install pip==26.3 && pip install -r /app/requirements.txt
+
+# El client de PostgreSQL (pg_dump, psql) és sempre l'últim, del repositori de PostgreSQL
+# (apt.postgresql.org), no el de Debian: un pg_dump més antic que la base no la pot copiar
+# («server version mismatch»), i un de més nou sí. BUILD_DATE (el passa imatges.yml) canvia a cada
+# build i fa que aquesta capa no surti de la memòria cau: cada imatge porta l'últim que hi hagi.
+# Si no s'ha pogut llegir el repositori de PostgreSQL, el build falla (no es queda el de Debian).
+ARG BUILD_DATE=
+RUN echo "Client de PostgreSQL, build ${BUILD_DATE}" \
+    && apt-get update && apt-get install -y --no-install-recommends postgresql-common \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/* \
+    && dpkg-query -W -f='${Version}' postgresql-client | grep -q pgdg \
+    && pg_dump --version
 
 COPY . /app/
 
