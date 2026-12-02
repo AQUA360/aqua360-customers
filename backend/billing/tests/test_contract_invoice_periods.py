@@ -7,7 +7,9 @@ from billing.models import (
     Biller, Billing, Invoice, InvoiceStatus, InvoiceType, Payment, PaymentMovement, PaymentStatus, Reading,
 )
 from billing.serializers.invoice_serializer import InvoiceMinimalSerializer
-from billing.utils.invoice_list_queryset import invoice_list_queryset
+from billing.utils.invoice_list_queryset import (
+    invoice_list_config_tokens, invoice_list_queryset, invoice_paid_date_subquery,
+)
 from billing.utils.invoice_period import (
     EXPIRED, NO_PERIOD, PAID, PENDING, SETTLED, invoice_billing_cycles, invoice_payment_states,
     invoice_payment_summaries, invoice_relations_map, period_year_counts,
@@ -361,3 +363,87 @@ class InvoicePaymentSummaryTests(ContractInvoicePeriodsBase):
         self.assertEqual(with_summary['payment_summary']['payment_status']['token'], 'P-PAID')
         self.assertEqual(with_summary['payment_summary']['returned_at'], date(2026, 3, 5))
         self.assertNotIn('payment_summary', without_summary)
+
+
+class InvoicePaidDateTests(ContractInvoicePeriodsBase):
+    """Columna «Data de pagament»: la del darrer cobrament efectiu d'una factura pagada."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        for token, value in (('payment_status_paid_token', 'P-PAID'),
+                             ('payment_status_piggy_token', 'P-PIGGY'),
+                             ('payment_status_payoff_token', 'P-PAYOFF')):
+            ConfigProject.objects.update_or_create(token=token, defaults={'value': value})
+        cls.payment_statuses = {
+            token: PaymentStatus.objects.create(token=token, name=token.title())
+            for token in ('P-PAID', 'P-PIGGY', 'P-PAYOFF', 'P-RETURNED', 'P-CANCELLED')
+        }
+        cls.paid_status = InvoiceStatus.objects.create(token='PAID', name='Pagada', position=2)
+
+    def setUp(self):
+        # Els tokens es desen en memòria cau per procés: que no arribin d'una altra prova
+        invoice_list_config_tokens.cache_clear()
+        self.addCleanup(invoice_list_config_tokens.cache_clear)
+
+    def payments(self, invoice, *payments):
+        # bulk_create: sense els senyals de canvi d'estat del pagament (necessiten més configuració)
+        Payment.objects.bulk_create([
+            Payment(invoice=invoice, status=self.payment_statuses[status], payment_date=payment_date,
+                    is_active=is_active)
+            for status, payment_date, is_active in payments
+        ])
+
+    def paid_invoice(self, token, *payments):
+        invoice = self.invoice(token)
+        # Sense passar pels senyals de factura pagada (necessiten més configuració)
+        Invoice.objects.filter(id=invoice.id).update(status=self.paid_status)
+        invoice.refresh_from_db()
+        self.payments(invoice, *payments)
+        return invoice
+
+    def assertPaidDates(self, expected, *invoices):
+        ids = [invoice.id for invoice in invoices]
+        listed = InvoiceMinimalSerializer(invoice_list_queryset().filter(id__in=ids), many=True).data
+        exported = Invoice.objects.filter(id__in=ids).annotate(paid_at_export=invoice_paid_date_subquery())
+        self.assertEqual({row['token']: row['paid_at'] for row in listed}, expected)
+        self.assertEqual({invoice.token: invoice.paid_at_export for invoice in exported}, expected)
+
+    def test_returned_and_paid_again_takes_the_payment_that_settled_it(self):
+        invoice = self.paid_invoice(
+            'RETURNED-PAID',
+            ('P-RETURNED', date(2026, 3, 1), True),
+            ('P-PAID', date(2026, 4, 10), True),
+        )
+        self.assertPaidDates({'RETURNED-PAID': date(2026, 4, 10)}, invoice)
+
+    def test_partial_payments_take_the_last_one(self):
+        invoice = self.paid_invoice(
+            'PARTIAL',
+            ('P-PAID', date(2026, 3, 1), True),
+            ('P-PIGGY', date(2026, 3, 20), True),
+        )
+        self.assertPaidDates({'PARTIAL': date(2026, 3, 20)}, invoice)
+
+    def test_inactive_and_cancelled_payments_do_not_count(self):
+        invoice = self.paid_invoice(
+            'SKIPPED',
+            ('P-PAID', date(2026, 3, 1), True),
+            ('P-PAID', date(2026, 5, 1), False),
+            ('P-CANCELLED', date(2026, 6, 1), True),
+        )
+        self.assertPaidDates({'SKIPPED': date(2026, 3, 1)}, invoice)
+
+    def test_unpaid_invoice_has_no_payment_date(self):
+        pending = self.invoice('PENDING')
+        self.payments(pending, ('P-PAID', date(2026, 3, 1), True))
+        without_payments = self.paid_invoice('NO-PAYMENTS')
+        self.assertPaidDates({'PENDING': None, 'NO-PAYMENTS': None}, pending, without_payments)
+
+    def test_serializer_without_prefetch_gives_the_same_date(self):
+        invoice = self.paid_invoice(
+            'NO-PREFETCH',
+            ('P-RETURNED', date(2026, 3, 1), True),
+            ('P-PAID', date(2026, 4, 10), True),
+        )
+        self.assertEqual(InvoiceMinimalSerializer(invoice).data['paid_at'], date(2026, 4, 10))

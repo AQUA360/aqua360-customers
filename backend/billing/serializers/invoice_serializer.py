@@ -17,7 +17,7 @@ from statistics.serializers import BillingConsumptionSerializer
 from verifactu.serializers.verifactu_serializer import VerifactuNotificationSerializer
 
 from billing.utils.invoice_service import change_status_logger, get_totals, log_invoice_data_change
-from billing.utils.invoice_list_queryset import invoice_list_config_tokens
+from billing.utils.invoice_list_queryset import invoice_list_config_tokens, invoice_paid_date
 from billing.utils.invoice_period import (
     invoice_billing_cycles, invoice_payment_states, invoice_payment_summaries, invoice_relations_map,
 )
@@ -206,14 +206,10 @@ class InvoiceMinimalSerializer(serializers.ModelSerializer):
         return tokens
     
     def get_paid_at(self, obj):
-        tokens = self._tokens()
-        if not (obj.status and obj.status.token in [tokens['paid'], tokens['payoff']]):
-            return None
-        payments = list(obj.payments.all())
-        if not payments:
-            return None
-        # Prefetch is ordered by payment_date; first is earliest.
-        return payments[0].payment_date
+        payments = obj.payments.all()
+        if 'payments' not in getattr(obj, '_prefetched_objects_cache', {}):
+            payments = payments.select_related('status')
+        return invoice_paid_date(obj, payments, self._tokens())
     
     def get_contract_piggy_bank(self, obj):
         if obj.contract and obj.contract.piggy_bank:
