@@ -75,8 +75,13 @@ onMounted(() => {
         <div>
 
           <div>
-            <p class="text-slate-500 italic text-xs">{{ t("billing_block.excluded") }}</p>
-            <p v-if="change.deleted_contract" class="text-sm flex gap-3">
+            <p v-if="change.included_contract" class="text-slate-500 italic text-xs">{{ t("claim_block.included_again") }}</p>
+            <p v-else class="text-slate-500 italic text-xs">{{ t("billing_block.excluded") }}</p>
+            <p v-if="change.included_contract" class="text-sm flex gap-3">
+              <span class="text-slate-500 mr-3">{{ change.included_contract?.token }}</span>
+              <span class="text-slate-500 text-xs">({{ change.included_contract?.holder }})</span>
+            </p>
+            <p v-else-if="change.deleted_contract" class="text-sm flex gap-3">
               <span>
                 <span class="text-slate-500 mr-3">
                   {{ change.deleted_contract?.token }}

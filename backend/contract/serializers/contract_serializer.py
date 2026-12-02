@@ -1372,6 +1372,8 @@ class ContractWithPaymentsSerializer(serializers.ModelSerializer):
         else:
             representation['holder'] = ''
             representation['holder_token'] = None
+        # Per poder excloure de la gestió tots els contractes d'un mateix titular
+        representation['holder_id'] = instance.holder_id
         
         if instance.holder and not instance.holder.is_juridic:
             representation['vulnerability_level'] = instance.holder.vulnerability_level

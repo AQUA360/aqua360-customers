@@ -347,18 +347,49 @@ class Bail(models.Model):
     return_date = models.DateField(null=True, blank=True)
     return_invoice_id = models.IntegerField(null=True, blank=True)
     is_billing = models.BooleanField(default=False)
-    
+
+    # Persona declarada a la fiança (titular del contracte en crear-la). Es desa perquè una
+    # subrogació o un canvi de titular posterior no canviï qui consta als informes d'INCASOL.
+    # Buits a les fiances anteriors: llavors es fa servir el titular actual del contracte.
+    holder_token_final = models.CharField(max_length=255, null=True, blank=True)
+    holder_name_final = models.CharField(max_length=255, null=True, blank=True)
+    holder_surname_final = models.CharField(max_length=255, null=True, blank=True)
+
     is_active = models.BooleanField(default=True)
-    
+
     class Meta:
         verbose_name = "Bail"
         verbose_name_plural = "Bails"
-    
+
     def __str__(self):
         if self.token:
             return self.token
         else:
             return "Bail ID {}".format(self.id)
+
+    def set_declared_holder(self, person):
+        """Desa el NIF, el nom i els cognoms de la persona declarada a la fiança."""
+        self.holder_token_final = person.token if person else None
+        self.holder_name_final = person.name if person else None
+        self.holder_surname_final = person.surname if person else None
+
+    def get_declared_holder(self):
+        """Retorna (NIF, cognoms, nom) de la persona declarada a la fiança.
+
+        Si la fiança no la té desada (fiances anteriors a aquest camp), retorna el titular
+        actual del contracte, com s'havia fet sempre.
+        """
+        # La persona pot no tenir NIF: es considera desada si hi ha qualsevol dels tres camps
+        if self.holder_token_final or self.holder_name_final or self.holder_surname_final:
+            return (
+                self.holder_token_final or "",
+                self.holder_surname_final or "",
+                self.holder_name_final or "",
+            )
+        holder = self.contract.holder if self.contract else None
+        if not holder:
+            return ("", "", "")
+        return (holder.token or "", holder.surname or "", holder.name or "")
 
 class ContractPayment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
