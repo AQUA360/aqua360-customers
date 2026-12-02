@@ -379,9 +379,10 @@ class Bail(models.Model):
         Si la fiança no la té desada (fiances anteriors a aquest camp), retorna el titular
         actual del contracte, com s'havia fet sempre.
         """
-        if self.holder_token_final:
+        # La persona pot no tenir NIF: es considera desada si hi ha qualsevol dels tres camps
+        if self.holder_token_final or self.holder_name_final or self.holder_surname_final:
             return (
-                self.holder_token_final,
+                self.holder_token_final or "",
                 self.holder_surname_final or "",
                 self.holder_name_final or "",
             )

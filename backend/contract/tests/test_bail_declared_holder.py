@@ -63,6 +63,22 @@ class BailDeclaredHolderTest(TestCase):
 
         self.assertEqual(bail.get_declared_holder(), ('11111111H', 'Primera', 'Anna'))
 
+    def test_declared_holder_without_token_survives_holder_change(self):
+        for token in (None, ''):
+            contract = self._contract('CON-NOTOKEN-%s' % ('N' if token is None else 'E'))
+            person = Person.objects.create(token=token, name='Carla', surname='Tercera')
+            contract.holder = person
+            contract.save()
+            bail = Bail(token='B-NT-%s' % token, contract=contract, status=self.unreturned, amount=Decimal('50.00'))
+            bail.set_declared_holder(person)
+            bail.save()
+
+            contract.holder = self.new_holder
+            contract.save()
+            bail.refresh_from_db()
+
+            self.assertEqual(bail.get_declared_holder(), ('', 'Tercera', 'Carla'))
+
     def test_old_bail_without_declared_holder_uses_current_holder(self):
         contract = self._contract('CON-OLD')
         bail = Bail.objects.create(token='B-OLD', contract=contract, status=self.unreturned, amount=Decimal('50.00'))
