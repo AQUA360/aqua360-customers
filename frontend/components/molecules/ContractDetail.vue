@@ -359,7 +359,7 @@ watch(() => props.data, (newValue) => {
     </div>
   </div>
   <div v-else>
-    <div v-if="localData" class="region__content">
+    <div v-if="localData" class="region__content contract-detail">
       <div class="mb-2">
         <div v-if="localData.active_claim_requests" role="row" class="mb-2">
           <div class="flex justify-center items-center gap-2 border border-sky-500 rounded p-1 w-fit">
@@ -394,7 +394,7 @@ watch(() => props.data, (newValue) => {
           {{ observation.observation }}
         </span>
       </div>
-      <div role="row" class="grid grid-cols-3 gap-x-3">
+      <div role="row" class="cd-row-3 grid gap-x-3">
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="t('common.identification')" :value="localData.token" class="font-bold">
           <button v-if="reducedDetail && !isSubRegion" @click="showDetail('ContractRegion', localData.id)">
             <div class="flex items-center gap-2 text-start text-sky-500 hover:underline">
@@ -430,13 +430,13 @@ watch(() => props.data, (newValue) => {
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label v-if="localData.language" :label="t('common.language')"
           :value="languageLabel(localData.language)" />
       </div>
-      <div v-if="localData.termination_date || (useMultipleCompanies && localData.company?.alias)" role="row" class="grid grid-cols-3 gap-x-3">
+      <div v-if="localData.termination_date || (useMultipleCompanies && localData.company?.alias)" role="row" class="cd-row-3 grid gap-x-3">
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label v-if="localData.termination_date" :label="t('common.termination_date')" :value="formatDate(localData.termination_date)">
           <AtomsDate :date="localData.termination_date"></AtomsDate>
         </FieldDetail>
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label v-if="useMultipleCompanies && localData.company?.alias" :label="t('company')" :value="localData.company.alias" />
       </div>
-      <div role="row" class="grid grid-cols-2">
+      <div role="row" class="cd-row-2 grid">
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="$t('contract_block.holder')" :value="localData.holder.full_name" class="mr-5">
           <!-- <abbr :title="localData.holder.token">{{ localData.holder.full_name }}</abbr> -->
           <div class=" flex items-center"
@@ -469,7 +469,7 @@ watch(() => props.data, (newValue) => {
         </FieldDetail>
       </div>
       <!-- Mateixes columnes que titular | punt: el comptador queda sota el punt -->
-      <div v-if="localData.virtual_office_date || localData.supply_point_default?.meter_code" role="row" class="grid grid-cols-2">
+      <div v-if="localData.virtual_office_date || localData.supply_point_default?.meter_code" role="row" class="cd-row-2 grid">
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label v-if="localData.virtual_office_date" class="mr-5" :label="t('contract_block.virtual_office')"
           :value="formatDate(localData.virtual_office_date)">
           <span :title="t('contract_block.virtual_office_since')" class="flex items-center gap-1">
@@ -501,7 +501,7 @@ watch(() => props.data, (newValue) => {
   
         </div>
       </div> -->
-      <div role="row" class="grid grid-cols-2">
+      <div role="row" class="cd-row-2 grid">
         <span></span>
         <div v-if="localData.supply_points.filter(v => v.id != localData.supply_point_default.id).length > 0" class="">
           <legend class="font-medium text-slate-400">{{ $t('contract_block.additional_supply_points') }}</legend>
@@ -553,7 +553,7 @@ watch(() => props.data, (newValue) => {
           <ContractStatusBadges :contract="localData" :isSubRegion="isSubRegion" :showDebtDetail="showDebtDetail"
             :showBailTab="showBailTab" @show-detail="showDetail" @show-tab="emit('update-active-tab', $event)" />
         </div>
-        <div role="row" class="grid grid-cols-3 gap-x-3">
+        <div role="row" class="cd-row-3 grid gap-x-3">
           <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="$t('contract_block.client_type')"
             :value="localData.client_type ? localData.client_type?.name : t('contract_block.no_client_type')">
           </FieldDetail>
@@ -562,7 +562,7 @@ watch(() => props.data, (newValue) => {
           <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="$t('contract_block.category')"
             :value="localData.category ? localData.category?.name : t('contract_block.no_category')"></FieldDetail>
         </div>
-        <div v-if="hasHousingUnits" role="row" class="grid grid-cols-3 gap-x-3">
+        <div v-if="hasHousingUnits" role="row" class="cd-row-3 grid gap-x-3">
           <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="$t('contract_block.housing_units')"
             :value="localData.housing_units" class="col-start-2" />
         </div>
@@ -613,11 +613,11 @@ watch(() => props.data, (newValue) => {
             </div> -->
         </div>
 
-        <div v-if="showPayment || showCommunication" class="grid grid-cols-2 gap-2">
-          <hr class="my-2 col-span-2" />
+        <div v-if="showPayment || showCommunication" class="cd-boxes grid gap-2">
+          <hr class="my-2 col-span-full" />
 
-          <fieldset v-if="showPayment" id="setup__box" class="relative mb-3 border px-3 py-2 bg-sky-50">
-            <legend class="px-3 font-semibold bg-white shadow">{{ t('billing_block.payment') }}</legend>
+          <fieldset v-if="showPayment" id="setup__box" class="cd-box relative mb-3">
+            <legend>{{ t('billing_block.payment') }}</legend>
             <ContractBilledAccounts v-if="localData?.id" :contract-id="localData.id" class="!absolute top-1 right-3" />
             <div v-if="localData.general_invoice"
               class="flex items-center gap-2 mb-2 px-2 py-1 bg-sky-50 border-l-2 border-sky-500 text-sky-700 text-xs font-medium rounded-r">
@@ -749,8 +749,8 @@ watch(() => props.data, (newValue) => {
 
           </fieldset>
 
-          <fieldset v-if="showCommunication" id="setup__box" class="relative mb-3 border px-3 py-2 bg-sky-50">
-            <legend class="px-3 font-semibold bg-white shadow">{{ t('communication') }}</legend>
+          <fieldset v-if="showCommunication" id="setup__box" class="cd-box relative mb-3">
+            <legend>{{ t('communication') }}</legend>
             <div class="flex flex-col gap-2">
 
               <div class="relative">
@@ -930,3 +930,84 @@ watch(() => props.data, (newValue) => {
     </div><!-- end region__content -->
   </div>
 </template>
+
+<style scoped>
+/*
+ * La fitxa s'adapta a l'amplada del panell on és (no de la finestra): el panell de contracte
+ * ocupa una part de la pantalla i, si la finestra és estreta, les columnes es trepitjaven.
+ */
+.contract-detail {
+  container-type: inline-size;
+}
+
+.cd-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cd-row-2,
+.cd-boxes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Caixes de Pagament i Comunicació: mateix format que les caixes de resum de la gestió
+   d'impagats (ClaimRequestRegion): vores arrodonides i títol en un requadre blanc */
+.cd-box {
+  min-width: 0;
+  border: 1px solid rgb(226 232 240);
+  border-radius: 0.75rem;
+  background-color: rgb(240 249 255);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  padding: 0.25rem 1rem 0.75rem;
+}
+
+.cd-box > legend {
+  padding: 0.125rem 0.625rem;
+  font-weight: 500;
+  background-color: #fff;
+  border: 1px solid rgb(226 232 240);
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+/* Els valors llargs (codis, noms, adreces) salten de línia en lloc de sortir de la seva columna */
+.cd-row-3 > *,
+.cd-row-2 > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 720px) {
+  .cd-row-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cd-boxes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 560px) {
+  .cd-row-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A una sola columna, els camps que anaven a la segona columna (comptador) van a sota */
+  .cd-row-2 > .col-start-2 {
+    grid-column-start: auto;
+  }
+
+  .cd-row-2 > .mr-5 {
+    margin-right: 0;
+  }
+}
+
+@container (max-width: 460px) {
+  .cd-row-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cd-row-3 > .col-start-2 {
+    grid-column-start: auto;
+  }
+}
+</style>
