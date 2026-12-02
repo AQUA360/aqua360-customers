@@ -122,6 +122,13 @@ watch(() => props.data, () => {
         </span>
       </FieldDetail>
     </div>
+    <!-- Persona declarada a la fiança (titular en crear-la). Les fiances anteriors no la tenen. -->
+    <div role="row" class="">
+      <FieldDetail :label='$t("billing_block.bail_declared_holder")'
+        :value="localData.holder_token_final
+          ? `${localData.holder_token_final} - ${localData.holder_name_final || ''} ${localData.holder_surname_final || ''}`.trim()
+          : '-'" />
+    </div>
     <div role="row" class="grid grid-cols-2 gap-3">
       <FieldDetail :label='$t("invoice")'>
         <span v-if="isSubRegion && localData.invoice && localData.invoice.serie_final">{{ localData.invoice.serie_final }}</span>

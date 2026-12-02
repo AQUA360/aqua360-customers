@@ -2721,6 +2721,7 @@ export default {
     appropiate_bail: 'Apropiación de fianza',
     return_bail: 'Devolver fianza',
     bail_return_date: 'Fecha de devolución de la fianza',
+    bail_declared_holder: 'Declarante',
     selected_payments: 'Pagos seleccionados',
     excluded_payments: 'Pagos excluidos',
     single_pay: 'Pagar individualmente',
