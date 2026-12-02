@@ -94,7 +94,9 @@ const contractsToIgnore = ref([])
 const payments = ref([]);
 const paymentsToIgnore = ref([])
 
-const isContractExcluded = (contract) => contractsToIgnore.value.some(c => c.id === contract.id);
+// Amb un Set: en excloure de cop els filtrats, la llista d'exclosos pot ser molt llarga
+const ignoredContractIds = computed(() => new Set(contractsToIgnore.value.map(c => c.id)));
+const isContractExcluded = (contract) => ignoredContractIds.value.has(contract.id);
 const isPaymentExcluded = (payment) => paymentsToIgnore.value.some(p => p.id === payment.id);
 
 // Dades de configuració
@@ -514,6 +516,26 @@ const removeContract = (contract) => {
     contractsToIgnore.value.push(contract)
   }
 }
+
+// Exclou (o torna a incloure, si ja ho estaven tots) un grup de contractes, amb confirmació
+const toggleContracts = (group, kind) => {
+  const include = group.every(isContractExcluded);
+  const count = include ? group.length : group.filter(c => !isContractExcluded(c)).length;
+  if (!count || !confirm(t(`claim_block.confirm_${include ? 'include' : 'exclude'}_${kind}`, { count }))) return;
+  if (include) {
+    const ids = new Set(group.map(c => c.id));
+    contractsToIgnore.value = contractsToIgnore.value.filter(c => !ids.has(c.id));
+  } else {
+    contractsToIgnore.value = [...contractsToIgnore.value, ...group.filter(c => !isContractExcluded(c))];
+  }
+}
+
+// Tots els contractes del titular a la cerca, no només els de la pàgina o el filtre
+const getHolderContracts = (holderId) => contracts.value.filter(c => c.holder_id === holderId);
+const toggleHolder = (contract) => toggleContracts(getHolderContracts(contract.holder_id), 'holder');
+
+const filteredActiveCount = computed(() => filteredContracts.value.filter(c => !isContractExcluded(c)).length);
+const toggleFiltered = () => toggleContracts(filteredContracts.value, 'filtered');
 
 // Funcions de gestió de pagaments
 const removePayment = (payment) => {
@@ -1171,9 +1193,22 @@ watch(() => selectedZones.value, () => {
                   }}</span>)
                 </span>
               </span>
-              <AtomsDownloadXlsxButton :columns="[]" :server-export-fn="exportFilteredContracts"
-                :disabled="!filteredContracts.length || !claimDataTaskId"
-                :export-name="[$t('common.contracts'), claimName].filter(Boolean).join(' – ')" />
+              <div class="flex items-center gap-2">
+                <button type="button" @click="toggleFiltered" :disabled="!filteredContracts.length"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-red-600 border border-red-200 rounded hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                  <template v-if="filteredActiveCount > 0 || !filteredContracts.length">
+                    <Icon name="fa6-solid:ban" />
+                    {{ $t('claim_block.exclude_filtered') }} ({{ filteredActiveCount }})
+                  </template>
+                  <template v-else>
+                    <Icon name="fa6-regular:circle-down" />
+                    {{ $t('claim_block.include_filtered') }} ({{ filteredContracts.length }})
+                  </template>
+                </button>
+                <AtomsDownloadXlsxButton :columns="[]" :server-export-fn="exportFilteredContracts"
+                  :disabled="!filteredContracts.length || !claimDataTaskId"
+                  :export-name="[$t('common.contracts'), claimName].filter(Boolean).join(' – ')" />
+              </div>
             </div>
 
             <div class="divide-y divide-gray-200 h-[55vh] overflow-auto">
@@ -1245,10 +1280,17 @@ watch(() => selectedZones.value, () => {
                       </div>
                     </div>
                   </div>
-                  <button @click="removeContract(contract)" class="text-red-600 hover:text-red-900 text-lg"
-                    :title="`${$t('billing_block.exclude')} ${$t('contract')}`">
-                    <Icon :name="isContractExcluded(contract) ? 'fa6-regular:circle-down' : 'fa6-solid:ban'" />
-                  </button>
+                  <div class="flex items-center gap-3">
+                    <button v-if="contract.holder_id && getHolderContracts(contract.holder_id).length > 1"
+                      @click="toggleHolder(contract)" class="text-red-600 hover:text-red-900 text-lg"
+                      :title="`${getHolderContracts(contract.holder_id).every(isContractExcluded) ? $t('claim_block.include_holder') : $t('claim_block.exclude_holder')} (${getHolderContracts(contract.holder_id).length})`">
+                      <Icon :name="getHolderContracts(contract.holder_id).every(isContractExcluded) ? 'fa6-solid:user-check' : 'fa6-solid:user-slash'" />
+                    </button>
+                    <button @click="removeContract(contract)" class="text-red-600 hover:text-red-900 text-lg"
+                      :title="`${$t('billing_block.exclude')} ${$t('contract')}`">
+                      <Icon :name="isContractExcluded(contract) ? 'fa6-regular:circle-down' : 'fa6-solid:ban'" />
+                    </button>
+                  </div>
                 </div>
                 <div v-if="isContractExpanded(contract.id)" class="px-4 py-2 bg-gray-50">
                   <table class="min-w-full divide-y divide-gray-200">

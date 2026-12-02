@@ -52,7 +52,7 @@ class ContractWithClaimPaymentsSerializer(serializers.ModelSerializer):
         model = Contract
         fields = [
             'id', 'token', 'is_excluded',
-            'holder_name', 'holder_surname', 'holder_token',
+            'holder_id', 'holder_name', 'holder_surname', 'holder_token',
             'use_type', 'client_type', 'category', 'debt_management', 'status'
         ]
     

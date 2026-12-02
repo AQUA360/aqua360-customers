@@ -242,6 +242,7 @@ const exportColumns = computed(() => [
   { header: t('common.status'), value: (row) => row.status_name, key: 'status' },
   { header: t('billing_block.payment_status_column'), value: (row) => paymentSummaryText(t, row.payment_summary), key: 'payment_status' },
   { header: t('common.due_date'), value: (row) => row.due_date ? formatDate(row.due_date) : '', key: 'due_date' },
+  { header: t('billing_block.payment_date'), value: (row) => row.paid_at ? formatDate(row.paid_at) : '', key: 'paid_at' },
 ]);
 
 // Hybrid export: single page → client-side; multiple pages → server (all-pages, filter-aware).
@@ -276,6 +277,7 @@ const tableColumns = computed(() => [
   { key: 'status', label: t('common.status'), sortKey: 'status', width: 110, min: 90, priority: 1 },
   { key: 'payment_status', label: t('billing_block.payment_status_column'), width: 150, min: 120, priority: 1 },
   { key: 'due_date', label: t('common.due_date'), sortKey: 'due_date', width: 82, min: 78, priority: 2 },
+  { key: 'paid_at', label: t('billing_block.payment_date'), width: 82, min: 78, priority: 2 },
 ]);
 
 const rowClass = (item) => ({
@@ -741,6 +743,7 @@ watch(() => route.query, () => {
       </template>
 
       <template #cell-due_date="{ item }">{{ item.due_date ? formatDate(item.due_date) : '' }}</template>
+      <template #cell-paid_at="{ item }">{{ item.paid_at ? formatDate(item.paid_at) : '' }}</template>
     </DataTable>
     <div id="list__footer">
       <Pagination v-if="items.length > 0" :pagination="pagination" @update:page="handlePageChange" />

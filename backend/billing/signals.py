@@ -313,8 +313,9 @@ def update_payment(sender, instance, created, **kwargs):
                 (payment.amount or 0)
                 for payment in invoice.payments.filter(status__in=[status, payment_piggy])
             )
-            remaining = float(invoice.total_final or 0) - float(total_paid)
-            invoice_fully_paid = remaining <= 0
+            # abs(): remaining = total - paid falla amb factures d'import negatiu
+            invoice_total = float(invoice.total_final or 0)
+            invoice_fully_paid = abs(float(total_paid)) + 0.001 >= abs(invoice_total)
             if invoice_fully_paid:
                 invoice.status = get_invoice_status("invoice_status_paid_token")
                 invoice.save()

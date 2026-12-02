@@ -654,12 +654,20 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 logger.warning("Failed to add negative payment to balance for payment %s: %s", payment.id, str(e))
                 return Response({"error": "Unable to process payment."}, status=status.HTTP_400_BAD_REQUEST)
             if payment.invoice:
+                # Reforcem factura pagada: abonar l'import negatiu al saldo liquida la factura.
                 disconnect_payment_signals()
                 try:
-                    invoice = Invoice.objects.get(pk=payment.invoice_id)
+                    invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
+                    paid_invoice_token = ConfigProject.objects.get(token='invoice_status_paid_token').value
+                    paid_status = InvoiceStatus.objects.get(token=paid_invoice_token)
+                    update_fields = ['payment_type_final', 'payment_type_token_final']
+                    if not invoice.status or invoice.status.token != paid_invoice_token:
+                        log_invoice_status(invoice, paid_status, user)
+                        invoice.status = paid_status
+                        update_fields.append('status')
                     invoice.payment_type_final = pay_method.name
                     invoice.payment_type_token_final = pay_method.token
-                    invoice.save(update_fields=['payment_type_final', 'payment_type_token_final'])
+                    invoice.save(update_fields=update_fields)
                 finally:
                     reconnect_payment_signals()
             serialized_invoices = PaymentSerializer(payment)

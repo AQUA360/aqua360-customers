@@ -247,6 +247,67 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
     except Exception as e:
         raise Exception(f"Error generating claim document: {e}")
 
+@shared_task
+def generate_claim_documents_pdf(claim_request_id, step_id, requested_by=None):
+    """
+    Genera en segon pla el PDF únic amb la carta de cada contracte de la reclamació.
+
+    Abans ho feia la vista, esperant fins a 60 s per cada contracte. Ara la vista només
+    llança aquesta tasca i el client en consulta el resultat. El PDF signat es desa al
+    resultat en base64, junt amb qui l'ha demanat: només ho pot llegir ell (o un superusuari).
+    """
+    from pypdf import PdfWriter
+
+    try:
+        claim_request = ClaimRequest.objects.get(id=claim_request_id)
+        contracts = [
+            cp.contract
+            for cp in ClaimRequestPayment.objects.filter(claim_request=claim_request).select_related('contract')
+        ]
+
+        pdf_buffers = []
+        for contract in contracts:
+            try:
+                result = generate_claim_document_pdf(claim_request.id, contract.id, step_id)
+            except Exception as e:
+                logger.error("Carta de reclamació %s, contracte %s: %s", claim_request.id, contract.id, e)
+                continue
+            if result.get("status") == "success":
+                pdf_buffers.append(BytesIO(result["pdf_content"]))
+            else:
+                logger.error("Carta de reclamació %s, contracte %s: %s", claim_request.id, contract.id, result.get("message"))
+
+        if not pdf_buffers:
+            return {"status": "error", "message": "No s'ha pogut generar cap carta.", "requested_by": requested_by}
+
+        merger = PdfWriter()
+        for pdf_buffer in pdf_buffers:
+            merger.append(pdf_buffer)
+        merged_pdf_buffer = BytesIO()
+        merger.write(merged_pdf_buffer)
+        merger.close()
+
+        exploitation = Exploitation.objects.filter(is_active=True).first()
+        company = CompanySerializer(exploitation.company).data
+        document_type = claim_request.current_step.document_type
+        signed_pdf_buffer = sign_pdf(
+            merged_pdf_buffer,
+            company,
+            document_type.name if document_type else '',
+            document_type.token if document_type else '',
+        )
+
+        return {
+            "status": "success",
+            "pdf": base64.b64encode(signed_pdf_buffer.getvalue()).decode('ascii'),
+            "filename": f"claim_documents_{claim_request.id}.pdf",
+            "requested_by": requested_by,
+        }
+    except Exception:
+        logger.exception("Error generant el PDF de la reclamació %s", claim_request_id)
+        return {"status": "error", "message": "No s'ha pogut generar el PDF de la reclamació.", "requested_by": requested_by}
+
+
 def generate_claim_document(claim_request, contract):
     # Aquí va la lògica per generar el PDF
     # Aquesta funció hauria d'estar definida a claimrequest/utils/claim_document_service.py
@@ -1104,6 +1165,8 @@ def obtain_claim_request_data(payload=None):
     total_expired_invoices = sum(contract['expired_invoices'] for contract in serialized_contracts)
 
     return {
+        # Qui ha demanat les dades (el posa la vista): el resultat només el pot llegir ell
+        "requested_by": payload.get('_requested_by'),
         "contracts": serialized_contracts,
         "total_contracts": total_contracts,
         "total_payments": total_payments,

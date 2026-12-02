@@ -20,6 +20,7 @@ import PriceRateRegion from './PriceRateRegion.vue';
 import SEPAManagementViewDocument from './SEPAManagementViewDocument.vue';
 import InvoiceSurchargeDetail from '../molecules/InvoiceSurchargeDetail.vue';
 import ChangeStatus from '../molecules/ChangeStatus.vue';
+import InvoiceClaimExclusionNotice from '../molecules/InvoiceClaimExclusionNotice.vue';
 import ContractTerminationRegion from './ContractTerminationRegion.vue';
 import IncidentEdit from '../molecules/IncidentEdit.vue';
 import IncidentList from '../molecules/IncidentList.vue';
@@ -78,6 +79,10 @@ const status_irrecoverable_token = ref(null);
 const status_endowment_token = ref(null);
 const status_commitment_token = ref(null);
 const status_canceled_token = ref(null);
+const status_dropped_token = ref(null);
+// Treure la factura de les gestions d'impagats obertes en anul·lar-la
+const excludeFromClaims = ref(false);
+const checkingClaims = ref(false);
 const status_payoff_token = ref(null);
 const invoice_token = ref(null)
 const origin_reading = ref(null)
@@ -149,6 +154,7 @@ const getData = async (load = true) => {
     status_commitment_token.value = await $ConfigProjectApiService.get('invoice_status_commitment_token');
     invoice_token.value = await $ConfigProjectApiService.get('invoice_type_invoice_token');
     status_canceled_token.value = await $ConfigProjectApiService.get('invoice_status_cancelled_token');
+    status_dropped_token.value = await $ConfigProjectApiService.get('invoice_status_dropped_token');
     status_payoff_token.value = await $ConfigProjectApiService.get('invoice_status_payoff_token');
     const result = await $InvoiceApiService.getDetail(invoiceId.value);
     data.value = result;
@@ -1082,7 +1088,14 @@ const handleRefactor = async () => {
             :isSubRegion="true" />
           <ChangeStatus v-if="showRegionDetailComponent === 'ChangeStatus'" entity="invoice" parent_entity="invoice"
             :id="invoiceId" :status="data.status?.id" module="billing" :reasonToken="status_irrecoverable_token"
-            @changed="updateSubRegion" :forceToken="forceToken" />
+            @changed="updateSubRegion" :forceToken="forceToken"
+            :extraPayload="{ exclude_from_claims: excludeFromClaims }" :blockSave="checkingClaims">
+            <template #extra="{ statusToken }">
+              <InvoiceClaimExclusionNotice
+                v-if="[status_canceled_token, status_dropped_token].filter(Boolean).map(String).includes(String(statusToken))"
+                :invoiceId="invoiceId" v-model="excludeFromClaims" @busy="checkingClaims = $event" />
+            </template>
+          </ChangeStatus>
           <IncidentEdit v-if="showRegionDetailComponent == 'IncidentEdit'" :invoice_id="regionDetailId"
             @change="updateSubRegion()" />
           <IncidentRegion v-if="showRegionDetailComponent === 'IncidentRegion'" :id="parseInt(regionDetailId)"

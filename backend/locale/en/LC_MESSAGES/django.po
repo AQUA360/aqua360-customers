@@ -4667,3 +4667,12 @@ msgstr "If the button does not work, copy this address into your browser:"
 #: auth/password_reset_service.py coredata/templates/password_reset_email.html
 msgid "The link is not valid or has expired. Request a new one."
 msgstr "The link is not valid or has expired. Request a new one."
+
+#: contract/serializers/contract_serializer.py
+msgid "Only the author can edit this observation."
+msgstr "Only the author can edit this observation."
+
+#: claimrequest/utils/claim_invoice_exclusion_service.py
+#, python-format
+msgid "Invoice %(invoice)s cancelled"
+msgstr "Invoice %(invoice)s cancelled"

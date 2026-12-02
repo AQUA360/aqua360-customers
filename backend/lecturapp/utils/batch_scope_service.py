@@ -7,9 +7,11 @@ inclou: els fixats al lot, els dels punts de les seves rutes (i els seus subcomp
 i els que ja hi tenen una lectura. Les bateries només es poden consultar si són d'una
 finca que és en algun lot obert.
 """
+from datetime import date
+
 from django.db.models import Q
 
-from billing.models import ReadingBatch
+from billing.models import Reading, ReadingBatch
 from coredata.models import ConfigProject
 from service.models import Cluster, Meter, SupplyPoint
 from service.utils.route_scope import effective_route_q, reading_batch_supply_points_q
@@ -47,15 +49,59 @@ def is_reading_batch_open(reading_batch):
     return open_reading_batches().filter(id=reading_batch.id).exists()
 
 
+def _meter_in_batch_scope_q(reading_batch):
+    """Q de Meter: comptadors fixats al lot o dels punts de les seves rutes (i els seus subcomptadors)."""
+    return (
+        Q(reading_batches=reading_batch)
+        | Q(meter_general__reading_batches=reading_batch)
+        | reading_batch_supply_points_q(reading_batch, prefix='supply_points__')
+        | reading_batch_supply_points_q(reading_batch, prefix='meter_general__supply_points__')
+    )
+
+
 def meter_in_reading_batch(meter, reading_batch):
     """El comptador forma part del lot (directament, per ruta o perquè ja hi té lectura)."""
     return Meter.objects.filter(id=meter.id).filter(
-        Q(reading_batches=reading_batch)
-        | Q(meter_general__reading_batches=reading_batch)
-        | Q(reading__batch=reading_batch)
-        | reading_batch_supply_points_q(reading_batch, prefix='supply_points__')
-        | reading_batch_supply_points_q(reading_batch, prefix='meter_general__supply_points__')
+        _meter_in_batch_scope_q(reading_batch) | Q(reading__batch=reading_batch)
     ).exists()
+
+
+def _is_telecontrol(meter):
+    return bool(meter.has_remote_reading) and not bool(meter.force_manual_reading)
+
+
+def pending_manual_batch_for_reading(meter, reading_date):
+    """
+    Lot obert on s'ha de lligar una lectura manual entrada fora de l'app, perquè a
+    l'operari no li surti pendent de llegir. None si no n'hi ha cap o n'hi ha més d'un.
+
+    El lot ha d'acceptar lectures manuals, incloure el comptador (fixat o per ruta),
+    no tenir-hi encara cap lectura del comptador i ser anterior a la lectura (els lots
+    no tenen període: la data de creació del lot marca l'inici de la campanya).
+    """
+    if meter is None or not reading_date or _is_telecontrol(meter):
+        return None
+    if isinstance(reading_date, str):
+        reading_date = date.fromisoformat(reading_date[:10])
+
+    candidates = []
+    batches = open_reading_batches().filter(
+        is_excluded=False, created_at__date__lte=reading_date,
+    ).exclude(
+        # Lot només de telelectura (mateix criteri que l'app i el setup del lot)
+        include_telecontrol=True, include_manual=False,
+    )
+    for reading_batch in batches:
+        if not Meter.objects.filter(id=meter.id).filter(_meter_in_batch_scope_q(reading_batch)).exists():
+            continue
+        if Reading.objects.filter(
+            batch=reading_batch, meter=meter, is_active=True, is_control=False,
+        ).exists():
+            continue
+        candidates.append(reading_batch)
+        if len(candidates) > 1:
+            return None
+    return candidates[0] if candidates else None
 
 
 def _supply_points_in_open_batches_q():

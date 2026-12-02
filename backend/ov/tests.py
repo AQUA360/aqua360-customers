@@ -2991,6 +2991,7 @@ class DictionaryEndpointsTests(TestCase):
             "invoice-statuses-dictionary-ov",
             "procedure-tariffs-dictionary-ov",
             "contract-request-types-dictionary-ov",
+            "contract-termination-types-dictionary-ov",
         ):
             with self.subTest(endpoint=name):
                 self.assertEqual(anonymous.get(reverse(name)).status_code, 401)
@@ -7252,6 +7253,121 @@ class ContractTerminationProcedureOVTests(TestCase):
         self.assertFalse(ContractTerminationRequest.objects.exists())
         self.assertFalse(ContractTerminationRequestObservation.objects.exists())
 
+    def test_omitted_null_or_blank_reason_token_uses_default_type(self):
+        # El tipus per defecte de canvi de nom (token "4") no s'escull mai.
+        for value in (None, "", "   ", "omit"):
+            with self.subTest(reason_token=value):
+                ContractTerminationRequest.objects.all().delete()
+                payload = {
+                    "contract_token": self.contract.token,
+                    "holder_dni": self.holder.token,
+                    "reason_token": value,
+                }
+                if value == "omit":
+                    payload.pop("reason_token")
+
+                response = self.client.post(
+                    reverse(self.URL_NAME), payload, format="json"
+                )
+
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(
+                    response.data["type"],
+                    {"token": "1", "name": "Petició del client"},
+                )
+                termination = ContractTerminationRequest.objects.get(
+                    token=response.data["contract_termination_token"]
+                )
+                self.assertEqual(termination.type, self.client_type)
+
+    def test_omitted_reason_token_without_default_type_returns_500(self):
+        ContractTerminationType.objects.update(is_default=False)
+
+        payload = {
+            "contract_token": self.contract.token,
+            "holder_dni": self.holder.token,
+        }
+        response = self.client.post(reverse(self.URL_NAME), payload, format="json")
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(ContractTerminationRequest.objects.exists())
+
+    # --- diccionari de tipus de baixa ---------------------------------------
+
+    def test_termination_types_dictionary_lists_all_types(self):
+        ContractTerminationType.objects.filter(token="2").update(position=1)
+        ContractTerminationType.objects.filter(token="1").update(position=2)
+
+        response = self.client.get(
+            reverse("contract-termination-types-dictionary-ov")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        by_token = {item["token"]: item for item in response.data}
+        # També els de canvi de nom: `reason_token` els accepta.
+        self.assertTrue({"1", "2", "4", "5"} <= set(by_token))
+        self.assertEqual(
+            by_token["1"],
+            {"token": "1", "name": "Petició del client", "is_default": True},
+        )
+        # Només el tipus que s'aplica sense `reason_token` és per defecte,
+        # encara que el de canvi de nom també el tingui marcat.
+        self.assertEqual(
+            [item["token"] for item in response.data if item["is_default"]],
+            ["1"],
+        )
+        tokens = [item["token"] for item in response.data]
+        self.assertLess(tokens.index("2"), tokens.index("1"))
+
+    def test_termination_types_dictionary_without_default(self):
+        ContractTerminationType.objects.update(is_default=False)
+
+        response = self.client.get(
+            reverse("contract-termination-types-dictionary-ov")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(item["is_default"] for item in response.data))
+
+    def test_termination_types_dictionary_default_is_by_pk(self):
+        # Un tipus de canvi de nom amb el mateix token que el per defecte no
+        # es marca per defecte; els tipus sense token no es llisten.
+        ContractTerminationType.objects.create(
+            token="1", name="Duplicat", is_change_of_name=True
+        )
+        ContractTerminationType.objects.create(token=None, name="Sense token")
+        ContractTerminationType.objects.create(token="", name="Token buit")
+
+        response = self.client.get(
+            reverse("contract-termination-types-dictionary-ov")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        defaults = [item for item in response.data if item["is_default"]]
+        self.assertEqual(
+            defaults,
+            [{"token": "1", "name": "Petició del client", "is_default": True}],
+        )
+        names = {item["name"] for item in response.data}
+        self.assertIn("Duplicat", names)
+        self.assertNotIn("Sense token", names)
+        self.assertNotIn("Token buit", names)
+
+    def test_termination_types_dictionary_uses_general_throttle(self):
+        from rest_framework.permissions import IsAuthenticated
+        from ov.permissions import IsOVUser
+        from ov.throttles import OVGeneralThrottle
+        from ov.views import ContractTerminationTypeDictionaryOVView
+
+        self.assertEqual(
+            ContractTerminationTypeDictionaryOVView.throttle_classes,
+            [OVGeneralThrottle],
+        )
+        self.assertEqual(
+            ContractTerminationTypeDictionaryOVView.permission_classes,
+            [IsAuthenticated, IsOVUser],
+        )
+
     def test_reason_token_does_not_need_a_default_type(self):
         ContractTerminationType.objects.update(is_default=False)
 
@@ -7364,7 +7480,7 @@ class ContractTerminationProcedureOVTests(TestCase):
     # --- validació i configuració -----------------------------------------
 
     def test_missing_or_blank_fields_return_400(self):
-        for field in ("contract_token", "holder_dni", "reason_token"):
+        for field in ("contract_token", "holder_dni"):
             for value in (None, "", "   "):
                 with self.subTest(field=field, value=value):
                     payload = {
@@ -7398,7 +7514,7 @@ class ContractTerminationProcedureOVTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("observation", response.data)
 
-    def test_old_reason_field_is_no_longer_accepted(self):
+    def test_old_reason_field_is_ignored(self):
         response = self.client.post(
             reverse(self.URL_NAME),
             {
@@ -7409,9 +7525,9 @@ class ContractTerminationProcedureOVTests(TestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("reason_token", response.data)
-        self.assertFalse(ContractTerminationRequest.objects.exists())
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["type"]["token"], "1")
+        self.assertFalse(ContractTerminationRequestObservation.objects.exists())
 
     def test_missing_default_status_returns_500(self):
         ContractTerminationStatus.objects.update(is_default=False)

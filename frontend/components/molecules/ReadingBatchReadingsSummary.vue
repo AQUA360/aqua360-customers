@@ -6,6 +6,7 @@ import _ from 'lodash';
 import H1 from '~/components/atoms/H1.vue';
 import { useToast } from 'vue-toastification';
 import EstimateReadingsDialog from '~/components/molecules/EstimateReadingsDialog.vue';
+import NormalizeReadingDatesDialog from '~/components/molecules/NormalizeReadingDatesDialog.vue';
 import DataTable from '~/components/organisms/DataTable.vue';
 
 const { t } = useI18n();
@@ -123,6 +124,15 @@ const toggleSubRegion = (force) => {
 }
 
 const showEstimateReadingsDialog = ref(false);
+const showNormalizeDatesDialog = ref(false);
+
+const onDatesNormalized = () => {
+  showNormalizeDatesDialog.value = false;
+  emit('refresh');
+  if (search_filter.value) {
+    getData(1, search_filter.value);
+  }
+};
 const estimateReadingsConfig = ref({ all: false, extra_filter: null });
 
 const allowUpdateForceManual = ref(props.allow_force_manual);
@@ -397,7 +407,16 @@ watch(() => props.estimateReadingsTaskId, () => {
 <template>
   <div class="region__content pr-2 relative pb-24" :class="{ 'h-full overflow-y-auto': !isSubRegion }">
     <div id="wrapper" class="text-base">
-      <h2 class="text-xl font-semibold mb-4">{{ $t('assigned_readings') }}</h2>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h2 class="text-xl font-semibold">{{ $t('assigned_readings') }}</h2>
+        <button v-if="!isSubRegion" type="button" class="button-default flex items-center"
+          :disabled="!!estimateReadingsTaskId || numReadings === 0"
+          :title="t('billing_block.normalize_reading_dates_help')"
+          @click="showNormalizeDatesDialog = true">
+          <Icon name="fa6-solid:calendar-check" class="mr-2" />
+          {{ t('billing_block.normalize_reading_dates') }}
+        </button>
+      </div>
       <div v-if="estimateReadingsTaskId" class="mb-4 footering border border-gray-300 rounded-md bg-white max-w-md">
         <ul class="divide-y divide-gray-200">
           <li class="flex justify-between items-center p-4 relative group border-b-2 border-gray-400">
@@ -428,6 +447,11 @@ watch(() => props.estimateReadingsTaskId, () => {
               <span
                 class="inline-flex items-center bg-green-300 text-slate-700 text-sm rounded-full px-2 py-1 ml-2 mr-5">{{
                   numReadings }}</span>
+              <div v-if="numReadings > 0"
+                class="w-10 cursor-pointer opacity-0 group-hover:opacity-100 transition-all duration-150 bg-gradient-to-r from-transparent to-slate-300 h-full absolute top-0 right-0 flex items-center justify-center"
+                :title="t('common.view')" @click="openDetail('assigned')">
+                <Icon name="fa6-solid:eye" class="w-4 h-4 text-slate-500" />
+              </div>
             </li>
             <li class="flex justify-between items-center p-4 pl-8 relative group">
               <span class="font-bold">{{ t('remote_readings') }}:</span>
@@ -700,11 +724,12 @@ watch(() => props.estimateReadingsTaskId, () => {
               :placeholder="$t('contract_block.search_by_token')"
               class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0" autocomplete="off" />
           </span>
-          <DataTable grid-template="1.2fr,1fr,1fr,1fr,1fr,1fr" :loading="loadingReadings"
+          <DataTable grid-template="1.2fr,1fr,1fr,1fr,1fr,1fr,1fr" :loading="loadingReadings"
             :is-empty="showReadings.length === 0" :height-offset="300" @scroll="loadMoreOnScroll">
             <template #header>
               <span>{{ t('contract') }}</span>
               <span>{{ t('billing_block.reading_date') }}</span>
+              <span>{{ t('billing_block.original_reading_date') }}</span>
               <span>{{ t('reading') }}</span>
               <span>{{ t('billing_block.leak') }}</span>
               <span>{{ t('billing_block.consumption') }}</span>
@@ -720,6 +745,10 @@ watch(() => props.estimateReadingsTaskId, () => {
                 </span>
                 <span class="p-1">
                   <AtomsDate :date="reading.reading_date" />
+                </span>
+                <span class="p-1">
+                  <AtomsDate v-if="reading.original_reading_date" :date="reading.original_reading_date" />
+                  <span v-else>-</span>
                 </span>
                 <span class="p-1">{{ reading.reading_value }}</span>
                 <span class="p-1">{{ reading.leak_value ?? '-' }}</span>
@@ -986,6 +1015,9 @@ watch(() => props.estimateReadingsTaskId, () => {
       <EstimateReadingsDialog :show="showEstimateReadingsDialog" :defaultReadingDate="reading_date"
         :loading="estimatingReadings" @close="showEstimateReadingsDialog = false"
         @confirm="handleEstimateReadingsConfirm" />
+      <NormalizeReadingDatesDialog v-if="showNormalizeDatesDialog" :show="showNormalizeDatesDialog" :batch-id="batch_id"
+        :missing-readings="numMissingReadings" @close="showNormalizeDatesDialog = false"
+        @applied="onDatesNormalized" />
     </div>
   </div>
 </template>

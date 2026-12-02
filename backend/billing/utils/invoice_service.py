@@ -196,6 +196,37 @@ def get_close_previous_previous_reading(reading, *, same_contract=False, no_bill
     return prev_prev
 
 
+def get_pending_previous_readings(reading):
+    """
+    Lectures del mateix contracte anteriors a `reading` (seguint previous_reading) que
+    encara no són a cap factura ni pressupost no anul·lat, fins a la darrera facturada.
+
+    La lectura de baixa calcula el consum des de la lectura anterior, encara que aquesta
+    no estigui facturada. Si una lectura periòdica pendent es queda fora de la baixa, la
+    facturació del lot no la cobra (els contractes de baixa no es facturen d'ofici) i el
+    consum es perd. Les lectures de tancament les tracten get_close_previous_reading i
+    get_close_previous_previous_reading: aquí s'atura en trobar-ne una.
+    """
+    pending = []
+    if not reading:
+        return pending
+    cancelled_status = get_invoice_cancelled_status()
+    seen = {reading.id}
+    prev = reading.previous_reading
+    while prev and prev.id not in seen:
+        seen.add(prev.id)
+        if prev.is_close or prev.is_initial or prev.is_control or not prev.is_active:
+            break
+        if prev.contract_id != reading.contract_id:
+            break
+        # Factura definitiva (F) o prefactura/pressupost (P): ja la cobra una altra via.
+        if prev.invoices.filter(type_final__in=['F', 'P']).exclude(status=cancelled_status).exists():
+            break
+        pending.append(prev)
+        prev = prev.previous_reading
+    return pending
+
+
 def get_leak_value(reading):
     """
     Returns the reading's leak_value as a positive float. leak_value is nullable,
@@ -2544,15 +2575,45 @@ def invoice_contract_termination_generate(
 
     added_leak_by_reading = {}
 
+    # Lectures periòdiques pendents de facturar entre la darrera facturada i la de baixa
+    # (p. ex. una lectura d'un lot encara no facturat): el seu consum es cobra a la baixa.
+    pending_by_reading = {}
+    for reading in readings or []:
+        pending = get_pending_previous_readings(reading)
+        if pending:
+            pending_by_reading[reading.id] = pending
+    # Per als recàlculs: les pendents ja són dins del consum i no s'hi han de tornar a sumar
+    # (ni el consum ni la fuita) quan la lectura de baixa és de tancament.
+    readings_with_pending = list(readings or []) + [
+        pending_reading
+        for pending_readings in pending_by_reading.values()
+        for pending_reading in pending_readings
+    ]
+
+    def _pending_value(reading, net=False):
+        total = 0.0
+        for pending_reading in pending_by_reading.get(reading.id, []):
+            value = float(pending_reading.calculated_value or 0)
+            if net and reading_estimated.lower() == 'true' and pending_reading.estimated_used and pending_reading.estimated_used > 0:
+                value -= float(pending_reading.estimated_used)
+            total += value
+        return total
+
+    def _reading_days(reading):
+        days = reading.consumption_days or 0
+        for pending_reading in pending_by_reading.get(reading.id, []):
+            days += pending_reading.consumption_days or 0
+        return days
+
     if readings and len(readings) > 0:
         if not any(reading.meter for reading in readings):
             return None
         pre_check_readings(readings)
-        consumption = sum(reading.calculated_value for reading in readings)
+        consumption = sum(float(reading.calculated_value) + _pending_value(reading) for reading in readings)
         
-        consumption_days = max(reading.consumption_days for reading in readings)
-        min_days = min(reading.consumption_days for reading in readings)
-        min_days_reading = next((r for r in readings if r.consumption_days == min_days), None)
+        consumption_days = max(_reading_days(reading) for reading in readings)
+        min_days = min(_reading_days(reading) for reading in readings)
+        min_days_reading = next((r for r in readings if _reading_days(r) == min_days), None)
         consumption_og = consumption
         for reading in readings:
             accumulate_added_leak(added_leak_by_reading, reading)
@@ -2587,7 +2648,7 @@ def invoice_contract_termination_generate(
             consumption = 0
             for reading in readings:
                 consumption_returned, added_leak_by_reading = recalc_consumption_gen_meter(
-                    reading, reading.calculated_value, reading.supply_point, added_leak_by_reading, readings
+                    reading, float(reading.calculated_value) + _pending_value(reading), reading.supply_point, added_leak_by_reading, readings_with_pending
                 )
                 consumption += consumption_returned
         except:
@@ -2629,10 +2690,15 @@ def invoice_contract_termination_generate(
                 if reading_estimated.lower() == 'true':
                     if reading.estimated_used and reading.estimated_used > 0:
                         reading_calculated_value = float(reading_calculated_value) - float(reading.estimated_used)
+                pending_readings = pending_by_reading.get(reading.id, [])
+                if pending_readings:
+                    reading_calculated_value = float(reading_calculated_value) + _pending_value(reading, net=True)
                 real_consumption += reading_calculated_value
                 leak_reading = None
-                if reading.leak_value and float(reading.leak_value) > 0:
-                    leak_reading = float(reading.leak_value)
+                reading_leak = float(reading.leak_value) if reading.leak_value and float(reading.leak_value) > 0 else 0.0
+                reading_leak += sum(get_leak_value(pending_reading) for pending_reading in pending_readings)
+                if reading_leak > 0:
+                    leak_reading = reading_leak
                     total_leak += leak_reading
                 total_leak = float(total_leak) + float(added_leak) if total_leak else float(added_leak)
                 leak_reading = leak_reading + float(added_leak) if leak_reading else float(added_leak) if added_leak > 0 else None
@@ -2644,7 +2710,7 @@ def invoice_contract_termination_generate(
                         consumption_total = consumption
                     else:
                         consumption_total, added_leak_by_reading = recalc_consumption_gen_meter(
-                            reading, reading_calculated_value, reading.supply_point, added_leak_by_reading, readings
+                            reading, reading_calculated_value, reading.supply_point, added_leak_by_reading, readings_with_pending
                         )
                         reading.real_consumption = consumption_total
                         reading.save()
@@ -2662,6 +2728,11 @@ def invoice_contract_termination_generate(
                     prev_reading = None
                     if prev_readings.count() > 0:
                         prev_reading = prev_readings.first()
+                    # Amb lectures pendents, el període comença a la darrera lectura facturada.
+                    period_previous_reading = reading.previous_reading
+                    if pending_readings:
+                        period_previous_reading = pending_readings[-1].previous_reading
+                        prev_reading = period_previous_reading
                     prev_reading_date = prev_reading.reading_date if prev_reading else None
                     prev_billing_range = None
                     change_date = None
@@ -2671,7 +2742,7 @@ def invoice_contract_termination_generate(
                     if not prev_reading_date and contract and (contract.registration_date or contract.created_at):
                         prev_reading_date = contract.registration_date if contract.registration_date else contract.created_at.date()
                     
-                    if prev_reading_date and billing_range.start <= reading.reading_date and billing_range.start > prev_reading_date and reading.previous_reading and billing_range.start > reading.previous_reading.reading_date:
+                    if prev_reading_date and billing_range.start <= reading.reading_date and billing_range.start > prev_reading_date and period_previous_reading and billing_range.start > period_previous_reading.reading_date:
                         try:
                             prev_billing_range = price_rate_billing_ranges.filter(start__lte=reading.reading_date).exclude(id=billing_range.id).order_by('-start').first()
                         except BillingRange.DoesNotExist:
@@ -2788,6 +2859,10 @@ def invoice_contract_termination_generate(
             title_final = _("%(invoice_type)s Contract termination") % {"invoice_type": invoice_type.name.upper()}
         
         final_readings = list(readings)
+        for pending_readings in pending_by_reading.values():
+            for pending_reading in pending_readings:
+                if pending_reading not in final_readings:
+                    final_readings.append(pending_reading)
         try:
             for r in readings:
                 close_prev = get_close_previous_reading(r, same_contract=True)
@@ -2861,7 +2936,9 @@ def invoice_contract_termination_generate(
 
         invoice = Invoice.objects.create(**data)
         # print(f"invoice created: {invoice.id}")
-        invoice.readings.set(readings)
+        # Les lectures pendents queden vinculades a la baixa: així la facturació del lot no
+        # les torna a cobrar.
+        invoice.readings.set(readings_with_pending)
 
         k = 0
         for line_item_data in ordered_invoice_line_items_data:

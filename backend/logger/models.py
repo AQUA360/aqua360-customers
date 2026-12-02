@@ -204,6 +204,8 @@ class LogClaimRequestContractChange(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     object = models.ForeignKey(ClaimRequest, on_delete=models.CASCADE, null=True, blank=True)
     deleted_contract = models.ForeignKey(Contract, on_delete=models.SET_NULL, null=True, blank=True)
+    # Contracte exclòs que s'ha tornat a incloure a la gestió
+    included_contract = models.ForeignKey(Contract, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     current_debt_management = models.ForeignKey(ContractDebtManagement, on_delete=models.SET_NULL, null=True, blank=True)
     previous_status = models.ForeignKey(ClaimRequestStatus, on_delete=models.SET_NULL, null=True, blank=True, related_name='previous_status_logs')
     current_status = models.ForeignKey(ClaimRequestStatus, on_delete=models.SET_NULL, null=True, blank=True, related_name='current_status_logs')

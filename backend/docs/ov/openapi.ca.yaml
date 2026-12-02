@@ -53,6 +53,7 @@ info:
     | `/ov/dictionary/payment-types/` | GET | Diccionari de formes de pagament (`token`, `name`) |
     | `/ov/dictionary/invoice-statuses/` | GET | Diccionari d'estats de factura (`token`, `name`) |
     | `/ov/dictionary/contract-request-types/` | GET | Diccionari de tipus de sol·licitud de contracte actius amb les seves tarifes i el preu de contractació i de canvi de nom |
+    | `/ov/dictionary/contract-termination-types/` | GET | Diccionari de tipus de baixa (`token`, `name`, `is_default`), el `reason_token` de la baixa i del canvi de nom |
     | `/ov/dictionary/procedure-tariffs/` | GET | Diccionari de tarifes actives de tràmits amb preu fix o taula per calibre/consum |
     | `/ov/properties/` | GET | Autocompletat de propietats per adreça (resultats paginats) |
     | `/ov/addresses/` | GET | Autocompletat d'adreces de punts de subministrament amb escala, pis i porta (resultats paginats) |
@@ -63,6 +64,30 @@ info:
     2. Incloure el token en cada crida: `Authorization: Token <token>`.
 
     L'usuari OV només pot accedir a rutes sota el prefix `/ov/`. Qualsevol altra ruta retorna `403 Forbidden`.
+
+    Tots els endpoints `/ov/` exigeixen, a més del token, que l'usuari sigui del grup `ov`
+    (o superusuari). Un usuari autenticat d'un altre grup rep `403 Forbidden` a qualsevol
+    endpoint de l'OV.
+
+    ## Límits de peticions
+
+    Els límits es compten per compte OV (l'usuari autenticat), no per IP ni per DNI:
+
+    - Endpoints amb límit propi: **150 peticions per minut** cadascun, amb el seu propi comptador
+      (esgotar-ne un no afecta els altres). Són les consultes per DNI (`/ov/contracts/` i
+      `/ov/contract/by-nic/{nic}/` comparteixen comptador; `/ov/person-data/`, `/ov/person-invoices/`,
+      `/ov/person-contracts/`), els pagaments (`/ov/invoice/paid/`, `/ov/invoice/quick-pay/`,
+      `/ov/payment-receipt/`, `/ov/invoice/return-request/`), el canvi d'IBAN
+      (`/ov/billing-data/update-iban/`), la creació de lectures (`/ov/create-reading/`), els
+      tràmits (`/ov/procedures/contract/` i les seves rutes d'estat, PDF i signat comparteixen
+      comptador; `/ov/procedures/contract-termination/`, `/ov/procedures/contract-change/`), el
+      mandat SEPA (`upload-sepa-signed` i `sepa-signed` comparteixen comptador) i
+      `cancel-direct-debit`.
+    - La resta d'endpoints `/ov/`: límit general de **600 peticions per minut** per a tot el
+      compte (valor per defecte; cada instal·lació el pot ajustar).
+
+    En superar un límit es respon `429 Too Many Requests` amb la capçalera `Retry-After`
+    (segons que cal esperar abans de tornar a cridar).
 
     ## Prefix d'URL
 
@@ -219,6 +244,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/billing-data/:
     get:
@@ -258,6 +285,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
     post:
       tags:
@@ -313,6 +342,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -390,6 +421,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -438,6 +471,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/person-data/:
     get:
@@ -847,6 +882,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/invoices/download/:
     post:
@@ -927,6 +964,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: Error en generar algun dels PDF
           content:
@@ -974,6 +1013,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/invoice/{token}/detail/:
     get:
@@ -1076,6 +1117,8 @@ paths:
                 $ref: "#/components/schemas/ErrorMessage"
               example:
                 error: Invoice not found
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/invoice/paid/:
     post:
@@ -1137,6 +1180,8 @@ paths:
               example:
                 error: Invoice has a receipt in a pending remittance and will be collected by direct debit.
                 reason: pending_remittance
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/invoice/quick-pay/:
     post:
@@ -1543,6 +1588,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/billed-consumptions/:
     get:
@@ -1579,6 +1626,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/consumptions/:
     get:
@@ -1658,6 +1707,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/consumption/{id}/download/:
     get:
@@ -1704,6 +1755,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/consumptions/download/:
     post:
@@ -1767,6 +1820,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/billing-periods/:
     get:
@@ -1820,6 +1875,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/invoice-pdf/:
     get:
@@ -1857,6 +1914,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -1873,6 +1932,13 @@ paths:
 
         La lectura es crea amb origen `OV`. Si la data no és dins del període de facturació
         permès, la lectura es marca com a lectura de control (`is_control=true`).
+
+        Validacions (`400` amb l'error al camp):
+        - `reading_at` no pot ser una data futura.
+        - `reading` ha de ser un nombre finit, més gran o igual que 0 i més petit que 100.000.000.
+        - El comptador només puja: la lectura no pot ser inferior a la lectura anterior del mateix
+          contracte i comptador, ni superior a una lectura de data posterior. Aquests casos els ha
+          de revisar el servei d'atenció.
       operationId: createReading
       security:
         - tokenAuth: []
@@ -1909,8 +1975,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ValidationErrors"
+              examples:
+                futureDate:
+                  summary: Data futura
+                  value:
+                    reading_at:
+                      - The reading date cannot be in the future.
+                outOfRange:
+                  summary: Lectura negativa o massa gran
+                  value:
+                    reading:
+                      - The reading is out of range.
+                lowerThanPrevious:
+                  summary: Inferior a la lectura anterior
+                  value:
+                    reading:
+                      - The reading is lower than the previous one.
+                higherThanLater:
+                  summary: Superior a una lectura posterior
+                  value:
+                    reading:
+                      - The reading is higher than a later one.
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/contracts/:
     get:
@@ -2040,6 +2129,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/addresses/:
     get:
@@ -2122,6 +2213,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: L'usuari autenticat no pertany al grup `ov`
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/contract/{token}/:
     get:
@@ -2206,6 +2299,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/contract/by-nic/{nic}/:
     get:
@@ -2289,6 +2384,8 @@ paths:
                 $ref: "#/components/schemas/ErrorMessage"
               example:
                 error: Contract not found
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/meter/{contract_token}/:
     get:
@@ -2330,6 +2427,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/procedures/contract/:
     post:
@@ -2766,8 +2865,11 @@ paths:
         - La sol·licitud es crea amb l'estat per defecte (esborrany). El tipus de
           baixa (el "Motiu" de la plataforma de gestió) és l'indicat a
           `reason_token`, sense restricció per tipus (també admet els de
-          canvi de nom); és obligatori (l'endpoint no aplica cap tipus per
-          defecte si falta). La data de sol·licitud és la de recepció.
+          canvi de nom; els tipus són a
+          `/ov/dictionary/contract-termination-types/`). És opcional: si s'omet,
+          és nul o és buit, s'usa el tipus de baixa per defecte (el marcat amb
+          `is_default` al diccionari). La data de sol·licitud és la de
+          recepció.
         - **No** es recullen lectures, fotos, estimacions, dates ni dades de
           contacte: la lectura de tall la registra el personal de camp.
           Qualsevol camp addicional del cos s'ignora.
@@ -2848,7 +2950,7 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
-          description: No s'ha pogut crear la sol·licitud (estat o tipus de baixa per defecte no configurat)
+          description: No s'ha pogut crear la sol·licitud (estat per defecte no configurat, o `reason_token` omès sense cap tipus de baixa per defecte configurat)
           content:
             application/json:
               schema:
@@ -3031,8 +3133,19 @@ paths:
         d'estar signat pel titular del compte; el sistema central el
         conserva com a justificant.
 
-        El fitxer s'envia com a `multipart/form-data` amb dos camps:
-        `sepa` (PDF o imatge) i `iban` del compte de domiciliació.
+        El fitxer s'envia com a `multipart/form-data` amb els camps
+        `sepa` (PDF o imatge), `iban` del compte de domiciliació i, opcionalment,
+        `holder_dni`.
+
+        El fitxer pot ocupar com a màxim 5 MB i el seu contingut ha de
+        correspondre a l'extensió (PDF, JPG, PNG, GIF, TIFF, BMP, WEBP o
+        HEIC); si no, `400` amb l'error al camp `sepa`.
+
+        `holder_dni` (opcional): DNI del titular del contracte o del titular del
+        compte de domiciliació. Si s'envia i no coincideix amb cap dels dos,
+        es respon `404` com si el contracte no existís. Si la instal·lació ho
+        exigeix (configuració `ov_sepa_require_holder_dni`), enviar-lo és
+        obligatori i si falta també es respon `404`.
 
         L'`iban` rebut es neteja (sense espais, en majúscules) i ha de
         coincidir amb l'IBAN actiu del contracte (`payment.IBAN.iban`); si no
@@ -3067,9 +3180,15 @@ paths:
                   type: string
                   description: IBAN del compte de domiciliació del contracte (es normalitza sense espais i en majúscules)
                   example: ES9121000418450200051332
+                holder_dni:
+                  type: string
+                  maxLength: 50
+                  description: DNI del titular del contracte o del compte de domiciliació (opcional tret que la instal·lació l'exigeixi)
+                  example: "12345678Z"
             example:
               sepa: (binario)
               iban: ES9121000418450200051332
+              holder_dni: "12345678Z"
       responses:
         "201":
           description: Mandat SEPA signat pujat i arxivat correctament
@@ -3097,6 +3216,16 @@ paths:
                   value:
                     sepa:
                       - This field is required.
+                fileTooLarge:
+                  summary: Fitxer de més de 5 MB
+                  value:
+                    sepa:
+                      - The file is too large (maximum 5 MB).
+                contentMismatch:
+                  summary: El contingut no correspon a l'extensió
+                  value:
+                    sepa:
+                      - The file content does not match its extension.
                 ibanMismatch:
                   summary: IBAN diferent del del compte actiu
                   value:
@@ -3105,6 +3234,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/procedures/{contract_token}/sepa-signed/:
     get:
@@ -3116,11 +3247,23 @@ paths:
         de pagament del contracte. Respon `404` si el contracte no existeix o si no
         hi ha cap mandat arxivat (també si el fitxer físic no està
         disponible al gestor documental).
+
+        `holder_dni` (opcional): igual que a la pujada del mandat, si s'envia
+        ha de ser el DNI del titular del contracte o del compte de domiciliació;
+        si no coincideix (o falta i la instal·lació ho exigeix) es respon `404`
+        `Contract not found`.
       operationId: downloadSignedProcedureDocument
       security:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractTokenSepaPath"
+        - name: holder_dni
+          in: query
+          required: false
+          description: DNI del titular del contracte o del compte de domiciliació (opcional tret que la instal·lació l'exigeixi)
+          schema:
+            type: string
+          example: "12345678Z"
       responses:
         "200":
           description: Fitxer del mandat SEPA signat
@@ -3152,6 +3295,8 @@ paths:
                   summary: Sense mandat arxivat
                   value:
                     error: SEPA document not found
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/procedures/{contract_token}/cancel-direct-debit/:
     post:
@@ -3165,13 +3310,26 @@ paths:
 
         Cos JSON amb `period` (període de facturació des del qual s'aplica
         la cancel·lació, p. ex. `2026-3T`), `role` (rol de qui sol·licita, p.
-        ex. `TITULAR` o `PAGADOR`) i `new_payment_type` (opcional: token del
-        nou tipus de pagament; si falta s'utilitza `BANK_TRANSFER`).
+        ex. `TITULAR` o `PAGADOR`), `new_payment_type` (opcional: token del
+        nou tipus de pagament; si falta s'utilitza `BANK_TRANSFER`) i
+        `holder_dni` (opcional).
 
-        Flux: `404` si el contracte no existeix; `400` si falten camps, si el
-        contracte no té forma de pagament o si `new_payment_type` no
-        correspon a un `PaymentType` existent; `500` si el tipus per
-        defecte `BANK_TRANSFER` no és a la base de dades.
+        `new_payment_type` ha de ser un dels tipus permesos per la
+        instal·lació: per defecte `BANK_TRANSFER` i `BARCODE` (configuració
+        `ov_cancel_direct_debit_payment_types`). Qualsevol altre valor,
+        encara que existeixi com a `PaymentType`, respon `400`
+        `Invalid payment type token`.
+
+        `holder_dni`: DNI del titular del contracte o del titular del compte
+        de domiciliació. Si s'envia i no coincideix amb cap dels dos, es
+        respon `404` com si el contracte no existís. Si la instal·lació ho
+        exigeix (configuració `ov_sepa_require_holder_dni`), enviar-lo és
+        obligatori i si falta també es respon `404`.
+
+        Flux: `404` si el contracte no existeix o el `holder_dni` no
+        coincideix; `400` si falten camps, si el contracte no té forma de
+        pagament o si `new_payment_type` no és un tipus permès; `500` si el
+        tipus per defecte `BANK_TRANSFER` no és a la base de dades.
 
         Operació **idempotent**: si el contracte ja té el tipus de pagament
         objectiu no es canvia el contracte (ni canvi de tipus, ni `ContractLog`)
@@ -3236,7 +3394,7 @@ paths:
         "400":
           description: |
             Falten camps (format Django REST Framework), el contracte no
-            té forma de pagament o `new_payment_type` no existeix.
+            té forma de pagament o `new_payment_type` no és un tipus permès.
           content:
             application/json:
               schema:
@@ -3254,13 +3412,15 @@ paths:
                   value:
                     error: Contract has no payment method
                 invalidPaymentType:
-                  summary: Token de tipus de pagament desconegut
+                  summary: Tipus de pagament no permès o desconegut
                   value:
                     error: Invalid payment type token
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: El tipus de pagament per defecte `BANK_TRANSFER` no existeix a la base de dades
           content:
@@ -3299,6 +3459,8 @@ paths:
                   name: Inactivo
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/dictionary/payment-types/:
     get:
@@ -3329,6 +3491,8 @@ paths:
                   name: Transferència bancària
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/dictionary/invoice-statuses/:
     get:
@@ -3359,6 +3523,44 @@ paths:
                   name: Vencida
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /ov/dictionary/contract-termination-types/:
+    get:
+      tags:
+        - Diccionaris
+      summary: Tipus de baixa disponibles
+      description: |
+        Retorna els tipus de baixa amb token (el «Motiu» de la plataforma de
+        gestió), ordenats per la seva `position` de presentació. El `token` és
+        el que accepten `reason_token` a `/ov/procedures/contract-termination/`
+        i `outgoing.reason_token` a `/ov/procedures/contract-change/`.
+        `is_default` només és `true` al tipus que s'aplica a una baixa sense
+        `reason_token`; pot no haver-n'hi cap.
+      operationId: listContractTerminationTypesDictionary
+      security:
+        - tokenAuth: []
+      responses:
+        "200":
+          description: Tipus de baixa ordenats per `position`
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ContractTerminationTypeDictionaryItem"
+              example:
+                - token: "1"
+                  name: Petición del cliente
+                  is_default: true
+                - token: "2"
+                  name: Baja de oficio
+                  is_default: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/dictionary/contract-request-types/:
     get:
@@ -3417,6 +3619,8 @@ paths:
                   change_of_name_price: 0
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /ov/dictionary/procedure-tariffs/:
     get:
@@ -3503,6 +3707,8 @@ paths:
                       price_table: null
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
 components:
   securitySchemes:
@@ -3776,7 +3982,12 @@ components:
             error: "Failed to update billing data: ..."
 
     TooManyRequests:
-      description: S'ha superat el límit de consultes per a aquest compte
+      description: S'ha superat el límit de peticions per a aquest compte (vegeu «Límits de peticions» a la introducció)
+      headers:
+        Retry-After:
+          description: Segons que cal esperar abans de tornar a cridar
+          schema:
+            type: integer
       content:
         application/json:
           schema:
@@ -4928,7 +5139,6 @@ components:
       required:
         - contract_token
         - holder_dni
-        - reason_token
       properties:
         contract_token:
           type: string
@@ -4949,7 +5159,11 @@ components:
         reason_token:
           type: string
           maxLength: 255
-          description: Token del tipus de baixa (el «Motiu» de la plataforma de gestió).
+          nullable: true
+          description: |
+            Token del tipus de baixa (el «Motiu» de la plataforma de gestió), de
+            `/ov/dictionary/contract-termination-types/`. Opcional: si s'omet,
+            és nul o és buit s'usa el tipus de baixa per defecte.
           example: "1"
 
     ContractTerminationProcedureResponse:
@@ -5247,7 +5461,7 @@ components:
         reading_at:
           type: string
           format: date
-          description: Data de la lectura (format YYYY-MM-DD)
+          description: Data de la lectura (format YYYY-MM-DD); no pot ser futura
         contract:
           type: string
           description: Token del contracte
@@ -5257,7 +5471,10 @@ components:
         reading:
           type: number
           format: double
-          description: Valor de la lectura del comptador
+          minimum: 0
+          exclusiveMaximum: true
+          maximum: 100000000
+          description: Valor de la lectura del comptador (no inferior a l'anterior ni superior a una posterior)
 
     CreateReadingResponse:
       type: object
@@ -6032,7 +6249,17 @@ components:
           description: |
             Token del nou tipus de pagament sol·licitat (`PaymentType.token`).
             Opcional: si manca, s'usa el tipus per defecte `BANK_TRANSFER`.
+            Ha de ser un dels tipus permesos per la instal·lació (per
+            defecte `BANK_TRANSFER` i `BARCODE`).
           example: BANK_TRANSFER
+        holder_dni:
+          type: string
+          maxLength: 50
+          description: |
+            DNI del titular del contracte o del compte de domiciliació.
+            Opcional tret que la instal·lació l'exigeixi; si no coincideix es
+            respon `404`.
+          example: "12345678Z"
 
     CancelDirectDebitResponse:
       type: object
@@ -6147,6 +6374,27 @@ components:
           nullable: true
           description: Suma dels conceptes fixos (import unitari sense impostos); `null` si no hi ha conceptes fixos
           example: 65.4
+
+    ContractTerminationTypeDictionaryItem:
+      type: object
+      required:
+        - token
+        - name
+        - is_default
+      properties:
+        token:
+          type: string
+          description: Token del tipus de baixa (el que espera `reason_token`)
+          example: "1"
+        name:
+          type: string
+          nullable: true
+          description: Etiqueta llegible per mostrar a l'usuari
+          example: Petición del cliente
+        is_default:
+          type: boolean
+          description: "`true` si és el tipus que s'aplica a una baixa sense `reason_token`"
+          example: true
 
     DictionaryItem:
       type: object
