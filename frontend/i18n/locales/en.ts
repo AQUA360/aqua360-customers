@@ -4554,7 +4554,7 @@ export default {
     confirm_include_holder: 'Are you sure you want to include the {count} contracts of this holder again?',
     confirm_include_filtered: 'Are you sure you want to include again the {count} excluded contracts shown by the filter?',
     info_include_correct: 'Included again successfully',
-    info_nothing_to_include: 'Nothing to include again: the invoices are already paid',
+    info_nothing_to_include: 'There was nothing to include again',
     exclude_holder: 'Exclude all of the holder\'s contracts',
     include_holder: 'Include the holder\'s contracts again',
     exclude_filtered: 'Exclude filtered',

@@ -517,9 +517,12 @@ const removeContract = (contract) => {
   }
 }
 
-// Exclou (o torna a incloure, si ja ho estaven tots) un grup de contractes
-const toggleContracts = (group) => {
-  if (group.every(isContractExcluded)) {
+// Exclou (o torna a incloure, si ja ho estaven tots) un grup de contractes, amb confirmació
+const toggleContracts = (group, kind) => {
+  const include = group.every(isContractExcluded);
+  const count = include ? group.length : group.filter(c => !isContractExcluded(c)).length;
+  if (!count || !confirm(t(`claim_block.confirm_${include ? 'include' : 'exclude'}_${kind}`, { count }))) return;
+  if (include) {
     const ids = new Set(group.map(c => c.id));
     contractsToIgnore.value = contractsToIgnore.value.filter(c => !ids.has(c.id));
   } else {
@@ -529,10 +532,10 @@ const toggleContracts = (group) => {
 
 // Tots els contractes del titular a la cerca, no només els de la pàgina o el filtre
 const getHolderContracts = (holderId) => contracts.value.filter(c => c.holder_id === holderId);
-const toggleHolder = (contract) => toggleContracts(getHolderContracts(contract.holder_id));
+const toggleHolder = (contract) => toggleContracts(getHolderContracts(contract.holder_id), 'holder');
 
 const filteredActiveCount = computed(() => filteredContracts.value.filter(c => !isContractExcluded(c)).length);
-const toggleFiltered = () => toggleContracts(filteredContracts.value);
+const toggleFiltered = () => toggleContracts(filteredContracts.value, 'filtered');
 
 // Funcions de gestió de pagaments
 const removePayment = (payment) => {

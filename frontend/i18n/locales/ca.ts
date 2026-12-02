@@ -4689,7 +4689,7 @@ export default {
     confirm_include_holder: 'Segur que vols tornar a incloure els {count} contractes d\'aquest titular?',
     confirm_include_filtered: 'Segur que vols tornar a incloure els {count} contractes exclosos que surten amb el filtre?',
     info_include_correct: 'S\'ha tornat a incloure correctament',
-    info_nothing_to_include: 'No hi ha res a tornar a incloure: les factures ja estan cobrades',
+    info_nothing_to_include: 'No hi havia res a tornar a incloure',
     exclude_holder: 'Excloure tots els contractes del titular',
     include_holder: 'Tornar a incloure els contractes del titular',
     exclude_filtered: 'Excloure els filtrats',

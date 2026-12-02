@@ -102,12 +102,18 @@ class ExcludeContractViewSet(APIView):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        request_id = serializer.validated_data['request_id']
-        contract_ids = serializer.validated_data['contract_ids']
-        holder_ids = serializer.validated_data['holder_ids']
-        include = serializer.validated_data['include']
+        # Tot dins una transacció i amb la gestió bloquejada: dues peticions sobre la mateixa
+        # gestió es fan una darrere l'altra (cap reinclusió en una gestió que s'acaba de
+        # finalitzar ni registres repetits per una doble exclusió).
+        with transaction.atomic():
+            return self._apply(request, serializer.validated_data)
 
-        claim_request = ClaimRequest.objects.select_related('status').filter(id=request_id).first()
+    def _apply(self, request, data):
+        contract_ids = data['contract_ids']
+        holder_ids = data['holder_ids']
+        include = data['include']
+
+        claim_request = ClaimRequest.objects.select_for_update().filter(id=data['request_id']).first()
         if not claim_request:
             return Response({"error": "La reclamació no existeix"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -149,21 +155,17 @@ class ExcludeContractViewSet(APIView):
         user = request.user
         contract_field = 'included_contract_id' if include else 'deleted_contract_id'
 
-        with transaction.atomic():
-            changed_contract_ids = set(to_change.values_list('contract_id', flat=True))
-            updated_count = to_change.update(is_excluded=not include)
-            LogClaimRequestContractChange.objects.bulk_create([
-                LogClaimRequestContractChange(object=claim_request, user=user, **{contract_field: contract_id})
-                for contract_id in changed_contract_ids
-            ])
+        changed_contract_ids = set(to_change.values_list('contract_id', flat=True))
+        updated_count = to_change.update(is_excluded=not include)
+        LogClaimRequestContractChange.objects.bulk_create([
+            LogClaimRequestContractChange(object=claim_request, user=user, **{contract_field: contract_id})
+            for contract_id in changed_contract_ids
+        ])
 
         if not include:
             # Si ja no queda res per cobrar, la gestió es finalitza; es deixa constància del canvi d'estat
             previous_status = claim_request.status
-            try:
-                check_paid_claim_request(claim_request, paid_token)
-            except Exception:
-                logger.exception("Error comprovant si la reclamació %s queda pagada", claim_request.id)
+            check_paid_claim_request(claim_request, paid_token)
             if previous_status and claim_request.status_id != previous_status.id:
                 LogClaimRequestContractChange.objects.create(
                     object=claim_request, previous_status=previous_status,

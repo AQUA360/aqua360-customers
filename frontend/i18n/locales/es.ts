@@ -4689,7 +4689,7 @@ supply_cut_actions:   {
     confirm_include_holder: '¿Seguro que quieres volver a incluir los {count} contratos de este titular?',
     confirm_include_filtered: '¿Seguro que quieres volver a incluir los {count} contratos excluidos que salen con el filtro?',
     info_include_correct: 'Se ha vuelto a incluir correctamente',
-    info_nothing_to_include: 'No hay nada que volver a incluir: las facturas ya están cobradas',
+    info_nothing_to_include: 'No había nada que volver a incluir',
     exclude_holder: 'Excluir todos los contratos del titular',
     include_holder: 'Volver a incluir los contratos del titular',
     exclude_filtered: 'Excluir los filtrados',
