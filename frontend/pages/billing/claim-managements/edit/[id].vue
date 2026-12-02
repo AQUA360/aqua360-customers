@@ -49,7 +49,7 @@ const downloadClaimLetters = async () => {
   downloading_document.value = true
   
   try {
-    let response = await $ClaimRequestApiService.downloadClaimDocument(id.value);
+    let response = await $ClaimRequestApiService.downloadClaimDocument({ id: id.value, step_id: request.value?.current_step?.id });
     const blob = new Blob([response], { type: 'application/pdf' });
 
     const url = window.URL.createObjectURL(blob);
@@ -61,7 +61,7 @@ const downloadClaimLetters = async () => {
                       String(date.getDate()).padStart(2, '0');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${request.value.step.document_type.token}${today}.pdf`;
+    a.download = `${request.value?.current_step?.document_type?.token ?? 'claim_documents'}${today}.pdf`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
