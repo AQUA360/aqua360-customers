@@ -10,8 +10,10 @@ import json
 import logging
 import random
 
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
 from billing.models import Reading
 from coredata.models import ConfigProject
@@ -19,7 +21,9 @@ from service.models import Cluster, RoutePosition
 
 from .cluster_views import _serialize_cluster
 from .decorators import lecturapp_auth_required
-from .serializers_v2 import RouteAppPreviewV2Serializer, fix_meters_positions, ROUTE_PREVIEW_POSITIONS
+from .serializers_v2 import (
+    RouteAppPreviewV2Serializer, ROUTE_PREVIEW_POSITIONS, batch_positions_by_route, fix_meters_positions,
+)
 from .tasks import process_reading_batch_routes_detailed
 from .utils import batch_updates_service
 from .utils.batch_scope_service import get_open_reading_batch, open_reading_batches, position_in_open_batch
@@ -35,7 +39,11 @@ def _batch_context(reading_batch):
         'include_manual': reading_batch.include_manual,
         'token_meter_status_no_meter': no_meter,
         'batch_read_meter_ids': set(
-            Reading.objects.filter(batch=reading_batch, copied_from__isnull=True, meter__isnull=False)
+            # Només lectures originals amb valor o alerta (el criteri de batch_updates_service)
+            Reading.objects.filter(
+                batch=reading_batch, copied_from__isnull=True, is_control=False, meter__isnull=False,
+            )
+            .exclude(reading_value__isnull=True, reader_alert__isnull=True)
             .values_list('meter_id', flat=True)
         ),
         '_config_cache': {},
@@ -60,6 +68,7 @@ def reading_batch_routes(request, reading_batch_id):
             'positions': all_positions[:ROUTE_PREVIEW_POSITIONS],
         }]
     else:
+        context['_positions_by_route'] = batch_positions_by_route(routes, context)
         data = RouteAppPreviewV2Serializer(routes, many=True, context=context).data
     return JsonResponse(data, safe=False)
 
@@ -131,18 +140,21 @@ def position_observation(request, position_id):
         location = (float(latitude), float(longitude))
 
     position = get_object_or_404(RoutePosition, id=position_id)
-    update_fields = []
     if has_observation:
         position.reader_observation = observation
-        update_fields.append('reader_observation')
+        position.save(update_fields=['reader_observation', 'updated_at'])
     location_applied = False
-    # 0,0 és un valor per defecte, no una coordenada
-    if location and position.latitude in (None, 0) and position.longitude in (None, 0):
-        position.latitude, position.longitude = location
-        update_fields += ['latitude', 'longitude']
-        location_applied = True
-    if update_fields:
-        position.save(update_fields=update_fields + ['updated_at'])
+    if location:
+        # Escriptura condicional: només si encara no té ubicació en el moment
+        # d'escriure (una altra petició o el Customers la poden haver posat
+        # mentrestant). 0,0 és un valor per defecte, no una coordenada
+        location_applied = bool(
+            RoutePosition.objects.filter(id=position.id)
+            .filter(Q(latitude__isnull=True) | Q(latitude=0))
+            .filter(Q(longitude__isnull=True) | Q(longitude=0))
+            .update(latitude=location[0], longitude=location[1], updated_at=timezone.now())
+        )
+        position.refresh_from_db(fields=['latitude', 'longitude'])
     return JsonResponse({
         'id': position.id,
         'reader_observation': position.reader_observation,

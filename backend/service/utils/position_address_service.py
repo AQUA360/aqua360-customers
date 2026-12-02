@@ -6,6 +6,7 @@ municipi i codi postal. Mateix format que l'adreça de la finca.
 from rest_framework import serializers
 
 from coredata.models import City, PostalCode, Street, StreetNumber, StreetNumberType, StreetType
+from coredata.utils.address_utils import STREET_NUMBER_FIELDS, resolve_street_number
 
 ADDRESS_INPUT_FIELDS = {
     'address_street_id': serializers.IntegerField,
@@ -55,30 +56,32 @@ def _street(data, city):
 
 
 def _street_number(data, street):
-    if data.get('address_street_number_id'):
-        return StreetNumber.objects.filter(id=data['address_street_number_id']).first()
-    if not street or not data.get('address_street_number_type'):
+    """El número compartit que correspon a les dades (resolve_street_number: mai
+    se'n modifica un d'existent, es reaprofita o se'n crea un)."""
+    street_number_id = data.get('address_street_number_id')
+    number_data = {
+        field: data[f'address_street_number_{field}']
+        for field in STREET_NUMBER_FIELDS if f'address_street_number_{field}' in data
+    }
+    number_type = None
+    if data.get('address_street_number_type'):
+        number_type = StreetNumberType.objects.filter(type=data['address_street_number_type']).first()
+        if number_type is None:
+            return None
+    current = StreetNumber.objects.filter(id=street_number_id).first() if street_number_id else None
+    if not number_data and number_type is None:
+        # Només l'id: el número tal com és
+        return current
+    if street is None and current is None:
         return None
-    number_type = StreetNumberType.objects.filter(type=data['address_street_number_type']).first()
-    if number_type is None:
+    has_number = any(value not in (None, '') for value in number_data.values())
+    effective_type = number_type or (current.number_type if current else None)
+    if effective_type is None:
         return None
-    has_number = any(data.get(field) not in (None, '') for field in (
-        'address_street_number_number', 'address_street_number_number_end',
-        'address_street_number_number_suffix', 'address_street_number_number_end_suffix',
-    ))
-    if not has_number and number_type.type != 'SN':
+    if not has_number and effective_type.type != 'SN':
         # Carrer sense número: no es crea un número buit
         return None
-    values = {
-        'street': street,
-        'number_type': number_type,
-        'number': data.get('address_street_number_number'),
-        'number_end': data.get('address_street_number_number_end'),
-        'number_suffix': data.get('address_street_number_number_suffix'),
-        'number_end_suffix': data.get('address_street_number_number_end_suffix'),
-    }
-    # Es reaprofita el número si ja existeix al carrer
-    return StreetNumber.objects.filter(**values).order_by('id').first() or StreetNumber.objects.create(**values)
+    return resolve_street_number(street, number_type, number_data, street_number_id=street_number_id)
 
 
 def apply_address_input(route_position, data):

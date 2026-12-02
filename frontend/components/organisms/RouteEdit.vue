@@ -376,6 +376,7 @@ const openAddStreet = () => {
 
 const onStreetAdded = async () => {
   await reloadPositions();
+  refreshMap(); // les posicions noves també al mapa
 };
 
 // Arrossegar una posició reordena la llista. La nova posició "objectiu" que

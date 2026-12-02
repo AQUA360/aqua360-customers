@@ -117,7 +117,23 @@ const positionStatus = ref(null);
 const positionOccupant = ref(null);
 let positionCheckToken = 0;
 
+// Adreça editada (AddPartialAddress, encara sense desar) en una línia
+const pendingAddressText = (value) => {
+  const street = [value.street_type?.label, value.street_name].filter(Boolean).join(' ');
+  if (!street) return '';
+  const number = value.streetNumberNumber != null
+    ? [`${value.streetNumberNumber}${value.streetNumberSuffix || ''}`,
+      value.streetNumberEnd != null ? `${value.streetNumberEnd}${value.streetNumberEndSuffix || ''}` : null]
+      .filter(Boolean).join('-')
+    : '';
+  const city = typeof value.city === 'object' ? value.city?.label : null;
+  return [street, number].filter(Boolean).join(', ') + (city ? ` - ${city}` : '');
+};
+
 const positionAddress = computed(() => {
+  // Un canvi pendent d'adreça es veu al resum abans de desar
+  const pending = addressData.value ? pendingAddressText(addressData.value) : '';
+  if (pending) return pending;
   if (!positionDetail.value?.address_street) return '';
   return $AddressHelper.getAddressString(positionDetail.value);
 });

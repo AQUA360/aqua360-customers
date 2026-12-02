@@ -172,15 +172,25 @@ const onRouteSelected = async (route) => {
   assigningRoute.value = true;
 
   try {
-    await $RouteApiService.assignSupplyPoints({
-      property_ids: [props.property.id],
-      route_id: route.id,
-    });
-    await reloadRoutes();
+    try {
+      await $RouteApiService.assignSupplyPoints({
+        property_ids: [props.property.id],
+        route_id: route.id,
+      });
+    } catch (error) {
+      // $apiManager ja mostra l'error del servidor
+      console.error(error);
+      return;
+    }
+    // L'assignació ja s'ha desat: si després falla la recàrrega, no és un error de l'assignació
     toast.success(t('common.saved_successfully'));
     closeAllRegions();
-  } catch (error) {
-    console.error(error);
+    try {
+      await reloadRoutes();
+    } catch (error) {
+      console.error(error);
+      toast.error(t('service_block.routes_reload_error'));
+    }
   } finally {
     assigningRoute.value = false;
   }

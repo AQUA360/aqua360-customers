@@ -7,6 +7,7 @@ Avisos de la LecturApp.
   L'app recorda quins ja ha mostrat i cada avís surt un sol cop.
 """
 from django.http import JsonResponse
+from django.utils import timezone
 from rest_framework import exceptions, permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -57,6 +58,9 @@ class AppAnnouncementSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        if self.instance is None and attrs.get('starts_at') is None:
+            # El mateix valor per defecte del model, per validar i desar la mateixa data
+            attrs['starts_at'] = timezone.now()
         starts_at = attrs.get('starts_at', getattr(self.instance, 'starts_at', None))
         expires_at = attrs.get('expires_at', getattr(self.instance, 'expires_at', None))
         if starts_at and expires_at and expires_at <= starts_at:

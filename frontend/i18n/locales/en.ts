@@ -1515,6 +1515,7 @@ export default {
     batch_progress_map: 'Batch map (reading progress)',
     route_position_loading: 'Loading position data…',
     route_position_load_error: 'Couldn\'t load the position data; it can\'t be saved until it loads.',
+    routes_reload_error: 'Saved, but the routes couldn\'t be reloaded. Reload the page.',
     duplicate_token_error: 'The position code already exists on this route',
     duplicate_token_auto_renamed: 'The position code already existed; the code "{token}" was assigned automatically',
     route_positions: 'Route positions',

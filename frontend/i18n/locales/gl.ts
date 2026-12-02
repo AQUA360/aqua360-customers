@@ -1515,6 +1515,7 @@ export default {
     batch_progress_map: 'Mapa do lote (progreso de lectura)',
     route_position_loading: 'Cargando os datos da posición…',
     route_position_load_error: 'Non se puideron cargar os datos da posición; non se pode gardar ata que se carguen.',
+    routes_reload_error: 'Gardouse, pero non se puideron volver cargar as rutas. Recarga a páxina.',
     duplicate_token_error: 'O código de posición xa existe nesta ruta',
     duplicate_token_auto_renamed: 'O código de posición xa existía; asignouse automaticamente o código "{token}"',
     route_positions: 'Posicións de ruta',

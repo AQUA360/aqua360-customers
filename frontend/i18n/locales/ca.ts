@@ -1524,6 +1524,7 @@ export default {
     batch_progress_map: 'Mapa del lot (progrés de lectura)',
     route_position_loading: 'Carregant les dades de la posició…',
     route_position_load_error: 'No s\'han pogut carregar les dades de la posició; no es pot desar fins que es carreguin.',
+    routes_reload_error: 'S\'ha desat, però no s\'han pogut tornar a carregar les rutes. Recarrega la pàgina.',
     duplicate_token_error: 'El codi de posició ja existeix en aquesta ruta',
     duplicate_token_auto_renamed: 'El codi de posició ja existia; s\'ha assignat automàticament el codi "{token}"',
     route_positions: 'Posicions de ruta',

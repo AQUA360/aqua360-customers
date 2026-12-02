@@ -15,14 +15,12 @@ from rest_framework import serializers
 
 from service.models import Route, RoutePosition, SupplyPoint
 from service.serializers.route_serializer import position_address
-from service.utils.route_scope import route_supply_points_q
 
 from .serializers import (
     DISABLED_OTHER_ROUTE,
     MeterAppSerializer,
     _meter_matches_mode,
     disabled_meter_data,
-    readable_supply_points_for_mode,
     route_readable_positions,
     supply_point_meter_entries,
 )
@@ -261,6 +259,20 @@ def batch_ordered_positions(routes, context):
     return [position for route in routes for position in _ordered_readable_positions(route, context)]
 
 
+def batch_positions_by_route(routes, context):
+    """{ruta: [posicions]} del lot tal com es descarrega: totes les posicions
+    alhora, amb les bateries repartides agrupades i sense les que s'han quedat
+    sense res per llegir."""
+    positions = batch_ordered_positions(routes, context)
+    prefill_position_entries(positions, context)
+    group_split_clusters(positions, context)
+    by_route = {route.id: [] for route in routes}
+    for position in positions:
+        if has_readable_meters(position, context):
+            by_route[position.route_id].append(position)
+    return by_route
+
+
 def _ordered_readable_positions(route, context):
     return route_readable_positions(route, context).select_related(
         'address_street', 'address_street_number', 'address_city',
@@ -293,18 +305,19 @@ class RouteAppPreviewV2Serializer(serializers.ModelSerializer):
         model = Route
         fields = ['id', 'name', 'token', 'num_positions', 'num_meters', 'positions']
 
+    def _positions(self, obj):
+        # Agrupat de tot el lot (batch_positions_by_route), com la descàrrega
+        return self.context['_positions_by_route'].get(obj.id, [])
+
     def get_positions(self, obj):
-        positions = list(_ordered_readable_positions(obj, self.context)[:ROUTE_PREVIEW_POSITIONS])
-        prefill_position_entries(positions, self.context)
+        positions = self._positions(obj)[:ROUTE_PREVIEW_POSITIONS]
         return RoutePositionPreviewV2Serializer(positions, many=True, context=self.context).data
 
     def get_num_positions(self, obj):
-        return route_readable_positions(obj, self.context).count()
+        return len(self._positions(obj))
 
     def get_num_meters(self, obj):
-        supply_points = readable_supply_points_for_mode(
-            SupplyPoint.objects.filter(route_supply_points_q(obj)), self.context)
-        return supply_points.values('meter').distinct().count()
+        return len(set().union(*(readable_meter_ids(position, self.context) for position in self._positions(obj))))
 
 
 def fix_meters_positions(reading_batch, context, with_meters=True, limit=None):

@@ -8,9 +8,11 @@ from lecturapp.models import AppAnnouncement
 
 
 def parse_version(value):
-    """'1.10.2' → (1, 10, 2). None si no és una versió (p. ex. buida)."""
-    numbers = re.findall(r'\d+', str(value or ''))
-    return tuple(int(n) for n in numbers) if numbers else None
+    """'1.10.2' → (1, 10, 2). None si no és una versió (buida o amb altres caràcters)."""
+    value = str(value or '').strip()
+    if not re.fullmatch(r'\d+(?:\.\d+)*', value):
+        return None
+    return tuple(int(n) for n in value.split('.'))
 
 
 def version_below(app_version, limit):

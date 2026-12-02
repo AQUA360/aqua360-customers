@@ -293,8 +293,11 @@ def set_supply_point_route(supply_point, route, position=None, position_id=None,
     """
     supply_points = list(cluster_supply_points(supply_point)) if include_cluster else [supply_point]
     previous = supply_point.route_position if supply_point.route_position_id else None
-    if (not include_cluster and route is not None and not position_id and previous
-            and previous.route_id == route.id and position in (None, previous.position)):
+    # Ja hi és (i, amb la bateria, tots els seus punts a la mateixa posició): no
+    # s'ha de crear cap posició nova
+    if (route is not None and not position_id and previous
+            and previous.route_id == route.id and position in (None, previous.position)
+            and all(sp.route_position_id == previous.id for sp in supply_points)):
         return supply_point
     assign_supply_points(supply_points, route=route, position_id=position_id, position=position)
     supply_point.refresh_from_db(fields=['route_position'])

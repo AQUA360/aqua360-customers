@@ -102,12 +102,19 @@ const save = async () => {
   }
 };
 
+// Avisos amb un canvi d'estat en curs (no se n'envia un altre fins que acabi)
+const toggling = ref(new Set());
 const toggleActive = async (item) => {
+  if (toggling.value.has(item.id)) return;
+  const requested = !item.is_active;
+  toggling.value.add(item.id);
   try {
-    await $AppAnnouncementApiService.update(item.id, { is_active: !item.is_active });
-    item.is_active = !item.is_active;
+    await $AppAnnouncementApiService.update(item.id, { is_active: requested });
+    item.is_active = requested;
   } catch (err) {
     console.error(err);
+  } finally {
+    toggling.value.delete(item.id);
   }
 };
 
@@ -234,11 +241,11 @@ onMounted(async () => {
           <button v-if="canChange" type="button" class="px-2 py-1 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded"
             :title="item.is_active ? $t('lecturapp_announcements.deactivate') : $t('lecturapp_announcements.activate')"
             :aria-label="item.is_active ? $t('lecturapp_announcements.deactivate') : $t('lecturapp_announcements.activate')"
-            @click="toggleActive(item)">
+            :disabled="toggling.has(item.id)" @click="toggleActive(item)">
             <Icon :name="item.is_active ? 'fa6-solid:eye-slash' : 'fa6-solid:eye'" />
           </button>
           <button v-if="canChange" type="button" class="px-2 py-1 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded"
-            :title="$t('common.modify')" :aria-label="$t('common.modify')" @click="openForm(item)">
+            :title="$t('common.modify')" :aria-label="$t('common.modify')" :disabled="saving" @click="openForm(item)">
             <Icon name="fa6-solid:pencil" />
           </button>
           <button v-if="canDelete" type="button" class="px-2 py-1 text-slate-500 hover:text-red-600 hover:bg-slate-100 rounded"

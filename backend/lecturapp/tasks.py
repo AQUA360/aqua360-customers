@@ -61,10 +61,14 @@ def process_reading_batch_routes_detailed(self, reading_batch_id, include_disabl
         progress_recorder.set_progress(10, 100, "Fetching batch readings...")
         
         # Només les lectures originals: les còpies (copied_from) són la mateixa
-        # lectura per a la resta de contractes del comptador
-        batch_readings = Reading.objects.filter(batch=reading_batch_id, copied_from__isnull=True).exclude(
+        # lectura per a la resta de contractes del comptador. Ni les de control ni
+        # les buides (sense valor ni alerta), com a reading_batch_updates
+        batch_readings = Reading.objects.filter(
+            batch=reading_batch_id, copied_from__isnull=True, is_control=False,
+        ).exclude(
             meter__sub_meters__status__token=token_meter_status_no_meter
-        ).select_related('meter', 'reader_alert').order_by('id')
+        ).exclude(reading_value__isnull=True, reader_alert__isnull=True).select_related(
+            'meter', 'reader_alert').order_by('id')
         if not include_telecontrol:
             batch_readings = batch_readings.filter(
                 Q(meter__has_remote_reading=False) | Q(meter__force_manual_reading=True)

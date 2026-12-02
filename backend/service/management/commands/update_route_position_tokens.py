@@ -1,4 +1,5 @@
 from django.core.management.base import BaseCommand
+from django.db.models import Count
 from service.models import Property, Route, RoutePosition
 from service.utils.route_positions_service import build_route_position_token
 
@@ -60,7 +61,15 @@ class Command(BaseCommand):
                 route_position.save(update_fields=["token"])
 
                 if sync_properties:
-                    for prop in Property.objects.filter(supply_points__route_position=route_position).distinct():
+                    # El recompte, sobre tots els punts de la finca (no només els d'aquesta posició)
+                    properties = Property.objects.filter(
+                        id__in=Property.objects.filter(supply_points__route_position=route_position).values("id"),
+                    ).annotate(num_positions=Count("supply_points__route_position", distinct=True))
+                    for prop in properties:
+                        # Amb punts a més d'una posició no hi ha un Ident. únic: no es toca
+                        if prop.num_positions > 1:
+                            self.stdout.write(f"    Finca {prop.id} amb punts a diverses posicions: no es modifica")
+                            continue
                         if prop.token != new_token:
                             prop.token = new_token
                             prop.save(update_fields=["token"])

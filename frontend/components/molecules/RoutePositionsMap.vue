@@ -52,9 +52,24 @@ const markers = new Map();
 const neighbourMode = computed(() => props.around !== null && props.around !== undefined);
 const mapHeight = computed(() => props.heightClass || (neighbourMode.value ? 'h-56' : 'h-80'));
 // 0,0 és un valor per defecte, no una coordenada (Number(null) també és 0)
-const hasCoords = (c) => !!c && [c.latitude, c.longitude].every(v => Number.isFinite(Number(v)) && Number(v) !== 0);
+const isCoord = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+const hasCoords = (c) => !!c && isCoord(c.latitude) && isCoord(c.longitude)
+  && !(Number(c.latitude) === 0 && Number(c.longitude) === 0);
 const currentPoint = computed(() => (neighbourMode.value && hasCoords(props.current)
   ? { latitude: Number(props.current.latitude), longitude: Number(props.current.longitude) } : null));
+
+// Hi ha res a dibuixar; en mode selector el mapa es mostra igualment (encara que
+// estigui buit) perquè s'hi pugui triar la primera coordenada
+const hasContent = computed(() => positions.value.length > 0 || !!currentPoint.value);
+const showMap = computed(() => hasContent.value || props.picking);
+// Vista inicial sense cap punt: la posició veïna més propera fora de la finestra
+// o, si no n'hi ha, la mateixa vista general que el selector de coordenades
+const FALLBACK_VIEW = { center: [40.4168, -3.7038], zoom: 6 };
+const setFallbackView = () => {
+  const near = beyond.value.before || beyond.value.after;
+  if (near) map.setView([near.latitude, near.longitude], 17);
+  else map.setView(FALLBACK_VIEW.center, FALLBACK_VIEW.zoom);
+};
 
 const COLORS = { line: '#0284c7', added: '#7c3aed', edited: '#db2777', point: '#0284c7', first: '#16a34a', last: '#dc2626', selected: '#f59e0b' };
 
@@ -152,7 +167,10 @@ const draw = (fit = true) => {
   markers.clear();
   const points = positions.value;
   const current = currentPoint.value;
-  if (!points.length && !current) return;
+  if (!points.length && !current) {
+    if (!map._loaded) setFallbackView();
+    return;
+  }
   const latlngs = neighbourMode.value ? drawNeighbours(points, current) : drawRoute(points);
   if (!neighbourMode.value) restyle(); // afegides/modificades i seleccionada per sobre
   drawn.value = true;
@@ -187,7 +205,7 @@ const load = async () => {
   }
   if (requestId !== loadToken) return;
   await nextTick();
-  if (positions.value.length || currentPoint.value) {
+  if (showMap.value) {
     await initMap();
     // El contenidor pot haver estat amagat: Leaflet ha de recalcular la mida
     map?.invalidateSize();
@@ -199,8 +217,12 @@ const initMap = async () => {
   if (map || !mapEl.value || typeof window === 'undefined') return;
   L = await import('leaflet');
   // Canvas per a tota la ruta (molts punts); SVG al mapa petit (pocs punts i trams discontinus)
-  map = L.map(mapEl.value, { attributionControl: false, preferCanvas: !neighbourMode.value });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  map = L.map(mapEl.value, { preferCanvas: !neighbourMode.value });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    // Crèdit obligatori de les dades i les tessel·les d'OpenStreetMap
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+  }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on('click', (e) => {
     if (!props.picking) return;
@@ -240,6 +262,15 @@ watch(() => [currentPoint.value?.latitude, currentPoint.value?.longitude], async
   draw(false);
 });
 
+// En activar el selector sense cap punt, el mapa encara no existeix: es crea ara
+watch(() => props.picking, async (picking) => {
+  if (!picking || map) return;
+  await nextTick();
+  await initMap();
+  map?.invalidateSize();
+  draw(false);
+});
+
 onMounted(load);
 
 onBeforeUnmount(() => {
@@ -259,13 +290,13 @@ onBeforeUnmount(() => {
       {{ t('common.error') }}: {{ error.message }}
       <button type="button" class="ml-2 underline text-sky-500 hover:no-underline" @click="load">{{ t('common.load_again') }}</button>
     </p>
-    <p v-else-if="!positions.length && !currentPoint" class="py-6 text-center text-sm text-slate-400">
+    <p v-else-if="!showMap" class="py-6 text-center text-sm text-slate-400">
       {{ neighbourMode ? t('service_block.route_map_no_neighbours') : t('service_block.route_map_empty') }}</p>
-    <div v-show="positions.length || currentPoint" class="relative z-0"
+    <div v-show="showMap" class="relative z-0"
       :class="{ 'map-readonly': !clickable, 'map-picking': picking }">
       <div ref="mapEl" :class="mapHeight" class="rounded border border-slate-200" />
       <!-- Recarregant (després de desar, reordenar o canviar de posició): els punts d'abans es queden fins que arriben els nous -->
-      <div v-if="(pending || !drawn) && (positions.length || currentPoint)" role="status"
+      <div v-if="(pending || !drawn) && hasContent" role="status"
         class="absolute right-2 top-2 z-[1000] flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-xs text-slate-600 shadow">
         <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('common.loading') }}…
       </div>

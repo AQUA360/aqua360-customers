@@ -46,9 +46,10 @@ const showSubRegion = () => {
   emit('show-subregion', true);
 };
 
-const showDetail = (res) => {
-  showRegionDetailComponent.value = res.component;
-  regionDetailId.value = res.id;
+// SupplyPointDetail emet (component, id)
+const showDetail = (component, id) => {
+  showRegionDetailComponent.value = component;
+  regionDetailId.value = id;
   showSubRegion();
 };
 

@@ -46,10 +46,12 @@ FILL_POSITION_COORDINATES = """
         SELECT DISTINCT ON (route_position_id) route_position_id, latitude, longitude
         FROM service_property
         WHERE route_position_id IS NOT NULL AND latitude IS NOT NULL AND longitude IS NOT NULL
+          AND NOT (latitude = 0 AND longitude = 0)
         ORDER BY route_position_id, id
     ) p
     WHERE p.route_position_id = rp.id
-      AND rp.latitude IS NULL
+      -- Sense parell complet (o 0,0, el valor per defecte): es copia el de la finca
+      AND (rp.latitude IS NULL OR rp.longitude IS NULL OR (rp.latitude = 0 AND rp.longitude = 0))
 """
 
 COPY_PROPERTY_POSITION = """

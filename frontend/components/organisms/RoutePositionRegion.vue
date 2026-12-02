@@ -42,17 +42,24 @@ const pending = ref(true);
 const error = ref(null);
 const data = ref(null);
 
+// Només la petició més recent pot tocar l'estat (una resposta antiga no ha de
+// substituir el detall de la posició seleccionada ara)
+let lastRequest = 0;
+
 const getData = async () => {
   if (!props.id) return;
+  const request = ++lastRequest;
   pending.value = true;
   error.value = null;
   try {
-    data.value = await $RouteApiService.getRoutePosition(props.id);
+    const result = await $RouteApiService.getRoutePosition(props.id);
+    if (request === lastRequest) data.value = result;
   } catch (err) {
+    if (request !== lastRequest) return;
     error.value = err;
     data.value = null;
   } finally {
-    pending.value = false;
+    if (request === lastRequest) pending.value = false;
   }
 };
 

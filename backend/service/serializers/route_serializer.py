@@ -3,7 +3,7 @@ from rest_framework import serializers
 from django_filters import rest_framework as filters
 from coredata.serializers import CitySerializer, PostalCodeSerializer, StreetNumberSerializer, StreetSerializer
 from django.db import transaction
-from service.utils.route_positions_service import route_count_total_readings, make_room_for_position, regenerate_route_position_token
+from service.utils.route_positions_service import route_count_total_readings, make_room_for_position, regenerate_route_position_token, refresh_shifted_positions
 from service.utils.property_route_service import sync_property_tokens_with_route_position
 from service.utils.route_bulk_service import address_values_from, move_supply_points, resolve_supply_points
 from service.utils.position_address_service import address_input_serializer_fields, apply_address_input, pop_address_input
@@ -106,6 +106,8 @@ def _apply_route_positions(route, positions_data):
     ]
     if changed:
         RoutePosition.objects.bulk_update(changed, ['route', 'position', 'updated_at'], batch_size=500)
+        # Ident. ({token_ruta}_{posicio}) d'acord amb el número i la ruta nous
+        refresh_shifted_positions(route.id, [rp.id for rp in changed])
 
 
 def position_address(route_position):

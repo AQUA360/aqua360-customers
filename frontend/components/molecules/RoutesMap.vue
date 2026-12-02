@@ -81,8 +81,14 @@ const tooltipHtml = (route, p) => `<strong>${escapeHtml(route.name)}</strong> ·
 const initMap = async () => {
   if (map || !mapEl.value || typeof window === 'undefined') return;
   L = await import('leaflet');
-  map = L.map(mapEl.value, { attributionControl: false, preferCanvas: true });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  // Mentre s'importava, una altra càrrega pot haver creat el mapa o el component s'ha desmuntat
+  if (map || !mapEl.value) return;
+  map = L.map(mapEl.value, { preferCanvas: true });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    // Crèdit obligatori de les dades i les tessel·les d'OpenStreetMap
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+  }).addTo(map);
   group = L.layerGroup().addTo(map);
 };
 
@@ -169,11 +175,17 @@ const load = async () => {
   }
   if (requestId !== loadToken) return;
   await nextTick();
-  if (drawnLayers.value.length) {
-    await initMap();
-    map?.invalidateSize();
+  try {
+    if (drawnLayers.value.length) {
+      await initMap();
+      map?.invalidateSize();
+    }
+    draw();
+  } catch (err) {
+    // P. ex. no s'ha pogut carregar Leaflet: es mostra l'error amb el botó de tornar-ho a provar
+    if (requestId !== loadToken) return;
+    error.value = err;
   }
-  draw();
 };
 
 watch(() => [routeIds.value, props.refreshKey], load);

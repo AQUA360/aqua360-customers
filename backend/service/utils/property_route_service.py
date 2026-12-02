@@ -110,8 +110,12 @@ def auto_assign_route_to_supply_point(supply_point):
     if supply_point.route_position_id:
         return supply_point.route_position
     from service.utils.route_bulk_service import supply_point_address_values
-    return auto_assign_route_to_supply_points(
+    new_rp = auto_assign_route_to_supply_points(
         [supply_point], supply_point_address_values(supply_point), supply_point.token or supply_point.id)
+    if new_rp is not None:
+        # El punt s'ha desat amb update(): la instància també ha de tenir la posició
+        supply_point.route_position = new_rp
+    return new_rp
 
 
 # AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
