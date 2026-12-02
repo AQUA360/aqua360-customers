@@ -6,6 +6,7 @@ from django.utils.translation import gettext as _
 from billing.models import InvoiceStatus, Payment, PaymentStatus, PaymentType
 from billing.utils.invoice_service import change_status_logger, generate_payment_id, return_invoice
 from billing.utils.payment_service import disconnect_payment_signals, generate_payment_movement, log_payment_status, reconnect_payment_signals
+from claimrequest.utils.claim_invoice_exclusion_service import exclude_invoice_from_open_claims
 from contract.models import PiggyBankMovement
 from coredata.models import ConfigProject, PersonPiggyBankMovement
 from coredata.utils.name_utils import generate_token
@@ -32,13 +33,15 @@ def invoice_needs_return(invoice):
 
 def suppress_invoice(invoice, user, reason=None, payment_type_id=None, return_paid_total=False,
                      return_paid_total_balance=False, return_paid_total_balance_type=None,
-                     return_paid_total_balance_type_iban=None, target_status=None):
+                     return_paid_total_balance_type_iban=None, target_status=None,
+                     exclude_from_claims=False):
     """
     Anul·la una factura emesa generant-ne l'abonament (FR).
 
     L'estat final és Abonada (-6) si la factura té pagaments amb moviments i Anul·lada (-7)
     si no; target_status permet triar Abonada en una factura sense cobrar, però una factura
     que ha cobrat alguna cosa no pot quedar mai com a Anul·lada.
+    Amb exclude_from_claims, la factura es treu de les gestions d'impagats obertes on és.
     Retorna l'abonament creat.
     """
     cancel_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_cancelled_token').value)
@@ -201,5 +204,8 @@ def suppress_invoice(invoice, user, reason=None, payment_type_id=None, return_pa
                     )
         except Exception as e:
             print(e)
+
+    if exclude_from_claims:
+        exclude_invoice_from_open_claims(invoice, user)
 
     return new_invoice
