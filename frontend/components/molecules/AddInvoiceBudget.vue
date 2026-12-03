@@ -21,6 +21,7 @@ import IndividualInvoiceForm from './IndividualInvoiceForm.vue';
 import RedoOptions from './RedoOptions.vue';
 import SelectPaymentType from '~/components/molecules/SelectPaymentType.vue';
 import SelectInvoiceCategory from '~/components/molecules/SelectInvoiceCategory.vue';
+import InvoiceManualPaymentModal from '~/components/molecules/InvoiceManualPaymentModal.vue';
 
 const { t } = useI18n();
 const { $ConfiglistApiService, $ConfigProjectApiService, $InvoiceApiService, $ReadingApiService, $ContractApiService, $PersonApiService, $ExploitationApiService } = useNuxtApp();
@@ -818,6 +819,31 @@ const openCancelInvoice = async (invoice) => {
   showDetail('ChangeStatus', invoice.id);
 }
 
+// Cobrament de la factura just generada. No s'ofereix a les domiciliades (es cobren
+// per remesa), ni a les ja cobrades, anul·lades o sense import pendent.
+const paymentModalRef = ref(null);
+const payingInvoiceId = ref(null);
+
+const canPayInvoice = (invoice) => {
+  if (!isInvoice(invoice) || isVoidedInvoice(invoice)) return false;
+  const statusToken = String(invoice.status_token);
+  if ([paidStatusToken.value, cancelStatusToken.value, droppedStatusToken.value]
+    .filter(Boolean).map(String).includes(statusToken)) return false;
+  if (invoice.payment_type_token_final === 'DIRECT_DEBIT') return false;
+  return invoice.left_to_pay === undefined || invoice.left_to_pay === null || Number(invoice.left_to_pay) > 0;
+}
+
+const openPayInvoice = async (invoice) => {
+  payingInvoiceId.value = invoice.id;
+  await nextTick();
+  paymentModalRef.value?.open();
+}
+
+const onInvoicePaid = async () => {
+  await refresh(false);
+  emit('change', false);
+}
+
 const onChangeElectronicInvoice = () => {
   if (accounting_office.value && managing_body.value && processing_unit.value) {
     electronicInvoiceData.value = {
@@ -1422,7 +1448,8 @@ watch(() => props.object_id, () => {
       </div>
 
       <!-- <fieldset id="invoice_budget__box" v-if="data && typeof data === 'object'" -->
-      <fieldset id="invoice_budget__box" class="w-[95%] mb-4 border border-gray-300 rounded-lg p-4 mx-5">
+      <InvoiceManualPaymentModal ref="paymentModalRef" :invoice-id="payingInvoiceId" @paid="onInvoicePaid" />
+      <fieldset id="invoice_budget__box"class="w-[95%] mb-4 border border-gray-300 rounded-lg p-4 mx-5">
         <legend v-if="invoices &&invoices.length === 0" class="font-medium text-gray-700 px-3">
           {{ $t('billing_block.budget_generate') }}</legend>
         <legend v-else-if="invoices &&invoices.length > 0 && !finalInvoice" class="font-medium text-gray-700 px-3">{{
@@ -1430,7 +1457,7 @@ watch(() => props.object_id, () => {
         <legend v-else class="font-medium text-gray-700 px-3">{{ $t('billing_block.budget_invoice') }}</legend>
         <div class="px-3" v-if="invoices">
           <div v-for="invoice in invoices" :key="invoice.id"
-            class="grid grid-cols-[1fr,1fr,auto,auto,20px,20px] items-center gap-x-4 py-4 border-b border-gray-200 last:border-b-0 animate-fadeIn"
+            class="grid grid-cols-[1fr,1fr,auto,auto,20px,20px,20px] items-center gap-x-4 py-4 border-b border-gray-200 last:border-b-0 animate-fadeIn"
             :class="{ 'opacity-60': isVoidedInvoice(invoice) }">
             <span class="text-slate-700 font-semibold text-sm md:text-base flex items-center">
               {{ isInvoice(invoice) ? t('invoice') : t('common.budget_detail') }}:
@@ -1456,6 +1483,15 @@ watch(() => props.object_id, () => {
                   'fa6-solid:pencil' : finalInvoice ? 'fa6-solid:eye' : 'fa6-solid:pencil'" />
               </button>
             </abbr>
+            <abbr
+              v-if="canPayInvoice(invoice)"
+              :title="t('billing_block.single_pay')" class="flex items-center my-auto justify-center w-9 h-9">
+              <button @click="openPayInvoice(invoice)" :disabled="paymentModalRef?.loading"
+                class="rounded-full w-6 h-6 border border-emerald-600 bg-white m-auto p-auto hover:bg-emerald-100 flex items-center disabled:opacity-60">
+                <Icon class="text-emerald-600 m-auto" name="fa6-solid:hand-holding-dollar" />
+              </button>
+            </abbr>
+            <span v-else-if="isInvoice(invoice)" />
             <abbr
               v-if="!isInvoice(invoice) && !isVoidedInvoice(invoice)"
               :title="t('common.delete')" class="flex items-center my-auto justify-center w-9 h-9">

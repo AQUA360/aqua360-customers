@@ -1,0 +1,254 @@
+<script setup>
+// Finestra de cobrament manual d'una factura. Es fa servir des del detall de la
+// factura, des de la vista de factura i des de la generació de factures/pressupostos.
+// Rep l'id i, per estalviar una petició, opcionalment el detall ja carregat.
+import { ref, computed, watch } from 'vue';
+import { format } from 'date-fns';
+import { useI18n } from 'vue-i18n';
+import { useToast } from 'vue-toastification';
+import { formatMoneyWithCurrency } from '~/utils/money';
+
+const { t } = useI18n();
+const toast = useToast();
+const { $InvoiceApiService, $ConfiglistApiService, $PaymentApiService, $ConfigProjectApiService } = useNuxtApp();
+
+const props = defineProps({
+  invoiceId: { type: Number, default: null },
+  data: { type: Object, default: null }
+});
+
+const emit = defineEmits(['paid', 'close']);
+
+const isOpen = ref(false);
+const loading = ref(false);
+const paying = ref(false);
+const invoice = ref(null);
+
+const paymentDate = ref(null);
+const paymentMethod = ref(null);
+const paymentTypes = ref([]);
+const skippedPaymentStatusTokens = ref([]);
+let dateCheckTimeout = null;
+
+const leftToPay = computed(() => Number(invoice.value?.left_to_pay ?? 0));
+
+const availableBalance = computed(() => {
+  return invoice.value?.contract_piggy_bank || invoice.value?.person_piggy_bank || 0;
+});
+
+const isPiggyContract = computed(() => Number(invoice.value?.contract_piggy_bank || 0) > 0);
+
+const isPiggyBankAvailable = computed(() => Number(availableBalance.value) >= leftToPay.value);
+
+const selectedPaymentType = computed(() => {
+  return paymentTypes.value.find((paymentType) => paymentType.id == paymentMethod.value) || null;
+});
+
+const invoiceIssueDate = computed(() => {
+  const issueDate = invoice.value?.issue_date;
+  if (!issueDate) return null;
+  try {
+    return format(new Date(issueDate), 'yyyy-MM-dd');
+  } catch {
+    return String(issueDate).slice(0, 10);
+  }
+});
+
+const loadSkippedPaymentStatusTokens = async () => {
+  const tokens = [
+    'payment_status_paid_token',
+    'payment_status_cancelled_token',
+    'payment_status_payoff_token',
+    'payment_status_dropped_token',
+    'payment_status_piggy_token',
+    'payment_status_commitment_token',
+  ];
+  const values = await Promise.all(tokens.map(async (token) => {
+    try {
+      return await $ConfigProjectApiService.get(token);
+    } catch (err) {
+      console.error(err);
+      return null;
+    }
+  }));
+  skippedPaymentStatusTokens.value = values.filter(Boolean);
+};
+
+const loadPaymentTypes = async () => {
+  try {
+    const response = await $ConfiglistApiService.getAll('contract/contract-payment-type');
+    paymentTypes.value = [];
+    (response.results || []).forEach((paymentType) => {
+      if (paymentType.token != 'DIRECT_DEBIT' && paymentType.token != 'ELECTRONIC_INVOICE') {
+        paymentTypes.value.push({
+          id: paymentType.id,
+          name: paymentType.name,
+          token: paymentType.token,
+        });
+      }
+    });
+    if (!isPiggyBankAvailable.value) {
+      paymentTypes.value = paymentTypes.value.filter((paymentType) => paymentType.token != 'BALANCE');
+    }
+  } catch (err) {
+    console.error(err);
+  }
+};
+
+const close = () => {
+  isOpen.value = false;
+  paymentDate.value = null;
+  paymentMethod.value = null;
+  paymentTypes.value = [];
+  invoice.value = null;
+  emit('close');
+};
+
+const open = async () => {
+  if (loading.value) return;
+  loading.value = true;
+  try {
+    // Si el detall rebut no porta l'import pendent (p. ex. ve d'una llista),
+    // es torna a llegir.
+    invoice.value = props.data?.left_to_pay !== undefined
+      ? props.data
+      : await $InvoiceApiService.getDetail(props.invoiceId);
+    paymentMethod.value = null;
+    paymentDate.value = format(new Date(), 'yyyy-MM-dd');
+    await loadSkippedPaymentStatusTokens();
+    await loadPaymentTypes();
+    isOpen.value = true;
+  } catch (err) {
+    console.error(err);
+    toast.error(t('common.error'));
+  } finally {
+    loading.value = false;
+  }
+};
+
+const getUnpaidPayments = async () => {
+  const response = await $PaymentApiService.getAll('', [], 1, null, false, props.invoiceId);
+  const payments = response.results || [];
+  return payments.filter((payment) => {
+    if (payment.is_excluded) return false;
+    if (payment.is_active === false) return false;
+    const statusToken = payment.status?.token;
+    if (statusToken && skippedPaymentStatusTokens.value.includes(statusToken)) return false;
+    return true;
+  });
+};
+
+const pay = async () => {
+  if (paymentDate.value && invoiceIssueDate.value && paymentDate.value < invoiceIssueDate.value) {
+    toast.error(t('warning_block.warning_payment_date_before_invoice_issue_date'));
+    paymentDate.value = invoiceIssueDate.value;
+    return;
+  }
+
+  if (!confirm(t('confirmation_text_block.confirm_short_pay_payment'))) return;
+
+  paying.value = true;
+  try {
+    const unpaidPayments = await getUnpaidPayments();
+    if (!unpaidPayments.length) {
+      toast.warning(t('common.no_records'));
+      return;
+    }
+
+    const isBalance = selectedPaymentType.value?.token == 'BALANCE';
+
+    for (const payment of unpaidPayments) {
+      await $PaymentApiService.manualPayment({
+        id: payment.id,
+        payment_date: paymentDate.value,
+        is_piggy_contract: isPiggyContract.value,
+        payment_method: paymentMethod.value,
+        amount: isBalance ? payment.amount : null,
+      });
+    }
+
+    toast.success(t('common.correct_save'));
+    close();
+    emit('paid');
+  } catch (err) {
+    console.error(err);
+    toast.error(err?.data?.error || t('common.error'));
+  } finally {
+    paying.value = false;
+  }
+};
+
+watch(paymentDate, () => {
+  if (dateCheckTimeout) clearTimeout(dateCheckTimeout);
+  dateCheckTimeout = setTimeout(() => {
+    if (paymentDate.value && invoiceIssueDate.value && paymentDate.value < invoiceIssueDate.value) {
+      toast.warning(t('warning_block.warning_payment_date_before_invoice_issue_date'));
+      paymentDate.value = invoiceIssueDate.value;
+    }
+    dateCheckTimeout = null;
+  }, 1000);
+});
+
+defineExpose({ open, loading });
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="isOpen" class="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-black bg-opacity-50"
+      @click="close">
+      <div class="bg-white rounded-lg shadow-xl p-6 max-w-lg w-full mx-4 my-auto relative" @click.stop>
+        <button @click="close" class="absolute top-4 right-4 text-gray-500 hover:text-gray-700">
+          <Icon name="fa6-solid:xmark" class="text-xl" />
+        </button>
+        <div>
+          <label class="block font-medium text-slate-500">{{ t('billing_block.payment_date') }}</label>
+          <div class="pb-4 rounded-lg text-left max-h-[60vh] overflow-y-auto">
+            <AtomsInputDate v-model="paymentDate" label="" class="mb-2"
+              :invalid="paymentDate == null || paymentDate == ''" />
+          </div>
+          <label class="block font-medium text-slate-500">{{ $t('common.select') }} {{ t('common.payment_method')
+          }}</label>
+          <div class="max-w-xl my-2">
+            <select v-model="paymentMethod" class="w-full text-base border border-gray-300 rounded p-2"
+              id="invoice_manual_payment_method">
+              <option value="" selected="selected">-- {{ $t('common.select') }} {{ t('common.payment_method') }}
+              </option>
+              <option v-for="paymentType in paymentTypes" :value="paymentType.id" :key="paymentType.id">
+                {{ paymentType.name }}
+              </option>
+            </select>
+            <div v-if="selectedPaymentType?.token == 'BALANCE'" class="flex items-center justify-between gap-2 mt-2">
+              <div>
+                <label class="block font-medium text-slate-500 mb-2">{{ t('common.liquidate') }}</label>
+                <input type="number" :disabled="true" :value="leftToPay" class="input">
+              </div>
+              <div class="flex self-end">
+                <div class="flex items-center gap-2 p-2 rounded border border-slate-300 w-fit">
+                  <Icon name="fa6-solid:piggy-bank" class="text-slate-400" />
+                  <span class="text-slate-500">
+                    {{ t('contract_block.available_balance') }}
+                  </span>
+                  <span class="text-green-600 font-bold">
+                    {{ formatMoneyWithCurrency(availableBalance) }}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div v-else class="mt-2">
+              <label class="block font-medium text-slate-500 mb-2">{{ t('billing_block.total_to_pay') }}</label>
+              <input type="number" :disabled="true" :value="leftToPay" class="input">
+            </div>
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button class="button-primary flex items-center justify-center gap-2" @click="pay"
+            :disabled="paying || !paymentDate || !paymentMethod || paymentMethod == ''">
+            <Icon v-if="paying" name="fa6-solid:spinner" class="animate-spin" />
+            <span v-if="!paying">{{ $t('common.save') }}</span>
+            <span v-else>{{ $t('common.processing') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>

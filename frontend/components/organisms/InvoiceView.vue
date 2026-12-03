@@ -6,6 +6,7 @@ import H1 from '../atoms/H1.vue';
 import IBAN from '~/components/atoms/IBAN.vue';
 import InvoiceConsumptionDetail from '~/components/molecules/InvoiceConsumptionDetail.vue';
 import AppLoading from '~/components/atoms/AppLoading.vue';
+import InvoiceManualPaymentModal from '~/components/molecules/InvoiceManualPaymentModal.vue';
 import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
 
 const { t } = useI18n();
@@ -32,6 +33,23 @@ const item = ref(null);
 
 const status_pending_token = ref(null);
 const type_budget_token = ref(null)
+const status_paid_token = ref(null);
+const status_cancelled_token = ref(null);
+const paymentModalRef = ref(null);
+
+// Es pot cobrar des d'aquí una factura ja emesa amb import pendent, sempre que
+// no sigui domiciliada (aquestes es cobren per la remesa).
+const canPay = computed(() => {
+  const invoice = item.value;
+  if (!invoice) return false;
+  const statusToken = invoice.status?.token;
+  if (!statusToken) return false;
+  return statusToken !== status_pending_token.value
+    && statusToken !== status_paid_token.value
+    && statusToken !== status_cancelled_token.value
+    && Number(invoice.left_to_pay) > 0
+    && invoice.payment_type_token_final !== 'DIRECT_DEBIT';
+});
 
 const getData = async () => {
   pending.value = true;
@@ -109,6 +127,8 @@ watch(() => props.id, getData);
 onMounted( async () => {
   status_pending_token.value = await $ConfigProjectApiService.get('invoice_status_pending_token');
   type_budget_token.value = await $ConfigProjectApiService.get('invoice_type_budget_token');
+  status_paid_token.value = await $ConfigProjectApiService.get('invoice_status_paid_token');
+  status_cancelled_token.value = await $ConfigProjectApiService.get('invoice_status_cancelled_token');
   
   getData();
 });
@@ -280,6 +300,13 @@ onMounted( async () => {
              Si la factura encara no té el document definitiu generat, totes dues
              accions treballen amb el PDF provisional. -->
         <div class="fixed bottom-8 right-8 z-[110] flex items-center gap-3">
+          <abbr v-if="canPay" :title="t('billing_block.single_pay')">
+            <button @click="paymentModalRef?.open()" :disabled="paymentModalRef?.loading"
+              class="rounded-full bg-emerald-600/70 w-12 h-12 hover:bg-emerald-600/90 transition-all duration-150 p-4 shadow-lg flex items-center justify-center disabled:opacity-60">
+              <Icon name="fa6-solid:hand-holding-dollar" class="text-white w-8 h-8 text-2xl" />
+            </button>
+          </abbr>
+
           <abbr :title="item.invoice_file
             ? `${t('common.check')} ${t('invoice').toLowerCase()}`
             : `${t('common.check')} ${t('common.provisional').toLowerCase()}`">
@@ -299,6 +326,7 @@ onMounted( async () => {
           </abbr>
         </div>
       </Teleport>
+      <InvoiceManualPaymentModal ref="paymentModalRef" :invoice-id="props.id" :data="item" @paid="getData" />
   
     </div>
   </div>
