@@ -16,6 +16,7 @@ from logger.models import LogSupplyCutStatus
 from service.models import SupplyCut, SupplyCutCause, SupplyCutStatus, SupplyPoint
 from service.serializers.supply_cut_serializer import SupplyCutSerializer, SupplyCutMinimalSerializer
 from service.utils import supply_cut_service
+from service.utils import supply_reopen_service
 from service.utils import supply_cut_bulk_planner as bulk_planner
 from service.permissions import SupplyCutModelPermission, CanBulkPlanSupplyCuts, CanAddSupplyCut
 
@@ -329,9 +330,27 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
             )
 
         observation = request.data.get('observation')
+        restored = self._remove_points_and_close_if_empty(supply_cut, supply_point_ids, request.user, observation)
+
+        supply_cut.refresh_from_db()
+        serializer = SupplyCutSerializer(supply_cut, context=self.get_serializer_context())
+        return Response(
+            {
+                'check_response': {
+                    'status': 'success',
+                    'message': f"{len(supply_point_ids)} punt(s) tret(s) del tall, {restored} restablert(s).",
+                },
+                **serializer.data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @staticmethod
+    def _remove_points_and_close_if_empty(supply_cut, supply_point_ids, user, observation):
+        """Treu els punts del tall i els restableix; si el tall es queda buit, el tanca."""
         removes_points = supply_cut.supply_points.filter(id__in=supply_point_ids).exists()
         restored = supply_cut_service.remove_supply_points_from_cut(
-            supply_cut, supply_point_ids, user=request.user, observation=observation
+            supply_cut, supply_point_ids, user=user, observation=observation
         )
         if removes_points:
             supply_cut_service.lock_fields(supply_cut, 'supply_points')
@@ -345,24 +364,128 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
             supply_cut.save(update_fields=['status', 'updated_at'])
             # El tancament omple les dates de final buides: també queden protegides.
             filled_dates = [f for f in ('date_end', 'exec_end') if not getattr(supply_cut, f)]
-            supply_cut_service.close_supply_cut(supply_cut, user=request.user, observation=observation)
+            supply_cut_service.close_supply_cut(supply_cut, user=user, observation=observation)
             supply_cut_service.lock_fields(supply_cut, 'status', *filled_dates)
             LogSupplyCutStatus.objects.create(
                 object=supply_cut,
                 previous_status=previous_status,
                 current_status=closed_status,
-                user=request.user,
+                user=user,
                 observation=observation,
             )
+        return restored
 
+    @action(detail=True, methods=['get'], url_path='reopen-options')
+    def reopen_options(self, request, pk=None):
+        """Dades per a la finestra de reobertura ràpida: punts amb el seu
+        contracte, tarifes (marcades les de reobertura), formes de pagament i el
+        tipus d'ordre de reposar el subministrament."""
+        from contract.models import PaymentType
+        from pricing.models import PriceRate
+
+        supply_cut = self.get_object()
+        points = []
+        for supply_point in supply_cut.supply_points.select_related('address').order_by('token'):
+            contract = supply_reopen_service.active_contract(supply_point)
+            holder = contract.holder if contract else None
+            points.append({
+                'id': supply_point.id,
+                'token': supply_point.token,
+                'address_complete': str(supply_point.address) if supply_point.address else '',
+                'contract': {
+                    'id': contract.id,
+                    'token': contract.token,
+                    'holder': f"{holder.name or ''} {holder.surname or ''}".strip() if holder else '',
+                    'payment_type': contract.payment.type.name if contract.payment and contract.payment.type else None,
+                } if contract else None,
+            })
+
+        price_rates = PriceRate.objects.filter(
+            is_active=True, billing_range_active__isnull=False,
+        ).select_related('product').order_by('-is_supply_reopen_fee', 'name')
+        order_type = supply_reopen_service.restore_order_type()
+        return Response({
+            'supply_points': points,
+            'price_rates': [
+                {
+                    'id': price_rate.id,
+                    'name': price_rate.name or price_rate.token,
+                    'product': price_rate.product.name if price_rate.product else None,
+                    'is_supply_reopen_fee': price_rate.is_supply_reopen_fee,
+                }
+                for price_rate in price_rates
+            ],
+            'payment_types': [
+                {'id': payment_type.id, 'name': payment_type.name or payment_type.token}
+                for payment_type in PaymentType.objects.order_by('position', 'id')
+            ],
+            'order_type': {'id': order_type.id, 'name': order_type.name} if order_type else None,
+            # Seguretat, manteniment o obres: la reconnexió no es cobra per defecte.
+            'invoice_by_default': supply_cut.cause.charges_reconnection if supply_cut.cause else True,
+            'cause': supply_cut.cause.name if supply_cut.cause else None,
+            'can_add_invoice': request.user.has_perm('billing.add_invoice'),
+            'can_add_order': request.user.has_perm('order.add_order'),
+        })
+
+    @action(detail=True, methods=['post'], url_path='reopen')
+    @transaction.atomic
+    def reopen(self, request, pk=None):
+        """Reobertura ràpida de diversos punts del tall en un sol pas.
+
+        Per a cada punt: factura de reconnexió al contracte actiu (una per
+        contracte), ordre de reposar el subministrament i, si es demana, el treu
+        del tall. O tot o res: si un punt falla, no es fa res de cap.
+        """
+        supply_cut = self._get_object_for_update()
+        data = request.data
+
+        generate_invoice = bool(data.get('generate_invoice', True))
+        create_orders = bool(data.get('create_orders', True))
+        restore_now = bool(data.get('restore_now', True))
+        if not (generate_invoice or create_orders or restore_now):
+            return Response({'status': 'error', 'message': "No s'ha triat cap acció."}, status=status.HTTP_400_BAD_REQUEST)
+        if generate_invoice and not request.user.has_perm('billing.add_invoice'):
+            return Response({'status': 'error', 'message': "No teniu permís per crear factures."}, status=status.HTTP_403_FORBIDDEN)
+        if create_orders and not request.user.has_perm('order.add_order'):
+            return Response({'status': 'error', 'message': "No teniu permís per crear ordres."}, status=status.HTTP_403_FORBIDDEN)
+
+        supply_point_ids = [spid for spid in (data.get('supply_points') or []) if spid]
+        supply_points = list(supply_cut.supply_points.filter(id__in=supply_point_ids).order_by('token'))
+        observation = data.get('observation') or None
+
+        try:
+            results = supply_reopen_service.reopen_supply_points(
+                request, supply_cut, supply_points,
+                price_rate_ids=data.get('price_rates') or [],
+                payment_type_id=data.get('payment_type') or None,
+                generate_invoice=generate_invoice,
+                create_orders=create_orders,
+                observation=observation,
+            )
+        except supply_reopen_service.SupplyReopenError as exc:
+            transaction.set_rollback(True)
+            return Response({'status': 'error', 'message': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        restored = 0
+        if restore_now:
+            restored = self._remove_points_and_close_if_empty(
+                supply_cut, [sp.id for sp in supply_points], request.user, observation
+            )
+
+        invoices = {r['invoice']['id'] for r in results if r['invoice']}
+        orders = [r for r in results if r['order']]
         supply_cut.refresh_from_db()
         serializer = SupplyCutSerializer(supply_cut, context=self.get_serializer_context())
         return Response(
             {
                 'check_response': {
                     'status': 'success',
-                    'message': f"{len(supply_point_ids)} punt(s) tret(s) del tall, {restored} restablert(s).",
+                    'message': (
+                        f"{len(supply_points)} punt(s) reoberts: {len(invoices)} factura(es), "
+                        f"{len(orders)} ordre(s), {restored} punt(s) restablert(s)."
+                    ),
                 },
+                'results': results,
                 **serializer.data,
             },
             status=status.HTTP_200_OK,
