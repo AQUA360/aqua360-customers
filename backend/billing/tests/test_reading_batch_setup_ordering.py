@@ -118,6 +118,29 @@ class ReadingBatchSetupOrderingTests(TestCase):
         self.assertEqual(float(rows['SP-B']['last_reading_value']), 99)
         self.assertEqual([row['token'] for row in response.data['results']], ['SP-B', 'SP-A', 'SP-C', 'SP-D'])
 
+    def test_amb_la_mateixa_data_i_creacio_es_mostra_i_s_ordena_la_de_major_id(self):
+        contract = Contract.objects.get(token='CTR-3')
+        first = Reading.objects.create(
+            batch=self.batch, supply_point=self.sp_a, contract=contract, is_control=False,
+            reader_alert=self.alert, reading_value=1, reading_date=date(2026, 10, 1),
+        )
+        second = Reading.objects.create(
+            batch=self.batch, supply_point=self.sp_a, contract=contract, is_control=False,
+            reader_alert=self.alert, reading_value=2, reading_date=date(2026, 10, 1),
+        )
+        # La lectura inicial de SP-A (valor 9) també té la mateixa data: tot amb la mateixa creació
+        same_creation = Reading.objects.get(supply_point=self.sp_a, reading_value=9).created_at
+        Reading.objects.filter(supply_point=self.sp_a).update(created_at=same_creation)
+        self.assertGreater(second.id, first.id)
+
+        request = self.factory.get('/?readings=reader_alert&ordering=-last_reading_value')
+        force_authenticate(request, user=self.user)
+        response = ReadingBatchSetupViewSet.as_view({'get': 'retrieve'})(request, id=self.batch.id)
+        rows = {row['token']: row for row in response.data['results']}
+        # Es mostra la de major id (la darrera creada), la mateixa que fa servir l'ordenació
+        self.assertEqual(float(rows['SP-A']['last_reading_value']), 2)
+        self.assertEqual(self._list(ordering='last_reading_value'), ['SP-A', 'SP-B', 'SP-C', 'SP-D'])
+
     def test_empat_es_resol_per_id_en_els_dos_sentits(self):
         Address.objects.filter(pk__in=[self.sp_a.address_id, self.sp_b.address_id]).update(address_search='Aaa mateix carrer')
         self.assertEqual(self._list(ordering='address')[:2], ['SP-B', 'SP-A'])

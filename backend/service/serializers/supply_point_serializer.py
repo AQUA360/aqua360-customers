@@ -1066,7 +1066,7 @@ class SupplyPointMinimalContractsSerializer(serializers.ModelSerializer):
                         contract_id=latest['contract'],
                         reading_date=latest['latest_date'],
                         is_control=False,
-                    ).order_by('-created_at').first() 
+                    ).order_by('-created_at', '-id').first() 
                     
                     if reading:
                         representation['last_readings_by_contract'].append({
