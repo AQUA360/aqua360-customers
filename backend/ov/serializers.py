@@ -835,6 +835,12 @@ class PersonInvoiceOVSerializer(
         return bool(payer) and payer == self.context.get("dni")
 
 
+def _displayed_values_cache(serializer):
+    """Memòria dels valors mostrats de les lectures, compartida per tota la
+    resposta (el context és el del serializer arrel)."""
+    return serializer.context.setdefault("_displayed_reading_values", {})
+
+
 class InvoiceConsumptionSerializer(serializers.ModelSerializer):
     meter = serializers.CharField(source="contract.supply_point_default.meter.code")
     reading = serializers.SerializerMethodField()
@@ -856,7 +862,9 @@ class InvoiceConsumptionSerializer(serializers.ModelSerializer):
     def get_reading(self, obj):
         # Get the latest reading for this invoice, or '' if none exist
         reading = obj.readings.order_by("-reading_date").first()
-        return get_displayed_reading_value(reading) if reading else ""
+        if not reading:
+            return ""
+        return get_displayed_reading_value(reading, _displayed_values_cache(self))
 
     def get_is_estimated(self, obj):
         reading = obj.readings.order_by("-reading_date").first()
@@ -873,7 +881,7 @@ class BilledConsumptionsOVSerializer(serializers.Serializer):
 
     def get_consumptions(self, obj):
         # For each invoice, return its consumption data
-        serializer = InvoiceConsumptionSerializer(obj)
+        serializer = InvoiceConsumptionSerializer(obj, context=self.context)
         return [serializer.data]
 
 
@@ -1897,13 +1905,16 @@ class ConsumptionHistoryItemSerializer(serializers.ModelSerializer):
         return None
 
     def get_reading(self, obj):
-        value = get_displayed_reading_value(obj)
+        value = get_displayed_reading_value(obj, _displayed_values_cache(self))
         return float(value) if value is not None else None
 
     def get_previous_reading(self, obj):
         if not obj.previous_reading or obj.previous_reading.reading_value is None:
             return None
-        return float(get_displayed_reading_value(obj.previous_reading))
+        value = get_displayed_reading_value(
+            obj.previous_reading, _displayed_values_cache(self)
+        )
+        return float(value) if value is not None else None
 
 
 class ConsumptionDownloadRequestSerializer(serializers.Serializer):

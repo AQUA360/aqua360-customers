@@ -64,5 +64,25 @@ class DisplayedReadingValueTests(TestCase):
 
         self.assertEqual(get_displayed_reading_value(self.second_estimate), Decimal("125"))
 
+    def test_estimates_start_from_corrected_real_reading(self):
+        """Si es corregeix la lectura real, les estimades que en depenen la
+        prenen com a punt de partida encara que desin el valor antic."""
+        Reading.objects.filter(pk=self.real.pk).update(reading_value=Decimal("120"))
+
+        self.assertEqual(get_displayed_reading_value(self.first_estimate), Decimal("130"))
+        self.assertEqual(get_displayed_reading_value(self.second_estimate), Decimal("145"))
+
+    def test_shared_cache_reads_sequence_once(self):
+        cache = {}
+        with self.assertNumQueries(1):
+            first = get_displayed_reading_value(self.first_estimate, cache)
+            second = get_displayed_reading_value(self.second_estimate, cache)
+
+        self.assertEqual((first, second), (Decimal("110"), Decimal("125")))
+
+    def test_real_reading_needs_no_query(self):
+        with self.assertNumQueries(0):
+            self.assertEqual(get_displayed_reading_value(self.real), Decimal("100"))
+
     def test_none_reading(self):
         self.assertIsNone(get_displayed_reading_value(None))
