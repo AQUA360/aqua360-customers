@@ -24,6 +24,18 @@ def to_decimal(value):
         return Decimal(0)
 
 
+def pending_batch_for_meter_change_reading(meter, reading_date, is_close):
+    """
+    Lot obert de lectura manual on es lliga la lectura d'un canvi de comptador, perquè
+    a l'operari no li surti pendent de llegir. Només la del comptador nou: la de
+    tancament del vell (is_close) ja no és d'un comptador que s'hagi de llegir.
+    """
+    if is_close:
+        return None
+    from lecturapp.utils.batch_scope_service import pending_manual_batch_for_reading
+    return pending_manual_batch_for_reading(meter, reading_date)
+
+
 def add_to_estimated_bag(bag_id, amount):
     """
     Suma (o resta, amb amount negatiu) al saldo de la bossa d'estimades amb una
@@ -276,6 +288,9 @@ class MeterChangeService:
 
     def _create_meter_reading(self, meter, reading_data, date, supply_point, origin, active_contract_token):
         supply_point_contracts = supply_point.contracts.filter(status__token=active_contract_token)
+        # Un sol lot per comptador (el de totes les lectures dels contractes del punt),
+        # buscat abans de crear-ne cap: després el lot ja hi tindria lectura.
+        reading_batch = pending_batch_for_meter_change_reading(meter, date, reading_data.get('is_close'))
         for contract in supply_point_contracts:
             contract_prev_reading = Reading.objects.filter(
                 contract=contract,
@@ -344,6 +359,7 @@ class MeterChangeService:
                 real_consumption=real_consumption,
                 estimated_used=used_estimated,
                 previous_reading=contract_prev_reading,
+                batch=reading_batch,
             )
             # Si el model Reading té el camp order_report (afegit per procedència
             # del canvi de comptador via ordre de treball), l'omplim.
