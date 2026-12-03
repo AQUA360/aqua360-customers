@@ -5424,7 +5424,7 @@ components:
             - type: number
               format: double
             - type: string
-          description: Valor de lectura (vacío si no hay lectura asociada)
+          description: Valor de lectura (vacío si no hay lectura asociada). Si la lectura es estimada, es la última lectura real más el consumo estimado acumulado desde entonces
         consumption:
           type: number
           format: double
@@ -6095,12 +6095,12 @@ components:
           type: number
           format: double
           nullable: true
-          description: Lectura actual del periodo
+          description: Lectura actual del periodo. Si es estimada, la última lectura real más el consumo estimado acumulado desde entonces
         previous_reading:
           type: number
           format: double
           nullable: true
-          description: Lectura anterior, resuelta en el backend (`Reading.previous_reading`)
+          description: Lectura anterior, resuelta en el backend (`Reading.previous_reading`), con el mismo criterio si es estimada
         consumption:
           type: number
           format: double
