@@ -15,5 +15,8 @@ class RoutePositionFilter(filters.FilterSet):
         return queryset.filter(
             Q(token__icontains=value) | 
             Q(name__icontains=value) |
-            Q(properties__name__icontains=value)
+            Q(supply_points__token__icontains=value) |
+            Q(supply_points__property__name__icontains=value) |
+            Q(supply_points__property__token__icontains=value) |
+            Q(supply_points__meter__code__icontains=value)
         ).distinct()

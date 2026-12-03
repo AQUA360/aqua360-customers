@@ -122,6 +122,7 @@ def _prefetch_supply_points_qs(qs):
             'status',
             'meter',
             'property',
+            'cluster_nozzle__cluster',
             *effective_route_select_related(),
         )
         .prefetch_related(

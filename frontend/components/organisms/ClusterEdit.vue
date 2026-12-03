@@ -8,7 +8,6 @@ import FastSupplyPointEdit from './FastSupplyPointEdit.vue';
 import Draggable from 'vuedraggable';
 import ButtonSeleccio from '~/components/atoms/ButtonSeleccio.vue';
 import ClusterNozzleEdit from '~/components/organisms/ClusterNozzleEdit.vue';
-import AddRoute from '~/components/molecules/AddRoute.vue';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -61,14 +60,11 @@ const clusterNbNozzles = ref(1); // Default to 1 nozzle
 
 const selected_positions = ref([])
 const selected_connection = ref(null); // Default to 1 nozzle
-const selected_route = ref(null)
-const selected_route_token = ref(null)
 
 const showRegion = ref(false);
 const isSubRegionOpen = ref(false);
 const editingConnection = ref(false);
 const editingOptions = ref(false);
-const editingRoute = ref(false);
 const editingSupplyPoint = ref(false);
 const viewingSupplyPoint = ref(false);
 const viewingMeter = ref(false);
@@ -521,9 +517,6 @@ const saveCluster = async () => {
     data.property_cadastral = clusterCadastral.value;
   }
 
-  if (selected_route.value) {
-    data.route = selected_route.value.id;
-  }
   if (clusterReportFileDelete.value) {
     data.report_file_delete = true;
   }
@@ -739,13 +732,6 @@ const saveCluster = async () => {
   }
 };
 
-const onRouteSelected = async (item) => {
-  selected_route.value = item;
-  selected_route_token.value = item.token
-  //emitChange();
-  closeAllRegions();
-};
-
 const deleteCluster = async () => {
   if (confirm(t('Estàs segur que vols eliminar aquesta bateria?'))) {
     await $ClusterApiService.deleteCluster(props.id);
@@ -766,9 +752,6 @@ const openRegion = (region) => {
   if (region == 'connection') {
     editingConnection.value = true;
   }
-  if (region == 'route') {
-    editingRoute.value = true;
-  }
   showRegion.value = true;
 };
 
@@ -783,7 +766,6 @@ const closeAllRegions = () => {
   // tanquem tots els components
   editingConnection.value = false;
   editingOptions.value = false;
-  editingRoute.value = false;
   editingSupplyPoint.value = false;
   viewingSupplyPoint.value = false;
   viewingMeter.value = false;
@@ -1328,31 +1310,6 @@ watch(() => showDefaultValues.value, (newVal) => {
         </div>
       </div>
 
-      <div class="row grid grid-cols-2 gap-3">
-        <div v-if="!selected_route" class="my-4">
-
-          <ButtonSeleccio @click="openRegion('route')"
-            class="block  w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-            <Icon name="fa-solid:plus" class="text-slate-500" />
-            {{ $t('common.add') }} {{ $t('route') }}
-          </ButtonSeleccio>
-        </div>
-        <div v-else class="mb-4">
-          <label for="clusterRoute" class="block text-sm font-medium text-gray-700">{{ t('route')
-            }}</label>
-          <span id="clusterRoute" name="clusterRoute"
-            class="block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm flex items-center justify-between group pr-7">
-            <span class="text-gray-700">
-              {{ selected_route_token }}
-            </span>
-            <button @click="openRegion('route')"
-              class="flex items-center opacity-0 group-hover:opacity-100 focus:outline-none transition-opacity duration-200 ease-in-out">
-              <Icon name="fa6-solid:pencil" class="text-slate-500 mr-1" />
-            </button>
-          </span>
-        </div>
-      </div>
-
       <div class="mb-2 col-span-2">
         <div class="field">
           <label for="connection" class="block text-sm font-medium text-slate-500 mb-2">
@@ -1625,7 +1582,6 @@ watch(() => showDefaultValues.value, (newVal) => {
       </button>
     </div>
     <div class="px-10">
-      <AddRoute v-if="editingRoute" :selected_items="[]" @item-clicked="onRouteSelected" />
       <MoleculesAddConnections v-if="editingConnection" :selected_items="[selected_connection]" @item-clicked="connectionClicked" :multiple="false" />
       <MoleculesSupplyPointOptions v-if="editingOptions" :nozzle="selected_nozzle" @save="changeSupplyOptions" />
 

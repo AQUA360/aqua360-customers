@@ -153,6 +153,19 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   };
 
+  // Tots els punts d'una bateria (paginant), amb el format de la llista
+  const getByCluster = async (clusterId) => {
+    let nextUrl = `${apiHost}${entity}list/?cluster=${clusterId}`;
+    let allResults = [];
+    while (nextUrl) {
+      const response = await $apiManager.fetch(nextUrl, 'GET');
+      if (!response?.results) throw new Error('Error estructura `results` no trobat');
+      allResults = allResults.concat(response.results);
+      nextUrl = response.next;
+    }
+    return { results: allResults };
+  };
+
   const getByStreet = async (data) => {
     let apiUrl = `${apiHost}${entity}get-by-street`;
 
@@ -412,6 +425,7 @@ export default defineNuxtPlugin(nuxtApp => {
     getByProperty,
     getDetail,
     getSupplyPointsByClusterId,
+    getByCluster,
     save,
     patch,
     activate,

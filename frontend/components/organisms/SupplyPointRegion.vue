@@ -20,6 +20,7 @@ import ClusterRegion from '~/components/organisms/ClusterRegion.vue';
 import ConnectionRegion from '~/components/organisms/ConnectionRegion.vue';
 import ContractRegion from '~/components/organisms/ContractRegion.vue';
 import RouteRegion from '~/components/organisms/RouteRegion.vue';
+import RoutePositionRegion from '~/components/organisms/RoutePositionRegion.vue';
 import SupplyPointRemoval from '~/components/organisms/SupplyPointRemoval.vue';
 import PropertyRegion from '~/components/organisms/PropertyRegion.vue';
 import AddProperties from '../molecules/AddProperties.vue';
@@ -624,6 +625,7 @@ const showMap = () => {
           :isSubRegion="true" />
         <ClusterRegion v-if="showRegionDetailComponent === 'ClusterRegion'" :id="regionDetailId" :isSubRegion="true" />
         <RouteRegion v-if="showRegionDetailComponent === 'RouteRegion'" :id="regionDetailId" :isSubRegion="true" />
+        <RoutePositionRegion v-if="showRegionDetailComponent === 'RoutePositionRegion'" :id="regionDetailId" :isSubRegion="true" />
 
         <MeterRegion v-if="showRegionDetailComponent === 'MeterRegion'" :id="regionDetailId" :isSubRegion="true" />
         <AddMeters v-if="showRegionDetailComponent === 'AddMeters'" :selected_items="[data.meter]"

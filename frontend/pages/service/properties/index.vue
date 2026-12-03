@@ -137,7 +137,6 @@ const exportColumns = computed(() => [
   { header: t('common.cadastral'), value: (row) => row.cadastral, key: 'cadastral' },
   { header: t('common.short_supply_points'), value: (row) => row.total_supply_points, key: 'total_supply_points' },
   { header: t('route'), value: (row) => row.route?.name },
-  { header: t('service_block.route_position'), value: (row) => row.route_position_token, key: 'route_position' },
 ]);
 
 const exportProperties = (columns) => $PropertyApiService.exportData(searchInput.value, sortBy.value, sortDesc.value, false, searchByAddress.value, columns);
@@ -214,7 +213,6 @@ const tableColumns = computed(() => [
   { key: 'cadastral', label: t('common.cadastral'), sortKey: 'cadastral', width: 150, min: 100, priority: 2 },
   { key: 'total_supply_points', label: t('common.short_supply_points'), width: 130, min: 80, priority: 3 },
   { key: 'route', label: t('route'), width: 130, min: 90, priority: 3 },
-  { key: 'route_position', label: t('service_block.route_position'), width: 130, min: 90, priority: 3 },
 ]);
 </script>
 
@@ -295,10 +293,6 @@ const tableColumns = computed(() => [
 
       <template #cell-route="{ item }">
         <span class="truncate" :title="item.route?.name">{{ item.route?.name }}</span>
-      </template>
-
-      <template #cell-route_position="{ item }">
-        <span class="truncate" :title="item.route_position_token">{{ item.route_position_token }}</span>
       </template>
     </DataTable>
     <div id="list__footer">

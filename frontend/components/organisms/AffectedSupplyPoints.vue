@@ -11,6 +11,7 @@ import ClusterRegion from '~/components/organisms/ClusterRegion.vue';
 import ConnectionRegion from '~/components/organisms/ConnectionRegion.vue';
 import ContractRegion from '~/components/organisms/ContractRegion.vue';
 import RouteRegion from '~/components/organisms/RouteRegion.vue';
+import RoutePositionRegion from '~/components/organisms/RoutePositionRegion.vue';
 import SupplyPointRemoval from '~/components/organisms/SupplyPointRemoval.vue';
 
 // Lazy-load SupplyPointDetail to improve performance
@@ -45,9 +46,10 @@ const showSubRegion = () => {
   emit('show-subregion', true);
 };
 
-const showDetail = (res) => {
-  showRegionDetailComponent.value = res.component;
-  regionDetailId.value = res.id;
+// SupplyPointDetail emet (component, id)
+const showDetail = (component, id) => {
+  showRegionDetailComponent.value = component;
+  regionDetailId.value = id;
   showSubRegion();
 };
 
@@ -111,6 +113,7 @@ watch(() => props.supply_points, (newValue) => {
           :isSubRegion="true" />
         <ClusterRegion v-if="showRegionDetailComponent === 'ClusterRegion'" :id="regionDetailId" :isSubRegion="true" />
         <RouteRegion v-if="showRegionDetailComponent === 'RouteRegion'" :id="regionDetailId" :isSubRegion="true" />
+        <RoutePositionRegion v-if="showRegionDetailComponent === 'RoutePositionRegion'" :id="regionDetailId" :isSubRegion="true" />
         <MeterRegion v-if="showRegionDetailComponent === 'MeterRegion'" :id="regionDetailId" :isSubRegion="true" />
         <ConnectionRegion v-if="showRegionDetailComponent === 'ConnectionRegion'" :id="regionDetailId"
           :isSubRegion="true" />

@@ -14,6 +14,7 @@ import SupplyPointDetail from '~/components/molecules/SupplyPointDetail.vue';
 import ClusterRegion from '~/components/organisms/ClusterRegion.vue';
 import MeterRegion from '~/components/organisms/MeterRegion.vue';
 import RouteRegion from '~/components/organisms/RouteRegion.vue';
+import RoutePositionRegion from '~/components/organisms/RoutePositionRegion.vue';
 import ConnectionRegion from '~/components/organisms/ConnectionRegion.vue';
 import ContractRegion from '../organisms/ContractRegion.vue';
 import FieldDetail from '../atoms/FieldDetail.vue';
@@ -686,6 +687,7 @@ const showDetail = async function (component, id) {
           @show-subregion="handleSubRegionEvent" />
         <RouteRegion v-if="showRegionDetailComponent === 'RouteRegion'" :id="regionDetailId"
           @show-subregion="handleSubRegionEvent" />
+        <RoutePositionRegion v-if="showRegionDetailComponent === 'RoutePositionRegion'" :id="regionDetailId" :isSubRegion="true" />
         <MeterRegion v-if="showRegionDetailComponent === 'MeterRegion'" :id="regionDetailId"
           @show-subregion="handleSubRegionEvent" />
         <ConnectionRegion v-if="showRegionDetailComponent === 'ConnectionRegion'" :id="regionDetailId"

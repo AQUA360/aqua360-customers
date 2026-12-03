@@ -2,13 +2,45 @@ from rest_framework import serializers
 from django_filters import rest_framework as filters
 from coredata.models import City, PostalCode, Street, StreetNumber, StreetNumberType, StreetType
 from coredata.serializers import StreetSerializer, StreetNumberSerializer, PostalCodeSerializer, CitySerializer
-from ..models import ( Property, Route, RoutePosition )
-from .route_serializer import RoutePositionSerializer
-from ..utils.property_route_service import auto_assign_route_to_property, sync_property_tokens_with_route_position
+from ..models import ( Property, Route )
+from ..utils.property_route_service import auto_assign_route_to_property
+from ..utils.route_bulk_service import assign_supply_points
 from coredata.utils.name_utils import generate_token, check_token_exists
 
+def property_routes(prop):
+    """Posicions de ruta dels punts de la finca (la ruta és dels punts)."""
+    supply_points = (
+        prop.supply_points.filter(route_position__isnull=False)
+        .select_related('route_position__route').order_by('route_position__route__token', 'route_position__position', 'id')
+    )
+    positions = {}
+    for sp in supply_points:
+        rp = sp.route_position
+        if rp.id not in positions:
+            route = rp.route if rp.route_id else None
+            positions[rp.id] = {
+                'route_id': route.id if route else None,
+                'route_token': route.token if route else None,
+                'route_name': route.name if route else None,
+                'position_id': rp.id,
+                'position': rp.position,
+                'position_token': rp.token,
+                'supply_points': [],
+            }
+        positions[rp.id]['supply_points'].append({'id': sp.id, 'token': sp.token})
+    return list(positions.values())
+
+
+def _assign_property_route(prop, route_id):
+    """Amb una ruta indicada, tots els punts de la finca van a una posició
+    nova al final de la ruta."""
+    route = Route.objects.get(id=route_id)
+    supply_points = list(prop.supply_points.all())
+    if supply_points:
+        assign_supply_points(supply_points, route=route, address_source=prop, name=str(prop))
+
+
 class PropertySerializer(serializers.ModelSerializer):
-    route_position = RoutePositionSerializer(required=False, allow_null=True)
     address_street = StreetSerializer(required=False, allow_null=True)
     address_street_number = StreetNumberSerializer(required=False, allow_null=True)
     address_postal_code = PostalCodeSerializer(required=False, allow_null=True)
@@ -33,10 +65,11 @@ class PropertySerializer(serializers.ModelSerializer):
 
 
     supply_points = serializers.SerializerMethodField()
-    supply_points_other_routes = serializers.SerializerMethodField()
+    routes = serializers.SerializerMethodField()
     class Meta:
         model = Property
-        fields = '__all__'
+        # route_position: còpia històrica, la ruta és dels punts.
+        exclude = ('route_position',)
 
     def validate_address_city(self, value):
         if value is None:
@@ -130,23 +163,10 @@ class PropertySerializer(serializers.ModelSerializer):
             **validated_data
         )
 
+        # Una finca nova encara no té punts: la ruta es posa als punts quan
+        # s'hi afegeixen.
         if route_id:
-            route = Route.objects.get(id=route_id)
-            route_position = RoutePosition.objects.create(
-                position=0,
-                route=route,
-                token=route.token + '/' + str(street) + '-' + str(street_number) + '-' + (str(postal_code.code) if postal_code else ''),
-                address_street=street,
-                address_street_number=street_number,
-                address_city=city,
-                address_postal_code=postal_code,
-            )
-            property.route_position = route_position
-            property.save()
-            sync_property_tokens_with_route_position(route_position)
-        else:
-            auto_assign_route_to_property(property)
-            property.save()
+            _assign_property_route(property, route_id)
 
         return property
 
@@ -222,23 +242,11 @@ class PropertySerializer(serializers.ModelSerializer):
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         
+        instance.save()
         if route_id:
-            route = Route.objects.get(id=route_id)
-            route_position = RoutePosition.objects.create(
-                position=0,
-                route=route,
-                token=route.token + '/' + str(instance.address_street) + '-' + str(instance.address_street_number) + '-' + (str(instance.address_postal_code.code) if instance.address_postal_code else ''),
-                address_street=instance.address_street,
-                address_street_number=instance.address_street_number,
-                address_city=instance.address_city,
-                address_postal_code=instance.address_postal_code,
-            )
-            instance.route_position = route_position
-            instance.save()
-            sync_property_tokens_with_route_position(route_position)
+            _assign_property_route(instance, route_id)
         else:
             auto_assign_route_to_property(instance)
-            instance.save()
 
         return instance
 
@@ -246,33 +254,8 @@ class PropertySerializer(serializers.ModelSerializer):
         representation = super().to_representation(instance)
         representation['address'] = str(instance.address_street) + ' ' + str(instance.address_street_number)
         return representation
-    def get_route_position(self, obj):
-        # Inclou només els camps essencials per trencar la recursivitat
-        if obj.route_position:
-            return {
-                'id': obj.route_position.id,
-                'token': obj.route_position.token,
-                'position': obj.route_position.position,
-                'zone': obj.route_position.zone,
-                'notebook': obj.route_position.notebook,
-                'route': obj.route_position.route
-            }
-        return None
-    def get_supply_points_other_routes(self, obj):
-        # Punts de la finca amb posició de ruta pròpia diferent de la de la finca
-        supply_points = obj.supply_points.filter(route_position__isnull=False)
-        if obj.route_position_id:
-            supply_points = supply_points.exclude(route_position_id=obj.route_position_id)
-        supply_points = supply_points.select_related('route_position__route').order_by('id')
-        return [
-            {
-                'id': sp.id,
-                'token': sp.token,
-                'route_token': sp.route_position.route.token if sp.route_position.route_id else None,
-                'position_token': sp.route_position.token,
-            }
-            for sp in supply_points
-        ]
+    def get_routes(self, obj):
+        return property_routes(obj)
 
     def get_supply_points(self, obj):
         from .supply_point_serializer import SupplyPointListSerializer  # Local import to avoid circular import
@@ -280,11 +263,10 @@ class PropertySerializer(serializers.ModelSerializer):
         return SupplyPointListSerializer(supply_points, many=True).data
 
 class PropertyListSerializer(serializers.ModelSerializer):
+    """Ruta: la del primer punt de la finca que en té (la ruta és dels punts)."""
     city = serializers.CharField(source='address_city.name', read_only=True)
-    route_position_token = serializers.CharField(source='route_position.token', read_only=True)
     total_supply_points = serializers.SerializerMethodField()
     route = serializers.SerializerMethodField()
-    route_position = serializers.IntegerField(source='route_position.position', read_only=True)
     
     class Meta:
         model = Property
@@ -295,19 +277,24 @@ class PropertyListSerializer(serializers.ModelSerializer):
             'created_at',
             'city',
             'cadastral',
-            'route_position_token',
             'total_supply_points',
             'route',
-            'route_position'
         ]
     def get_total_supply_points(self, obj):
         return obj.supply_points.count()
+    def _routes(self, obj):
+        cache = self.context.setdefault('_property_routes', {})
+        if obj.id not in cache:
+            cache[obj.id] = property_routes(obj)
+        return cache[obj.id]
+
     def get_route(self, obj):
-        if obj.route_position and obj.route_position.route:
+        routes = self._routes(obj)
+        if routes and routes[0]['route_id']:
             return {
-                'id': obj.route_position.route.id,
-                'name': obj.route_position.route.name,
-                'token': obj.route_position.route.token
+                'id': routes[0]['route_id'],
+                'name': routes[0]['route_name'],
+                'token': routes[0]['route_token'],
             }
         return None
     def to_representation(self, instance):

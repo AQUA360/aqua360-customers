@@ -16,6 +16,7 @@ from billing.serializers.reading_batch_serializer import ReadingBatchSaveSeriali
 from billing.permissions import ReadingPermission
 from billing.tasks import export_reading_batch_task
 from billing.utils.reading_batch_service import get_missing_supply_points_queryset
+from billing.utils.reading_batch_progress_service import reading_batch_positions_progress
 from service.models import Meter, Route
 
 
@@ -134,6 +135,12 @@ class ReadingBatchViewSet(viewsets.ModelViewSet):
           },
           status=status.HTTP_201_CREATED,
       )
+
+  @action(detail=True, methods=['get'], url_path='positions-progress')
+  def positions_progress(self, request, pk=None):
+    """Posicions de les rutes del lot amb coordenades i estat de lectura
+    (llegida, a mitges o pendent), per al mapa de progrés del lot."""
+    return Response(reading_batch_positions_progress(self.get_object()))
 
   @action(detail=True, methods=['get'], url_path='download')
   def download(self, request, pk=None):

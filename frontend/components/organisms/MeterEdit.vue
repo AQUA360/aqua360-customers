@@ -51,14 +51,11 @@ const latitude = ref(null);
 const longitude = ref(null);
 const meter_status = ref(null);
 
-const address_data = ref({});
-const shown_address_data = ref({});
 
 const showRegion = ref(false);
 const isSubRegionOpen = ref(false);
 const editingSupplyPoints = ref(false);
 const editingMeters = ref(false);
-const editingAddress = ref(false);
 
 const meter_calibers = ref([])
 const meter_statuses = ref([])
@@ -105,56 +102,9 @@ const getData = async () => {
 
   if (props.supply_point != null && props.supply_point.id > 0) {
     selected_supply_points.value = [props.supply_point];
-    if (props.supply_point.address_id) {
-      try {
-     const response = await $AddressApiService.getDetail(props.supply_point.address_id);
-      if (response) {
-        assignExistingAddress(response);
-      }
-    } catch (error) {
-      console.error('Error carregant adreça del comptador:', error);
-    }
-   }
   }
 
   loading.value = false;
-}
-
-const assignExistingAddress = (address) => {
-  let extra_address_data = []
-  if (address?.stair) {
-    extra_address_data.push(address.stair)
-  }
-  if (address?.door) {
-    extra_address_data.push(address.door)
-  }
-  if (address?.floor) {
-    extra_address_data.push(address.floor)
-  }
-  const extra_address_data_string = extra_address_data.join(', ');
-  address_data.value = {
-    cp: (() => {
-      const match = address?.postal_code && address?.city
-      ? address.city.postal_codes.find(pc => pc.code == address.postal_code)
-      : null;
-      return match ? { code: match.id, label: address.postal_code } : null;
-    })(),
-    city: address?.city ? { code: address.city.id, label: address.city.name } : null,
-    streetId: address?.street?.id || null,
-    street_name: address?.street?.name || null,
-    streetNumberType: address?.street_number?.number_type?.type || null,
-    street_type: address?.street?.type ? { code: address.street.type.id, label: address.street.type.abbreviation } : null,
-    streetNumberTypeRadio: address?.street_number?.number_type?.type || null,
-    streetNumberType: address?.street_number?.number_type?.type || null,
-    streetNumberNumber: address?.street_number?.number || null,
-    streetNumberEnd: address?.street_number?.number_end || null,
-    streetNumberSuffix: address?.street_number?.number_suffix || null,
-    streetNumberEndSuffix: address?.street_number?.number_end_suffix || null,
-    streetNumberId: address?.street_number?.id || null,
-    extra_address_data: extra_address_data_string || null,
-  }
-  //shown_address_data.value = { ...address_data.value };
-  updateShownAddress();
 }
 
 const getMeterManufacturers = async () => {
@@ -334,49 +284,6 @@ const updateSelected = (e) => {
   }
 }
 
-const handleUpdateAddressData = (updatedValue) => {
-  address_data.value = updatedValue;
-  updateShownAddress()
-  if (updatedValue.closeTab)
-    closeAllRegions();
-};
-const deleteAddress = () => {
-  address_data.value = {};
-};
-
-const updateShownAddress = () => {
-  shown_address_data.value = {
-    address_street: {
-      type_abbreviation: address_data.value?.street_type?.label,
-      type_name: address_data.value?.street_type?.label,
-      type: {
-        abbreviation: address_data.value?.street_type?.label,
-        name: address_data.value?.street_type?.label
-      },
-      name: address_data.value?.street_name,
-      name_2: null
-    },
-
-    address_street_number: {
-      number_type: {
-        type: address_data.value?.streetNumberType,
-      },
-      number: address_data.value?.streetNumberNumber || null,
-      number_end: address_data.value?.streetNumberEnd || null,
-      number_suffix: address_data.value?.streetNumberSuffix || null,
-      number_end_suffix: address_data.value?.streetNumberEndSuffix || null
-    },
-    address_city: {
-      name: address_data.value?.city?.label || null,
-    },
-    address_postal_code: {
-      code: address_data.value?.cp?.label || null
-    },
-    extra_address_data: address_data.value?.extra_address_data || null,
-  }
-
-};
-
 const save = async () => {
   attemptedSave.value = true;
 
@@ -434,24 +341,10 @@ const save = async () => {
       installation_at: installation_at.value,
       caliber: meter_caliber.value?.code || null,
       status: meter_status.value?.code || null,
-      address_street: address_data.value?.street_type ? {
-        type: {
-          abbreviation: address_data.value?.street_type?.label || null
-        },
-        type_abbreviation: address_data.value?.street_type?.label || null,
-        name: address_data.value?.street_name
-      } : null,
-      address_street_number: address_data.value?.streetNumberType ? {
-        number_type: {
-          type: address_data.value?.streetNumberType,
-
-        },
-        number_type_type: address_data.value?.streetNumberType,
-      } : null,
+      // L'adreça del comptador ja no s'edita (és la del punt de subministrament):
+      // no s'envia, i el backend conserva la que hi hagi.
       latitude: latitude.value,
-      longitude: longitude.value,
-      address_city: address_data.value?.city?.code || null,
-      address_postal_code: address_data.value?.cp?.code || null
+      longitude: longitude.value
     };
 
     let mySupplyPoints = [];
@@ -475,26 +368,6 @@ const save = async () => {
       selected_child_meters.value.forEach(cm => {
         mySubMeters.push(cm.id);
       });
-    }
-
-    // Tots els camps del número s'envien sempre que no sigui S/N (també si només hi ha sufix),
-    // perquè el backend no els deixi buits ni conservi valors d'abans
-    if (selectedOptions.address_street_number && address_data.value.streetNumberType != 'SN') {
-      selectedOptions.address_street_number.number = address_data.value?.streetNumberNumber ?? null;
-      selectedOptions.address_street_number.number_end = address_data.value?.streetNumberEnd ?? null;
-      selectedOptions.address_street_number.number_suffix = address_data.value?.streetNumberSuffix || null;
-      selectedOptions.address_street_number.number_end_suffix = address_data.value?.streetNumberEndSuffix || null;
-    }
-
-    // Només es reaprofita el número si no s'ha canviat (AddPartialAddress el retorna buit quan
-    // canvia el carrer o el número): pot ser compartit amb l'adreça d'un punt de subministrament,
-    // i editar-lo canviaria també el punt. Sense id, el backend en crea un de nou per al comptador.
-    if (selectedOptions.address_street_number && address_data.value.streetNumberId) {
-      selectedOptions.address_street_number.street_number_id = address_data.value.streetNumberId;
-    }
-
-    if (address_data.value.streetId && address_data.value?.street_type) {
-      selectedOptions.address_street.street_id = address_data.value?.streetId;
     }
 
     let meter = null;
@@ -602,33 +475,6 @@ const setValues = async () => {
     is_general.value = true;
   }
 
-  if (props.meter.address_street?.id) {
-    address_data.value = { streetId: props.meter.address_street.id };
-  }
-
-  if (props.meter.address_street) {
-    address_data.value = {
-      streetId: props.meter.address_street.id,
-      street_name: props.meter.address_street.name,
-      streetNumberType: props.meter.address_street_number?.number_type?.type || null,
-      streetNumberId: props.meter.address_street_number?.id || null,
-      streetNumberNumber: props.meter.address_street_number?.number ?? null,
-      streetNumberEnd: props.meter.address_street_number?.number_end ?? null,
-      streetNumberSuffix: props.meter.address_street_number?.number_suffix ?? null,
-      streetNumberEndSuffix: props.meter.address_street_number?.number_end_suffix ?? null,
-      street_type: { code: props.meter.address_street.type.id, label: props.meter.address_street.type.abbreviation }
-    };
-  }
-
-  // Sense això, en desar s'enviaven el municipi i el codi postal a null i es perdien
-  if (props.meter.address_city) {
-    address_data.value.city = { code: props.meter.address_city.id, label: props.meter.address_city.name };
-  }
-  if (props.meter.address_postal_code) {
-    address_data.value.cp = { code: props.meter.address_postal_code.id, label: props.meter.address_postal_code.code };
-  }
-
-  shown_address_data.value = { ...props.meter }
 
 }
 
@@ -677,31 +523,8 @@ const getStatusForBadge = (item) => ({
   color: item?.status_color ?? item?.status?.color ?? ''
 });
 
-/** Un número que no és S/N però no té número ni sufix es mostraria buit, com si fos S/N */
-const isStreetNumberMissing = () => {
-  const type = address_data.value?.streetNumberType;
-  if (!type || type == 'SN') return false;
-  const number = address_data.value?.streetNumberNumber;
-  return (number == null || number === '') && !address_data.value?.streetNumberSuffix;
-}
-
-const hasAddress = () => {
-  return !!(address_data.value?.streetId || address_data.value?.street_name || address_data.value?.street_type);
-}
-
-/** L'adreça és opcional, però si se n'indica una ha de tenir carrer i tipus de via */
-const isAddressIncomplete = () => {
-  if (!hasAddress()) return false;
-  return address_data.value?.street_name == '' || address_data.value?.street_name == null || address_data.value?.street_type == null;
-}
-
 const isValid = () => {
   if (code.value == '' || code.value == null) return false;
-  if (isAddressIncomplete()) return false;
-  if (isStreetNumberMissing()) {
-    toast.error(t('address_block.error_required_street_number'));
-    return false;
-  }
   if (meter_status.value == null) return false;
   if (meter_caliber.value == null) return false;
   return true;
@@ -715,9 +538,6 @@ const openRegion = (region) => {
   }
   else if (region == 'meters') {
     editingMeters.value = true;
-  }
-  else if (region == 'address') {
-    editingAddress.value = true;
   }
   showRegion.value = true;
 };
@@ -734,7 +554,6 @@ const closeAllRegions = () => {
   // tanquem tots els components
   editingSupplyPoints.value = false;
   editingMeters.value = false;
-  editingAddress.value = false;
   // tanquem region
   showRegion.value = false;
 };
@@ -966,21 +785,17 @@ onMounted(() => {
           </div>
           <div :class="{ 'mt-1': selected_child_meters.length == 0 }" class="text-gray-900 divide-y rounded shadow">
             <div v-if="selected_child_meters.length > 0"
-              class="group grid grid-cols-3 divide-x text-sm text-center leading-4 ">
+              class="group grid grid-cols-2 divide-x text-sm text-center leading-4 ">
               <span class="p-1 text-slate-400">
                 {{ t('common.code') }}
-              </span>
-              <span class="p-1 text-slate-400">
-                {{ t('service_block.placement') }}
               </span>
               <span class="p-1 text-slate-400">
                 {{ t('common.status') }}
               </span>
             </div>
             <div v-for="item in selected_child_meters"
-              class="group grid grid-cols-3 divide-x text-sm text-center leading-4 ">
+              class="group grid grid-cols-2 divide-x text-sm text-center leading-4 ">
               <div class="p-2 text-slate-800">{{ item.code }}</div>
-              <div class="p-2 text-slate-800">{{ formatStreetDisplay(item.address_street) }}</div>
               <div class="p-2 text-slate-800 relative">
                 <AtomsColorBadge :value="getStatusForBadge(item).value" :color="getStatusForBadge(item).color" />
                 <button
@@ -999,32 +814,6 @@ onMounted(() => {
           </div>
         </div>
         <hr class="mb-2 col-span-3" />
-
-        <div class="mb-2">
-          <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('service_block.meter_location') }}</label>
-          <div v-if="address_data.streetId == null" class="footering text-gray-900 rounded shadow">
-            <button @click="openRegion('address')"
-              :class="{ 'invalid': attemptedSave && isAddressIncomplete() }"
-              class="display-block block w-full px-1 py-1 text-base text-slate-400 border-b hover:bg-slate-200 text-left active:bg-slate-300">
-              <Icon name="fa6-solid:plus" class="text-slate-400" /> {{ $t('common.assign') }} {{
-                $t('address_block.address') }}
-            </button>
-          </div>
-          <div v-else class="relative group footering text-slate-500 rounded shadow p-2"
-            :class="{ 'invalid': attemptedSave && isStreetNumberMissing() }">
-            {{ $AddressHelper.getAddressString(shown_address_data) }}
-            <button
-              class="absolute cursor-pointer shadow-sm border text-sm w-6 h-6 bg-white right-8 top-1 rounded-md text-slate-600 hover:text-blue-700 opacity-0 transition-all duration-300 focus:border-none focus:outline-none group-hover:opacity-100"
-              @click="openRegion('address')">
-              <Icon name="fa6-solid:pencil" />
-            </button>
-            <button
-              class="absolute cursor-pointer shadow-sm border text-sm w-6 h-6 bg-white right-1 top-1 rounded-md text-slate-600 hover:text-red-700 opacity-0 transition-all duration-300 focus:border-none focus:outline-none group-hover:opacity-100"
-              @click="deleteAddress()">
-              <Icon name="fa6-solid:trash" />
-            </button>
-          </div>
-        </div>
 
         <div>
           <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('common.latitude') }}</label>
@@ -1069,8 +858,6 @@ onMounted(() => {
           :multiple="is_general && selected_child_meters.length == 0" />
         <MoleculesAddMeters :exclude="props.meter?.id" v-if="is_general && editingMeters" @item-clicked="meterClicked"
           :multiple="true" :selected_items="selected_child_meters" />
-        <MoleculesAddPartialAddress v-if="editingAddress" :attempted_save="attemptedSave" :cols=3 :cols_street_number=3
-          class="col-span-3" :data="props.meter" @valueChanged="handleUpdateAddressData" :is_form="true" />
       </div>
     </div>
   </div>

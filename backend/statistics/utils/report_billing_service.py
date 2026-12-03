@@ -2961,7 +2961,7 @@ def generate_billing_detailed_consumption_summary(request, black_fill=None, whit
             'contract__supply_point_default__placement',
             'contract__supply_point_default__cluster_nozzle__cluster',
             'contract__supply_point_default__route_position__route',
-            'contract__supply_point_default__property__route_position__route',
+            'contract__supply_point_default__route_position__route',
             'contract__use_type',
             'contract_termination__contract',
             'contract_request',

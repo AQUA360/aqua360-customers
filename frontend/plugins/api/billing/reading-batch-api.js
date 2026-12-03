@@ -360,6 +360,12 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  // Posicions de les rutes del lot amb coordenades i estat de lectura (mapa de progrés)
+  const getPositionsProgress = async (id) => {
+    const apiUrl = `${apiHost}${entity}${id}/positions-progress/`;
+    return await $apiManager.fetch(apiUrl, 'GET');
+  };
+
   const exportSupplyPointsCsv = async (batchId) => {
     const apiUrl = `${apiHost}/billing/reading/by-batch/supply-points/csv-export/?batch=${batchId}`;
     try {
@@ -414,6 +420,7 @@ export default defineNuxtPlugin(nuxtApp => {
     getPermissions,
     exportCsv,
     exportSupplyPointsCsv,
+    getPositionsProgress,
     downloadBatch,
     updateForceManual,
     exportData

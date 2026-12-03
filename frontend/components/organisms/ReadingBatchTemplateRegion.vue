@@ -8,6 +8,7 @@ import OptionsDropdown from '~/components/molecules/OptionsDropdown.vue';
 import DropdownOption from '~/components/atoms/DropdownOption.vue';
 import InvoicePaymentDetail from '../molecules/InvoicePaymentDetail.vue';
 import FieldDetail from '../atoms/FieldDetail.vue'
+import RoutesMap from '~/components/molecules/RoutesMap.vue';
 import { checkPermission } from '~/middleware/permission';
 
 const { t } = useI18n();
@@ -108,6 +109,11 @@ const editTemplate = function (id) {
               </div>
             </div>
           </FieldDetail>
+        </div>
+        <!-- Totes les rutes de la plantilla al mapa, una línia de color per ruta -->
+        <div v-if="data.routes?.length" role="row" class="mt-3">
+          <p class="mb-2 text-slate-600">{{ $t('service_block.routes_map') }}</p>
+          <RoutesMap :routes="data.routes" />
         </div>
         <!-- <AtomsTabs class="py-2">
           <li class="me-2 ">

@@ -19,7 +19,8 @@ from fraud.models import Fraud
 from service.utils.supply_point_service import supply_point_change_address, supply_point_change_connection, supply_point_change_meter, supply_point_change_property
 from service.utils.supply_cut_service import is_temporary_cause as supply_cut_is_temporary
 from service.utils.supply_cut_service import planned_cut_is_stale
-from service.utils.property_route_service import auto_assign_route_to_property
+from service.utils.property_route_service import auto_assign_route_to_supply_point
+from service.utils.route_bulk_service import shared_route_position
 from service.utils.route_scope import effective_route_position, serialize_effective_route
 from ..models import ( Cluster, ClusterNozzleStatus, ClusterNozzleType, Route, RoutePosition, SupplyPointObservation, SupplyPoint, SupplyPointPlacement, SupplyPointType, SupplyPointStatus, SupplyPointSource, SupplyPointSupplyType, ClusterNozzle, Connection, Meter, Property )
 from .value_objects_serializer import SupplyPointPlacementSerializer, SupplyPointTypeSerializer, SupplyPointStatusSerializer, SupplyPointSourceSerializer, SupplyPointSupplyTypeSerializer, MeterStatusSerializer
@@ -100,7 +101,7 @@ class SupplyPointListSerializer(serializers.ModelSerializer):
     status_token = serializers.CharField(source='status.token', read_only=True)
     status_name = serializers.CharField(source='status.name', read_only=True)
     status_color = serializers.CharField(source='status.color', read_only=True)
-    property_route_position_token = serializers.SerializerMethodField()
+    route_position_token = serializers.SerializerMethodField()
     meter_code = serializers.CharField(source='meter.code', read_only=True)
     cluster_nozzle_token = serializers.CharField(source='cluster_nozzle.token', read_only=True)
     connection_token = serializers.CharField(source='connection.token', read_only=True)
@@ -122,8 +123,7 @@ class SupplyPointListSerializer(serializers.ModelSerializer):
     property_token = serializers.CharField(source='property.token', read_only=True)
     property_name = serializers.CharField(source='property.name', read_only=True)
 
-    def get_property_route_position_token(self, obj):
-        # Ruta efectiva: la pròpia del punt o, si no en té, la de la finca.
+    def get_route_position_token(self, obj):
         route_position = effective_route_position(obj)
         return route_position.token if route_position else None
 
@@ -143,7 +143,7 @@ class SupplyPointListSerializer(serializers.ModelSerializer):
             'status_token',
             'status_name',
             'status_color',
-            'property_route_position_token',
+            'route_position_token',
             'meter_code',
             'meter_id',
             'cluster_nozzle_token',
@@ -674,7 +674,6 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                 token = prop_token,
                 cadastral = property_cadastral,
                 name = (str(street) + ' ' + str(street_number) + ' ' + str(postal_code)).strip(),
-                route_position = route_position if route_position else None,
                 address_street = street,
                 address_street_number = street_number,
                 address_postal_code = resolved_postal_code,
@@ -683,13 +682,10 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                 longitude = None,
                 is_active = True
             )
-            if not route_position:
-                auto_assign_route_to_property(property)
-        elif route_position:
-            property.route_position = route_position
-            property.save()
-        else:
-            auto_assign_route_to_property(property)
+        # Sense ruta indicada, el punt nou va a la mateixa parada que els altres
+        # punts de la bateria o, si no, de la finca (si en tenen una de sola).
+        if route_position is None:
+            route_position = shared_route_position(cluster, property)
         nozzle = None
         if cluster:
             last_nozzle = ClusterNozzle.objects.filter(cluster=cluster).order_by('-col').first()
@@ -713,9 +709,12 @@ class SupplyPointSerializer(serializers.ModelSerializer):
             connection = connection,
             property = property,
             status = default_status,
-            cluster_nozzle = nozzle
+            cluster_nozzle = nozzle,
+            route_position = route_position,
         )
-            
+        if route_position is None:
+            auto_assign_route_to_supply_point(supply_point)
+
         return supply_point
     
     def update(self, instance, validated_data):
@@ -1326,3 +1325,4 @@ class SupplyPointSaveNozzleSerializer(serializers.ModelSerializer):
             )
         
         return address
+

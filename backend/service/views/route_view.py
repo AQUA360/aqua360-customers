@@ -7,7 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from django.http import HttpResponse
-from django.db.models.functions import Coalesce
+from django.db.models import F
 
 from auth.permissions import PermissionManager
 from service.models import Route
@@ -201,7 +201,7 @@ class RouteViewSet(viewsets.ModelViewSet):
                 queryset = queryset.order_by(ordering, 'id')
         else:
             queryset = queryset.annotate(
-                effective_position=Coalesce('route_position__position', 'property__route_position__position'),
+                effective_position=F('route_position__position'),
             ).order_by(
                 'effective_position',
                 'property__token',
