@@ -120,6 +120,18 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
 
+    /** Data for the quick reopen modal: points with their contract, price rates, payment types, order type. */
+    const getReopenOptions = async (id) => {
+      const apiUrl = `${apiHost}${entity}${id}/reopen-options/`;
+      return await $apiManager.fetch(apiUrl, 'GET');
+    }
+
+    /** Quick reopen: reconnection invoice, restore order and (optionally) removal from the cut, all or nothing. */
+    const reopen = async (id, payload) => {
+      const apiUrl = `${apiHost}${entity}${id}/reopen/`;
+      return await $apiManager.fetch(apiUrl, 'POST', JSON.stringify(payload), { 'Content-Type': 'application/json' });
+    }
+
     /** Activate a planned cut, forwarding vulnerability overrides and an optional observation. */
     const startCut = async (id, observation = null, overrides = {}) => {
       const apiUrl = `${apiHost}${entity}${id}/start-cut/`;
@@ -228,6 +240,8 @@ export default defineNuxtPlugin(nuxtApp => {
       getDetail,
       save,
       removeSupplyPoint,
+      getReopenOptions,
+      reopen,
       getCauses,
       getPermissions,
       startCut,
