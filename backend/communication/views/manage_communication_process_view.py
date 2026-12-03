@@ -50,6 +50,14 @@ def company_filter(filter_data, prefix=''):
         return Q()
     return Q(**{f'{prefix}company__id': company}) | Q(**{f'{prefix}company__isnull': True})
 
+def exploitation_filter(filter_data, prefix=''):
+    """Limita els contractes a l'explotació triada al pas 1 (o a l'explotació actual, si n'hi ha):
+    la del punt de subministrament per defecte del contracte, com fa el filtre de contractes."""
+    exploitation = filter_data.get('exploitation')
+    if not exploitation:
+        return Q()
+    return Q(**{f'{prefix}supply_point_default__connection__exploitation__id': exploitation})
+
 def get_person_full_name(person):
     
     if person.surname:
@@ -260,7 +268,18 @@ def filter_by_communication(filter_data, group_same):
     print("filters communication")
     print(filters)
     
+    exploitation = filter_data.get('exploitation')
+    if exploitation:
+        # Com el filtre de comunicacions: les que no tenen ni contracte ni factura no són de cap explotació.
+        filters &= (
+            Q(contracts__supply_point_default__connection__exploitation__id=exploitation) |
+            Q(invoices__exploitation__id=exploitation) |
+            Q(contracts__isnull=True, invoices__isnull=True)
+        )
+
     communications = Communication.objects.filter(filters)
+    if exploitation:
+        communications = communications.distinct()
     if filter_data.get('company'):
         communications = communications.exclude(
             contracts__in=Contract.objects.exclude(company_filter(filter_data))
@@ -331,6 +350,7 @@ def filter_by_contract(filter_data, group_same, excluded=None):
     
     filters &= Q(is_active=True)
     filters &= company_filter(filter_data)
+    filters &= exploitation_filter(filter_data)
     if len(contract_ids) > 0:
         filters &= Q(id__in=contract_ids)
     if len(use_types) > 0:
@@ -523,6 +543,7 @@ def filter_by_contract_request(filter_data, group_same):
     if len(clauses) > 0:
         filters &= Q(clauses__id__in=clauses)
     filters &= company_filter(filter_data)
+    filters &= exploitation_filter(filter_data)
     
     base_qs = Contract.objects.filter(filters).select_related(
         'holder', 
@@ -659,6 +680,8 @@ def filter_by_billing(filter_data, group_same):
     if len(companies) > 0:
         filters &= Q(company__id__in=companies)
     filters &= company_filter(filter_data, 'contract__')
+    if filter_data.get('exploitation'):
+        filters &= Q(exploitation__id=filter_data.get('exploitation'))
     if expire_start_date:
         filters &= Q(due_date__gte=expire_start_date)
     if expire_end_date:
@@ -847,6 +870,7 @@ def filter_by_address(filter_data, group_same):
         if len(contracts) > 0:
             filter_contract_data = {
                     'company': filter_data.get('company'),
+                    'exploitation': filter_data.get('exploitation'),
                     'message_types': message_types,
                     'contracts': [{'id': contract.id} for contract in contracts],
                     'person_type': ['holder', 'tenant', 'owner'],
@@ -982,6 +1006,7 @@ def filter_by_person(filter_data, group_same):
         if len(contracts) > 0:
             filter_contract_data = {
                     'company': filter_data.get('company'),
+                    'exploitation': filter_data.get('exploitation'),
                     'message_types': message_types,
                     'contracts': [{'id': contract.id} for contract in contracts],
                     'person_type': ['holder'],
@@ -1091,14 +1116,17 @@ def filter_by_supply_cut(filter_data, group_same, excluded=None):
         filters &= Q(exec_start__gte=exec_start)
     if exec_end:
         filters &= Q(exec_start__lte=exec_end)
+    if filter_data.get('exploitation'):
+        filters &= Q(supply_points__connection__exploitation__id=filter_data.get('exploitation'))
 
-    supply_cuts = SupplyCut.objects.filter(filters)
+    supply_cuts = SupplyCut.objects.filter(filters).distinct()
     cut_contracts = Contract.objects.filter(
         supply_points__supply_cuts__in=supply_cuts).distinct()
 
     if len(cut_contracts) > 0:
         filter_contract_data = {
             'company': filter_data.get('company'),
+            'exploitation': filter_data.get('exploitation'),
             'message_types': message_types,
             'contracts': [{'id': contract.id} for contract in cut_contracts],
             'person_type': ['holder', 'tenant', 'owner'],

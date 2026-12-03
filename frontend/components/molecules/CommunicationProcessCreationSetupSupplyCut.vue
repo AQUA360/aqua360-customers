@@ -19,6 +19,11 @@ const dateEnd = ref(null)
 const execStart = ref(null)
 const execEnd = ref(null)
 const selectedSupplyCuts = ref([])
+const exploitations = ref([])
+const selectedExploitation = ref(null)
+const loadingExploitations = ref(false)
+// Amb una explotació actual seleccionada, el filtre d'explotació hi queda fixat
+const currentExploitationId = ref(null)
 
 const loadingStatuses = ref(false)
 const loadingCauses = ref(false)
@@ -45,6 +50,7 @@ const fetchConfigData = async (service, entity, targetArray, loading) => {
 
 const loadSelectData = async () => {
   await fetchConfigData('service', 'supply-cut-status', statuses, loadingStatuses)
+  await fetchConfigData('service', 'exploitation', exploitations, loadingExploitations);
   try {
     causes.value = (await $SupplyCutApiService.getCauses()).map(item => ({
       label: item.name ? item.name : item.token,
@@ -76,6 +82,7 @@ const loadData = (cutData) => {
   if (cutData?.supply_cuts) selectedSupplyCuts.value = cutData.supply_cuts
   if (cutData?.statuses) selectedStatuses.value = statuses.value.filter(s => cutData.statuses.includes(s.code))
   if (cutData?.causes) selectedCauses.value = causes.value.filter(c => cutData.causes.includes(c.code))
+  if (cutData?.exploitation && !currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => e.code == cutData.exploitation) || null
   if (cutData?.date_start) dateStart.value = cutData.date_start
   if (cutData?.date_end) dateEnd.value = cutData.date_end
   if (cutData?.exec_start) execStart.value = cutData.exec_start
@@ -91,11 +98,14 @@ const emitChange = () => {
     date_end: dateEnd.value,
     exec_start: execStart.value,
     exec_end: execEnd.value,
+    exploitation: selectedExploitation.value ? selectedExploitation.value.code : null,
   })
 }
 
 onMounted(async () => {
   await loadSelectData()
+  currentExploitationId.value = localStorage.getItem('exploitation')
+  if (currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => String(e.code) === String(currentExploitationId.value)) || null
   loadData(props.supply_cut_data)
 })
 
@@ -105,7 +115,8 @@ watch([
   dateStart,
   dateEnd,
   execStart,
-  execEnd
+  execEnd,
+  selectedExploitation
 ], async () => {
   emitChange()
 }, { deep: true });
@@ -150,6 +161,18 @@ watch(() => props.supply_cut_data, async (newVal) => {
         <v-select multiple class="block w-full mr-1 custom-select" v-model="selectedCauses" :options="causes"
           :loading="loadingCauses" />
       </div>
+
+      <div>
+        <label class="flex items-center gap-2 text-sm font-medium text-slate-600 mb-2">
+          <span>{{ $t('exploitation') }}</span>
+          <abbr v-if="currentExploitationId" :title="$t('customer_service_block.exploitation_fixed_by_current')" class="flex items-center">
+            <Icon name="fa6-solid:circle-info" class="text-slate-500" />
+          </abbr>
+        </label>
+        <v-select class="block w-full mr-1 custom-select" v-model="selectedExploitation" :options="exploitations"
+          :loading="loadingExploitations" :disabled="!!currentExploitationId" />
+      </div>
+      <span></span>
 
       <SearchEntityInput :service="$SupplyCutApiService" @select="onSupplyCutSelected"
         :title="$t('search_block.search_supply_cut')" :result_value="'distinct_streets'" :methodName="'getData'" />

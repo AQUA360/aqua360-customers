@@ -14,6 +14,11 @@ const contract_filter_data = ref({})
 const selectedContractStatuses = ref([])
 const selectedPersonTypes = ref(['holder'])
 const selectedClauses = ref([])
+const exploitations = ref([])
+const selectedExploitation = ref(null)
+const loadingExploitations = ref(false)
+// Amb una explotació actual seleccionada, el filtre d'explotació hi queda fixat
+const currentExploitationId = ref(null)
 
 const selectedAddedContracts = ref([])
 const selectedPriceRates = ref([])
@@ -57,12 +62,14 @@ const loadSelectData = async () => {
   await fetchConfigData('pricing', 'price-rate', priceRates, loadingPriceRates);
   await fetchConfigData('contract', 'contract-request-status', contractStatuses, loadingContractStatuses);
   await fetchConfigData('contract', 'contract-clauses', clauses, loadingClauses);
+  await fetchConfigData('service', 'exploitation', exploitations, loadingExploitations);
 }
 
 const loadData = async (contractData) => {
   if (contractData?.price_rates) selectedPriceRates.value = priceRates.value.filter(c => contractData?.price_rates.includes(c.code))
   if (contractData?.contract_statuses) selectedContractStatuses.value = contractStatuses.value.filter(c => contractData?.contract_statuses.includes(c.code))
   if (contractData?.clauses) selectedClauses.value = clauses.value.filter(c => contractData?.clauses.includes(c.code))
+  if (contractData?.exploitation && !currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => e.code == contractData.exploitation) || null
   if (contractData?.contracts) {
     if (selectedPriceRates.value.length == 0 && selectedContractStatuses.value.length == 0 && selectedClauses.value.length == 0) {
       selectedAddedContracts.value = contractData?.contracts
@@ -93,6 +100,7 @@ const emitChange = () => {
     clauses: selectedClauses.value.map(c => c.code),
     person_type: selectedPersonTypes.value,
     contracts: selectedAddedContracts.value,
+    exploitation: selectedExploitation.value ? selectedExploitation.value.code : null,
   }
   emit('change', contract_filter_data.value)
 }
@@ -109,6 +117,8 @@ const onPersonTypeChange = async (event) => {
 
 onMounted(async () => {
   await loadSelectData()
+  currentExploitationId.value = localStorage.getItem('exploitation')
+  if (currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => String(e.code) === String(currentExploitationId.value)) || null
   await loadData(props.contract_data)
 })
 
@@ -116,6 +126,7 @@ watch([
   selectedPriceRates,
   selectedContractStatuses,
   selectedClauses,
+  selectedExploitation,
 ], async () => {
   if (selectedAddedContracts.value.length > 0) {
     if (
@@ -189,6 +200,17 @@ watch(props.contract_data, async (newVal) => {
         <label class="block text-sm font-medium text-slate-600 mb-2">{{ $t('contract_block.clauses') }}</label>
         <v-select multiple class="block w-full mr-1 custom-select" v-model="selectedClauses" :options="clauses"
           :loading="loadingClauses" />
+      </div>
+
+      <div>
+        <label class="flex items-center gap-2 text-sm font-medium text-slate-600 mb-2">
+          <span>{{ $t('exploitation') }}</span>
+          <abbr v-if="currentExploitationId" :title="$t('customer_service_block.exploitation_fixed_by_current')" class="flex items-center">
+            <Icon name="fa6-solid:circle-info" class="text-slate-500" />
+          </abbr>
+        </label>
+        <v-select class="block w-full mr-1 custom-select" v-model="selectedExploitation" :options="exploitations"
+          :loading="loadingExploitations" :disabled="!!currentExploitationId" />
       </div>
 
     </div>
