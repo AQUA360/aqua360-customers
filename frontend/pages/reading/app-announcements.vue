@@ -24,11 +24,18 @@ const pagination = ref({ page: 1, perPage: 50, total: 0, totalPages: 0, previous
 const KINDS = ['update', 'info', 'warning'];
 const KIND_COLORS = { update: 'blue', info: 'gray', warning: 'orange' };
 
+// Només s'aplica la resposta de la darrera càrrega (una d'anterior pot portar
+// dades d'abans d'un canvi d'estat ja confirmat)
+let loadId = 0;
+let loadingPage = null; // pàgina de la càrrega en curs (null si no n'hi ha cap)
 const getData = async (page = 1) => {
+  const id = ++loadId;
+  loadingPage = page;
   pending.value = true;
   error.value = null;
   try {
     const data = await $AppAnnouncementApiService.getAll(page);
+    if (id !== loadId) return;
     items.value = data.results || [];
     Object.assign(pagination.value, {
       page,
@@ -38,9 +45,12 @@ const getData = async (page = 1) => {
       next: data.next,
     });
   } catch (err) {
-    error.value = err;
+    if (id === loadId) error.value = err;
   } finally {
-    pending.value = false;
+    if (id === loadId) {
+      pending.value = false;
+      loadingPage = null;
+    }
   }
 };
 
@@ -117,6 +127,8 @@ const toggleActive = async (item) => {
     // La llista es pot haver recarregat mentrestant: s'actualitza l'element vigent
     const current = items.value.find((candidate) => candidate.id === item.id);
     if (current) current.is_active = requested;
+    // Una càrrega en curs pot haver començat abans del canvi: es torna a demanar
+    if (loadingPage !== null) getData(loadingPage);
   } catch (err) {
     console.error(err);
   } finally {
