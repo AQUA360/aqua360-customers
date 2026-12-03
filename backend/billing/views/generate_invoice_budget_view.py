@@ -19,6 +19,7 @@ from pricing.models import ProductOrigin
 
 from billing.models import Billing, BillingBatch, EstimatedBagMovement, Invoice, Reading
 from billing.serializers.invoice_serializer import InvoiceFullSerializer
+from billing.utils.confirm_invoice_service import today_issue_date
 from billing.utils.invoice_service import (
     generate_consumption_invoice_multiple,
     pass_budget_to_invoice,
@@ -70,7 +71,6 @@ class GenerateInvoiceBudgetView(APIView):
         invoice = None
         due_date = None
         send_at = None
-        issue_date = None
         readings = None
         due_date_provided = False
         send_at_provided = False
@@ -91,7 +91,6 @@ class GenerateInvoiceBudgetView(APIView):
             if 'send_at' in payment_data:
                 send_at_provided = True
                 send_at = payment_data.get("send_at")
-            issue_date = payment_data.get("issue_date", None)
             selected_exploitation = payment_data.get("selected_exploitation", None)
             exploitation = None
             if selected_exploitation:
@@ -518,14 +517,8 @@ class GenerateInvoiceBudgetView(APIView):
                 return Response({'error': 'El titular només es pot canviar en un pressupost no confirmat.'}, status=status.HTTP_400_BAD_REQUEST)
 
         disconnect_payment_signals()
-        if issue_date:
-            if isinstance(issue_date, str):
-                from django.utils.dateparse import parse_date
-                parsed_issue_date = parse_date(issue_date)
-                if parsed_issue_date:
-                    invoice.issue_date = parsed_issue_date
-            else:
-                invoice.issue_date = issue_date
+        # La data d'emissió no és personalitzable: sempre avui.
+        invoice.issue_date = today_issue_date()
         if due_date_provided:
             invoice.due_date = due_date
         if send_at_provided:

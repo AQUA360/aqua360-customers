@@ -5,7 +5,7 @@ import logging
 import math
 import os
 import time
-from billing.utils.confirm_invoice_service import confirm_invoice
+from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_date
 from coredata.utils.other_utils import round_ceil
 from django.conf import settings
 from django.db.models.signals import post_save, pre_save
@@ -1095,7 +1095,7 @@ def generate_consumption_invoice_multiple(
             'number': number,
             'contract': contract_base,
             'used_aca': contract_base.use_aca,
-            'issue_date': billing_batch.issue_date if billing_batch and billing_batch.issue_date else issue_date.date(),
+            'issue_date': today_issue_date(),
             'due_date': billing_batch.due_date if billing_batch and billing_batch.due_date else extra_payment_data.get('due_date') if extra_payment_data and extra_payment_data.get('due_date') else None,
             'send_at': billing_batch.send_at if billing_batch and billing_batch.send_at else extra_payment_data.get('send_at') if extra_payment_data and extra_payment_data.get('send_at') else None,
             'title_final': title if title else f"{invoice_type.name.upper()} {contract_base.token}",
@@ -3076,7 +3076,7 @@ def _pass_budget_to_invoice(invoice):
         invoice_type = InvoiceType.objects.get(token=ConfigProject.objects.get(token='invoice_type_invoice_token').value)
         budget_type = InvoiceType.objects.get(token=ConfigProject.objects.get(token='invoice_type_budget_token').value)
         status_confirmed = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_confirmed_token').value)
-        new_issue_date = invoice.batch.issue_date if invoice.batch and invoice.batch.issue_date else datetime.datetime.now().date()
+        new_issue_date = today_issue_date()
         pass  # log removed
         pass  # log removed
         token = check_existing_token(invoice.token, exploitation_token=invoice.exploitation.token if invoice.exploitation else '0')
@@ -3544,7 +3544,7 @@ def generate_empty_invoice(contract, connection_request, person, title, payment_
             'contract': contract,
             'used_aca': contract.use_aca if contract else None,
             'connection_request': connection_request,
-            'issue_date': billing_batch.issue_date if billing_batch and billing_batch.issue_date else issue_date.date(),
+            'issue_date': today_issue_date(),
             'due_date': billing_batch.due_date if billing_batch and billing_batch.due_date else payment_data.get('due_date') if payment_data and payment_data.get('due_date') else None,
             'send_at': billing_batch.send_at if billing_batch and billing_batch.send_at else payment_data.get('send_at') if payment_data and payment_data.get('send_at') else None,
             'title_final': title if title else f"{invoice_type.name.upper()}",
