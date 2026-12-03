@@ -25,6 +25,7 @@ const name = ref(null);
 const translations = ref([]);
 const is_bail = ref(false);
 const is_return_fee = ref(false);
+const is_supply_reopen_fee = ref(false);
 
 const inpr = ref(false);
 
@@ -47,6 +48,7 @@ const getData = async () => {
     token.value = item.value.token;
     is_bail.value = item.value.is_bail;
     is_return_fee.value = item.value.is_return_fee;
+    is_supply_reopen_fee.value = item.value.is_supply_reopen_fee;
     console.log("selectedProduct", item.value);
     selectedProduct.value = item.value.product ? { 'value': item.value.product.id, 'label': item.value.product.name } : null;
   } else {
@@ -82,6 +84,7 @@ const save = async () => {
       name_translations: Object.fromEntries(translations.value.filter((row) => row.name).map((row) => [row.language, row.name])),
       is_bail: is_bail.value,
       is_return_fee: is_return_fee.value,
+      is_supply_reopen_fee: is_supply_reopen_fee.value,
       product: selectedProduct?.value?.value || null,
     };
 
@@ -157,6 +160,15 @@ onMounted(() => {
           <input v-model="is_return_fee" type="checkbox" id="is_return_fee" name="is_return_fee"
             class="checkbox" />
           <label for="is_return_fee"> {{ t('return_fee') }}</label>
+        </div>
+
+        <div class="flex items-center text-slate-500 gap-x-2 col-start-2">
+          <abbr :title="t('informative_block.info_apply_supply_reopen_fee')" class="flex items-center">
+            <Icon name="fa6-solid:circle-info" class="text-slate-500" />
+          </abbr>
+          <input v-model="is_supply_reopen_fee" type="checkbox" id="is_supply_reopen_fee" name="is_supply_reopen_fee"
+            class="checkbox" />
+          <label for="is_supply_reopen_fee"> {{ t('supply_reopen_fee') }}</label>
         </div>
 
       </div>

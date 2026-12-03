@@ -14,6 +14,7 @@ import ButtonOutline from '~/components/atoms/ButtonOutline.vue';
 import SupplyCutDetail from '~/components/molecules/SupplyCutDetail.vue';
 import SupplyPointDetail from '~/components/molecules/SupplyPointDetail.vue';
 import WorkOrderTypeSelectorModal from '~/components/molecules/WorkOrderTypeSelectorModal.vue';
+import SupplyCutReopenModal from '~/components/molecules/SupplyCutReopenModal.vue';
 import { useToast } from 'vue-toastification';
 import { usePermissions } from '~/middleware/permission';
 import { format } from 'date-fns';
@@ -458,6 +459,19 @@ const createWorkOrder = async (orderType) => {
   return order_saved;
 };
 
+// Quick reopening: reconnection invoice + restore order (+ removal from the cut) for several points at once.
+const reopenOpen = ref(false);
+const onReopenDone = async (result) => {
+  // La resposta pot arribar d'un tall anterior si s'ha canviat de tall mentrestant.
+  if (result?.id && result.id != props.id) return;
+  if (result?.id) data.value = result;
+  if (selectedSuppplyPoint.value && !data.value?.supply_points?.some(sp => sp.id == selectedSuppplyPoint.value.id)) {
+    selectedSuppplyPoint.value = null;
+  }
+  await getOrder();
+  notifyChanged();
+};
+
 // remove a supply point from the cut (stops affecting its contract)
 const removingSupplyPoint = ref(null);
 const clickRemoveSupplyPoint = async (item) => {
@@ -782,6 +796,11 @@ const saveResolveReview = async () => {
         <section v-show="activeTab === 'supply_points'" role="tabpanel" id="tab_log" class="bg-white antialiased">
       
           <section class="bg-white antialiased py-3">
+            <div v-if="objectPermissions?.can_change && data.supply_points?.length" class="flex justify-end mb-2">
+              <ButtonOutline @click="reopenOpen = true">
+                <Icon name="fa6-solid:faucet-drip" class="display-inline mr-2" /> {{ t('supply_cut_reopen.button') }}
+              </ButtonOutline>
+            </div>
             <div v-if="data.supply_points && data.supply_points.length != 0" class="mb-4 rounded-md border border-gray-300  bg-white divide-y">
               <div class="group grid grid-cols-[150px,1fr,40px] divide-x text-sm leading-4">
                 <span class="p-2 pl-3 text-slate-600"> {{ t('common.identificator') }} </span>
@@ -965,6 +984,7 @@ const saveResolveReview = async () => {
       </div>
     </div>
 
+    <SupplyCutReopenModal v-if="data" v-model:open="reopenOpen" :supply-cut-id="props.id" @done="onReopenDone" />
     <WorkOrderTypeSelectorModal v-model:open="workOrderSelectorOpen" :order-types="availableOrderTypes"
       :excluded-type-ids="excludedOrderTypeIds"
       :warning="showAllTypesWarning ? t('order_block.viewing_all_order_types_warning') : null"

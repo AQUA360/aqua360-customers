@@ -244,7 +244,7 @@ class ConnectionModelPermission(ServiceModelPermission):
 
 
 class SupplyCutModelPermission(ServiceModelPermission):
-    change_actions = ('resolve_review', 'remove_supply_point', 'start_cut', 'finish_cut')
+    change_actions = ('resolve_review', 'remove_supply_point', 'start_cut', 'finish_cut', 'reopen')
 
 
 class RouteModelPermission(ServiceModelPermission):

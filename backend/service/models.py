@@ -1131,6 +1131,12 @@ class SupplyCutCause(models.Model):
                   "altera l'estat del punt de subministrament ni genera avís "
                   "SMS. Fals = tall indefinit (Impagament, seguretat, ...).",
     )
+    charges_reconnection = models.BooleanField(
+        default=True,
+        help_text="La reobertura ràpida d'un tall amb aquest motiu proposa la "
+                  "factura de reconnexió. Fals = no es cobra per defecte "
+                  "(seguretat, manteniment o obres); l'usuari la pot activar.",
+    )
 
     def __str__(self):
         return self.name if self.name else "SupplyCutStatus ID {}".format(self.token)
