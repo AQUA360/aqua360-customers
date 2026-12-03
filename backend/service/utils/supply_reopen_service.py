@@ -29,10 +29,6 @@ RESTORE_ORDER_TYPE_CONFIG_TOKEN = 'order_type_supply_restore_token'
 RESTORE_ORDER_TYPE_DEFAULT_TOKEN = 'restore_supply'
 
 
-class SupplyReopenError(Exception):
-    """Error que s'ha de mostrar a l'usuari tal qual: no es fa res de cap."""
-
-
 def restore_order_type():
     from order.models import OrderType
 
@@ -93,7 +89,7 @@ def _generate_invoice(contract, price_rates, payment_type_id):
         price_rates=price_rates, is_budget=False,
     )
     if not invoice.line_items.exists():
-        raise SupplyReopenError(
+        return None, (
             _("No s'ha pogut generar cap línia de factura per al contracte %(contract)s: "
               "comproveu que les tarifes triades tinguin un rang de facturació actiu.")
             % {'contract': contract.token}
@@ -102,7 +98,7 @@ def _generate_invoice(contract, price_rates, payment_type_id):
         token=ConfigProject.objects.get(token='invoice_status_confirmed_token').value
     )
     confirm_invoice(invoice)
-    return invoice
+    return invoice, None
 
 
 def _create_order(request, supply_cut, supply_point, contract, order_type, observation):
@@ -130,11 +126,11 @@ def _create_order(request, supply_cut, supply_point, contract, order_type, obser
         context={'request': request},
     )
     if not serializer.is_valid():
-        raise SupplyReopenError(
+        return None, (
             _("No s'ha pogut crear l'ordre del punt %(sp)s: %(errors)s")
             % {'sp': supply_point.token or supply_point.id, 'errors': serializer.errors}
         )
-    return serializer.save()
+    return serializer.save(), None
 
 
 def reopen_supply_points(request, supply_cut, supply_points, *, price_rate_ids=None,
@@ -143,23 +139,26 @@ def reopen_supply_points(request, supply_cut, supply_points, *, price_rate_ids=N
     """Factura i ordre de reconnexió dels punts indicats d'un tall.
 
     S'ha de cridar dins una transacció: si un punt falla, no ha de quedar res fet.
-    Retorna, per punt, el contracte, la factura i l'ordre creats.
+    Retorna `(results, error)`: per punt, el contracte, la factura i l'ordre
+    creats; o bé el missatge per a l'usuari, i llavors qui crida ha de desfer la
+    transacció. Els errors previstos no van per excepcions perquè el missatge
+    que arriba a la resposta no surti mai d'una excepció.
     """
     if not supply_points:
-        raise SupplyReopenError(_("Cal triar almenys un punt del tall."))
+        return None, _("Cal triar almenys un punt del tall.")
 
     price_rates = []
     if generate_invoice:
         if price_rate_ids:
             price_rates = list(PriceRate.objects.filter(id__in=price_rate_ids, is_active=True))
         if not price_rates:
-            raise SupplyReopenError(_("Cal triar almenys una tarifa per a la factura de reobertura."))
+            return None, _("Cal triar almenys una tarifa per a la factura de reobertura.")
 
     order_type = None
     if create_orders:
         order_type = restore_order_type()
         if not order_type:
-            raise SupplyReopenError(
+            return None, (
                 _("No hi ha cap tipus d'ordre per reposar el subministrament (token «%(token)s»).")
                 % {'token': RESTORE_ORDER_TYPE_DEFAULT_TOKEN}
             )
@@ -171,19 +170,23 @@ def reopen_supply_points(request, supply_cut, supply_points, *, price_rate_ids=N
         invoice = None
         if generate_invoice:
             if not contract:
-                raise SupplyReopenError(
+                return None, (
                     _("El punt %(sp)s no té cap contracte actiu per fer-li la factura.")
                     % {'sp': supply_point.token or supply_point.id}
                 )
             # Un contracte amb més d'un punt al tall paga la reconnexió un sol cop.
             invoice = invoices_by_contract.get(contract.id)
             if invoice is None:
-                invoice = _generate_invoice(contract, price_rates, payment_type_id)
+                invoice, error = _generate_invoice(contract, price_rates, payment_type_id)
+                if error:
+                    return None, error
                 invoices_by_contract[contract.id] = invoice
 
         order = None
         if create_orders:
-            order = _create_order(request, supply_cut, supply_point, contract, order_type, observation)
+            order, error = _create_order(request, supply_cut, supply_point, contract, order_type, observation)
+            if error:
+                return None, error
 
         results.append({
             'supply_point': {'id': supply_point.id, 'token': supply_point.token},
@@ -191,4 +194,4 @@ def reopen_supply_points(request, supply_cut, supply_points, *, price_rate_ids=N
             'invoice': {'id': invoice.id, 'serie_final': invoice.serie_final} if invoice else None,
             'order': {'id': order.id, 'token': order.token} if order else None,
         })
-    return results
+    return results, None

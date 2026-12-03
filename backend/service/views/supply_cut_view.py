@@ -453,18 +453,18 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         supply_points = list(supply_cut.supply_points.filter(id__in=supply_point_ids).order_by('token'))
         observation = data.get('observation') or None
 
-        try:
-            results = supply_reopen_service.reopen_supply_points(
-                request, supply_cut, supply_points,
-                price_rate_ids=data.get('price_rates') or [],
-                payment_type_id=data.get('payment_type') or None,
-                generate_invoice=generate_invoice,
-                create_orders=create_orders,
-                observation=observation,
-            )
-        except supply_reopen_service.SupplyReopenError as exc:
+        results, error = supply_reopen_service.reopen_supply_points(
+            request, supply_cut, supply_points,
+            price_rate_ids=data.get('price_rates') or [],
+            payment_type_id=data.get('payment_type') or None,
+            generate_invoice=generate_invoice,
+            create_orders=create_orders,
+            observation=observation,
+        )
+        if error:
+            # Tot o res: el que ja s'hagi creat per als punts anteriors es desfà.
             transaction.set_rollback(True)
-            return Response({'status': 'error', 'message': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'status': 'error', 'message': error}, status=status.HTTP_400_BAD_REQUEST)
 
         restored = 0
         if restore_now:
