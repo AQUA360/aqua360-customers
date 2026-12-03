@@ -10,6 +10,7 @@ from billing.views.reading_view import ReadingViewSet
 from contract.models import Contract, ContractStatus
 from coredata.models import Address, ConfigProject, Person
 from service.models import SupplyPoint
+from service.serializers.supply_point_serializer import SupplyPointMinimalContractsSerializer
 
 
 class ReadingBatchSetupOrderingTests(TestCase):
@@ -152,6 +153,19 @@ class ReadingBatchSetupOrderingTests(TestCase):
         Address.objects.filter(pk__in=[self.sp_a.address_id, self.sp_c.address_id]).update(address_search='Plaça Major 1')
         self.assertEqual(self._list(ordering='-last_reading_value', search='Major'), ['SP-A', 'SP-C'])
         self.assertEqual(self._list(ordering='last_reading_value', search='Major'), ['SP-C', 'SP-A'])
+
+    def test_el_serialitzador_llista_primer_el_contracte_de_menor_id(self):
+        # Dos contractes actius per defecte: el primer del serialitzador és el de menor id
+        # (el mateix que usa l'ordenació del pas 3), encara que tingui un token posterior
+        supply_point = self.sp_b
+        low = Contract.objects.get(token='CTR-2')
+        high = Contract.objects.create(
+            token='CTR-0', holder=Person.objects.create(name='Aleph'), status=self.active,
+            is_active=True, supply_point_default=supply_point,
+        )
+        self.assertLess(low.id, high.id)
+        data = SupplyPointMinimalContractsSerializer(supply_point).data
+        self.assertEqual([c['id'] for c in data['contracts']][:2], [low.id, high.id])
 
 
 class ReadingByBatchMinimalOrderingTests(TestCase):

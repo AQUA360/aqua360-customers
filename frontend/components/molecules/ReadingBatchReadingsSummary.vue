@@ -202,6 +202,9 @@ const handleSort = (key) => {
     sortDesc.value = false;
   }
   pagination.value.page = 1;
+  // Fins que no arribi la primera pàgina del nou ordre no es poden demanar més pàgines:
+  // si la petició falla, el llistat antic no es barreja amb pàgines del nou ordre
+  pagination.value.next = null;
   getData(1, search_filter.value);
 }
 

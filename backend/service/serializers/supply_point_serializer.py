@@ -1028,11 +1028,11 @@ class SupplyPointMinimalContractsSerializer(serializers.ModelSerializer):
         
         contracts = []
         
-        for contract in instance.default_contracts.filter(is_active=True, status__token=active_contract_token):
+        for contract in instance.default_contracts.filter(is_active=True, status__token=active_contract_token).order_by('id'):
             #if contract.status == active_status:
             contracts.append(ContractMinimalSerializer(contract, context=self.context).data)
         
-        for contract in instance.contracts.filter(is_active=True, status__token=active_contract_token):
+        for contract in instance.contracts.filter(is_active=True, status__token=active_contract_token).order_by('id'):
             #if contract.status == active_status:
             contracts.append(ContractMinimalSerializer(contract, context=self.context).data)
                 
