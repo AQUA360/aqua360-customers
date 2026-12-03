@@ -5,7 +5,7 @@ from datetime import timedelta
 from rest_framework import serializers
 from django_filters import rest_framework as filters
 from django.db import transaction
-from django.db.models import Q, Max, Sum
+from django.db.models import F, Q, Max, Sum
 from billing.models import Payment, PaymentStatus, Reading, ReadingBatch, ReadingBatchStatus
 from billing.serializers.estimated_bag_serializer import EstimatedBagMinimalSerializer, EstimatedBagSerializer
 from billing.serializers.value_objects_serializer import RemoteReadingAlertSerializer
@@ -1028,11 +1028,11 @@ class SupplyPointMinimalContractsSerializer(serializers.ModelSerializer):
         
         contracts = []
         
-        for contract in instance.default_contracts.filter(is_active=True, status__token=active_contract_token):
+        for contract in instance.default_contracts.filter(is_active=True, status__token=active_contract_token).order_by('id'):
             #if contract.status == active_status:
             contracts.append(ContractMinimalSerializer(contract, context=self.context).data)
         
-        for contract in instance.contracts.filter(is_active=True, status__token=active_contract_token):
+        for contract in instance.contracts.filter(is_active=True, status__token=active_contract_token).order_by('id'):
             #if contract.status == active_status:
             contracts.append(ContractMinimalSerializer(contract, context=self.context).data)
                 
@@ -1051,7 +1051,9 @@ class SupplyPointMinimalContractsSerializer(serializers.ModelSerializer):
                 contract__status__token=active_contract_token,
             ).values('contract').annotate(
                 latest_date=Max('reading_date')
-            )
+            # Ordre explícit: la primera lectura és la de data més recent i, a igualtat, la del
+            # contracte de menor id (l'ordenació del pas 3 del lot usa la mateixa regla)
+            ).order_by(F('latest_date').desc(nulls_last=True), 'contract')
             
             for latest in latest_readings:
                 if latest['contract']:
@@ -1063,7 +1065,7 @@ class SupplyPointMinimalContractsSerializer(serializers.ModelSerializer):
                         contract_id=latest['contract'],
                         reading_date=latest['latest_date'],
                         is_control=False,
-                    ).order_by('-created_at').first() 
+                    ).order_by('-created_at', '-id').first() 
                     
                     if reading:
                         representation['last_readings_by_contract'].append({
