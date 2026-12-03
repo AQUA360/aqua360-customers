@@ -1,32 +1,27 @@
 """
-Ruta efectiva dels punts de subministrament.
+Ruta dels punts de subministrament.
 
-Un punt de subministrament pot tenir una posició de ruta pròpia
-(SupplyPoint.route_position). Si no en té, segueix la de la seva finca
-(Property.route_position). Aquest mòdul centralitza aquesta regla perquè els
-lots de lectura, la LecturApp, els exports i els informes no tornin a
-calcular-la cadascun pel seu compte.
+La posició de ruta és del punt de subministrament (SupplyPoint.route_position).
+La finca ja no forma part de la regla: Property.route_position es conserva a la
+base de dades només com a còpia històrica i no s'ha de llegir ni escriure.
+
+Aquest mòdul centralitza la regla perquè els lots de lectura, la LecturApp, els
+exports i els informes no la tornin a calcular cadascun pel seu compte.
 
 Les funcions *_q retornen un Q aplicable a un queryset de SupplyPoint, o a un
 queryset d'un altre model que hi arribi a través de `prefix` (p. ex.
 prefix='supply_point__' per a Reading o Contract).
 """
-from django.db.models import Case, F, Q, When
-from django.db.models.functions import Coalesce
+from django.db.models import F, Q
 
 
 def effective_route_q(lookup, value, prefix=''):
-    """Q per filtrar punts per un camp de la seva posició de ruta efectiva.
+    """Q per filtrar punts per un camp de la seva posició de ruta.
 
     `lookup` és relatiu a RoutePosition: p. ex. 'route', 'route__in',
     'route__reading_batches', 'route__route_zone__in', 'isnull'...
     """
-    own = Q(**{f'{prefix}route_position__{lookup}': value})
-    inherited = Q(**{
-        f'{prefix}route_position__isnull': True,
-        f'{prefix}property__route_position__{lookup}': value,
-    })
-    return own | inherited
+    return Q(**{f'{prefix}route_position__{lookup}': value})
 
 
 def route_supply_points_q(route, prefix=''):
@@ -46,76 +41,54 @@ def reading_batch_supply_points_q(reading_batch, prefix=''):
 
 def position_supply_points_q(position, prefix=''):
     """Punts que pertanyen a una posició de ruta concreta."""
-    own = Q(**{f'{prefix}route_position': position})
-    inherited = Q(**{
-        f'{prefix}route_position__isnull': True,
-        f'{prefix}property__route_position': position,
-    })
-    return own | inherited
+    return Q(**{f'{prefix}route_position': position})
 
 
 def effective_route_position_expr(prefix=''):
-    """Expressió amb l'id de la posició de ruta efectiva del punt.
+    """Expressió amb l'id de la posició de ruta del punt.
 
     Serveix per anotar un queryset de SupplyPoint (o d'un model que hi arribi
     amb `prefix`) i agrupar o filtrar per posició, p. ex.
     `.annotate(pos=effective_route_position_expr()).values('pos')`.
     """
-    return Coalesce(
-        F(f'{prefix}route_position'),
-        F(f'{prefix}property__route_position'),
-    )
+    return F(f'{prefix}route_position')
 
 
 def effective_route_field_expr(field, prefix=''):
-    """Expressió amb un camp de la posició de ruta efectiva del punt.
+    """Expressió amb un camp de la posició de ruta del punt.
 
     `field` és relatiu a RoutePosition (p. ex. 'route__token', 'position').
-    Per a .values()/.annotate() d'informes, en lloc de
-    `property__route_position__<field>`.
     """
-    return Case(
-        When(**{f'{prefix}route_position__isnull': False}, then=F(f'{prefix}route_position__{field}')),
-        default=F(f'{prefix}property__route_position__{field}'),
-    )
+    return F(f'{prefix}route_position__{field}')
 
 
 def effective_route_ids(supply_points):
-    """Subconsulta amb els ids de les rutes efectives d'un queryset de
-    SupplyPoint (sense nuls), per filtrar Route amb `id__in`."""
-    return supply_points.annotate(
-        effective_route_id=effective_route_field_expr('route'),
-    ).filter(effective_route_id__isnull=False).values('effective_route_id')
+    """Subconsulta amb els ids de les rutes d'un queryset de SupplyPoint
+    (sense nuls), per filtrar Route amb `id__in`."""
+    return supply_points.filter(
+        route_position__route__isnull=False,
+    ).values('route_position__route')
 
 
 def without_route_q(prefix=''):
-    """Punts sense cap ruta efectiva (ni pròpia ni de la finca)."""
-    return Q(**{f'{prefix}route_position__isnull': True}) & (
-        Q(**{f'{prefix}property__isnull': True})
-        | Q(**{f'{prefix}property__route_position__isnull': True})
-    )
+    """Punts sense posició de ruta."""
+    return Q(**{f'{prefix}route_position__isnull': True})
 
 
 def with_route_q(prefix=''):
-    """Punts amb ruta efectiva."""
-    return Q(**{f'{prefix}route_position__isnull': False}) | Q(
-        **{f'{prefix}property__route_position__isnull': False}
-    )
+    """Punts amb posició de ruta."""
+    return Q(**{f'{prefix}route_position__isnull': False})
 
 
 def effective_route_position(supply_point):
-    """RoutePosition efectiva d'un punt (o None)."""
-    if supply_point is None:
+    """RoutePosition del punt (o None)."""
+    if supply_point is None or not supply_point.route_position_id:
         return None
-    if supply_point.route_position_id:
-        return supply_point.route_position
-    if supply_point.property_id and supply_point.property:
-        return supply_point.property.route_position
-    return None
+    return supply_point.route_position
 
 
 def effective_route(supply_point):
-    """Route efectiva d'un punt (o None)."""
+    """Route del punt (o None)."""
     route_position = effective_route_position(supply_point)
     if route_position is None or not route_position.route_id:
         return None
@@ -123,7 +96,7 @@ def effective_route(supply_point):
 
 
 def has_own_route_position(supply_point):
-    """True si el punt té una posició de ruta pròpia (no heretada de la finca)."""
+    """True si el punt té posició de ruta."""
     return bool(supply_point and supply_point.route_position_id)
 
 
@@ -141,7 +114,6 @@ def serialize_effective_route(supply_point):
         'position_id': route_position.id,
         'position': route_position.position,
         'position_token': route_position.token,
-        'inherited': not supply_point.route_position_id,
     }
 
 
@@ -149,8 +121,6 @@ def serialize_effective_route(supply_point):
 EFFECTIVE_ROUTE_SELECT_RELATED = (
     'route_position',
     'route_position__route',
-    'property__route_position',
-    'property__route_position__route',
 )
 
 

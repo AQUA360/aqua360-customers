@@ -1,6 +1,8 @@
 <script setup>
-// Canvia la ruta d'un punt de subministrament independentment de la de la seva finca
-// (ruta pròpia), o el torna a la ruta de la finca.
+// Canvia la posició de ruta d'un punt de subministrament (la ruta és del punt,
+// no de la finca): a una posició nova de la ruta o a una d'existent. Si el punt
+// és d'una bateria, permet moure-hi tota la bateria. També el pot treure de ruta.
+// Amb `clusterId` (sense punt), posa tots els punts de la bateria a la posició.
 import { ref, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
@@ -8,10 +10,20 @@ import { useToast } from 'vue-toastification';
 const props = defineProps({
   supplyPointId: {
     type: Number,
-    required: true
+    default: null
+  },
+  // Mode bateria: tots els punts de la bateria a la mateixa posició
+  clusterId: {
+    type: Number,
+    default: null
   },
   effectiveRoute: {
     type: Object,
+    default: null
+  },
+  // Identificador de la bateria del punt (si en té): activa l'opció de moure-la sencera
+  clusterToken: {
+    type: String,
     default: null
   }
 });
@@ -24,33 +36,40 @@ const open = defineModel('open', { type: Boolean, default: false });
 const emit = defineEmits(['saved']);
 
 const selectedRoute = ref(null); // { value, label }
+const mode = ref('new'); // 'new' | 'existing'
 const position = ref('');
+const selectedPosition = ref(null); // { value, label }
+const includeCluster = ref(true);
 const attempted = ref(false);
 const saving = ref(false);
-const resetting = ref(false);
+const removing = ref(false);
 
-const isOwnRoute = computed(() => !!props.effectiveRoute && props.effectiveRoute.inherited === false);
-const busy = computed(() => saving.value || resetting.value);
+const isClusterMode = computed(() => !props.supplyPointId && !!props.clusterId);
+const hasRoute = computed(() => !isClusterMode.value && !!props.effectiveRoute?.position_id);
+const busy = computed(() => saving.value || removing.value);
 
 const routeLabel = (route) => [route?.route_token, route?.route_name].filter(Boolean).join(' - ');
 
 const initState = () => {
   attempted.value = false;
   saving.value = false;
-  resetting.value = false;
-  // La ruta actual (pròpia o de la finca) ve omplerta per defecte, perquè es vegi clarament
-  // en quina ruta és el punt. La posició només s'omple si la ruta és pròpia: si és la de la
-  // finca, buida vol dir al final de la ruta triada.
-  const currentRouteId = props.effectiveRoute?.route_id;
-  selectedRoute.value = currentRouteId
-    ? { value: currentRouteId, label: routeLabel(props.effectiveRoute) }
+  removing.value = false;
+  includeCluster.value = true;
+  mode.value = 'new';
+  position.value = '';
+  selectedPosition.value = null;
+  selectedRoute.value = hasRoute.value
+    ? { value: props.effectiveRoute.route_id, label: routeLabel(props.effectiveRoute) }
     : null;
-  position.value = isOwnRoute.value ? (props.effectiveRoute.position ?? '') : '';
 };
 
 watch(open, (isOpen) => {
   if (isOpen) initState();
 }, { immediate: true });
+
+watch(() => selectedRoute.value?.value, () => {
+  selectedPosition.value = null;
+});
 
 // AtomsInfiniteScrollVueSelect: (page, search) => { items: [{ value, label }], hasNextPage }
 const loadRoutes = async (page = 1, search = '') => {
@@ -60,6 +79,21 @@ const loadRoutes = async (page = 1, search = '') => {
       value: route.id,
       label: [route.token, route.name].filter(Boolean).join(' - ')
     })),
+    hasNextPage: !!data.next
+  };
+};
+
+const positionLabel = (item) => {
+  const supplyPoints = (item.supply_points || []).map(sp => sp.token).filter(Boolean);
+  const extra = supplyPoints.length ? ` · ${supplyPoints.slice(0, 3).join(', ')}${supplyPoints.length > 3 ? '…' : ''}` : '';
+  return `${item.position ?? ''} - ${item.token || ''}${extra}`;
+};
+
+const loadPositions = async (page = 1, search = '') => {
+  if (!selectedRoute.value?.value) return { items: [], hasNextPage: false };
+  const data = await $RouteApiService.getAllRoutePositions(search || '', page, 'position', false, selectedRoute.value.value);
+  return {
+    items: (data.results || []).map(item => ({ value: item.id, label: positionLabel(item) })),
     hasNextPage: !!data.next
   };
 };
@@ -78,7 +112,17 @@ const handleCancel = () => {
 const submit = async (data, loadingRef, successKey) => {
   loadingRef.value = true;
   try {
-    const result = await $SupplyPointApiService.setRoute(props.supplyPointId, data);
+    if (isClusterMode.value) {
+      const result = await $RouteApiService.assignSupplyPoints({ ...data, cluster_ids: [props.clusterId] });
+      toast.success(t('service_block.route_cluster_assigned', { count: result?.supply_points ?? 0 }));
+      emit('saved', result?.route_position ?? null);
+      open.value = false;
+      return;
+    }
+    const result = await $SupplyPointApiService.setRoute(props.supplyPointId, {
+      ...data,
+      include_cluster: !!props.clusterToken && includeCluster.value
+    });
     toast.success(t(successKey));
     emit('saved', result?.effective_route ?? null);
     open.value = false;
@@ -91,17 +135,17 @@ const submit = async (data, loadingRef, successKey) => {
 
 const handleSave = async () => {
   attempted.value = true;
-  if (!selectedRoute.value?.value || busy.value) return;
-  await submit(
-    { route_id: selectedRoute.value.value, position: toIntOrNull(position.value) },
-    saving,
-    'service_block.supply_point_route_saved'
-  );
+  if (busy.value || !selectedRoute.value?.value) return;
+  if (mode.value === 'existing' && !selectedPosition.value?.value) return;
+  const data = mode.value === 'existing'
+    ? { route_id: selectedRoute.value.value, position_id: selectedPosition.value.value }
+    : { route_id: selectedRoute.value.value, position: toIntOrNull(position.value) };
+  await submit(data, saving, 'service_block.supply_point_route_saved');
 };
 
-const handleReset = async () => {
+const handleRemove = async () => {
   if (busy.value) return;
-  await submit({ route_id: null }, resetting, 'service_block.supply_point_route_reset_done');
+  await submit({ route_id: null }, removing, 'service_block.supply_point_route_reset_done');
 };
 </script>
 
@@ -118,19 +162,15 @@ const handleReset = async () => {
           </button>
 
           <h2 id="supply-point-route-title" class="text-lg font-semibold text-slate-800 mb-1 pr-8">
-            {{ t('service_block.supply_point_route_change') }}
+            {{ isClusterMode ? t('service_block.route_assign_cluster') : t('service_block.supply_point_route_change') }}
           </h2>
           <p class="text-sm text-slate-600 mb-4">
-            {{ t('service_block.supply_point_route_help') }}
+            {{ isClusterMode ? t('service_block.route_assign_cluster_help') : t('service_block.supply_point_route_help') }}
           </p>
 
-          <div v-if="effectiveRoute" class="mb-4 text-sm text-slate-600 flex flex-wrap items-center gap-2">
+          <div v-if="hasRoute" class="mb-4 text-sm text-slate-600 flex flex-wrap items-center gap-2">
             <span>{{ t('service_block.supply_point_route_current') }}:</span>
             <span class="font-medium text-slate-800">{{ effectiveRoute.position_token || routeLabel(effectiveRoute) }}</span>
-            <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
-              :class="isOwnRoute ? 'bg-violet-100 text-violet-800' : 'bg-slate-100 text-slate-600'">
-              {{ isOwnRoute ? t('service_block.route_own_badge') : t('service_block.route_property_badge') }}
-            </span>
           </div>
 
           <div class="space-y-3">
@@ -141,19 +181,44 @@ const handleReset = async () => {
                 {{ t('service_block.supply_point_route_required') }}
               </p>
             </div>
-            <div>
+
+            <div class="flex flex-wrap gap-4 text-sm" role="radiogroup">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input v-model="mode" type="radio" value="new" />
+                {{ t('service_block.route_position_mode_new') }}
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input v-model="mode" type="radio" value="existing" :disabled="!selectedRoute?.value" />
+                {{ t('service_block.route_position_mode_existing') }}
+              </label>
+            </div>
+
+            <div v-if="mode === 'new'">
               <label class="block text-sm font-medium text-slate-500 mb-1" for="sp-route-position">
                 {{ t('common.position') }}
               </label>
               <input id="sp-route-position" v-model="position" type="number" min="1" step="1" class="input w-full"
                 :placeholder="t('service_block.route_add_street_insert_at_placeholder')" />
             </div>
+            <div v-else>
+              <AtomsInfiniteScrollVueSelect :key="selectedRoute?.value" :labelText="t('common.position')"
+                :loadFunction="loadPositions" :item="selectedPosition"
+                @update:modelValue="selectedPosition = $event" />
+              <p v-if="attempted && !selectedPosition?.value" class="mt-1 text-xs text-red-600">
+                {{ t('service_block.route_position_existing_required') }}
+              </p>
+            </div>
+
+            <label v-if="clusterToken && !isClusterMode" class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+              <input v-model="includeCluster" type="checkbox" class="mt-0.5" />
+              <span>{{ t('service_block.route_include_cluster', { cluster: clusterToken }) }}</span>
+            </label>
           </div>
 
           <div class="flex flex-wrap justify-between gap-2 mt-6 pt-4 border-t border-slate-100">
-            <button v-if="isOwnRoute" type="button" class="button-default flex items-center gap-2" :disabled="busy"
-              @click="handleReset">
-              <Icon :name="resetting ? 'fa6-solid:spinner' : 'fa6-solid:rotate-left'" :class="{ 'animate-spin': resetting }" />
+            <button v-if="hasRoute" type="button" class="button-default flex items-center gap-2" :disabled="busy"
+              @click="handleRemove">
+              <Icon :name="removing ? 'fa6-solid:spinner' : 'fa6-solid:route'" :class="{ 'animate-spin': removing }" />
               {{ t('service_block.supply_point_route_reset') }}
             </button>
             <span v-else />

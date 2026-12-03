@@ -297,7 +297,7 @@ class BillingViewSet(viewsets.ModelViewSet):
         'status',
         *effective_route_select_related('supply_point_default__'),
         'supply_point_default__route_position__route__biller',
-        'supply_point_default__property__route_position__route__biller',
+        'supply_point_default__route_position__route__biller',
       )
 
       filtered_contract_ids = list(filtered_contracts.values_list('id', flat=True))
@@ -344,15 +344,9 @@ class BillingViewSet(viewsets.ModelViewSet):
       ).exclude(
         supply_points__isnull=True
       ).filter(
-        # Algun punt sense ruta efectiva (ni pròpia ni de la finca)
-        Q(supply_points__route_position__isnull=False, supply_points__route_position__route__isnull=True) |
-        (
-          Q(supply_points__route_position__isnull=True) & (
-            Q(supply_points__property__isnull=True) |
-            Q(supply_points__property__route_position__isnull=True) |
-            Q(supply_points__property__route_position__route__isnull=True)
-          )
-        )
+        # Algun punt sense ruta
+        Q(supply_points__route_position__isnull=True) |
+        Q(supply_points__route_position__route__isnull=True)
       ).values_list('id', flat=True).distinct())
 
       contract_ids_with_price_rates = set(Contract.objects.filter(

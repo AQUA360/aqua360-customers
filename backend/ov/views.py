@@ -1344,7 +1344,7 @@ class BillingPeriodsOVView(APIView):
         contract = (
             Contract.objects.select_related(
                 "supply_point_default__route_position__route__biller",
-                "supply_point_default__property__route_position__route__biller",
+                "supply_point_default__route_position__route__biller",
             )
             .filter(token=contract_token)
             .first()

@@ -12,7 +12,7 @@ import Pagination from '~/components/molecules/Pagination.vue';
 import FilterSelect from '~/components/atoms/FilterSelect.vue';
 import { useToast } from 'vue-toastification';
 import { usePermissions } from '~/middleware/permission';
-import PropertyRegion from '~/components/organisms/PropertyRegion.vue';
+import RoutePositionRegion from '~/components/organisms/RoutePositionRegion.vue';
 import SupplyPointRouteModal from '~/components/molecules/SupplyPointRouteModal.vue';
 
 const { t } = useI18n();
@@ -48,6 +48,8 @@ const routePositionsPending = ref(false);
 const routePositionsError = ref(null);
 
 const activeTab = ref('routepositions');
+// Posició ressaltada al mapa: la que té el ratolí a sobre a la llista o, si no, la que és oberta
+const hoveredPositionId = ref(null);
 
 // pagination (positions)
 const pagination = ref({
@@ -122,7 +124,7 @@ const ensureSupplyPointFilterCatalogs = async () => {
   }
 }
 
-// Moure un punt de la llista a una altra ruta (ruta pròpia) o tornar-lo a la de la finca
+// Moure un punt de la llista a una altra posició o ruta (o tota la seva bateria)
 const moveSupplyPoint = ref(null);
 const showMoveSupplyPointModal = ref(false);
 const moveSupplyPointEffectiveRoute = computed(() => {
@@ -132,9 +134,9 @@ const moveSupplyPointEffectiveRoute = computed(() => {
     route_id: data.value.id,
     route_token: data.value.token,
     route_name: data.value.name,
+    position_id: item.route_position?.id ?? null,
     position: item.route_position?.position ?? null,
-    position_token: item.route_position?.token ?? null,
-    inherited: !item.own_route_position
+    position_token: item.route_position?.token ?? null
   };
 });
 
@@ -270,13 +272,6 @@ const showDetail = (component, id) => {
   regionDetailId.value = id;
   SubRegion.value = true;
   emit('show-subregion', true);
-}
-
-const propertyLabel = (prop) => {
-  if (!prop || typeof prop !== 'object') return prop;
-  return prop.name
-    || [prop.address_street?.name, prop.address_street_number?.name, prop.address_city?.name].filter(Boolean).join(' ')
-    || prop.token;
 }
 
 const edit = function () {
@@ -529,37 +524,31 @@ onUnmounted(() => {
                 <span>{{ $t('order') }}</span>
                 <TableHeader :label="$t('common.code')" sortKey="token" :currentSortBy="sortBy"
                   :sortDesc="sortDesc" @sort="handleSort" />
-                <TableHeader :label="$t('common.properties')" sortKey="properties" :currentSortBy="sortBy"
-                  :sortDesc="sortDesc" @sort="handleSort" />
+                <span>{{ $t('common.supply_points') }}</span>
                 <TableHeader :label="$t('common.reader_observation')" sortKey="reader_observation" :currentSortBy="sortBy"
                   :sortDesc="sortDesc" @sort="handleSort" />
               </div>
 
               <!-- Table Rows -->
-              <div class="max-h-[55vh] overflow-y-auto">
+              <div class="max-h-[30vh] overflow-y-auto">
                 <div v-for="routePosition in routePositions" :key="routePosition.id"
+                  @mouseenter="hoveredPositionId = routePosition.id" @mouseleave="hoveredPositionId = null"
                   class="grid grid-cols-[50px,200px,1fr,1fr] gap-3 p-1 border-b hover:bg-gray-50 transition-colors duration-200">
                   <span>{{ routePosition.position }}.</span>
-                  <span v-format-route-code>{{ routePosition.token }}</span>
-                  <span>
-                    <template v-if="routePosition.properties?.length && typeof routePosition.properties[0] === 'object'">
-                      <template v-for="(prop, i) in routePosition.properties" :key="prop.id || i">
-                        <span v-if="i > 0">, </span>
-                        <button v-if="prop.id" type="button"
-                          class="text-sky-500 hover:underline text-left"
-                          :class="{ 'font-semibold': showRegionDetailComponent === 'PropertyRegion' && regionDetailId === prop.id }"
-                          @click="showDetail('PropertyRegion', prop.id)">
-                          {{ propertyLabel(prop) }}
-                        </button>
-                        <span v-else>{{ propertyLabel(prop) }}</span>
-                      </template>
-                    </template>
-                    <template v-else-if="routePosition._properties_display">
-                      <span v-for="(prop, i) in routePosition._properties_display" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                    </template>
-                    <template v-else-if="routePosition.properties && routePosition.properties.length > 0">
-                      <span v-for="(prop, i) in routePosition.properties" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                    </template>
+                  <button type="button" class="text-sky-500 hover:underline text-left"
+                    :class="{ 'font-semibold': showRegionDetailComponent === 'RoutePositionRegion' && regionDetailId === routePosition.id }"
+                    @click="showDetail('RoutePositionRegion', routePosition.id)">
+                    <span v-format-route-code>{{ routePosition.token }}</span>
+                  </button>
+                  <span class="min-w-0">
+                    <!-- Punts de la posició i, a sota, l'adreça de la posició -->
+                    <span v-if="!routePosition.supply_points?.length" class="text-slate-400">—</span>
+                    <span v-else class="block truncate" :title="routePosition.supply_points.map(sp => sp.token).join(', ')">
+                      {{ routePosition.supply_points.map(sp => sp.token).join(', ') }}
+                    </span>
+                    <span v-if="routePosition.address" class="block truncate text-xs text-slate-500" :title="routePosition.address">
+                      {{ routePosition.address }}
+                    </span>
                   </span>
                   <span>
                     {{ routePosition.reader_observation }}
@@ -633,7 +622,7 @@ onUnmounted(() => {
               </p>
             </div>
             <div v-else>
-              <div class="max-h-[55vh] overflow-y-auto relative z-0">
+              <div class="max-h-[30vh] overflow-y-auto relative z-0">
                 <div class="grid grid-cols-[70px,1fr,1fr,1.2fr,1fr,80px,1.5fr,32px] gap-2 text-sm border-b items-center font-semibold text-gray-700 py-2 sticky top-0 bg-white z-[1]">
                   <span>{{ $t('order') }}</span>
                   <TableHeader
@@ -676,10 +665,10 @@ onUnmounted(() => {
                   <span class="truncate" :title="item.property?.token">{{ item.property?.token || '—' }}</span>
                   <span class="min-w-0 flex items-center gap-1">
                     <span class="truncate font-medium" :title="item.token">{{ item.token || '—' }}</span>
-                    <span v-if="item.own_route_position"
-                      class="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-violet-100 text-violet-800"
-                      :title="t('service_block.route_own_supply_point_help')">
-                      {{ t('service_block.route_own_badge_short') }}
+                    <span v-if="item.cluster"
+                      class="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600"
+                      :title="t('cluster')">
+                      {{ item.cluster.token }}
                     </span>
                   </span>
                   <span>
@@ -724,6 +713,12 @@ onUnmounted(() => {
             </div>
           </section>
         </div>
+        <!-- Mapa de tota la ruta, de consulta, sota les llistes -->
+        <div class="mt-2">
+          <label class="block text-xs font-medium text-slate-500 mb-0.5">{{ t('service_block.route_map') }}</label>
+          <MoleculesRoutePositionsMap :routeId="Number(props.id)" :clickable="false" heightClass="h-64"
+            :selectedId="hoveredPositionId ?? (showRegionDetailComponent === 'RoutePositionRegion' ? regionDetailId : null)" />
+        </div>
       </div><!-- end if data -->
     </div><!-- end if pending -->
 
@@ -736,13 +731,13 @@ onUnmounted(() => {
         </button>
       </div>
       <div class="pl-10 flex-1 overflow-y-auto pb-24 pr-2">
-        <PropertyRegion v-if="showRegionDetailComponent === 'PropertyRegion'" :id="regionDetailId"
-          :isSubRegion="true" />
+        <RoutePositionRegion v-if="showRegionDetailComponent === 'RoutePositionRegion'" :id="regionDetailId"
+          :isSubRegion="true" :canChange="!!objectPermissions?.can_change" />
       </div>
     </div>
 
     <SupplyPointRouteModal v-if="moveSupplyPoint" v-model:open="showMoveSupplyPointModal"
       :supply-point-id="moveSupplyPoint.id" :effective-route="moveSupplyPointEffectiveRoute"
-      @saved="onSupplyPointMoved" />
+      :cluster-token="moveSupplyPoint.cluster?.token || null" @saved="onSupplyPointMoved" />
   </div>
 </template>

@@ -117,7 +117,6 @@ const handleConfirm = async () => {
     toast.success(t('service_block.route_import_success', {
       routes: result?.routes_created ?? 0,
       positions: result?.positions_created ?? 0,
-      properties: result?.properties_assigned ?? 0,
       supply_points: result?.supply_points_assigned ?? 0
     }));
     if (result?.skipped) {
@@ -262,9 +261,6 @@ const actionLabel = (action) => (action ? translateOr(`service_block.route_impor
               </span>
               <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">
                 {{ t('service_block.route_add_street_stat_positions', { count: totals.positions ?? 0 }) }}
-              </span>
-              <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">
-                {{ t('service_block.route_add_street_stat_properties', { count: totals.properties ?? 0 }) }}
               </span>
               <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">
                 {{ t('service_block.route_import_stat_supply_points', { count: totals.supply_points ?? 0 }) }}

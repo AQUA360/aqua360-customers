@@ -22,12 +22,9 @@ const props = defineProps({
 const pending = ref(false);
 const localData = ref(props.data? props.data : null);
 
+// Adreça del punt de subministrament associat (el comptador no en té de pròpia)
 const address = computed(() => {
   if (!localData.value) return '';
-  if (localData.value.address_street) {
-    return $AddressHelper.getAddressString(localData.value);
-  }
-  // Sense adreça pròpia: la del punt de subministrament associat
   return localData.value.supply_points?.[0]?.street_complete || '';
 });
 

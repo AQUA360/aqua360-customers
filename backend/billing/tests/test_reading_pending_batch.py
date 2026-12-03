@@ -37,10 +37,12 @@ class PendingManualBatchTests(TestCase):
 
         cls.route = Route.objects.create(name='R-manual')
         position = RoutePosition.objects.create(route=cls.route, position=1)
-        cls.property = Property.objects.create(name='Finca', route_position=position)
+        cls.property = Property.objects.create(name='Finca')
         cls.meter = Meter.objects.create(code='M-MANUAL', status=meter_status)
+        # El punt és de la ruta per la seva posició (la finca ja no hi intervé)
         cls.supply_point = SupplyPoint.objects.create(
             token='SP-MANUAL', meter=cls.meter, property=cls.property, status=cls.sp_status,
+            route_position=position,
         )
         cls.contract = Contract.objects.create(
             company=cls.company, token='C-MANUAL', status=cls.contract_status,

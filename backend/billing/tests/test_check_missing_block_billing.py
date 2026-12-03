@@ -33,11 +33,11 @@ class TestCheckMissingBlockBilling(TestCase):
         cls.biller = Biller.objects.create(token='biller-check-missing', name='Biller', period_type='mensual')
         route = Route.objects.create(token='route-check-missing', biller=cls.biller)
         position = RoutePosition.objects.create(route=route, position=1)
-        prop = Property.objects.create(token='property-check-missing', route_position=position)
+        prop = Property.objects.create(token='property-check-missing')
 
         cls.contracts = {}
         for key, block_billing in (('billable', False), ('blocked', True)):
-            sp = SupplyPoint.objects.create(token=f'sp-check-missing-{key}', property=prop)
+            sp = SupplyPoint.objects.create(token=f'sp-check-missing-{key}', property=prop, route_position=position)
             contract = Contract.objects.create(
                 company=company,
                 token=f'CON-CHECK-MISSING-{key}',

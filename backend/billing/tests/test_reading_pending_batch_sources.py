@@ -69,11 +69,13 @@ class PendingBatchFromOtherSourcesTests(TestCase):
         self.today = timezone.now().date()
         self.route = Route.objects.create(name='R-fonts')
         position = RoutePosition.objects.create(route=self.route, position=1)
-        prop = Property.objects.create(name='Finca', route_position=position)
+        prop = Property.objects.create(name='Finca')
         self.meter = Meter.objects.create(code='M-FONTS', status=self.meter_status)
         self.new_meter = Meter.objects.create(code='M-FONTS-NOU', status=self.meter_status)
+        # El punt és de la ruta per la seva posició (la finca ja no hi intervé)
         self.supply_point = SupplyPoint.objects.create(
             token='SP-FONTS', meter=self.meter, property=prop, status=self.sp_status,
+            route_position=position,
         )
         self.contract = self._contract('C-FONTS')
         Reading.objects.create(
