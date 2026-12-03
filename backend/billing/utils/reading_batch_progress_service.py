@@ -63,12 +63,12 @@ def _grouped_meters_by_position(reading_batch, routes):
 
 def _read_meter_ids(reading_batch, meter_ids):
     """Comptadors amb lectura en aquest lot (només les lectures originals: les
-    còpies són la mateixa lectura per a altres contractes)."""
+    còpies són la mateixa lectura per a altres contractes). Compta com a
+    llegida una lectura amb valor o amb alerta, com l'app i batch_updates_service."""
     return set(
         Reading.objects.filter(
-            batch=reading_batch, copied_from__isnull=True, is_control=False,
-            reading_value__isnull=False, meter_id__in=meter_ids,
-        ).values_list('meter_id', flat=True)
+            batch=reading_batch, copied_from__isnull=True, is_control=False, meter_id__in=meter_ids,
+        ).exclude(reading_value__isnull=True, reader_alert__isnull=True).values_list('meter_id', flat=True)
     )
 
 

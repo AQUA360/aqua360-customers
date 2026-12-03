@@ -12,7 +12,11 @@ def parse_version(value):
     value = str(value or '').strip()
     if not re.fullmatch(r'\d+(?:\.\d+)*', value):
         return None
-    return tuple(int(n) for n in value.split('.'))
+    try:
+        return tuple(int(n) for n in value.split('.'))
+    except ValueError:
+        # Una part massa llarga per convertir-la (límit de dígits de Python)
+        return None
 
 
 def version_below(app_version, limit):

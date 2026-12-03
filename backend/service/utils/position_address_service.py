@@ -75,6 +75,12 @@ def _street_number(data, street):
     if street is None and current is None:
         return None
     has_number = any(value not in (None, '') for value in number_data.values())
+    if (not has_number and current is not None
+            and (number_type is None or number_type.id == current.number_type_id)
+            and (street is None or street.id == current.street_id)):
+        # El número existent (pop_address_input envia els camps no informats
+        # com a None): es conserva tal com és
+        return current
     effective_type = number_type or (current.number_type if current else None)
     if effective_type is None:
         return None

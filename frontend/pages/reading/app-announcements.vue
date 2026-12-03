@@ -60,6 +60,8 @@ const toLocalInput = (iso) => {
 const fromLocalInput = (value) => (value ? new Date(value).toISOString() : null);
 
 const openForm = (item = null) => {
+  // No s'edita un avís mentre se'n canvia l'estat
+  if (item?.id && toggling.value.has(item.id)) return;
   editing.value = item || {};
   form.value = {
     title: item?.title || '',
@@ -104,13 +106,17 @@ const save = async () => {
 
 // Avisos amb un canvi d'estat en curs (no se n'envia un altre fins que acabi)
 const toggling = ref(new Set());
+// Si l'avís s'està editant al formulari (no es canvia l'estat per sota)
+const isEditing = (item) => editing.value?.id === item.id;
 const toggleActive = async (item) => {
-  if (toggling.value.has(item.id)) return;
+  if (toggling.value.has(item.id) || isEditing(item)) return;
   const requested = !item.is_active;
   toggling.value.add(item.id);
   try {
     await $AppAnnouncementApiService.update(item.id, { is_active: requested });
-    item.is_active = requested;
+    // La llista es pot haver recarregat mentrestant: s'actualitza l'element vigent
+    const current = items.value.find((candidate) => candidate.id === item.id);
+    if (current) current.is_active = requested;
   } catch (err) {
     console.error(err);
   } finally {
@@ -241,11 +247,11 @@ onMounted(async () => {
           <button v-if="canChange" type="button" class="px-2 py-1 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded"
             :title="item.is_active ? $t('lecturapp_announcements.deactivate') : $t('lecturapp_announcements.activate')"
             :aria-label="item.is_active ? $t('lecturapp_announcements.deactivate') : $t('lecturapp_announcements.activate')"
-            :disabled="toggling.has(item.id)" @click="toggleActive(item)">
+            :disabled="toggling.has(item.id) || isEditing(item)" @click="toggleActive(item)">
             <Icon :name="item.is_active ? 'fa6-solid:eye-slash' : 'fa6-solid:eye'" />
           </button>
           <button v-if="canChange" type="button" class="px-2 py-1 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded"
-            :title="$t('common.modify')" :aria-label="$t('common.modify')" :disabled="saving" @click="openForm(item)">
+            :title="$t('common.modify')" :aria-label="$t('common.modify')" :disabled="saving || toggling.has(item.id)" @click="openForm(item)">
             <Icon name="fa6-solid:pencil" />
           </button>
           <button v-if="canDelete" type="button" class="px-2 py-1 text-slate-500 hover:text-red-600 hover:bg-slate-100 rounded"

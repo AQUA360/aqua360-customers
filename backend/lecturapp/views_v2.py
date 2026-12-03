@@ -147,11 +147,11 @@ def position_observation(request, position_id):
     if location:
         # Escriptura condicional: només si encara no té ubicació en el moment
         # d'escriure (una altra petició o el Customers la poden haver posat
-        # mentrestant). 0,0 és un valor per defecte, no una coordenada
+        # mentrestant). No en té si li falta algun dels dos valors o si és 0,0
+        # (valor per defecte, no una coordenada); (0, 2) sí que és una ubicació
         location_applied = bool(
             RoutePosition.objects.filter(id=position.id)
-            .filter(Q(latitude__isnull=True) | Q(latitude=0))
-            .filter(Q(longitude__isnull=True) | Q(longitude=0))
+            .filter(Q(latitude__isnull=True) | Q(longitude__isnull=True) | Q(latitude=0, longitude=0))
             .update(latitude=location[0], longitude=location[1], updated_at=timezone.now())
         )
         position.refresh_from_db(fields=['latitude', 'longitude'])

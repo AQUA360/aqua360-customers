@@ -452,6 +452,14 @@ def readable_supply_points_for_mode(supply_points, context):
     return supply_points
 
 
+def _pending_batch_readings_q(reading_batch_id):
+    """Files pendents del lot (sense valor ni alerta): no són una lectura
+    anterior. Cap si no se sap el lot."""
+    if not reading_batch_id:
+        return Q(pk__in=[])
+    return Q(batch_id=reading_batch_id, reading_value__isnull=True, reader_alert__isnull=True)
+
+
 def preload_meter_data(supply_points, context):
     """Carrega en bloc el que MeterAppSerializer necessita per a cada punt
     (contracte actiu i titular, registres de consum i última lectura del
@@ -486,6 +494,7 @@ def preload_meter_data(supply_points, context):
     readings = Reading.objects.filter(meter_id__in=meter_ids)
     if batch_reading_ids:
         readings = readings.exclude(Q(id__in=batch_reading_ids) | Q(copied_from_id__in=batch_reading_ids))
+    readings = readings.exclude(_pending_batch_readings_q(context.get('reading_batch_id')))
     last_reading_by_meter = {
         reading.meter_id: reading
         for reading in readings.order_by('meter_id', '-reading_date', '-created_at').distinct('meter_id')
@@ -630,8 +639,16 @@ class PropertyAppDetailedSerializer(serializers.ModelSerializer):
         entries = property_meter_entries(obj, self.context)
         if not self.context.get('include_disabled_meters'):
             entries = [entry for entry in entries if entry[2] is None]
-        readable = [meter for _, meter, reason in entries if reason is None]
-        serialized = {item['id']: item for item in MeterAppSerializer(readable, many=True, context=self.context).data}
+        readable = [(supply_point, meter) for supply_point, meter, reason in entries if reason is None]
+        # El punt llegible triat per a cada comptador (no el primer del comptador)
+        meter_context = {
+            **self.context,
+            'supply_point_by_meter': {meter.id: supply_point for supply_point, meter in readable},
+        }
+        serialized = {
+            item['id']: item
+            for item in MeterAppSerializer([meter for _, meter in readable], many=True, context=meter_context).data
+        }
         meters = []
         for supply_point, meter, reason in entries:
             if reason is None:
@@ -812,13 +829,14 @@ class MeterAppSerializer(serializers.ModelSerializer):
         # For last reading, we still need to query as it's not in the batch
         if instance.id in self.context.get('preloaded_meter_ids', ()):
             reading = self.context['last_reading_by_meter'].get(instance.id)
-        elif batch_reading:
-            # Sense la lectura del lot ni les seves còpies (altres contractes)
-            reading = Reading.objects.exclude(
-                Q(id=batch_reading.id) | Q(copied_from_id=batch_reading.id)
-            ).filter(meter=instance).order_by('-reading_date','-created_at').first()
         else:
-            reading = Reading.objects.filter(meter=instance).order_by('-reading_date','-created_at').first()
+            # Sense la lectura del lot ni les seves còpies (altres contractes), ni
+            # les pendents del lot (files buides, que no són a batch_readings_by_meter)
+            previous = Reading.objects.filter(meter=instance).exclude(
+                _pending_batch_readings_q(reading_batch_id))
+            if batch_reading:
+                previous = previous.exclude(Q(id=batch_reading.id) | Q(copied_from_id=batch_reading.id))
+            reading = previous.order_by('-reading_date', '-created_at').first()
         if reading:
             representation['last_reading'] = reading.reading_value
             representation['last_reading_date'] = reading.reading_date

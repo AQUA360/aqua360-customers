@@ -371,19 +371,22 @@ class RouteSerializer(serializers.ModelSerializer):
             zone = RouteZone.objects.get(id=route_zone_id)
             instance.route_zone = zone
 
+        # Primer la ruta: refresh_shifted_positions agafa el token de la ruta
+        # desat, i ha de ser el nou si també canvia
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+
+        instance.save()
+
         if position_ids_to_add:
             _apply_route_positions(instance, position_ids_to_add)
-                    
+
         if position_ids_to_remove:
             for position_id in position_ids_to_remove:
                 position = RoutePosition.objects.get(id=position_id)
                 if position:
                     instance.positions.remove(position)
 
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-
-        instance.save()
         return instance
     
     def to_representation(self, instance):
