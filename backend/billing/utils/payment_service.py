@@ -498,6 +498,8 @@ def settle_negative_payment_to_piggy(payment, user, payment_date=None):
         payment.save()
 
         # Sense update_payment: cal marcar la factura pagada aquí.
+        # abs() perquè remaining = total - paid falla amb imports negatius
+        # (un abonament "de més" deixaria remaining > 0 i no marcaría pagada).
         invoice = payment.invoice
         if invoice:
             paid_status = InvoiceStatus.objects.get(token=paid_invoice_token)
@@ -506,8 +508,9 @@ def settle_negative_payment_to_piggy(payment, user, payment_date=None):
                 (p.amount or 0)
                 for p in invoice.payments.filter(status__token__in=[paid_token, piggy_token])
             )
-            remaining = float(invoice.total_final or 0) - float(total_paid)
-            if remaining <= 0:
+            invoice_total = float(invoice.total_final or 0)
+            fully_paid = abs(float(total_paid)) + 0.001 >= abs(invoice_total)
+            if fully_paid:
                 if not invoice.status or invoice.status.token != paid_invoice_token:
                     log_invoice_status(invoice, paid_status, user)
                     invoice.status = paid_status

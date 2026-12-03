@@ -212,7 +212,7 @@ watch(() => props.selected_items, (newValue) => {
         ? 'overflow-y: auto; width: 100%; max-width: 100%;'
         : 'overflow-y: auto; width: calc(-295px + 100vw); max-width: 100%; min-height: calc(100vh - 200px); max-height: calc(100vh - 200px);'">
       <div
-        class="heading grid grid-cols-[1fr,1fr,1fr,1fr,1fr] gap-3 text-base border-b items-center">
+        class="heading grid grid-cols-[1fr,1fr,1fr,1fr] gap-3 text-base border-b items-center">
         <TableHeader :label="$t('common.identification')" sortKey="token" :currentSortBy="sortBy" :sortDesc="sortDesc"
           @sort="handleSort" />
         <TableHeader :label="$t('common.name')" sortKey="name" :currentSortBy="sortBy" :sortDesc="sortDesc"
@@ -221,7 +221,6 @@ watch(() => props.selected_items, (newValue) => {
           @sort="handleSort" />
         <TableHeader :label="$t('address_block.city')" sortKey="address_city" :currentSortBy="sortBy" :sortDesc="sortDesc"
           @sort="handleSort" />
-        <TableHeader :label="$t('service_block.route_pos')" :sortable="false" />
       </div>
 
       <div v-if="pending">
@@ -234,7 +233,7 @@ watch(() => props.selected_items, (newValue) => {
       </div>
       <div v-else>
         <div v-for="item in items" :key="item.id"
-          class="grid grid-cols-[1fr,1fr,1fr,1fr,1fr] cursor-pointer gap-3 text-base border-b items-center bg-white mr-3"
+          class="grid grid-cols-[1fr,1fr,1fr,1fr] cursor-pointer gap-3 text-base border-b items-center bg-white mr-3"
           :class="{ 'bg-yellow-50': selectedItems.includes(item.id) }" @click="itemClicked(item)">
           <span :class="{ 'selected': selectedItems.includes(item.id) }" class="transition-all duration-200">
             <abbr :title="item.token" class="no-underline">{{ item.token }}</abbr>
@@ -245,8 +244,6 @@ watch(() => props.selected_items, (newValue) => {
             item.cadastral }}</span>
           <span :class="{ 'selected': selectedItems.includes(item.id) }" class="p-1 transition-all duration-200">{{
             item.city }}</span>
-          <span :class="{ 'selected': selectedItems.includes(item.id) }" class="p-1 transition-all duration-200">{{
-            item.route_position_token || '-' }}</span>
         </div><!-- end for items -->
 
         <div v-if="items.length === 0" class="my-3">

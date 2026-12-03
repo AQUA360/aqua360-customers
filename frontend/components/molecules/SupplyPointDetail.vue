@@ -153,24 +153,14 @@ const showMap = () => {
   emit('show-map');
 }
 
-// Ruta efectiva del punt: la pròpia (inherited=false) o la de la finca (inherited=true)
+// Ruta del punt (la posició de ruta és del punt, no de la finca)
 const showRouteModal = ref(false);
-const effectiveRoute = computed(() => {
-  if (!localData.value) return null;
-  if ('effective_route' in localData.value) return localData.value.effective_route || null;
-  // Compatibilitat amb respostes sense `effective_route`: es mostra la ruta de la finca
-  const routePosition = localData.value.property?.route_position;
-  if (!routePosition) return null;
-  return {
-    route_id: routePosition.route?.id,
-    route_token: routePosition.route?.token,
-    route_name: routePosition.route?.name,
-    route_zone_name: routePosition.route?.route_zone?.name || routePosition.route?.route_zone?.token,
-    position_id: routePosition.id,
-    position: routePosition.position,
-    position_token: routePosition.token,
-    inherited: true
-  };
+const effectiveRoute = computed(() => localData.value?.effective_route || null);
+// Bateria del punt: permet moure-la sencera a la mateixa posició
+const clusterToken = computed(() => {
+  const nozzle = localData.value?.cluster_nozzle;
+  if (!nozzle) return null;
+  return nozzle.cluster?.token || nozzle.token || null;
 });
 // També als subpanells (p. ex. des de la finca): el modal es teleporta al body.
 const canChangeRoute = computed(() => props.canChange && !props.reduced);
@@ -395,12 +385,11 @@ const onRouteSaved = async (newEffectiveRoute) => {
         <div class="flex flex-wrap items-center gap-2">
           <template v-if="effectiveRoute">
             <span v-if="isSubRegion">{{ effectiveRoute.position_token || effectiveRoute.route_token }}</span>
+            <!-- Enllaç a la posició (subregió de posició); si no n'hi ha, a la ruta -->
+            <button v-else-if="effectiveRoute.position_id" @click="showDetail('RoutePositionRegion', effectiveRoute.position_id)"
+              class="text-start text-sky-500 underline">{{ effectiveRoute.position_token || effectiveRoute.route_token }}</button>
             <button v-else @click="showDetail('RouteRegion', effectiveRoute.route_id)"
               class="text-start text-sky-500 underline">{{ effectiveRoute.position_token || effectiveRoute.route_token }}</button>
-            <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
-              :class="effectiveRoute.inherited === false ? 'bg-violet-100 text-violet-800' : 'bg-slate-100 text-slate-600'">
-              {{ effectiveRoute.inherited === false ? $t('service_block.route_own_badge') : $t('service_block.route_property_badge') }}
-            </span>
           </template>
           <span v-else>-</span>
           <button v-if="canChangeRoute" type="button" @click="showRouteModal = true"
@@ -488,7 +477,7 @@ const onRouteSaved = async (newEffectiveRoute) => {
     <hr v-if="!reduced" class="my-2" />
 
     <SupplyPointRouteModal v-if="canChangeRoute" v-model:open="showRouteModal" :supply-point-id="localData.id"
-      :effective-route="effectiveRoute" @saved="onRouteSaved" />
+      :effective-route="effectiveRoute" :cluster-token="clusterToken" @saved="onRouteSaved" />
   </div>
 </template>
 

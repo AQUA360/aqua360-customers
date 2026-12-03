@@ -1,6 +1,6 @@
 from datetime import date
 
-from billing.models import Invoice, InvoiceStatus
+from billing.models import EstimatedBag, Invoice, InvoiceStatus
 from billing.tests.test_termination_close_reading import TerminationCloseReadingTestBase
 from billing.utils import invoice_service
 from billing.utils.invoice_service import get_pending_previous_readings
@@ -76,3 +76,20 @@ class TestPendingPreviousReadings(TerminationCloseReadingTestBase):
 
         self.assertEqual(float(consumption), 25)
         self.assertEqual(invoice_service.get_added_leak(added_leak, self.close), 0)
+
+    def test_pending_readings_also_use_the_estimated_consumption_already_billed(self):
+        # Consum estimat ja facturat: la pendent (més antiga) el gasta primer i la de baixa, la resta.
+        self.pending.calculated_value = 20
+        self.pending.save()
+        self.close.calculated_value = 4
+        self.close.save()
+        bag = EstimatedBag.objects.create(supply_point=self.sp, contract=self.old, total_consumption=22)
+
+        invoice_service.pre_check_readings([self.close, self.pending])
+
+        self.pending.refresh_from_db()
+        self.close.refresh_from_db()
+        bag.refresh_from_db()
+        self.assertEqual(float(self.pending.estimated_used), 20)
+        self.assertEqual(float(self.close.estimated_used), 2)
+        self.assertEqual(float(bag.total_consumption), 0)

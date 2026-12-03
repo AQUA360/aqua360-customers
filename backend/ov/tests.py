@@ -6881,9 +6881,9 @@ class BillingPeriodsViewTests(TestCase):
         if biller is not None:
             route = Route.objects.create(token=f"R-{token}", biller=biller)
             position = RoutePosition.objects.create(route=route)
-            prop = Property.objects.create(route_position=position)
+            prop = Property.objects.create()
             supply_point = SupplyPoint.objects.create(
-                token=f"SP-{token}", property=prop
+                token=f"SP-{token}", property=prop, route_position=position
             )
         return Contract.objects.create(
             token=token, holder=self.holder, supply_point_default=supply_point

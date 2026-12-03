@@ -986,6 +986,8 @@ class Property(models.Model):
     token = models.CharField(max_length=255, null=True, blank=True)
     name = models.CharField(max_length=255, null=True, blank=True)
     cadastral = models.CharField(max_length=255, null=True, blank=True)
+    # Còpia històrica: la posició de ruta és del punt de subministrament
+    # (SupplyPoint.route_position). No llegir-la ni escriure-la; s'esborrarà.
     route_position = models.ForeignKey(RoutePosition, related_name='properties', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="RoutePosition")
     
     address_street = models.ForeignKey(Street, on_delete=models.SET_NULL, null=True, blank=True)
@@ -1017,9 +1019,8 @@ class SupplyPoint(models.Model):
     installation_at = models.DateField(null=True, blank=True)
     cadastral = models.CharField(max_length=255, null=True, blank=True)
     property = models.ForeignKey(Property, related_name='supply_points', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Property")
-    # Posició de ruta pròpia del punt. Si és buida, el punt segueix la ruta de
-    # la finca (property.route_position). Permet que dos punts d'una mateixa
-    # finca vagin en rutes diferents (p. ex. un mensual i un trimestral).
+    # Posició de ruta del punt. És l'única que compta: dos punts d'una mateixa
+    # finca poden anar en rutes diferents (p. ex. un mensual i un trimestral).
     route_position = models.ForeignKey(RoutePosition, related_name='supply_points', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="RoutePosition")
     type = models.ForeignKey(SupplyPointType, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="SupplyPoint Type")
     status = models.ForeignKey(SupplyPointStatus, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="SupplyPoint Status")
@@ -1130,6 +1131,12 @@ class SupplyCutCause(models.Model):
         help_text="El tall és puntual (previst amb dates o accidental): NO "
                   "altera l'estat del punt de subministrament ni genera avís "
                   "SMS. Fals = tall indefinit (Impagament, seguretat, ...).",
+    )
+    charges_reconnection = models.BooleanField(
+        default=True,
+        help_text="La reobertura ràpida d'un tall amb aquest motiu proposa la "
+                  "factura de reconnexió. Fals = no es cobra per defecte "
+                  "(seguretat, manteniment o obres); l'usuari la pot activar.",
     )
 
     def __str__(self):

@@ -144,11 +144,24 @@ export default defineNuxtPlugin(nuxtApp => {
 
     try {
       const response = await $apiManager.fetch(apiUrl, 'GET')
-      return !!response?.occupied;
+      // { occupied, occupant: { id, token, address } | null }
+      return { occupied: !!response?.occupied, occupant: response?.occupant || null };
     } catch (error) {
       console.error('Error checking position occupancy:', error);
-      return false;
+      return { occupied: false, occupant: null };
     }
+  }
+
+  // Totes les posicions de la ruta amb coordenades, en ordre (per al mapa).
+  // Amb { around, count, exclude }: només les `count` d'abans i les d'després
+  // del número de posició `around` (mapa petit de l'edició d'una posició).
+  const getRoutePositionsMap = async (routeId, { around = null, count = null, exclude = null } = {}) => {
+    const params = new URLSearchParams({ route: routeId });
+    if (around !== null && around !== undefined) params.set('around', around);
+    if (count) params.set('count', count);
+    if (exclude) params.set('exclude', exclude);
+    const apiUrl = `${apiHost}/service/route-position/map/?${params}`;
+    return await $apiManager.fetch(apiUrl, 'GET');
   }
 
   const getOccupiedPositions = async (routeId) => {
@@ -206,6 +219,14 @@ export default defineNuxtPlugin(nuxtApp => {
     } catch (error) {
       throw error;
     }
+  }
+
+  // Assigna punts a una posició de ruta: un a un, per finca o per bateria
+  // (tots els punts de la bateria a la mateixa posició).
+  // data: { supply_point_ids, property_ids, cluster_ids, position_id | route_id + position, name }
+  const assignSupplyPoints = async (data) => {
+    const apiUrl = `${apiHost}/service/route-position/assign-supply-points/`;
+    return await $apiManager.fetch(apiUrl, 'POST', data, { 'Content-Type': 'application/json' });
   }
 
   const moveRoutePosition = async (id, newPosition, routeId) => {
@@ -440,11 +461,13 @@ export default defineNuxtPlugin(nuxtApp => {
     exportRouteSupplyPoints,
     getRouteSupplyPoints,
     getOccupiedPositions,
+    getRoutePositionsMap,
     checkPositionOccupied,
     getRoutePosition,
     createRoutePosition,
     updateRoutePosition,
     moveRoutePosition,
+    assignSupplyPoints,
     deleteRoutePosition,
     getRouteZones,
     createZone,

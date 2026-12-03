@@ -174,6 +174,9 @@ class PriceRate(models.Model):
     # marcar-la, `sync_return_fee_config()` desmarca la que hi hagues i deixa
     # els ConfigProject de `RETURN_FEE_CONFIG_TOKENS` apuntant al seu token.
     is_return_fee = models.BooleanField(default=False)
+    # Tarifes que la reobertura ràpida d'un tall proposa per a la factura de
+    # reconnexió. N'hi pot haver més d'una (drets de reconnexió, desplaçament...).
+    is_supply_reopen_fee = models.BooleanField(default=False)
     #is_process_fee = models.BooleanField(default=False)
     
     is_active = models.BooleanField(default=True)

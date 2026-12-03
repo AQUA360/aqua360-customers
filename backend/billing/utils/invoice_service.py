@@ -2608,7 +2608,9 @@ def invoice_contract_termination_generate(
     if readings and len(readings) > 0:
         if not any(reading.meter for reading in readings):
             return None
-        pre_check_readings(readings)
+        # Les pendents també passen pel descompte del consum estimat ja facturat, com a la facturació
+        # ordinària; per data, perquè la bossa es consumeixi primer amb les més antigues.
+        pre_check_readings(readings_with_pending)
         consumption = sum(float(reading.calculated_value) + _pending_value(reading) for reading in readings)
         
         consumption_days = max(_reading_days(reading) for reading in readings)

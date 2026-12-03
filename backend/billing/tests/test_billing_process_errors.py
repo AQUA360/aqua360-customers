@@ -90,13 +90,13 @@ class ProcessErrorsBase(TestCase):
         cls.biller = Biller.objects.create(token='biller-process-errors', name='Biller', period_type='trimestral')
         route = Route.objects.create(token='route-process-errors', biller=cls.biller)
         position = RoutePosition.objects.create(route=route, position=1)
-        prop = Property.objects.create(token='property-process-errors', route_position=position)
+        prop = Property.objects.create(token='property-process-errors')
         cls.billing = Billing.objects.create(token='FACT-PROCESS-ERRORS', biller=cls.biller, name='Facturació')
 
         today = timezone.now().date()
         cls.contracts = {}
         for key in ('ok', 'no_meter', 'crash'):
-            sp = SupplyPoint.objects.create(token=f'sp-process-errors-{key}', name=f'PS-{key}', property=prop)
+            sp = SupplyPoint.objects.create(token=f'sp-process-errors-{key}', name=f'PS-{key}', property=prop, route_position=position)
             contract = Contract.objects.create(
                 company=company, token=f'CON-PROCESS-ERRORS-{key}', status=active, is_active=True,
                 holder=holder, supply_point_default=sp,

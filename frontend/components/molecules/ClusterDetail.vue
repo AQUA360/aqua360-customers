@@ -92,12 +92,22 @@ const address = computed(() => {
       </div>
       <span v-else>-</span>
     </FieldDetail>
-    <FieldDetail v-if="data.property" :label='$t("route")'>
-      <span v-if="isSubRegion && data.property.route_position">{{ data.property.route_position?.token }}</span>
-      <button v-else-if="data.property.route_position"
-        @click="showDetail('RouteRegion', data.property.route_position.route.id, data.property.route_position.id)"
-        class="text-start text-sky-500 underline">{{ data.property?.route_position?.token }}</button>
-      <span v-else>-</span>
+    <FieldDetail :label='$t("route")'>
+      <!-- Posicions dels punts de la bateria (la ruta és dels punts) -->
+      <div class="flex flex-col gap-0.5">
+        <template v-for="item in (data.routes?.positions || [])" :key="item.position_id">
+          <span v-if="isSubRegion">{{ item.position_token }}</span>
+          <button v-else @click="showDetail('RouteRegion', item.route_id, item.position_id)"
+            class="text-start text-sky-500 underline">{{ item.position_token }}</button>
+          <span v-if="(data.routes?.positions || []).length > 1" class="text-xs text-slate-500">
+            {{ $t('service_block.route_cluster_points_count', { count: item.supply_points }) }}
+          </span>
+        </template>
+        <span v-if="data.routes?.without_route" class="text-xs text-amber-700">
+          {{ $t('service_block.route_cluster_without_route', { count: data.routes.without_route }) }}
+        </span>
+        <span v-if="!(data.routes?.positions || []).length && !data.routes?.without_route">-</span>
+      </div>
     </FieldDetail>
   </div>
 
