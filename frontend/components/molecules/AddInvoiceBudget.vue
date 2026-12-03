@@ -1379,7 +1379,7 @@ watch(() => props.object_id, () => {
       <fieldset class="mb-4 mx-5 border border-gray-300 rounded-lg p-6">
         <div class="flex items-center grid grid-cols-3 gap-x-3">
           <div>
-            <AtomsInputDate v-model="issue_date" :label="t('billing_block.sel_issue_date')" />
+            <AtomsInputDate v-model="issue_date" :label="t('billing_block.sel_issue_date')" disabled />
           </div>
           <div>
             <AtomsInputDate v-model="due_date" :label="t('common.due_date')" />

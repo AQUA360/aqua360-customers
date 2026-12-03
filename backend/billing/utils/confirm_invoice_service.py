@@ -1,6 +1,7 @@
 import datetime
 
 from django.db import transaction
+from django.utils import timezone
 
 from billing.models import Invoice, InvoiceSerie, InvoiceStatus, Payment, PaymentStatus
 from contract.models import PaymentType
@@ -55,6 +56,15 @@ def build_invoices_without_active_payment_queryset(billing_id=None):
         queryset = queryset.exclude(status__token__in=excluded_tokens)
 
     return queryset.select_related('status', 'contract').order_by('id')
+
+
+def today_issue_date():
+    """
+    Data d'emissió d'una factura: sempre el dia en què es crea i es confirma.
+    No és personalitzable (ni des del pressupost, ni des de la facturació, ni
+    en confirmar la factura).
+    """
+    return timezone.localdate()
 
 
 def _parse_date(date_value):
@@ -167,6 +177,11 @@ def confirm_invoice(instance, generate_verifactu = False, skip_gen_pdf = False, 
         payment_balance = PaymentType.objects.get(token="BALANCE")
 
         genPdf = not skip_gen_pdf and is_initial_confirmation
+
+        # La data d'emissió és sempre el dia de la confirmació, abans de calcular
+        # el pagament i el número de sèrie (que en depenen).
+        if is_initial_confirmation:
+            instance.issue_date = today_issue_date()
 
         # Delete existing payment if any
         Payment.objects.filter(invoice=instance).delete()
