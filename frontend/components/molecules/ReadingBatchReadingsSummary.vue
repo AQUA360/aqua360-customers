@@ -205,7 +205,11 @@ const handleSort = (key) => {
   getData(1, search_filter.value);
 }
 
+// Identificador de la darrera petició: les respostes antigues no actualitzen el llistat
+let latestRequestId = 0;
+
 const getData = async (page = 1, filter = '', append = false) => {
+  const requestId = ++latestRequestId;
   if (append) {
     loadingMore.value = true;
   } else {
@@ -215,6 +219,8 @@ const getData = async (page = 1, filter = '', append = false) => {
     const result = filter === 'assigned'
       ? await $ReadingApiService.getReadingsByBatchMinimal(batch_id.value, page, null, false, false, sortBy.value || 'calculated_value', sortDesc.value, searchInput.value)
       : await $ReadingBatchApiService.getSetupReadings(batch_id.value, filter, page, searchInput.value, sortBy.value || null, sortDesc.value);
+
+    if (requestId !== latestRequestId) return;
 
     const pageResults = result.results || [];
     showReadings.value = append ? [...showReadings.value, ...pageResults] : pageResults;
@@ -235,8 +241,10 @@ const getData = async (page = 1, filter = '', append = false) => {
   } catch (err) {
     console.error(err);
   } finally {
-    loadingReadings.value = false;
-    loadingMore.value = false;
+    if (requestId === latestRequestId) {
+      loadingReadings.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 

@@ -169,17 +169,22 @@ const pendingPagination = ref({ page: 1, next: null });
 const pendingSortBy = ref('');
 const pendingSortDesc = ref(false);
 
+// Generació de la càrrega: una resposta antiga (ordre o llistat anterior) es descarta
+let pendingRequestId = 0;
+
 const getPendingReadings = async (filter, page = 1) => {
+  const requestId = page === 1 ? ++pendingRequestId : pendingRequestId;
   loadingPendingReadings.value = true;
   try {
     if (page === 1) showPendingReadings.value = [];
     const result = await $ReadingBatchApiService.getSetupReadings(batch_id.value, filter, page, '', pendingSortBy.value || null, pendingSortDesc.value);
+    if (requestId !== pendingRequestId) return;
     if (result.results) showPendingReadings.value.push(...result.results);
     pendingPagination.value = { page, next: result.next };
   } catch (e) {
     console.error(e);
   } finally {
-    loadingPendingReadings.value = false;
+    if (requestId === pendingRequestId) loadingPendingReadings.value = false;
   }
 };
 

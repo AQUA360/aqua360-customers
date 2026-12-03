@@ -10,7 +10,7 @@ from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
-from django.db.models import F, OuterRef, Q, Prefetch, Subquery
+from django.db.models import F, OuterRef, Q, Prefetch, Subquery, Value
 from django.db.models.functions import Coalesce
 
 from billing.models import ReadingBatch, Reading
@@ -94,7 +94,8 @@ def annotate_setup_ordering(supply_points, active_contract):
     - contracte: el primer contracte actiu amb l'estat actiu, primer els del punt per
       defecte i després els associats (a igualtat, el de menor id).
     - lectura: la darrera lectura activa, no tancada ni de control, amb contracte actiu,
-      per data i, a igualtat, per data de creació.
+      per data i, a igualtat, la del contracte de menor id i la més recent (és la lectura
+      que el serialitzador mostra com a «darrera lectura» del punt).
     S'usen subconsultes (no joins) per no duplicar files ni trencar el distinct() de la cerca.
     """
     contract_filter = {'is_active': True, 'status__token': active_contract}
@@ -108,7 +109,7 @@ def annotate_setup_ordering(supply_points, active_contract):
         supply_point=OuterRef('pk'), is_active=True, is_close=False, is_control=False,
         contract__isnull=False, contract__is_active=True,
         contract__status__token=active_contract,
-    ).order_by(F('reading_date').desc(nulls_last=True), '-created_at', '-id')
+    ).order_by(F('reading_date').desc(nulls_last=True), 'contract_id', '-created_at', '-id')
 
     return supply_points.annotate(
         sort_contract_id=Coalesce(Subquery(default_id), Subquery(linked_id)),
@@ -116,9 +117,13 @@ def annotate_setup_ordering(supply_points, active_contract):
         sort_contract=Subquery(
             Contract.objects.filter(id=OuterRef('sort_contract_id')).values('token')[:1]
         ),
+        # El titular es mostra com «nom cognom»: s'ordena per nom i després per cognom
         sort_holder=Subquery(
             Contract.objects.filter(id=OuterRef('sort_contract_id')).values('holder__name')[:1]
         ),
+        sort_holder_surname=Coalesce(Subquery(
+            Contract.objects.filter(id=OuterRef('sort_contract_id')).values('holder__surname')[:1]
+        ), Value('')),
         sort_last_reading_value=Subquery(last_reading.values('reading_value')[:1]),
         sort_previous_reading_value=Subquery(last_reading.values('previous_reading__reading_value')[:1]),
         sort_last_reading_date=Subquery(last_reading.values('reading_date')[:1]),
@@ -142,8 +147,13 @@ def apply_setup_ordering(supply_points, ordering, active_contract, allowed=None)
         expression = F(SETUP_ORDERING_ANNOTATED[key])
     else:
         return supply_points
-    expression = expression.desc(nulls_last=True) if descending else expression.asc(nulls_last=True)
-    return supply_points.order_by(expression, 'id')
+    expressions = [expression]
+    if key == 'holder':
+        expressions.append(F('sort_holder_surname'))
+    expressions = [
+        e.desc(nulls_last=True) if descending else e.asc(nulls_last=True) for e in expressions
+    ]
+    return supply_points.order_by(*expressions, 'id')
 
 
 class ReadingBatchSetupViewSet(viewsets.ViewSet):

@@ -92,6 +92,32 @@ class ReadingBatchSetupOrderingTests(TestCase):
         # La de valor 5 (data 02/10) continua sent la darrera vàlida de SP-B
         self.assertEqual(self._list(ordering='last_reading_value'), ['SP-B', 'SP-C', 'SP-A', 'SP-D'])
 
+    def test_el_titular_s_ordena_per_nom_i_despres_per_cognom(self):
+        Person.objects.filter(name='Alfa').update(surname='Zulu')
+        Person.objects.filter(name='Zeta').update(name='Alfa', surname='Alba')
+        # Alfa Alba (SP-B), Alfa Zulu (SP-A), Mig (SP-C), sense titular al final (SP-D)
+        self.assertEqual(self._list(ordering='holder'), ['SP-B', 'SP-A', 'SP-C', 'SP-D'])
+        self.assertEqual(self._list(ordering='-holder'), ['SP-C', 'SP-A', 'SP-B', 'SP-D'])
+
+    def test_amb_lectures_de_diversos_contractes_es_mostra_i_s_ordena_la_mes_recent(self):
+        # SP-B té un segon contracte actiu amb una lectura més recent que la del primer
+        other = Contract.objects.create(
+            token='CTR-9', holder=Person.objects.create(name='Beta'), status=self.active,
+            is_active=True, supply_point_default=self.sp_b,
+        )
+        other.supply_points.add(self.sp_b)
+        Reading.objects.create(
+            batch=self.batch, supply_point=self.sp_b, contract=other, is_control=False,
+            reader_alert=self.alert, reading_value=99, reading_date=date(2026, 10, 20),
+        )
+        request = self.factory.get('/?readings=reader_alert&ordering=-last_reading_value')
+        force_authenticate(request, user=self.user)
+        response = ReadingBatchSetupViewSet.as_view({'get': 'retrieve'})(request, id=self.batch.id)
+        rows = {row['token']: row for row in response.data['results']}
+        # El valor mostrat és el de la lectura més recent i és el mateix pel qual s'ordena
+        self.assertEqual(float(rows['SP-B']['last_reading_value']), 99)
+        self.assertEqual([row['token'] for row in response.data['results']], ['SP-B', 'SP-A', 'SP-C', 'SP-D'])
+
     def test_empat_es_resol_per_id_en_els_dos_sentits(self):
         Address.objects.filter(pk__in=[self.sp_a.address_id, self.sp_b.address_id]).update(address_search='Aaa mateix carrer')
         self.assertEqual(self._list(ordering='address')[:2], ['SP-B', 'SP-A'])
