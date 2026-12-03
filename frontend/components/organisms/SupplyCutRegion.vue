@@ -462,6 +462,8 @@ const createWorkOrder = async (orderType) => {
 // Quick reopening: reconnection invoice + restore order (+ removal from the cut) for several points at once.
 const reopenOpen = ref(false);
 const onReopenDone = async (result) => {
+  // La resposta pot arribar d'un tall anterior si s'ha canviat de tall mentrestant.
+  if (result?.id && result.id != props.id) return;
   if (result?.id) data.value = result;
   if (selectedSuppplyPoint.value && !data.value?.supply_points?.some(sp => sp.id == selectedSuppplyPoint.value.id)) {
     selectedSuppplyPoint.value = null;

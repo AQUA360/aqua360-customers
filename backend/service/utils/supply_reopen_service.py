@@ -101,6 +101,25 @@ def _generate_invoice(contract, price_rates, payment_type_id):
     return invoice, None
 
 
+def _supply_cut_order_reason():
+    """Motiu de les ordres que es creen des de la pantalla del tall.
+
+    La regió del tall només ensenya les ordres amb aquest motiu (o les de
+    tallar): sense, l'ordre de reposar no s'hi veuria. El ConfigProject guarda
+    el token del motiu (o el seu id), com llegeix el frontend.
+    """
+    from order.models import OrderReason
+
+    config = ConfigProject.objects.filter(token='order_reason_customer_supply_cut').first()
+    value = (config.value or '').strip() if config else ''
+    if not value:
+        return None
+    reason = OrderReason.objects.filter(token=value).first()
+    if not reason and value.isdigit():
+        reason = OrderReason.objects.filter(id=int(value)).first()
+    return reason
+
+
 def _create_order(request, supply_cut, supply_point, contract, order_type, observation):
     from order.serializers.order_serializer import OrderSaveSerializer
 
@@ -113,6 +132,7 @@ def _create_order(request, supply_cut, supply_point, contract, order_type, obser
     if observation:
         lines.append(observation)
 
+    reason = _supply_cut_order_reason()
     serializer = OrderSaveSerializer(
         data={
             # El serialitzador el substitueix pel token definitiu en crear-la.
@@ -120,6 +140,7 @@ def _create_order(request, supply_cut, supply_point, contract, order_type, obser
             'supply_point': supply_point.id,
             'contract': contract.id if contract else None,
             'type': order_type.id,
+            'reason': reason.id if reason else None,
             'description': "\n".join(lines),
             'dueDateAt': timezone.localdate().isoformat(),
         },

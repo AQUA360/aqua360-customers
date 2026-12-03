@@ -86,6 +86,12 @@ watch(open, (isOpen) => {
   }
 });
 
+// Si el tall canvia amb la finestra oberta (per exemple, amb enrere/endavant del
+// navegador), les opcions carregades són de l'altre tall: es tanca.
+watch(() => props.supplyCutId, () => {
+  if (open.value && !saving.value) open.value = false;
+});
+
 const toggleAllPoints = () => {
   selectedPoints.value = allPointsSelected.value ? [] : points.value.map((p) => p.id);
 };
