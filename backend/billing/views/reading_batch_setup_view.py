@@ -10,9 +10,11 @@ from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
-from django.db.models import Q, Prefetch
+from django.db.models import F, OuterRef, Q, Prefetch, Subquery
+from django.db.models.functions import Coalesce
 
 from billing.models import ReadingBatch, Reading
+from contract.models import Contract
 from billing.serializers.reading_serializer import ReadingSerializer
 from coredata.models import ConfigProject
 from service.models import SupplyPoint
@@ -66,6 +68,82 @@ def serialize_photo_reading(reading):
         'reader_alert': reading.reader_alert.name if reading.reader_alert else None,
         'thumbnail': encode_photo(reading.photo, thumbnail=True),
     }
+
+
+# Ordenacions admeses del llistat de punts de subministrament del pas 3 del lot
+# (paràmetre ?ordering=[-]clau). Clau pública -> camp o anotació de SupplyPoint.
+SETUP_ORDERING_DIRECT = {
+    'token': 'token',
+    'address': 'address__address_search',
+}
+SETUP_ORDERING_ANNOTATED = {
+    'contract': 'sort_contract',
+    'holder': 'sort_holder',
+    'last_reading_value': 'sort_last_reading_value',
+    'previous_reading_value': 'sort_previous_reading_value',
+    'last_reading_date': 'sort_last_reading_date',
+}
+# El llistat «extra» només mostra punts sense lectura pròpia: només token i adreça
+SETUP_EXTRA_ORDERING = ('token', 'address')
+
+
+def annotate_setup_ordering(supply_points, active_contract):
+    """
+    Anota els valors per ordenar el llistat del pas 3 amb les mateixes regles que
+    SupplyPointMinimalContractsSerializer (així l'ordre coincideix amb el que es veu):
+    - contracte: el primer contracte actiu amb l'estat actiu, primer els del punt per
+      defecte i després els associats (a igualtat, el de menor id).
+    - lectura: la darrera lectura activa, no tancada ni de control, amb contracte actiu,
+      per data i, a igualtat, per data de creació.
+    S'usen subconsultes (no joins) per no duplicar files ni trencar el distinct() de la cerca.
+    """
+    contract_filter = {'is_active': True, 'status__token': active_contract}
+    default_id = Contract.objects.filter(
+        supply_point_default=OuterRef('pk'), **contract_filter
+    ).order_by('id').values('id')[:1]
+    linked_id = Contract.objects.filter(
+        supply_points=OuterRef('pk'), **contract_filter
+    ).order_by('id').values('id')[:1]
+    last_reading = Reading.objects.filter(
+        supply_point=OuterRef('pk'), is_active=True, is_close=False, is_control=False,
+        contract__isnull=False, contract__is_active=True,
+        contract__status__token=active_contract,
+    ).order_by(F('reading_date').desc(nulls_last=True), '-created_at', '-id')
+
+    return supply_points.annotate(
+        sort_contract_id=Coalesce(Subquery(default_id), Subquery(linked_id)),
+    ).annotate(
+        sort_contract=Subquery(
+            Contract.objects.filter(id=OuterRef('sort_contract_id')).values('token')[:1]
+        ),
+        sort_holder=Subquery(
+            Contract.objects.filter(id=OuterRef('sort_contract_id')).values('holder__name')[:1]
+        ),
+        sort_last_reading_value=Subquery(last_reading.values('reading_value')[:1]),
+        sort_previous_reading_value=Subquery(last_reading.values('previous_reading__reading_value')[:1]),
+        sort_last_reading_date=Subquery(last_reading.values('reading_date')[:1]),
+    )
+
+
+def apply_setup_ordering(supply_points, ordering, active_contract, allowed=None):
+    """
+    Ordena els punts segons ?ordering=[-]clau. Clau desconeguda o buida: ordre per id.
+    Els nuls van sempre al final i l'id desempata (la paginació ha de ser estable).
+    """
+    key = (ordering or '').strip()
+    descending = key.startswith('-')
+    key = key.lstrip('-')
+    if allowed is not None and key not in allowed:
+        return supply_points
+    if key in SETUP_ORDERING_DIRECT:
+        expression = F(SETUP_ORDERING_DIRECT[key])
+    elif key in SETUP_ORDERING_ANNOTATED:
+        supply_points = annotate_setup_ordering(supply_points, active_contract)
+        expression = F(SETUP_ORDERING_ANNOTATED[key])
+    else:
+        return supply_points
+    expression = expression.desc(nulls_last=True) if descending else expression.asc(nulls_last=True)
+    return supply_points.order_by(expression, 'id')
 
 
 class ReadingBatchSetupViewSet(viewsets.ViewSet):
@@ -131,6 +209,12 @@ class ReadingBatchSetupViewSet(viewsets.ViewSet):
                 supply_points = SupplyPoint.objects.select_related(
                     'type', 'status', *effective_route_select_related()
                 ).filter(id__in=supply_point_ids).order_by('id')
+                supply_points = apply_setup_ordering(
+                    supply_points,
+                    request.query_params.get('ordering'),
+                    active_contract,
+                    allowed=SETUP_EXTRA_ORDERING if filter == 'extra' else None,
+                )
                 supply_points = apply_search(supply_points)
 
                 paginator = PageNumberPagination()

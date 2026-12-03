@@ -8,6 +8,7 @@ import { useToast } from 'vue-toastification';
 import EstimateReadingsDialog from '~/components/molecules/EstimateReadingsDialog.vue';
 import NormalizeReadingDatesDialog from '~/components/molecules/NormalizeReadingDatesDialog.vue';
 import DataTable from '~/components/organisms/DataTable.vue';
+import TableHeader from '~/components/atoms/TableHeader.vue';
 
 const { t } = useI18n();
 const { $ReadingBatchApiService, $ReadingApiService, $ConfiglistApiService, $ConfigProjectApiService } = useNuxtApp();
@@ -187,6 +188,23 @@ const createMissingReadingsBatch = async () => {
 
 const loadingMore = ref(false);
 
+// Ordenació del llistat obert: clau (la del backend) i sentit. Cada llistat comença
+// amb la seva ordenació per defecte; «assigned» ordena per consum com sempre.
+const sortBy = ref('');
+const sortDesc = ref(false);
+const defaultSortFor = (filter) => filter === 'assigned' ? 'calculated_value' : '';
+
+const handleSort = (key) => {
+  if (sortBy.value === key) {
+    sortDesc.value = !sortDesc.value;
+  } else {
+    sortBy.value = key;
+    sortDesc.value = false;
+  }
+  pagination.value.page = 1;
+  getData(1, search_filter.value);
+}
+
 const getData = async (page = 1, filter = '', append = false) => {
   if (append) {
     loadingMore.value = true;
@@ -195,8 +213,8 @@ const getData = async (page = 1, filter = '', append = false) => {
   }
   try {
     const result = filter === 'assigned'
-      ? await $ReadingApiService.getReadingsByBatchMinimal(batch_id.value, page, null, false, false, null, false, searchInput.value)
-      : await $ReadingBatchApiService.getSetupReadings(batch_id.value, filter, page, searchInput.value);
+      ? await $ReadingApiService.getReadingsByBatchMinimal(batch_id.value, page, null, false, false, sortBy.value || 'calculated_value', sortDesc.value, searchInput.value)
+      : await $ReadingBatchApiService.getSetupReadings(batch_id.value, filter, page, searchInput.value, sortBy.value || null, sortDesc.value);
 
     const pageResults = result.results || [];
     showReadings.value = append ? [...showReadings.value, ...pageResults] : pageResults;
@@ -277,6 +295,8 @@ const openDetail = (filter) => {
   }
   pagination.value.page = 1;
   searchInput.value = '';
+  sortBy.value = defaultSortFor(filter);
+  sortDesc.value = false;
   if (filter != 'no_route') {
     getData(1, search_filter.value)
   }
@@ -673,16 +693,11 @@ watch(() => props.estimateReadingsTaskId, () => {
           <div class="overflow-y-auto flex-grow pb-10" @scroll="loadMoreOnScroll">
             <div
               class="sticky top-0 z-10 grid grid-cols-[1.8fr,1.8fr,2fr,1fr,1.2fr,1fr,0.8fr,1fr,1.2fr,1fr] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-400 items-center bg-white">
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('contract') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('common.roles.HOLDER') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('supply_point') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('billing_block.last_reading') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('billing_block.reading_date') }}</span>
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('contract')" sortKey="contract" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.roles.HOLDER')" sortKey="holder" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('supply_point')" sortKey="address" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.last_reading')" sortKey="last_reading_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.reading_date')" sortKey="last_reading_date" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
               <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
                 t('reading') }}</span>
               <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
@@ -727,13 +742,13 @@ watch(() => props.estimateReadingsTaskId, () => {
           <DataTable grid-template="1.2fr,1fr,1fr,1fr,1fr,1fr,1fr" :loading="loadingReadings"
             :is-empty="showReadings.length === 0" :height-offset="300" @scroll="loadMoreOnScroll">
             <template #header>
-              <span>{{ t('contract') }}</span>
-              <span>{{ t('billing_block.reading_date') }}</span>
-              <span>{{ t('billing_block.original_reading_date') }}</span>
-              <span>{{ t('reading') }}</span>
-              <span>{{ t('billing_block.leak') }}</span>
-              <span>{{ t('billing_block.consumption') }}</span>
-              <span>{{ t('billing_block.estimated') }}</span>
+              <TableHeader :label="t('contract')" sortKey="contract__token" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader :label="t('billing_block.reading_date')" sortKey="reading_date" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader :label="t('billing_block.original_reading_date')" sortKey="original_reading_date" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader :label="t('reading')" sortKey="reading_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader :label="t('billing_block.leak')" sortKey="leak_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader :label="t('billing_block.consumption')" sortKey="calculated_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
             </template>
             <template #default="{ gridStyle }">
               <div v-for="reading in showReadings" :key="reading.id"
@@ -778,7 +793,7 @@ watch(() => props.estimateReadingsTaskId, () => {
             <template #header>
               <span>{{ t('contract') }}</span>
               <span>{{ t('common.roles.HOLDER') }}</span>
-              <span>{{ t('supply_point') }}</span>
+              <TableHeader :label="t('supply_point')" sortKey="address" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
               <span>{{ t('reading') }}</span>
             </template>
             <template #default="{ gridStyle }">
@@ -817,18 +832,11 @@ watch(() => props.estimateReadingsTaskId, () => {
           <div class="overflow-y-auto flex-grow pb-10" @scroll="loadMoreOnScroll">
             <div
               class="sticky top-0 z-10 grid grid-cols-[1.8fr,1.8fr,1fr,100px,120px,1fr,1fr,1fr,1.2fr,1.5fr,1fr,1fr] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-400 items-center bg-white">
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('contract')
-                }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('common.roles.HOLDER') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('supply_point')
-                }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('billing_block.last_reading') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('billing_block.reading_date') }}</span>
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('contract')" sortKey="contract" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.roles.HOLDER')" sortKey="holder" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('supply_point')" sortKey="address" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.last_reading')" sortKey="previous_reading_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.reading_date')" sortKey="last_reading_date" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
               <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
                 t('reading')
                 }}</span>
@@ -875,16 +883,11 @@ watch(() => props.estimateReadingsTaskId, () => {
           <div class="overflow-y-auto flex-grow pb-10" @scroll="loadMoreOnScroll">
             <div
               class="sticky top-0 z-10 grid grid-cols-[1.8fr,1.8fr,1fr,100px,120px,1fr,1fr,1fr,1.2fr,1.5fr,1fr,1fr] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-400 items-center bg-white">
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">
-                {{ t('contract') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('common.roles.HOLDER') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">
-                {{ t('supply_point') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('billing_block.last_reading') }}</span>
-              <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
-                t('billing_block.reading_date') }}</span>
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('contract')" sortKey="contract" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.roles.HOLDER')" sortKey="holder" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('supply_point')" sortKey="address" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.last_reading')" sortKey="previous_reading_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+              <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.reading_date')" sortKey="last_reading_date" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
               <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">
                 {{ t('reading') }}</span>
               <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{
