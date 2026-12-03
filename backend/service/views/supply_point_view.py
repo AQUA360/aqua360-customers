@@ -28,7 +28,7 @@ from rest_framework import status
 from ..utils.supply_point_service import supply_point_activate, supply_point_change_address, supply_point_change_meter, supply_point_deactivate, supply_point_change_property
 from service.services.meter_change_service import (
     get_meter_assignments_elsewhere, is_reassign_confirmed, lock_meter, meter_assigned_response_data,
-    release_meter_from_other_supply_points, set_meter_change_dates,
+    pending_batch_for_meter_change_reading, release_meter_from_other_supply_points, set_meter_change_dates,
 )
 from fraud.models import Fraud, FraudStatus
 from coredata.models import ConfigProject
@@ -288,6 +288,8 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
         
         def _create_meter_reading(meter, reading_data, date, supply_point, previous_reading, active_contract_token):
             supply_point_contracts = supply_point.contracts.filter(status__token=active_contract_token)
+            # Lot obert per al comptador nou, buscat un cop abans de crear cap lectura.
+            reading_batch = pending_batch_for_meter_change_reading(meter, date, reading_data.get('is_close'))
             for contract in supply_point_contracts:
                 contract_prev_reading = Reading.objects.filter(
                     contract=contract,
@@ -336,6 +338,7 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
                     real_consumption=int(calculated_value) - int(used_estimated or 0), 
                     estimated_used=used_estimated,
                     previous_reading=contract_prev_reading,
+                    batch=reading_batch,
                 )
                 
                 if used_estimated and used_estimated > 0:

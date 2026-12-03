@@ -29,6 +29,7 @@ from billing.utils.payment_service import disconnect_payment_signals, get_status
 from billing.utils.datetime_utils import convert_date_with_timezone
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
+from lecturapp.utils.batch_scope_service import pending_manual_batch_for_reading
 from billing.utils.reading_service import (
     calculate_estimated_bag,
     check_billing_period,
@@ -1407,6 +1408,10 @@ def _process_reading_document_file(document, uploaded_file, reading_document_id)
         if previous_reading and previous_reading.reading_date.month >= last_month:
             last_reading_close.append(previous_reading)
 
+        # Lot obert de lectura manual on lligar la lectura, perquè a l'operari no li
+        # surti pendent de llegir (cap per a les de control ni per a telelectura).
+        pending_batch = None if is_control else pending_manual_batch_for_reading(meter, base_date)
+
         if allow_by_period or prev_reading_invoice:
             stats["created"] += 1
             print(
@@ -1430,6 +1435,7 @@ def _process_reading_document_file(document, uploaded_file, reading_document_id)
                 consumption_days=consumption_days if not is_control else 0,
                 leak_value=leak_value,
                 remote_alert=tele_obs,
+                batch=pending_batch,
             )
             if is_negative_reading:
                 new_reading.alert = reading_alert_negative
@@ -1452,6 +1458,8 @@ def _process_reading_document_file(document, uploaded_file, reading_document_id)
             new_reading.leak_value = leak_value
             new_reading.remote_alert = tele_obs
             new_reading.document = document
+            if new_reading.batch_id is None and pending_batch:
+                new_reading.batch = pending_batch
             # Overwrite keeps the row identity, so its own previous reading
             # must be re-resolved against the new date/contract (excluding the
             # row itself) and consumption recomputed from that reading, the
