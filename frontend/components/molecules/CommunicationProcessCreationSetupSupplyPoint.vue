@@ -20,6 +20,8 @@ const sources = ref([])
 
 const selectedStatuses = ref([])
 const selectedExploitation = ref(null)
+// Amb una explotació actual seleccionada, el filtre d'explotació hi queda fixat
+const currentExploitationId = ref(null)
 const selectedConnection = ref(null)
 const selectedConnectionTypes = ref([])
 const selectedSupplyTypes = ref([])
@@ -107,7 +109,7 @@ const onSupplyPointSelected = async (event) => {
   selectedSupplyTypes.value = []
   selectedConnectionTypes.value = []
   selectedSources.value = []
-  selectedExploitation.value = null
+  if (!currentExploitationId.value) selectedExploitation.value = null
   selectedConnection.value = null
   installedAtStartDate.value = null
   installedAtEndDate.value = null
@@ -143,7 +145,7 @@ const loadData = async (spData) => {
   if (spData?.supply_types) selectedSupplyTypes.value = supplyTypes.value.filter(st => spData?.supply_types.includes(st.code))
   if (spData?.connection_types) selectedConnectionTypes.value = connectionTypes.value.filter(ct => spData?.connection_types.includes(ct.code))
   if (spData?.sources) selectedSources.value = sources.value.filter(s => spData?.sources.includes(s.code))
-  if (spData?.exploitation) selectedExploitation.value = exploitations.value.filter(e => spData?.exploitation.includes(e.code))
+  if (spData?.exploitation && !currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => e.code == spData.exploitation) || null
   if (spData?.connection) selectedConnection.value = connections.value.filter(c => spData?.connection.includes(c.value))
   if (spData?.installed_at_start_date) installedAtStartDate.value = spData?.installed_at_start_date
   if (spData?.installed_at_end_date) installedAtEndDate.value = spData?.installed_at_end_date
@@ -169,6 +171,8 @@ const emitChange = () => {
 onMounted(async () => {
   await loadConnections(1)
   await loadSelectData()
+  currentExploitationId.value = localStorage.getItem('exploitation')
+  if (currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => String(e.code) === String(currentExploitationId.value)) || null
   await loadData(props.supply_point_data)
 })
 
@@ -190,7 +194,7 @@ watch([
       selectedSupplyTypes.value.length > 0 ||
       selectedConnectionTypes.value.length > 0 ||
       selectedSources.value.length > 0 ||
-      selectedExploitation.value ||
+      (selectedExploitation.value && !currentExploitationId.value) ||
       selectedConnection.value ||
       installedAtStartDate.value ||
       installedAtEndDate.value
@@ -285,9 +289,14 @@ watch(selectedExploitation , async () => {
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-slate-600 mb-2">{{ $t('exploitation') }}</label>
+        <label class="flex items-center gap-2 text-sm font-medium text-slate-600 mb-2">
+          <span>{{ $t('exploitation') }}</span>
+          <abbr v-if="currentExploitationId" :title="$t('customer_service_block.exploitation_fixed_by_current')" class="flex items-center">
+            <Icon name="fa6-solid:circle-info" class="text-slate-500" />
+          </abbr>
+        </label>
         <v-select class="block w-full mr-1 custom-select" v-model="selectedExploitation" :options="exploitations"
-          :loading="loadingExploitations" />
+          :loading="loadingExploitations" :disabled="!!currentExploitationId" />
       </div>
 
       <div>
