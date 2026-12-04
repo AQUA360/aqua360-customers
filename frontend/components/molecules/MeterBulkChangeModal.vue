@@ -20,6 +20,20 @@ const showNotFound = ref(true);
 const showErrors = ref(true);
 const showDuplicates = ref(true);
 
+const instructionRules = ['meter_bulk_change_rule_1', 'meter_bulk_change_rule_2', 'meter_bulk_change_rule_3'];
+const instructionColumns = [
+  { name: 'code', type: 'required' },
+  { name: 'new_code', type: 'required' },
+  { name: 'create_new_meter', type: 'yes_no' },
+  { name: 'final_reading', type: 'required' },
+  { name: 'initial_reading', type: 'required' },
+  { name: 'change_date', type: 'date' },
+  { name: 'supply_point', type: 'text' },
+  { name: 'caliber', type: 'text' },
+  { name: 'has_remote_reading', type: 'yes_no' },
+  { name: 'comm_technology', type: 'text' },
+];
+
 const hasPreview = computed(() => !!preview.value);
 const canConfirm = computed(() => !confirmed.value && (preview.value?.stats?.to_change ?? 0) > 0);
 const duplicateCodes = computed(() => preview.value?.duplicate_codes_in_file ?? []);
@@ -151,6 +165,9 @@ const handleBackToUpload = () => {
                 {{ t('service_block.meter_bulk_change_download_template') }}
               </button>
             </div>
+
+            <MoleculesMeterBulkInstructions :rules="instructionRules" :columns="instructionColumns"
+              description-prefix="meter_bulk_change_instr_" />
 
             <div>
               <label class="block text-sm font-medium text-slate-500 mb-1" for="meter-bulk-change-file">
