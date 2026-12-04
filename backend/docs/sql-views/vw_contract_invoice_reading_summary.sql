@@ -93,11 +93,9 @@ LEFT JOIN service_connection conn
   ON conn.id = sp.connection_id
 LEFT JOIN service_exploitation expl
   ON expl.id = conn.exploitation_id
--- Zona via supply_point_default -> property -> route_position -> route -> route_zone
-LEFT JOIN service_property prop
-  ON prop.id = sp.property_id
+-- Zona via supply_point_default -> route_position -> route -> route_zone
 LEFT JOIN service_routeposition rp
-  ON rp.id = prop.route_position_id
+  ON rp.id = sp.route_position_id
 LEFT JOIN service_route r
   ON r.id = rp.route_id
 LEFT JOIN service_routezone rz

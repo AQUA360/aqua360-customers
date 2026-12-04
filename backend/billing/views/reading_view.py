@@ -71,6 +71,14 @@ class ReadingViewSet(viewsets.ModelViewSet):
       'reading_value',
       'routeposition_position',
       'routeposition_code',
+      # Columnes del llistat de lectures assignades del lot (camps reals del model)
+      'contract__token',
+      'reading_date',
+      'original_reading_date',
+      'leak_value',
+      'is_estimated',
+      'consumption_days',
+      'meter__is_general',
   ]
 
   def get_queryset(self):

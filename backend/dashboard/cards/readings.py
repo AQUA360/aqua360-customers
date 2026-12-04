@@ -1,6 +1,7 @@
 from django.db.models import Count, Q
 
 from billing.models import Reading, ReadingBatch
+from billing.utils.reading_batch_progress_service import reading_batch_meter_counts
 
 from .base import DashboardCard, config_value, register
 
@@ -39,8 +40,10 @@ class ReadingBatchesInProgressCard(DashboardCard):
         items = []
         for batch in batches:
             row = stats.get(batch.id, {})
-            total = row.get('total', 0)
-            read = row.get('read', 0)
+            # Comptadors per llegir (rutes o comptadors fixats) i llegits; si el
+            # lot no en té, les files de lectura del lot (llegides i buides)
+            counts = reading_batch_meter_counts(batch)
+            total, read = counts if counts is not None else (row.get('total', 0), row.get('read', 0))
             items.append({
                 'id': batch.id,
                 'name': batch.name or batch.token,

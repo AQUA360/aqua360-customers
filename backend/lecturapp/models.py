@@ -155,3 +155,42 @@ class Token(models.Model):
             return token.operator
         except cls.DoesNotExist:
             return None
+
+
+class AppAnnouncement(models.Model):
+    """Avís que els administradors envien a la LecturApp (p. ex. que cal
+    actualitzar l'app o una incidència en un carrer). L'app el mostra un sol
+    cop a cada dispositiu: recorda quins ja ha ensenyat."""
+    KIND_UPDATE = 'update'
+    KIND_INFO = 'info'
+    KIND_WARNING = 'warning'
+    KIND_CHOICES = (
+        (KIND_UPDATE, 'Update'),
+        (KIND_INFO, 'Information'),
+        (KIND_WARNING, 'Warning'),
+    )
+
+    title = models.CharField(max_length=150, verbose_name="Title")
+    message = models.TextField(blank=True, default='', verbose_name="Message")
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_INFO, verbose_name="Kind")
+    # Enllaç opcional que l'app obre amb un botó (p. ex. la botiga per actualitzar)
+    link_url = models.URLField(max_length=500, blank=True, default='', verbose_name="Link")
+    # Si s'indica, només el reben les apps amb una versió inferior (p. ex. «actualitzeu a la 2.0.0»)
+    below_version = models.CharField(max_length=20, blank=True, default='', verbose_name="Only apps below version")
+    starts_at = models.DateTimeField(default=timezone.now, verbose_name="Starts at")
+    expires_at = models.DateTimeField(null=True, blank=True, verbose_name="Expires at")
+    is_active = models.BooleanField(default=True, verbose_name="Active")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created at")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Updated at")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='lecturapp_announcements', verbose_name="Created by",
+    )
+
+    class Meta:
+        verbose_name = "LecturApp announcement"
+        verbose_name_plural = "LecturApp announcements"
+        ordering = ['-starts_at', '-id']
+
+    def __str__(self):
+        return self.title

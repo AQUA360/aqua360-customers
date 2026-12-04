@@ -19,6 +19,7 @@ class SupplyPointFilter(filters.FilterSet):
     supply_type = filters.CharFilter(method='filter_supply_type')
     placement_id = filters.CharFilter(method='filter_placement_id')
     cluster_nozzle_type = filters.CharFilter(method='filter_cluster_nozzle_type')
+    cluster = filters.NumberFilter(field_name='cluster_nozzle__cluster_id', lookup_expr='exact')
     is_potable = filters.BooleanFilter(field_name="is_potable", label="Is Potable")
     contract = filters.CharFilter(method='filter_contract', label='Get by contracts')
     has_fraud = filters.BooleanFilter(method="filter_current_fraud", label="Has Fraud")

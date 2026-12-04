@@ -165,26 +165,46 @@ const pendingRegionFilter = ref('');
 const showPendingReadings = ref([]);
 const loadingPendingReadings = ref(false);
 const pendingPagination = ref({ page: 1, next: null });
+// Ordenació del detall de pendents (clau del backend); es reinicia en obrir cada llistat
+const pendingSortBy = ref('');
+const pendingSortDesc = ref(false);
+
+// Generació de la càrrega: una resposta antiga (ordre o llistat anterior) es descarta
+let pendingRequestId = 0;
 
 const getPendingReadings = async (filter, page = 1) => {
+  const requestId = page === 1 ? ++pendingRequestId : pendingRequestId;
   loadingPendingReadings.value = true;
   try {
     if (page === 1) showPendingReadings.value = [];
-    const result = await $ReadingBatchApiService.getSetupReadings(batch_id.value, filter, page, '');
+    const result = await $ReadingBatchApiService.getSetupReadings(batch_id.value, filter, page, '', pendingSortBy.value || null, pendingSortDesc.value);
+    if (requestId !== pendingRequestId) return;
     if (result.results) showPendingReadings.value.push(...result.results);
     pendingPagination.value = { page, next: result.next };
   } catch (e) {
     console.error(e);
   } finally {
-    loadingPendingReadings.value = false;
+    if (requestId === pendingRequestId) loadingPendingReadings.value = false;
   }
 };
 
 const openPendingDetail = (filter, titleKey) => {
   pendingRegionFilter.value = filter;
+  pendingSortBy.value = '';
+  pendingSortDesc.value = false;
   pendingRegionTitle.value = t(titleKey);
   showPendingRegion.value = true;
   getPendingReadings(filter, 1);
+};
+
+const sortPendingBy = (key) => {
+  if (pendingSortBy.value === key) {
+    pendingSortDesc.value = !pendingSortDesc.value;
+  } else {
+    pendingSortBy.value = key;
+    pendingSortDesc.value = false;
+  }
+  getPendingReadings(pendingRegionFilter.value, 1);
 };
 
 const onPendingScroll = async (event) => {
@@ -759,7 +779,8 @@ watch(() => props.batch_id, (newVal) => {
           <div
             class="sticky top-0 z-10 grid grid-cols-[24px,1.2fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,2fr,80px,40px,100px] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-200 items-center bg-white">
             <span class="p-2"></span>
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('common.contracts') }}</span>
+            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.contracts')" sortKey="contract__token" :currentSortBy="sortBy"
+              :sortDesc="sortDesc" @sort="sortReadingsBy" />
             <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('common.type') }}</span>
             <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.prev_leak') }}</span>
             <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.previous_reading') }}</span>
@@ -773,10 +794,13 @@ watch(() => props.batch_id, (newVal) => {
             </span>
             <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.consumption')" sortKey="calculated_value"
               :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="sortReadingsBy" />
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('service_block.is_general') }}</span>
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.estimated') }}</span>
+            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('service_block.is_general')" sortKey="meter__is_general" :currentSortBy="sortBy"
+              :sortDesc="sortDesc" @sort="sortReadingsBy" />
+            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy"
+              :sortDesc="sortDesc" @sort="sortReadingsBy" />
             <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.alerts') }}</span>
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('common.days') }}</span>
+            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.days')" sortKey="consumption_days" :currentSortBy="sortBy"
+              :sortDesc="sortDesc" @sort="sortReadingsBy" />
             <span class="p-4"></span>
             <span class="p-3"></span>
           </div>
@@ -825,11 +849,16 @@ watch(() => props.batch_id, (newVal) => {
       <div class="px-10 flex flex-col flex-1 min-h-0">
         <h1 class="text-2xl font-bold mb-4">{{ pendingRegionTitle }}</h1>
         <div class="grid grid-cols-[1.5fr,2fr,2fr,1fr,1fr] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-400 items-end">
-          <span class="p-3 font-bold">{{ $t('contract') }}</span>
-          <span class="p-3 font-bold">{{ $t('common.roles.HOLDER') }}</span>
-          <span class="p-3 font-bold">{{ $t('supply_point') }}</span>
-          <span class="p-3 font-bold">{{ $t('billing_block.last_reading') }}</span>
-          <span class="p-3 font-bold">{{ $t('billing_block.reading_date') }}</span>
+          <TableHeader class="p-3 font-bold" :label="$t('contract')" sortKey="contract" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
+            :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
+          <TableHeader class="p-3 font-bold" :label="$t('common.roles.HOLDER')" sortKey="holder" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
+            :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
+          <TableHeader class="p-3 font-bold" :label="$t('supply_point')" sortKey="address" :sortable="true" :currentSortBy="pendingSortBy"
+            :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
+          <TableHeader class="p-3 font-bold" :label="$t('billing_block.last_reading')" sortKey="last_reading_value" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
+            :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
+          <TableHeader class="p-3 font-bold" :label="$t('billing_block.reading_date')" sortKey="last_reading_date" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
+            :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
         </div>
         <div class="overflow-y-auto flex-grow pb-10" @scroll="onPendingScroll">
           <div v-for="supply in showPendingReadings" :key="supply.id"

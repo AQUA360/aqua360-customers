@@ -29,6 +29,11 @@ const selectedRejectionTypes = ref([])
 const selectedOrigins = ref([])
 const selectedSeries = ref([])
 const selectedCompanies = ref([])
+const exploitations = ref([])
+const selectedExploitation = ref(null)
+const loadingExploitations = ref(false)
+// Amb una explotació actual seleccionada, el filtre d'explotació hi queda fixat
+const currentExploitationId = ref(null)
 
 const group_by_customer = ref(false)
 const consumptionSelect = ref([])
@@ -112,6 +117,7 @@ const loadSelectData = async () => {
   await fetchConfigData('pricing', 'product-origin', origins, loadingOrigins);
   await fetchConfigData('billing', 'invoice-serie', series, loadingSeries);
   await fetchConfigData('service', 'company', companies, loadingCompanies);
+  await fetchConfigData('service', 'exploitation', exploitations, loadingExploitations);
   //await fetchConfigData('billing', 'reject-motive-type', rejectionTypes, loadingRejectionTypes);
   await loadRejectionTypes()
 }
@@ -133,6 +139,7 @@ const loadData = async (billingData) => {
   if (billingData?.modification) modificationSelect.value = billingData?.modification
   if (billingData?.series) selectedSeries.value = series.value.filter(c => billingData?.series.includes(c.code))
   if (billingData?.companies) selectedCompanies.value = companies.value.filter(c => billingData?.companies.includes(c.code))
+  if (billingData?.exploitation && !currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => e.code == billingData.exploitation) || null
   if (billingData?.rejection_types) selectedRejectionTypes.value = rejectionTypes.value.filter(c => billingData?.rejection_types.includes(c.code))
 }
 
@@ -229,6 +236,7 @@ const emitChange = () => {
     modification: modificationSelect.value,
     series: selectedSeries.value.map(c => c.token),
     companies: selectedCompanies.value.map(c => c.token),
+    exploitation: selectedExploitation.value ? selectedExploitation.value.code : null,
   }
   emit('change', invoice_filter_data.value)
 }
@@ -237,6 +245,8 @@ const emitChange = () => {
 
 onMounted(async () => {
   await loadSelectData()
+  currentExploitationId.value = localStorage.getItem('exploitation')
+  if (currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => String(e.code) === String(currentExploitationId.value)) || null
   await loadData(props.billing_data)
   consumptionSelect.value = consumptionOptions.map(c => c.value)
   modificationSelect.value = modificationOptions.map(c => c.value)
@@ -260,6 +270,7 @@ watch([
   returnStartDate,
   returnEndDate,
   selectedCompanies,
+  selectedExploitation,
 ], async () => {
   if (selectedAddedInvoices.value.length > 0 || selectedAddedBilling.value.length > 0) {
     if (
@@ -412,6 +423,17 @@ watch(props.billing_data, async (newVal) => {
         <label class="block text-sm font-medium text-slate-600 mb-2">{{ $t('company') }}</label>
         <v-select multiple class="block w-full mr-1 custom-select" v-model="selectedCompanies" :options="companies"
           :loading="loadingCompanies" />
+      </div>
+
+      <div>
+        <label class="flex items-center gap-2 text-sm font-medium text-slate-600 mb-2">
+          <span>{{ $t('exploitation') }}</span>
+          <abbr v-if="currentExploitationId" :title="$t('customer_service_block.exploitation_fixed_by_current')" class="flex items-center">
+            <Icon name="fa6-solid:circle-info" class="text-slate-500" />
+          </abbr>
+        </label>
+        <v-select class="block w-full mr-1 custom-select" v-model="selectedExploitation" :options="exploitations"
+          :loading="loadingExploitations" :disabled="!!currentExploitationId" />
       </div>
 
       <div>

@@ -1,7 +1,10 @@
 """
 Operacions massives sobre rutes: inserir posicions desplaçant les posteriors,
-afegir un carrer sencer, importar rutes des d'un Excel/CSV i assignar una ruta
-pròpia a un punt de subministrament.
+afegir un carrer sencer, importar rutes des d'un Excel/CSV i assignar punts de
+subministrament (un a un, per finca o per bateria) a una posició de ruta.
+
+La posició de ruta és del punt de subministrament: aquí no es llegeix ni
+s'escriu mai Property.route_position.
 """
 import csv
 import io
@@ -9,13 +12,12 @@ import logging
 import re
 
 from django.db import transaction
-from django.db.models import Count, F, Max, Q
+from django.db.models import F, Max, Q
 
-from coredata.models import Street
+from coredata.models import PostalCode, Street
 from service.models import Property, Route, RoutePosition, RouteZone, SupplyPoint
 from service.utils.property_route_service import sync_property_tokens_with_route_position
 from service.utils.route_positions_service import build_route_position_token
-from service.utils.route_scope import effective_route_position
 
 logger = logging.getLogger(__name__)
 
@@ -70,21 +72,59 @@ def _refresh_tokens(route_positions):
 
 
 def delete_empty_positions(position_ids):
-    """Elimina les posicions indicades que s'han quedat sense finques ni
-    punts. Retorna els ids eliminats."""
+    """Elimina les posicions indicades que s'han quedat sense punts de
+    subministrament. Retorna els ids eliminats."""
     position_ids = {pid for pid in position_ids if pid}
     if not position_ids:
         return set()
     empty_ids = set(RoutePosition.objects.filter(
-        id__in=position_ids, properties__isnull=True, supply_points__isnull=True,
+        id__in=position_ids, supply_points__isnull=True,
     ).values_list('id', flat=True))
     RoutePosition.objects.filter(id__in=empty_ids).delete()
     return empty_ids
 
 
+ADDRESS_FIELDS = (
+    'address_street_id', 'address_street_number_id', 'address_postal_code_id',
+    'address_city_id', 'latitude', 'longitude',
+)
+
+
+def supply_point_address_values(supply_point):
+    """Adreça i coordenades per a una posició nova a partir d'un punt: l'adreça
+    del punt i, per al que hi falti, la de la seva finca. Les coordenades, de la
+    finca o, si no en té, del comptador."""
+    prop = supply_point.property if supply_point.property_id else None
+    values = {field: getattr(prop, field, None) for field in ADDRESS_FIELDS}
+    address = supply_point.address if supply_point.address_id else None
+    if address and address.street_id:
+        values['address_street_id'] = address.street_id
+        values['address_street_number_id'] = address.street_number_id
+        values['address_city_id'] = address.city_id or values['address_city_id']
+        postal_code = (address.postal_code or '').strip()
+        if postal_code:
+            postal_code_id = PostalCode.objects.filter(code=postal_code).values_list('id', flat=True).first()
+            if postal_code_id:
+                values['address_postal_code_id'] = postal_code_id
+    meter = supply_point.meter if supply_point.meter_id else None
+    if values['latitude'] is None and meter and meter.latitude is not None:
+        values['latitude'] = meter.latitude
+        values['longitude'] = meter.longitude
+    return values
+
+
+def address_values_from(source):
+    """Adreça d'un punt, d'una finca, d'una bateria o d'una altra posició."""
+    if source is None:
+        return {}
+    if isinstance(source, SupplyPoint):
+        return supply_point_address_values(source)
+    return {field: getattr(source, field, None) for field in ADDRESS_FIELDS}
+
+
 def create_position(route, position, name=None, address_source=None, notebook=None, reader_observation=None):
-    """Crea una posició de ruta copiant l'adreça d'una finca (o d'una altra
-    posició) si se n'indica una."""
+    """Crea una posició de ruta copiant l'adreça de `address_source` (un punt,
+    una finca, una bateria o una altra posició) si se n'indica un."""
     route_position = RoutePosition(
         route=route,
         position=position,
@@ -92,10 +132,8 @@ def create_position(route, position, name=None, address_source=None, notebook=No
         notebook=notebook or None,
         reader_observation=reader_observation or None,
     )
-    if address_source is not None:
-        for field in ('address_street_id', 'address_street_number_id', 'address_postal_code_id',
-                      'address_city_id', 'latitude', 'longitude'):
-            setattr(route_position, field, getattr(address_source, field, None))
+    for field, value in address_values_from(address_source).items():
+        setattr(route_position, field, value)
     route_position.token = build_route_position_token(route_position)
     route_position.save()
     return route_position
@@ -111,6 +149,159 @@ def _street_number_label(street_number):
     if not street_number:
         return ''
     return str(street_number)
+
+
+# ---------------------------------------------------------------------------
+# Assignació de punts a una posició
+# ---------------------------------------------------------------------------
+
+def _ids(values):
+    result = []
+    for value in values or []:
+        try:
+            result.append(int(value))
+        except (TypeError, ValueError):
+            raise RouteBulkError(f"Identificador no vàlid: {value}") from None
+    return result
+
+
+def resolve_supply_points(supply_point_ids=None, property_ids=None, cluster_ids=None):
+    """Punts de subministrament indicats directament, per finca o per bateria.
+
+    Una finca o una bateria aporta tots els seus punts (també els de baixa,
+    perquè si es tornen a donar d'alta siguin a la mateixa parada)."""
+    supply_point_ids = _ids(supply_point_ids)
+    property_ids = _ids(property_ids)
+    cluster_ids = _ids(cluster_ids)
+    query = Q(pk__in=[])
+    if supply_point_ids:
+        query |= Q(id__in=supply_point_ids)
+    if property_ids:
+        query |= Q(property_id__in=property_ids)
+    if cluster_ids:
+        query |= Q(cluster_nozzle__cluster_id__in=cluster_ids)
+    return SupplyPoint.objects.filter(query).distinct().order_by('id')
+
+
+def cluster_supply_points(supply_point):
+    """Punts de la mateixa bateria que el punt (inclòs ell), o només el punt."""
+    cluster_id = (
+        supply_point.cluster_nozzle.cluster_id
+        if supply_point.cluster_nozzle_id and supply_point.cluster_nozzle else None
+    )
+    if not cluster_id:
+        return SupplyPoint.objects.filter(id=supply_point.id)
+    return SupplyPoint.objects.filter(cluster_nozzle__cluster_id=cluster_id).order_by('id')
+
+
+def shared_route_position(cluster, prop):
+    """La posició de ruta comuna dels punts de la bateria o, si no, de la
+    finca; None si no n'hi ha o si en tenen més d'una."""
+    for filters in (
+        {'cluster_nozzle__cluster': cluster} if cluster else None,
+        {'property': prop} if prop and prop.pk else None,
+    ):
+        if not filters:
+            continue
+        position_ids = set(
+            SupplyPoint.objects.filter(**filters, route_position__isnull=False)
+            .order_by().values_list('route_position_id', flat=True).distinct()[:2]
+        )
+        if len(position_ids) == 1:
+            return RoutePosition.objects.get(id=position_ids.pop())
+        if position_ids:
+            return None
+    return None
+
+
+def join_shared_route_position(supply_point):
+    """Un punt sense ruta afegit a una bateria (o a una finca) va a la parada
+    que comparteixen els altres punts, si en tenen una de sola."""
+    if supply_point.route_position_id:
+        return supply_point.route_position
+    cluster = supply_point.cluster_nozzle.cluster if supply_point.cluster_nozzle_id else None
+    prop = supply_point.property if supply_point.property_id else None
+    route_position = shared_route_position(cluster, prop)
+    if route_position:
+        SupplyPoint.objects.filter(id=supply_point.id).update(route_position=route_position)
+        supply_point.route_position = route_position
+    return route_position
+
+
+def move_supply_points(supply_points, route_position):
+    """Posa els punts a `route_position` (o els treu de ruta amb None) i
+    elimina les posicions d'on surten si s'han quedat buides.
+    Retorna el nombre de punts moguts."""
+    supply_points = SupplyPoint.objects.filter(id__in=[sp.id for sp in supply_points]) \
+        if isinstance(supply_points, (list, tuple, set)) else supply_points
+    target_id = route_position.id if route_position else None
+    to_move = supply_points.exclude(route_position_id=target_id) if target_id else supply_points.filter(
+        route_position__isnull=False)
+    previous = set(to_move.values_list('route_position_id', flat=True))
+    moved = to_move.update(route_position=route_position)
+    previous.discard(target_id)
+    delete_empty_positions(previous)
+    return moved
+
+
+@transaction.atomic
+def assign_supply_points(supply_points, route=None, position_id=None, position=None, name=None,
+                         address_source=None):
+    """Assigna els punts a una posició de ruta.
+
+    - `position_id`: una posició existent (de qualsevol ruta).
+    - Si no, es crea una posició nova a `route`: al número `position`
+      (desplaçant les posteriors) o al final de la ruta.
+    - Sense ruta ni posició, els punts es treuen de ruta.
+
+    Retorna (posició, nombre de punts moguts).
+    """
+    supply_points = list(supply_points)
+    if not supply_points:
+        raise RouteBulkError("No hi ha cap punt de subministrament per assignar.")
+
+    if position_id:
+        target = RoutePosition.objects.select_related('route').filter(id=position_id).first()
+        if target is None:
+            raise RouteBulkError("La posició de ruta no existeix.")
+        if route is not None and target.route_id != route.id:
+            raise RouteBulkError("La posició no és d'aquesta ruta.")
+    elif route is not None:
+        if position is None:
+            position = next_free_position(route)
+        elif position < 1:
+            raise RouteBulkError("La posició ha de ser 1 o més.")
+        elif RoutePosition.objects.filter(route=route, position=position).exists():
+            shift_positions(route, position, 1)
+        first = address_source or supply_points[0]
+        label = name or str(first.property if isinstance(first, SupplyPoint) and first.property_id else first)
+        target = create_position(route, position, name=label, address_source=first)
+    else:
+        target = None
+
+    moved = move_supply_points(supply_points, target)
+    if target is not None:
+        sync_property_tokens_with_route_position(target)
+    return target, moved
+
+
+def set_supply_point_route(supply_point, route, position=None, position_id=None, include_cluster=False):
+    """Assigna la ruta d'un punt (route=None i sense posició el treu de ruta).
+
+    Amb `include_cluster`, s'hi mouen també els altres punts de la seva
+    bateria. Si el punt ja és a la ruta i no s'indica cap posició, no es fa res.
+    """
+    supply_points = list(cluster_supply_points(supply_point)) if include_cluster else [supply_point]
+    previous = supply_point.route_position if supply_point.route_position_id else None
+    # Ja hi és (i, amb la bateria, tots els seus punts a la mateixa posició): no
+    # s'ha de crear cap posició nova
+    if (route is not None and not position_id and previous
+            and previous.route_id == route.id and position in (None, previous.position)
+            and all(sp.route_position_id == previous.id for sp in supply_points)):
+        return supply_point
+    assign_supply_points(supply_points, route=route, position_id=position_id, position=position)
+    supply_point.refresh_from_db(fields=['route_position'])
+    return supply_point
 
 
 # ---------------------------------------------------------------------------
@@ -149,10 +340,10 @@ def parse_add_street_params(data):
         raise RouteBulkError("Paritat no vàlida.")
     if params['order'] not in ('asc', 'desc'):
         raise RouteBulkError("Ordre no vàlid.")
-    if params['group_by'] not in ('number', 'property'):
+    if params['group_by'] not in ('number', 'property', 'cluster', 'supply_point'):
         raise RouteBulkError("Agrupació no vàlida.")
     if params['assigned'] not in ('skip', 'move'):
-        raise RouteBulkError("Opció de finques assignades no vàlida.")
+        raise RouteBulkError("Opció de punts assignats no vàlida.")
     if params['insert_at'] is not None and params['insert_at'] < 1:
         raise RouteBulkError("La posició d'inserció ha de ser 1 o més.")
     return params
@@ -161,7 +352,7 @@ def parse_add_street_params(data):
 def _number_matches(number, params):
     filtered = params['number_from'] is not None or params['number_to'] is not None or params['parity'] != PARITY_ALL
     if number is None:
-        # Les finques sense número només entren si no es filtra per número.
+        # Els punts sense número només entren si no es filtra per número.
         return not filtered
     if params['number_from'] is not None and number < params['number_from']:
         return False
@@ -174,58 +365,114 @@ def _number_matches(number, params):
     return True
 
 
+def _supply_point_street_number(supply_point):
+    """Número de carrer del punt: el de la seva adreça o, si no en té, el de la
+    finca."""
+    address = supply_point.address if supply_point.address_id else None
+    if address and address.street_id:
+        return address.street_number
+    prop = supply_point.property if supply_point.property_id else None
+    return prop.address_street_number if prop else None
+
+
+def supply_points_on_street(street, number=None, number_suffix=None):
+    """Punts actius d'un carrer: per la seva adreça o, si no en tenen, per la
+    de la finca. Amb `number` (i `number_suffix`), només els d'aquell número."""
+    query = Q(address__street=street) | Q(
+        Q(address__isnull=True) | Q(address__street__isnull=True),
+        property__address_street=street,
+    )
+    qs = SupplyPoint.objects.filter(query, is_active=True).select_related(
+        'address__street_number', 'property__address_street_number', 'route_position__route',
+        'cluster_nozzle__cluster', 'meter',
+    ).distinct()
+    if number is None:
+        return list(qs)
+    suffix = (number_suffix or '').strip().lower()
+    result = []
+    for sp in qs:
+        street_number = _supply_point_street_number(sp)
+        if not street_number or street_number.number != number:
+            continue
+        if suffix and (street_number.number_suffix or '').strip().lower() != suffix:
+            continue
+        result.append(sp)
+    return result
+
+
+def _supply_point_label(supply_point):
+    return {
+        'id': supply_point.id,
+        'token': supply_point.token,
+        'name': supply_point.name,
+        'property_token': supply_point.property.token if supply_point.property_id else None,
+        'cluster_token': (
+            supply_point.cluster_nozzle.cluster.token
+            if supply_point.cluster_nozzle_id and supply_point.cluster_nozzle.cluster_id else None
+        ),
+        'meter_code': supply_point.meter.code if supply_point.meter_id else None,
+        'address': str(supply_point.address) if supply_point.address_id else None,
+    }
+
+
 def build_add_street_plan(route, params):
     street = Street.objects.filter(id=params['street_id']).first()
     if not street:
         raise RouteBulkError("El carrer no existeix.")
 
-    properties = (
-        Property.objects.filter(address_street=street, is_active=True)
-        .select_related('address_street_number', 'route_position__route')
-        .annotate(supply_points_count=Count('supply_points', filter=Q(supply_points__is_active=True)))
-    )
-    properties = [p for p in properties if _number_matches(
-        p.address_street_number.number if p.address_street_number else None, params)]
+    supply_points = []
+    for sp in supply_points_on_street(street):
+        street_number = _supply_point_street_number(sp)
+        if _number_matches(street_number.number if street_number else None, params):
+            supply_points.append((sp, street_number))
 
-    def sort_key(prop):
-        sn = prop.address_street_number
+    def sort_key(item):
+        sp, sn = item
         number = sn.number if sn and sn.number is not None else None
         return (
             number is None,
             number if number is not None else 0,
             (sn.number_suffix or '') if sn else '',
-            prop.token or '',
-            prop.id,
+            (sp.property.token or '') if sp.property_id else '',
+            sp.token or '',
+            sp.id,
         )
 
-    properties.sort(key=sort_key)
+    supply_points.sort(key=sort_key)
     if params['order'] == 'desc':
-        # Les finques sense número queden sempre al final.
-        numbered = [p for p in properties if not sort_key(p)[0]]
-        properties = numbered[::-1] + [p for p in properties if sort_key(p)[0]]
+        # Els punts sense número queden sempre al final.
+        numbered = [i for i in supply_points if not sort_key(i)[0]]
+        supply_points = numbered[::-1] + [i for i in supply_points if sort_key(i)[0]]
 
     groups = []
     group_index = {}
-    for prop in properties:
-        if params['group_by'] == 'number' and prop.address_street_number_id:
-            key = ('n', prop.address_street_number_id)
+    for sp, street_number in supply_points:
+        group_by = params['group_by']
+        if group_by == 'number' and street_number:
+            key = ('n', street_number.id)
+        elif group_by == 'property' and sp.property_id:
+            key = ('p', sp.property_id)
+        elif group_by == 'cluster' and sp.cluster_nozzle_id and sp.cluster_nozzle.cluster_id:
+            key = ('c', sp.cluster_nozzle.cluster_id)
+        elif group_by == 'number' and sp.property_id:
+            key = ('p', sp.property_id)
         else:
-            key = ('p', prop.id)
+            key = ('s', sp.id)
         if key not in group_index:
             group_index[key] = len(groups)
-            label = f"{street} {_street_number_label(prop.address_street_number)}".strip()
-            groups.append({'label': label, 'properties': []})
-        groups[group_index[key]]['properties'].append(prop)
+            label = f"{street} {_street_number_label(street_number)}".strip()
+            groups.append({'label': label, 'supply_points': []})
+        groups[group_index[key]]['supply_points'].append(sp)
 
     insert_at = params['insert_at']
     start = insert_at if insert_at is not None else next_free_position(route)
-    totals = {'positions': 0, 'properties': 0, 'supply_points': 0, 'moved': 0, 'skipped': 0}
+    totals = {'positions': 0, 'supply_points': 0, 'moved': 0, 'skipped': 0}
     plan_positions = []
     position = start
     for group in groups:
         items = []
-        for prop in group['properties']:
-            current_route = prop.route_position.route if prop.route_position_id and prop.route_position else None
+        for sp in group['supply_points']:
+            current_route = sp.route_position.route if sp.route_position_id and sp.route_position else None
             if current_route and current_route.id == route.id:
                 action = 'skip'
             elif current_route and params['assigned'] == 'skip':
@@ -234,7 +481,7 @@ def build_add_street_plan(route, params):
                 action = 'move'
             else:
                 action = 'add'
-            items.append({'property': prop, 'action': action, 'current_route': current_route})
+            items.append({'supply_point': sp, 'action': action, 'current_route': current_route})
         active = [i for i in items if i['action'] != 'skip']
         totals['skipped'] += len(items) - len(active)
         group_position = None
@@ -242,9 +489,8 @@ def build_add_street_plan(route, params):
             group_position = position
             position += 1
             totals['positions'] += 1
-            totals['properties'] += len(active)
+            totals['supply_points'] += len(active)
             totals['moved'] += sum(1 for i in active if i['action'] == 'move')
-            totals['supply_points'] += sum(i['property'].supply_points_count for i in active)
         plan_positions.append({'position': group_position, 'label': group['label'], 'items': items})
 
     shift = count_positions_from(route, start) if insert_at is not None and totals['positions'] else 0
@@ -266,12 +512,9 @@ def serialize_add_street_plan(plan):
             {
                 'position': group['position'],
                 'label': group['label'],
-                'properties': [
+                'supply_points': [
                     {
-                        'id': item['property'].id,
-                        'token': item['property'].token,
-                        'name': item['property'].name,
-                        'supply_points_count': item['property'].supply_points_count,
+                        **_supply_point_label(item['supply_point']),
                         'current_route': _route_label(item['current_route']),
                         'action': item['action'],
                     }
@@ -289,28 +532,24 @@ def apply_add_street_plan(plan):
     route = plan['route']
     groups = [g for g in plan['positions'] if g['position'] is not None]
     if not groups:
-        return {'created_positions': 0, 'assigned_properties': 0, 'moved': 0,
+        return {'created_positions': 0, 'assigned_supply_points': 0, 'moved': 0,
                 'skipped': plan['totals']['skipped']}
 
     if plan['shift']:
         shift_positions(route, plan['insert_at'], len(groups))
 
     assigned = 0
-    previous_positions = set()
     for group in groups:
-        active = [i['property'] for i in group['items'] if i['action'] != 'skip']
+        active = [i['supply_point'] for i in group['items'] if i['action'] != 'skip']
         route_position = create_position(route, group['position'], name=group['label'], address_source=active[0])
-        moved = Property.objects.filter(id__in=[p.id for p in active])
-        previous_positions.update(moved.values_list('route_position_id', flat=True))
-        moved.update(route_position=route_position)
+        # Les posicions d'on surten els punts no queden buides a l'altra ruta.
+        move_supply_points(active, route_position)
         assigned += len(active)
         sync_property_tokens_with_route_position(route_position)
-    # Les posicions d'on s'han mogut finques no queden buides a l'altra ruta.
-    delete_empty_positions(previous_positions)
 
     return {
         'created_positions': len(groups),
-        'assigned_properties': assigned,
+        'assigned_supply_points': assigned,
         'moved': plan['totals']['moved'],
         'skipped': plan['totals']['skipped'],
     }
@@ -330,9 +569,9 @@ IMPORT_COLUMN_HELP = {
     'route_name': "Nom de la ruta (només per a rutes noves).",
     'route_zone': "Identificador o nom de la zona (només per a rutes noves).",
     'position': "Número de posició. Les files amb la mateixa ruta i posició van a la mateixa parada.",
-    'property_token': "Identificador de la finca.",
-    'supply_point_token': "Identificador del punt de subministrament: només aquest punt va a la ruta (ruta pròpia).",
-    'street': "Carrer (identificador o nom), si no s'indica finca ni punt.",
+    'property_token': "Identificador de la finca: hi van tots els seus punts de subministrament.",
+    'supply_point_token': "Identificador del punt de subministrament: només aquest punt va a la posició.",
+    'street': "Carrer (identificador o nom), si no s'indica finca ni punt: hi van els punts del carrer (i número).",
     'street_number': "Número del carrer, amb 'street'.",
     'notebook': "Llibreta de la posició.",
     'reader_observation': "Observació per al lector.",
@@ -467,16 +706,15 @@ def build_import_plan(rows, mode):
     supply_point_tokens = {row.get('supply_point_token') for _, row in rows if row.get('supply_point_token')}
 
     properties_by_token = {}
-    for prop in Property.objects.filter(token__in=property_tokens, is_active=True).select_related('route_position__route'):
+    for prop in Property.objects.filter(token__in=property_tokens, is_active=True):
         properties_by_token.setdefault(prop.token, []).append(prop)
     supply_points_by_token = {}
     for sp in (SupplyPoint.objects.filter(token__in=supply_point_tokens, is_active=True)
-               .select_related('route_position__route', 'property__route_position__route')):
+               .select_related('route_position__route', 'property')):
         supply_points_by_token.setdefault(sp.token, []).append(sp)
 
     plan_rows = []
     new_routes = {}
-    seen_properties = {}
     seen_supply_points = {}
     position_keys = set()
 
@@ -491,8 +729,8 @@ def build_import_plan(rows, mode):
             'status': 'ok',
             'action': 'none',
             'message': '',
-            'properties': [],
-            'supply_point': None,
+            'supply_points': [],
+            'address_source': None,
             'data': row,
         }
         plan_rows.append(entry)
@@ -525,72 +763,59 @@ def build_import_plan(rows, mode):
             if len(found) > 1:
                 error(f"Hi ha més d'un punt de subministrament '{token}'.")
                 continue
-            sp = found[0]
-            if sp.id in seen_supply_points:
-                error(f"El punt ja apareix a la fila {seen_supply_points[sp.id]}.")
+            sps = found
+        elif row.get('property_token'):
+            token = row['property_token']
+            entry['target'] = f"finca {token}"
+            found = properties_by_token.get(token, [])
+            if not found:
+                error(f"Finca '{token}' no trobada.")
                 continue
-            seen_supply_points[sp.id] = row_number
-            entry['supply_point'] = sp
-            if entry['action'] == 'none':
-                entry['action'] = 'own_route'
-            current = effective_route_position(sp)
-            property_position = sp.property.route_position if sp.property_id else None
-            if mode == MODE_APPEND and property_position and property_position.route.token == route_token:
-                messages.append("El punt ja és a la ruta de la seva finca: continuarà seguint la finca.")
-                warn = True
-            elif current and current.route_id and current.route.token != route_token:
-                messages.append(f"El punt es mourà de la ruta {current.route.token}.")
-                warn = True
+            if len(found) > 1:
+                error(f"Hi ha més d'una finca '{token}'.")
+                continue
+            entry['address_source'] = found[0]
+            sps = list(SupplyPoint.objects.filter(property=found[0], is_active=True)
+                       .select_related('route_position__route', 'property').order_by('id'))
+            if not sps:
+                error(f"La finca '{token}' no té punts de subministrament actius.")
+                continue
+        elif row.get('street'):
+            street, street_error = _find_street(row['street'])
+            if street_error:
+                error(street_error)
+                continue
+            number_raw = row.get('street_number', '')
+            entry['target'] = f"{street} {number_raw}".strip()
+            number = suffix = None
+            if number_raw:
+                match = re.match(r'^\s*(\d+)\s*(.*)$', number_raw)
+                if not match:
+                    error(f"Número de carrer no vàlid: {number_raw}")
+                    continue
+                number, suffix = int(match.group(1)), match.group(2).strip()
+            sps = supply_points_on_street(street, number, suffix)
+            if not sps:
+                error(f"No hi ha punts de subministrament a {entry['target']}.")
+                continue
         else:
-            if row.get('property_token'):
-                token = row['property_token']
-                entry['target'] = f"finca {token}"
-                found = properties_by_token.get(token, [])
-                if not found:
-                    error(f"Finca '{token}' no trobada.")
-                    continue
-                if len(found) > 1:
-                    error(f"Hi ha més d'una finca '{token}'.")
-                    continue
-                props = found
-            elif row.get('street'):
-                street, street_error = _find_street(row['street'])
-                if street_error:
-                    error(street_error)
-                    continue
-                number_raw = row.get('street_number', '')
-                entry['target'] = f"{street} {number_raw}".strip()
-                props_qs = Property.objects.filter(address_street=street, is_active=True).select_related('route_position__route')
-                if number_raw:
-                    match = re.match(r'^\s*(\d+)\s*(.*)$', number_raw)
-                    if not match:
-                        error(f"Número de carrer no vàlid: {number_raw}")
-                        continue
-                    props_qs = props_qs.filter(address_street_number__number=int(match.group(1)))
-                    if match.group(2):
-                        props_qs = props_qs.filter(address_street_number__number_suffix__iexact=match.group(2).strip())
-                props = list(props_qs)
-                if not props:
-                    error(f"No hi ha finques a {entry['target']}.")
-                    continue
-            else:
-                error("Cal indicar una finca, un punt de subministrament o un carrer.")
-                continue
+            error("Cal indicar una finca, un punt de subministrament o un carrer.")
+            continue
 
-            duplicated = [p for p in props if p.id in seen_properties]
-            if duplicated:
-                error(f"La finca {duplicated[0].token or duplicated[0].id} ja apareix a la fila {seen_properties[duplicated[0].id]}.")
-                continue
-            for prop in props:
-                seen_properties[prop.id] = row_number
-            entry['properties'] = props
-            moved = [p for p in props if p.route_position_id and p.route_position.route_id
-                     and p.route_position.route.token != route_token]
-            if entry['action'] == 'none':
-                entry['action'] = 'move' if moved else 'add'
-            if moved:
-                messages.append(f"Es mouran {len(moved)} finques d'una altra ruta.")
-                warn = True
+        duplicated = [sp for sp in sps if sp.id in seen_supply_points]
+        if duplicated:
+            error(f"El punt {duplicated[0].token or duplicated[0].id} ja apareix a la fila "
+                  f"{seen_supply_points[duplicated[0].id]}.")
+            continue
+        for sp in sps:
+            seen_supply_points[sp.id] = row_number
+        entry['supply_points'] = sps
+        moved = [sp for sp in sps if sp.route_position_id and sp.route_position.route_id
+                 and sp.route_position.route.token != route_token]
+        entry['action'] = 'move' if moved else 'add'
+        if moved:
+            messages.append(f"Es mouran {len(moved)} punts d'una altra ruta.")
+            warn = True
 
         # La ruta nova es crea amb la primera fila vàlida que la fa servir:
         # les files amb error no creen rutes.
@@ -616,8 +841,7 @@ def build_import_plan(rows, mode):
         'errors': sum(1 for r in plan_rows if r['status'] == 'error'),
         'new_routes': len(new_routes),
         'positions': len(position_keys),
-        'properties': sum(len(r['properties']) for r in valid),
-        'supply_points': sum(1 for r in valid if r['supply_point']),
+        'supply_points': sum(len(r['supply_points']) for r in valid),
     }
     return {'mode': mode, 'rows': plan_rows, 'routes': routes, 'new_routes': new_routes, 'totals': totals}
 
@@ -641,10 +865,9 @@ def serialize_import_plan(plan):
 
 
 def _clear_route(route):
-    """Buida una ruta (mode substituir): treu finques i punts de les seves
-    posicions i les elimina."""
+    """Buida una ruta (mode substituir): treu els punts de les seves posicions
+    i les elimina."""
     positions = RoutePosition.objects.filter(route=route)
-    Property.objects.filter(route_position__in=positions).update(route_position=None)
     SupplyPoint.objects.filter(route_position__in=positions).update(route_position=None)
     positions.delete()
 
@@ -663,11 +886,7 @@ def apply_import_plan(plan):
         by_route.setdefault(entry['route_token'], []).append(entry)
 
     positions_created = 0
-    properties_assigned = 0
     supply_points_assigned = 0
-    previous_positions = set()
-    created_positions = set()
-    own_supply_point_ids = set()
 
     for token, entries in by_route.items():
         route = routes[token]
@@ -699,103 +918,24 @@ def apply_import_plan(plan):
         for key in numbered + unnumbered:
             group = groups[key]
             first = group[0]
-            address_source = (first['properties'][0] if first['properties']
-                              else (first['supply_point'].property if first['supply_point'] else None))
             route_position = create_position(
                 route,
                 assigned_numbers[key],
                 name=first['target'] or None,
-                address_source=address_source,
+                address_source=first['address_source'] or first['supply_points'][0],
                 notebook=first['data'].get('notebook'),
                 reader_observation=first['data'].get('reader_observation'),
             )
             positions_created += 1
-            property_ids = [p.id for e in group for p in e['properties']]
-            if property_ids:
-                moved = Property.objects.filter(id__in=property_ids)
-                previous_positions.update(moved.values_list('route_position_id', flat=True))
-                moved.update(route_position=route_position)
-                properties_assigned += len(property_ids)
-            supply_point_ids = [e['supply_point'].id for e in group if e['supply_point']]
-            if supply_point_ids:
-                moved = SupplyPoint.objects.filter(id__in=supply_point_ids)
-                previous_positions.update(moved.values_list('route_position_id', flat=True))
-                moved.update(route_position=route_position)
-                own_supply_point_ids.update(supply_point_ids)
-                supply_points_assigned += len(supply_point_ids)
-            created_positions.add(route_position.id)
+            supply_points = [sp for e in group for sp in e['supply_points']]
+            # Les posicions d'on surten els punts s'eliminen si queden buides.
+            move_supply_points(supply_points, route_position)
+            supply_points_assigned += len(supply_points)
             sync_property_tokens_with_route_position(route_position)
-
-    # Un punt que ha quedat a la mateixa ruta que la seva finca segueix la
-    # finca, sense parada pròpia (com a set_supply_point_route).
-    same_route = SupplyPoint.objects.filter(
-        id__in=own_supply_point_ids, property__route_position__route=F('route_position__route'))
-    previous_positions.update(same_route.values_list('route_position_id', flat=True))
-    same_route.update(route_position=None)
-    # Posicions que s'han quedat buides en moure finques o punts.
-    deleted = delete_empty_positions(previous_positions)
-    positions_created -= len(deleted & created_positions)
 
     return {
         'routes_created': routes_created,
         'positions_created': positions_created,
-        'properties_assigned': properties_assigned,
         'supply_points_assigned': supply_points_assigned,
         'skipped': plan['totals']['errors'],
     }
-
-
-# ---------------------------------------------------------------------------
-# Ruta pròpia d'un punt de subministrament
-# ---------------------------------------------------------------------------
-
-def _delete_if_empty(route_position):
-    if route_position is None:
-        return
-    if not route_position.properties.exists() and not route_position.supply_points.exists():
-        route_position.delete()
-
-
-@transaction.atomic
-def set_supply_point_route(supply_point, route, position=None):
-    """Assigna una ruta pròpia al punt (route=None el torna a la ruta de la finca).
-
-    - Si la ruta és la mateixa que la de la finca, el punt simplement hereta.
-    - Si un altre punt de la mateixa finca ja té posició pròpia en aquesta
-      ruta, es reutilitza la mateixa parada.
-    - Si no, es crea una posició nova a `position` (desplaçant les posteriors)
-      o al final de la ruta.
-    """
-    previous = supply_point.route_position
-    prop = supply_point.property
-
-    property_route_position = prop.route_position if prop else None
-    if route is None or (property_route_position and property_route_position.route_id == route.id):
-        supply_point.route_position = None
-        supply_point.save(update_fields=['route_position', 'updated_at'])
-        if previous and previous != property_route_position:
-            _delete_if_empty(previous)
-        return supply_point
-
-    if previous and previous.route_id == route.id and position in (None, previous.position):
-        return supply_point
-
-    target = None
-    if prop and position is None:
-        candidates = RoutePosition.objects.filter(route=route, supply_points__property=prop)
-        if previous:
-            candidates = candidates.exclude(id=previous.id)
-        target = candidates.first()
-    if target is None:
-        if position is None:
-            position = next_free_position(route)
-        elif RoutePosition.objects.filter(route=route, position=position).exists():
-            shift_positions(route, position, 1)
-        label = str(prop) if prop else (supply_point.token or None)
-        target = create_position(route, position, name=label, address_source=prop)
-
-    supply_point.route_position = target
-    supply_point.save(update_fields=['route_position', 'updated_at'])
-    if previous and previous != target:
-        _delete_if_empty(previous)
-    return supply_point

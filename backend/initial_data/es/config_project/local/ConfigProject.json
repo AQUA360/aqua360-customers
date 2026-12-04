@@ -2995,7 +2995,7 @@
             "updated_at": "2026-10-22T00:00:00.000Z",
             "token": "order_reason_contract_activation",
             "name": "Motivo orden Alta de contrato",
-            "value": "contract_activation",
+            "value": "contracting",
             "file": null
         }
     },
@@ -3007,7 +3007,7 @@
             "updated_at": "2026-10-22T00:00:00.000Z",
             "token": "order_reason_new_connection_request",
             "name": "Motivo orden Nueva solicitud de acometida",
-            "value": "new_connection_request",
+            "value": "contracting",
             "file": null
         }
     },
@@ -3019,7 +3019,7 @@
             "updated_at": "2026-10-22T00:00:00.000Z",
             "token": "order_reason_customer_supply_cut",
             "name": "Motivo orden Corte de suministro",
-            "value": "customer_supply_cut_request",
+            "value": "general",
             "file": null
         }
     },

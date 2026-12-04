@@ -48,7 +48,7 @@ class SupplyCutSerializer(serializers.ModelSerializer):
         supply_points = instance.supply_points.select_related(
             'type', 'status', 'source', 'supply_type', 'meter',
             'meter__address_street__type',
-            'connection__exploitation', 'property__route_position',
+            'connection__exploitation', 'route_position',
             'cluster_nozzle', 'address__street__type',
             'address__street_number__number_type', 'address__city', 'address__country',
         ).prefetch_related(

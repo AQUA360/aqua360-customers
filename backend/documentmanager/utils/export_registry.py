@@ -86,24 +86,17 @@ def _property_config():
     from service.filters.property_filter import PropertyFilter
     from documentmanager.utils.export_permissions import export_permission_class
 
-    def _route_position(p):
-        rp = p.route_position
-        if not rp:
-            return ""
-        return f"{rp.route.token if rp.route else ''} - {rp.position if rp.position is not None else ''}".strip(" -")
-
     available_columns = {
         "id": (_("Identificador"), lambda p: p.id),
         "name": (_("Nom"), lambda p: p.name or ""),
         "city": (_("Municipi"), lambda p: p.address_city.name if p.address_city else ""),
         "cadastral": (_("Cadastral"), lambda p: p.cadastral or ""),
         "total_supply_points": (_("Núm. Punts de Subministrament"), lambda p: p.total_supply_points_export),
-        "route_position": (_("Ruta - Posició"), _route_position),
     }
 
     return ExportConfig(
         queryset=lambda: Property.objects.filter(is_active=True).select_related(
-            "address_city", "route_position", "route_position__route",
+            "address_city",
         ).annotate(total_supply_points_export=Count("supply_points", distinct=True)),
         filterset_class=PropertyFilter,
         permission_classes=[IsAuthenticated, export_permission_class('service', 'property')],

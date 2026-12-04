@@ -1687,6 +1687,97 @@ class ConsumptionBilledFilterTests(TestCase):
         self.assertEqual(timestamps, {"2026-01-15", "2026-01-20"})
 
 
+class ConsumptionEstimatedReadingValueTests(TestCase):
+    """Les lectures estimades es mostren a l'OV com la darrera lectura real
+    més el consum estimat acumulat de les estimades seguides."""
+
+    TOKEN = "EST-OV-CTR"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="ov-consumption-estimated-test", password="not-used"
+        )
+        for token, value in (
+            ("contract_termination_completed_token", "3"),
+            ("contract_terminated_status", "-1"),
+            ("invoice_status_paid_token", "0"),
+            ("invoice_status_cancelled_token", "-1"),
+        ):
+            ConfigProject.objects.get_or_create(token=token, defaults={"value": value})
+        status = ContractStatus.objects.create(token="1", name="Activo")
+        holder = Person.objects.create(token="00000001R", name="Titular")
+        meter = Meter.objects.create(code="MTR-EST-OV")
+        supply_point = SupplyPoint.objects.create(token="88888/8888", meter=meter)
+        contract = Contract.objects.create(
+            token=cls.TOKEN,
+            status=status,
+            holder=holder,
+            supply_point_default=supply_point,
+        )
+        sent_status = InvoiceStatus.objects.create(token="3", name="Enviada")
+
+        def reading(reading_date, value, calculated, estimated, previous, month):
+            created = Reading.objects.create(
+                contract=contract,
+                meter=meter,
+                supply_point=supply_point,
+                reading_date=reading_date,
+                reading_value=value,
+                calculated_value=calculated,
+                real_consumption=calculated,
+                is_estimated=estimated,
+                previous_reading=previous,
+            )
+            invoice = Invoice.objects.create(
+                token=f"EST-OV-INV-{month}",
+                contract=contract,
+                status=sent_status,
+                issue_date=reading_date,
+                billing_period_year=reading_date.year,
+                billing_period_month=month,
+            )
+            invoice.readings.add(created)
+            return created
+
+        cls.real = reading(date(2026, 1, 31), 100, 20, False, None, 1)
+        cls.first_estimate = reading(date(2026, 4, 30), 100, 10, True, cls.real, 4)
+        cls.second_estimate = reading(
+            date(2026, 7, 31), 100, 15, True, cls.first_estimate, 7
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(_ov_user(self.user))
+
+    def test_consumptions_show_accumulated_estimated_value(self):
+        response = self.client.get(
+            reverse("consumptions-ov"), {"contract_token": self.TOKEN}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        rows = {item["id"]: item for item in response.data["results"]}
+        self.assertEqual(rows[self.real.id]["reading"], 100.0)
+        self.assertEqual(rows[self.first_estimate.id]["reading"], 110.0)
+        self.assertEqual(rows[self.first_estimate.id]["previous_reading"], 100.0)
+        self.assertEqual(rows[self.second_estimate.id]["reading"], 125.0)
+        self.assertEqual(rows[self.second_estimate.id]["previous_reading"], 110.0)
+        self.assertTrue(rows[self.second_estimate.id]["is_estimated"])
+
+    def test_billed_consumptions_show_accumulated_estimated_value(self):
+        response = self.client.get(
+            reverse("billed-consumptions-ov"), {"contract_token": self.TOKEN}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        readings = {
+            item["timestamp"]: item["consumptions"][0]["reading"]
+            for item in response.data
+        }
+        self.assertEqual(readings["2026-07-31"], Decimal("125"))
+        self.assertEqual(readings["2026-01-31"], Decimal("100"))
+
+
 class ConsumptionPersonDniFilterTests(TestCase):
     """Tiquet 2963: amb `dni`, els endpoints de consums només retornen les
     lectures facturades en factures del contracte on aquella persona és
@@ -6881,9 +6972,9 @@ class BillingPeriodsViewTests(TestCase):
         if biller is not None:
             route = Route.objects.create(token=f"R-{token}", biller=biller)
             position = RoutePosition.objects.create(route=route)
-            prop = Property.objects.create(route_position=position)
+            prop = Property.objects.create()
             supply_point = SupplyPoint.objects.create(
-                token=f"SP-{token}", property=prop
+                token=f"SP-{token}", property=prop, route_position=position
             )
         return Contract.objects.create(
             token=token, holder=self.holder, supply_point_default=supply_point

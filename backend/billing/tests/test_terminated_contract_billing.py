@@ -57,13 +57,13 @@ class TerminatedContractBillingBase(TestCase):
         biller = Biller.objects.create(token='biller-terminated-billing', name='Biller', period_type='trimestral')
         route = Route.objects.create(token='route-terminated-billing', biller=biller)
         position = RoutePosition.objects.create(route=route, position=1)
-        prop = Property.objects.create(token='property-terminated-billing', route_position=position)
+        prop = Property.objects.create(token='property-terminated-billing')
         cls.billing = Billing.objects.create(token='FACT-TERMINATED', biller=biller, name='Facturació')
 
         reading_date = timezone.now().date() - timedelta(days=30)
         cls.contracts = {}
         for key, status in (('active', active), ('terminated', terminated)):
-            sp = SupplyPoint.objects.create(token=f'sp-terminated-billing-{key}', name=f'PS-{key}', property=prop)
+            sp = SupplyPoint.objects.create(token=f'sp-terminated-billing-{key}', name=f'PS-{key}', property=prop, route_position=position)
             contract = Contract.objects.create(
                 company=company, token=f'CON-TERMINATED-BILLING-{key}', status=status, is_active=True,
                 holder=holder, supply_point_default=sp,

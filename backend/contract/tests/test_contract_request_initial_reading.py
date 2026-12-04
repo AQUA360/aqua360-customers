@@ -27,9 +27,9 @@ class ContractRequestInitialReadingTest(TestCase):
 
     def setUp(self):
         position = RoutePosition.objects.create(route=Route.objects.create())
-        prop = Property.objects.create(route_position=position)
+        prop = Property.objects.create()
         self.meter = Meter.objects.create(code='M-INI', status=self.meter_status)
-        self.sp = SupplyPoint.objects.create(token='SP-INI', meter=self.meter, status=self.sp_status, property=prop)
+        self.sp = SupplyPoint.objects.create(token='SP-INI', meter=self.meter, status=self.sp_status, property=prop, route_position=position)
         self.request = ContractRequest.objects.create(supply_point_default=self.sp)
         # Lectura activa més recent del comptador (p. ex. del contracte anterior)
         Reading.objects.create(

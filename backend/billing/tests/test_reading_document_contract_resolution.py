@@ -59,10 +59,10 @@ class TestReadingDocumentContractResolution(TestCase):
     def setUp(self):
         self.route = Route.objects.create()
         self.position = RoutePosition.objects.create(route=self.route)
-        self.prop = Property.objects.create(route_position=self.position)
+        self.prop = Property.objects.create()
         self.meter = Meter.objects.create(code='TEL-313', status=self.meter_status)
         self.sp = SupplyPoint.objects.create(
-            token='TEL-SP-313', meter=self.meter, status=self.sp_status, property=self.prop,
+            token='TEL-SP-313', meter=self.meter, status=self.sp_status, property=self.prop, route_position=self.position,
         )
         self.old_contract = Contract.objects.create(
             company=self.company, token='C-OLD-313', status=self.terminated_status,

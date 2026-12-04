@@ -4,17 +4,17 @@ CONFIGS = [
     {
         "token": "order_reason_contract_activation",
         "name": "Motiu ordre Alta de contracte",
-        "value": "contract_activation",
+        "value": "contracting",
     },
     {
         "token": "order_reason_new_connection_request",
         "name": "Motiu ordre Nova sol·licitud d'escomesa",
-        "value": "new_connection_request",
+        "value": "contracting",
     },
     {
         "token": "order_reason_customer_supply_cut",
         "name": "Motiu ordre Tall de subministrament",
-        "value": "customer_supply_cut_request",
+        "value": "general",
     },
 ]
 

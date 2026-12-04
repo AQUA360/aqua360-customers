@@ -325,7 +325,7 @@ const exportColumns = computed(() => [
   { header: t('common.type'), value: (row) => row.type_name || row.type_token, key: 'type' },
   { header: t('common.status'), value: (row) => row.status_name || row.status_token, key: 'status' },
   { header: t('service_block.potable'), value: (row) => row.is_potable ? t('service_block.potable') : t('service_block.no_potable'), key: 'is_potable' },
-  { header: t('route'), value: (row) => row.property_route_position_token, key: 'property_route_position' },
+  { header: t('route'), value: (row) => row.route_position_token, key: 'property_route_position' },
   { header: t('meter'), value: (row) => row.meter_code, key: 'meter' },
   { header: t('cluster'), value: (row) => row.cluster_nozzle_token, key: 'cluster_nozzle' },
   { header: t('connection'), value: (row) => row.connection_name || row.connection_token, key: 'connection' },
@@ -365,7 +365,7 @@ const tableColumns = computed(() => [
     width: 100, min: 80, priority: 4,
   },
   {
-    key: 'route', label: t('route'), sortKey: 'property_route_position_token',
+    key: 'route', label: t('route'), sortKey: 'route_position_token',
     width: 120, min: 90, priority: 3,
   },
   {
@@ -664,7 +664,7 @@ watch(() => route.query, () => {
           :color="item.is_potable ? 'blue' : '-'" />
       </template>
 
-      <template #cell-route="{ item }">{{ item.property_route_position_token }}</template>
+      <template #cell-route="{ item }">{{ item.route_position_token }}</template>
       <template #cell-meter="{ item }">{{ item.meter_code }}</template>
       <template #cell-cluster="{ item }">{{ item.cluster_nozzle_token }}</template>
       <template #cell-connection="{ item }">{{ item.connection_name || item.connection_token }}</template>
