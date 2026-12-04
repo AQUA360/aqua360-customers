@@ -3202,5 +3202,29 @@
             "value": "BATERIA",
             "file": null
         }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 270,
+        "fields": {
+            "created_at": "2026-12-01T00:00:00.000Z",
+            "updated_at": "2026-12-01T00:00:00.000Z",
+            "token": "order_type_restore_supply_token",
+            "name": "Token del tipo de orden de reposición de suministro",
+            "value": "restore_supply",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 271,
+        "fields": {
+            "created_at": "2026-12-01T00:00:00.000Z",
+            "updated_at": "2026-12-01T00:00:00.000Z",
+            "token": "order_reason_non_payment_token",
+            "name": "Token del motivo de orden de impago",
+            "value": "non_payment",
+            "file": null
+        }
     }
 ]

@@ -3,7 +3,7 @@ import logging
 import re
 from django.utils import timezone
 from billing.models import CommitmentDeposit, DocumentSEPA, DocumentSEPALine, Invoice, InvoiceStatus, Payment, PaymentMovement, PaymentStatus
-from billing.utils.invoice_service import change_status_logger
+from billing.utils.invoice_service import change_status_logger, check_paid_invoice_cut_supply_point
 from contract.models import Contract, PaymentType, PiggyBank, PiggyBankMovement
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
@@ -517,6 +517,7 @@ def settle_negative_payment_to_piggy(payment, user, payment_date=None):
                 invoice.payment_type_final = balance_type.name
                 invoice.payment_type_token_final = balance_type.token
                 invoice.save()
+                check_paid_invoice_cut_supply_point(invoice, user)
     finally:
         reconnect_payment_signals()
 
@@ -572,6 +573,7 @@ def save_negative_invoice_to_piggy_bank(invoice, user, payment_date=None):
         invoice.payment_type_final = balance_type.name
         invoice.payment_type_token_final = balance_type.token
         invoice.save()
+        check_paid_invoice_cut_supply_point(invoice, user)
     finally:
         reconnect_payment_signals()
     return invoice

@@ -17,9 +17,11 @@ from datetime import timedelta, date
 from dateutil.relativedelta import relativedelta
 from billing.utils.reading_service import calculate_estimated_bag, count_general_meter_billable_targets
 from contract.models import Bail, Contract, ContractRequest, ContractTerminationRequest, PaymentType, PiggyBankMovement
-from coredata.utils.name_utils import generate_token
+from coredata.utils.name_utils import check_token_exists, generate_token
 from coredata.utils.validators_utils import validate_nif
 from logger.models import LogInvoiceChangeStatus, LogInvoiceDataChange
+from order.models import Order, OrderReason, OrderStatus, OrderType
+from order.utils.claim_request_order_service import get_order_type_initials
 from service.models import Company, CompanyBank, ConnectionRequest, Exploitation, Meter, SupplyPoint, SupplyPointStatus
 from claimrequest.models import ClaimRequest
 from coredata.models import ConfigProject, Person, PersonBank, PersonContact, PersonPiggyBankMovement
@@ -4010,3 +4012,163 @@ def get_electronic_invoices_data(request):
         return {'task_id': task_result.id}
     except Exception as e:
         raise Exception("Error while getting electronic invoices data: ", e)
+
+
+def _claim_request_cut_settled(invoice, contract, supply_point, cut_order_type_token, invoice_paid_status_token):
+    """El punt es pot reposar perquè el tall prové d'una reclamació d'impagats
+    que ja està saldada per a aquest contracte.
+
+    - Cap tall de servei obert (obres, avaria, Giswater...) manté el punt tallat.
+    - L'última ordre de tall del punt prové d'una reclamació (claim_request).
+    - La factura cobrada forma part d'aquesta reclamació.
+    - Tots els rebuts del contracte dins la reclamació estan cobrats. Els exclosos
+      manualment sense cobrar no bloquegen (han sortit de la gestió). Les factures
+      noves fora de la reclamació no compten: tenen la seva pròpia gestió.
+    """
+    from claimrequest.models import ClaimRequestPayment
+    from service.utils.supply_cut_service import _open_cut_affecting_sp
+
+    if _open_cut_affecting_sp(supply_point).exists():
+        return False
+
+    last_cut_order = (
+        Order.objects.filter(
+            contract=contract,
+            supply_point=supply_point,
+            type__token=cut_order_type_token,
+            is_active=True,
+        )
+        .order_by('-id')
+        .first()
+    )
+    if not last_cut_order or not last_cut_order.claim_request_id:
+        return False
+
+    claim_payments = ClaimRequestPayment.objects.filter(
+        claim_request_id=last_cut_order.claim_request_id,
+        contract=contract,
+    )
+    if not claim_payments.filter(payment__invoice=invoice).exists():
+        return False
+
+    # is_paid el marca check_claim_payments_for_paid_invoice només amb cobrament
+    # PAID real; l'estat de la factura cobreix també els cobraments amb moneder.
+    pending = claim_payments.filter(is_paid=False, is_excluded=False).exclude(
+        payment__invoice__status__token=invoice_paid_status_token
+    )
+    return not pending.exists()
+
+
+def check_paid_invoice_cut_supply_point(invoice, user=None):
+    """Crea ordres de reposició de subministrament quan una factura queda pagada
+    i amb ella el contracte salda la reclamació d'impagats que va originar el
+    tall dels seus punts (vegeu _claim_request_cut_settled).
+
+    És idempotent (no crea ordre si el punt ja en té una d'oberta) i es pot
+    cridar des de diversos fluxos per a la mateixa factura: la marca
+    `_supply_restore_checked` evita repetir la comprovació sobre la mateixa
+    instància (p. ex. update_payment + post_save de la factura).
+    """
+    if not invoice or not invoice.status:
+        return
+    if getattr(invoice, '_supply_restore_checked', False):
+        return
+
+    try:
+        invoice_paid_status_token = ConfigProject.objects.get(token='invoice_status_paid_token').value
+        if invoice.status.token != invoice_paid_status_token:
+            return
+        invoice._supply_restore_checked = True
+
+        contract = invoice.contract
+        contract_active_token = ConfigProject.objects.get(token='contract_active_token').value
+        if not contract or not contract.status or contract.status.token != contract_active_token:
+            return
+
+        supply_point_status_cut_token = ConfigProject.objects.get(token='supply_point_status_cut_token').value
+        supply_points = list(contract.supply_points.filter(status__token=supply_point_status_cut_token))
+        if not supply_points:
+            return
+
+        config = dict(
+            ConfigProject.objects.filter(
+                token__in=(
+                    'order_type_restore_supply_token',
+                    'order_type_supply_cut_token',
+                    'order_reason_non_payment_token',
+                    'order_status_pending_token',
+                    'order_status_cancelled_token',
+                    'order_status_completed_token',
+                )
+            ).values_list('token', 'value')
+        )
+        restore_type_token = config.get('order_type_restore_supply_token')
+        cut_type_token = config.get('order_type_supply_cut_token')
+        if not restore_type_token or not cut_type_token:
+            logger.warning(
+                "Supply restoration skipped for invoice %s: missing order type config tokens",
+                invoice.id,
+            )
+            return
+
+        restore_supply_order_type = OrderType.objects.get(token=restore_type_token)
+        order_reason = OrderReason.objects.filter(token=config.get('order_reason_non_payment_token')).first()
+        if not order_reason:
+            logger.warning(
+                "Supply restoration for invoice %s: non-payment order reason not found",
+                invoice.id,
+            )
+
+        supply_points = [
+            sp for sp in supply_points
+            if _claim_request_cut_settled(invoice, contract, sp, cut_type_token, invoice_paid_status_token)
+        ]
+        if not supply_points:
+            return
+
+        pending_token = config.get('order_status_pending_token')
+        status = (
+            OrderStatus.objects.filter(token=pending_token).first() if pending_token else None
+        ) or OrderStatus.objects.filter(is_default=True).first()
+        terminal_status_tokens = [
+            config[t] for t in ('order_status_cancelled_token', 'order_status_completed_token') if config.get(t)
+        ]
+
+        with translation.override(settings.LANGUAGE_CODE):
+            description = _("Supply restoration after payment of unpaid invoice.")
+
+        type_initials = get_order_type_initials(restore_type_token)
+
+        # Savepoint: un error de BD aquí no ha de trencar la transacció del
+        # flux de cobrament que ens crida (p. ex. vistes amb transaction.atomic).
+        with transaction.atomic():
+            for offset, supply_point in enumerate(supply_points, 1):
+                open_orders = Order.objects.filter(
+                    contract=contract,
+                    supply_point=supply_point,
+                    type=restore_supply_order_type,
+                    is_active=True,
+                )
+                if terminal_status_tokens:
+                    open_orders = open_orders.exclude(status__token__in=terminal_status_tokens)
+                if open_orders.exists():
+                    continue
+
+                token = check_token_exists(
+                    generate_token(Order, '-id', type_initials, offset=offset), Order
+                )
+                Order.objects.create(
+                    token=token,
+                    type=restore_supply_order_type,
+                    reason=order_reason,
+                    status=status,
+                    contract=contract,
+                    supply_point=supply_point,
+                    created_by=user,
+                    description=description,
+                )
+    except Exception:
+        logger.exception(
+            "Error while checking paid invoice cut supply point for invoice %s",
+            getattr(invoice, 'id', None),
+        )
