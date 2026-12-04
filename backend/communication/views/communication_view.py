@@ -1,12 +1,12 @@
 from django.db.models import Q
 from rest_framework.decorators import action
 from rest_framework import viewsets, status
-from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
+from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.response import Response
 
-from auth.permissions import PermissionManager
+from auth.permissions import DjangoModelViewPermissions, PermissionManager
 from billing.models import Invoice, Reading
 from billing.serializers.invoice_serializer import InvoiceMinimalSerializer
 from billing.serializers.reading_serializer import ReadingMinimalSerializer
@@ -21,7 +21,7 @@ from coredata.models import ConfigProject, Person
 
 class CommunicationViewSet(viewsets.ModelViewSet):
   queryset = Communication.objects.all().filter(is_active=True).order_by('-created_at', '-status', '-sent_at')
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, DjangoModelViewPermissions]
   filter_backends = [DjangoFilterBackend, OrderingFilter]
   filterset_class = CommunicationFilter
   search_fields = [
