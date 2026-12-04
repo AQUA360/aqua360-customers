@@ -1832,7 +1832,7 @@ export default {
     meter_bulk_instr_type_integer: 'Número enteiro',
     meter_bulk_instr_type_number: 'Número',
     meter_bulk_instr_type_date: 'Data',
-    meter_bulk_instr_type_yes_no: 'si / non',
+    meter_bulk_instr_type_yes_no: 'si / no',
     meter_bulk_instr_type_smart_other: 'SMART_METERING / OTHER',
     meter_bulk_instr_type_status_ref: 'Código ou nome do estado',
     meter_bulk_instr_type_caliber_ref: 'Código ou nome do calibre',
