@@ -151,16 +151,29 @@ const closeSubRegion = () => {
         <Icon name="fa6-solid:arrow-left" /> {{ t('common.previous') }}
       </button>
       <h2 class="text-lg font-semibold mb-4">{{ selectedAlert }}</h2>
-      <!-- Capçaleres per ordenar les targetes -->
-      <div class="grid gap-3 text-xs font-medium uppercase tracking-wider border-b bg-white"
-        style="grid-template-columns: 1.2fr 1fr 1fr 1fr 1fr 1fr 1fr">
-        <TableHeader :label="t('contract')" sortKey="contract__token" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-        <TableHeader :label="t('billing_block.reading_date')" sortKey="reading_date" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-        <TableHeader :label="t('billing_block.original_reading_date')" sortKey="original_reading_date" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-        <TableHeader :label="t('reading')" sortKey="reading_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-        <TableHeader :label="t('billing_block.leak')" sortKey="leak_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-        <TableHeader :label="t('billing_block.consumption')" sortKey="calculated_value" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-        <TableHeader :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+      <!-- Capçaleres per ordenar les targetes: les mateixes columnes i graella que el llistat de lectures del pas 3 -->
+      <div
+        class="grid grid-cols-[24px,1.2fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,2fr,80px,40px,100px] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-200 items-center bg-white">
+        <span class="p-2"></span>
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.contracts')" sortKey="contract__token" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('common.type') }}</span>
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.prev_leak') }}</span>
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.previous_reading') }}</span>
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('reading')" sortKey="reading_value" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.leak') }}</span>
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.consumption')" sortKey="calculated_value"
+          :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('service_block.is_general')" sortKey="meter__is_general" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.alerts') }}</span>
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.days')" sortKey="consumption_days" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <span class="p-4"></span>
+        <span class="p-3"></span>
       </div>
       <div v-if="loadingReadings" class="text-center py-4">{{ t('common.loading') }}...</div>
       <div v-else-if="readings.length === 0" class="text-center py-8 text-sm text-slate-400">{{ t('common.no_records') }}</div>
