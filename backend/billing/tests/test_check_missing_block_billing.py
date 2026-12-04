@@ -150,7 +150,7 @@ class TestCheckMissingTolerance(CheckMissingFixture):
             created_at=datetime.datetime(2025, 1, 1, tzinfo=datetime.timezone.utc)
         )
 
-    def _invoice_with_reading(self, reading_date, linked):
+    def _invoice_with_reading(self, reading_date, linked, reading_billing=None, invoice_billing=None):
         from billing.models import Invoice
 
         reading = Reading.objects.create(
@@ -158,9 +158,11 @@ class TestCheckMissingTolerance(CheckMissingFixture):
             reading_date=reading_date,
             is_initial=False,
             is_control=False,
-            billing=self.billing if linked else None,
+            billing=reading_billing if reading_billing is not None else (self.billing if linked else None),
         )
-        invoice = Invoice.objects.create(contract=self.contract, token=f'INV-TOL-{reading_date}-{linked}')
+        invoice = Invoice.objects.create(
+            contract=self.contract, token=f'INV-TOL-{reading_date}-{linked}', billing=invoice_billing
+        )
         invoice.readings.add(reading)
         return invoice
 
@@ -183,3 +185,16 @@ class TestCheckMissingTolerance(CheckMissingFixture):
         self._invoice_with_reading(datetime.date(2026, 1, 1), linked=False)
 
         self.assertIn(self.contract.id, self._listed_ids())
+
+    def test_reading_of_another_billing_inside_tolerance_is_still_missing(self):
+        other = Billing.objects.create(token='FACT-ALTRA-TOL', biller=self.biller)
+        self._invoice_with_reading(
+            datetime.date(2026, 1, 1), linked=True, reading_billing=other, invoice_billing=self.billing
+        )
+
+        self.assertIn(self.contract.id, self._listed_ids())
+
+    def test_invoice_of_billing_with_unassigned_reading_inside_tolerance_is_invoiced(self):
+        self._invoice_with_reading(datetime.date(2026, 1, 1), linked=False, invoice_billing=self.billing)
+
+        self.assertNotIn(self.contract.id, self._listed_ids())

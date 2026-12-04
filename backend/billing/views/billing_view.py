@@ -264,14 +264,19 @@ class BillingViewSet(viewsets.ModelViewSet):
       # la seva lectura cau dins d'un marge de tolerància (per defecte el 33% de la durada
       # del període, el mateix límit que les lectures estimades) per davant o per darrere.
       # Així una lectura de l'endemà de la fi del període no fa que el contracte surti com
-      # a possible no facturat. El marge només val per a factures lligades a la facturació.
+      # a possible no facturat. El marge només val per a lectures d'aquesta facturació (o
+      # sense facturació, si la factura és d'aquesta facturació): mai per a lectures que ja
+      # pertanyen a una altra facturació.
       try:
         tolerance_percentage = int(ConfigProject.objects.get(token='reading_estimate_limit_percentage').value)
       except (ConfigProject.DoesNotExist, ValueError, TypeError):
         tolerance_percentage = 33
       period_days = (last_end_reading - first_start_reading).days + 1
       tolerance = datetime.timedelta(days=round(period_days * tolerance_percentage / 100))
-      linked_to_billing = Q(billing=billing) | Q(readings__billing=billing)
+      linked_to_billing = (
+        Q(readings__billing=billing) |
+        (Q(billing=billing) & Q(readings__billing__isnull=True))
+      )
 
       invoiced_in_period_contract_ids = set(Invoice.objects.filter(
         contract_id__in=candidate_contract_ids
