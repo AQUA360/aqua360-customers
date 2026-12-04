@@ -40,8 +40,8 @@ class ReturnSEPADocument(APIView):
         try:
             file_content = file.read()
             if isinstance(file_content, bytes):
-                file_content = file_content.decode("utf-8")
-                
+                file_content = self.decode_file_content(file_content)
+
             # Uploaded SEPA return file: forbid DTDs/entities (XXE / XML bombs).
             root = ET.fromstring(file_content, forbid_dtd=True)
 
@@ -82,6 +82,21 @@ class ReturnSEPADocument(APIView):
                 {"error": "Error processing file."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+    @staticmethod
+    def decode_file_content(raw):
+        """Decode the uploaded bytes.
+
+        Some banks declare UTF-8 in the XML prolog but send the file in a
+        legacy single-byte encoding (e.g. 'Ñ' as 0xD1). Try UTF-8 first and
+        fall back to cp1252 / latin-1 (latin-1 never fails).
+        """
+        for encoding in ("utf-8-sig", "cp1252"):
+            try:
+                return raw.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        return raw.decode("latin-1")
 
     def parse_sepa_report(self, root, namespaces):
         reports = []

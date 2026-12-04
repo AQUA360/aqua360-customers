@@ -420,6 +420,9 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
         supply_point_default = getattr(contract, 'supply_point_default', None)
         if supply_point_default and supply_point_default.address:
             supply_address = AddressSerializer(supply_point_default.address).data
+        elif is_connection_request and connection_address:
+            # Connection requests have no supply point: templates read supply_address.address_complete
+            supply_address = {'address_complete': connection_address}
 
         if not physical_address and invoice.address_final:
             physical_address = invoice.address_final

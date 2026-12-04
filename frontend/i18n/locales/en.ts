@@ -1241,6 +1241,7 @@ export default {
     contract_default: 'Default set on the contract (Following contract priority: Postal or Digital)',
     select_comm: 'Select what to communicate',
     select_filter_type: 'Select the filter type',
+    exploitation_fixed_by_current: 'An operating area is currently selected: recipients are limited to it',
     select_mng: 'Select a management',
     group_recipients: 'Group recipients by',
     no_grouping: 'If no option is selected, no grouping will be applied',

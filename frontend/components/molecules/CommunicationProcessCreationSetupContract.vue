@@ -22,6 +22,11 @@ const selectedRejectionReasons = ref([])
 const selectedAddedContracts = ref([])
 const selectedCategories = ref([])
 const selectedPersonTypes = ref(['holder'])
+const exploitations = ref([])
+const selectedExploitation = ref(null)
+const loadingExploitations = ref(false)
+// Amb una explotació actual seleccionada, el filtre d'explotació hi queda fixat
+const currentExploitationId = ref(null)
 
 const clientTypes = ref([])
 const useTypes = ref([])
@@ -74,6 +79,7 @@ const loadSelectData = async () => {
   await fetchConfigData('contract', 'contract-payment-type', paymentTypes, loadingPaymentTypes);
   await fetchConfigData('billing', 'reject-motive', rejectionReasons, loadingRejectionReasons);
   await fetchConfigData('contract', 'contract-status', contractStatuses, loadingContractStatuses);
+  await fetchConfigData('service', 'exploitation', exploitations, loadingExploitations);
 }
 
 const loadData = async (contractData) => {
@@ -84,6 +90,7 @@ const loadData = async (contractData) => {
   if (contractData?.payment_types) selectedPaymentTypes.value = paymentTypes.value.filter(c => contractData?.payment_types?.includes(c.code))
   if (contractData?.rejectionReasons) selectedRejectionReasons.value = rejectionReasons.value.filter(c => contractData?.rejection_reasons?.includes(c.code))
   if (contractData?.categories) selectedCategories.value = categories.value.filter(c => contractData?.categories?.includes(c.code))
+  if (contractData?.exploitation && !currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => e.code == contractData.exploitation) || null
   if (contractData?.person_type) selectedPersonTypes.value = personOptions.value.filter(c => contractData?.person_type?.includes(c.value))
   if (contractData?.contracts) {
     if (selectedClientTypes.value.length == 0 && selectedUseTypes.value.length == 0 && selectedDebtMngs.value.length == 0 && selectedContractStatuses.value.length == 0 && selectedPaymentTypes.value.length == 0 && selectedRejectionReasons.value.length == 0 && selectedCategories.value.length == 0) {
@@ -123,6 +130,7 @@ const emitChange = () => {
     contract_statuses: selectedContractStatuses.value.map(c => c.code),
     person_type: selectedPersonTypes.value,
     contracts: selectedAddedContracts.value,
+    exploitation: selectedExploitation.value ? selectedExploitation.value.code : null,
   }
   emit('change', contract_filter_data.value)
 }
@@ -138,6 +146,8 @@ const onPersonTypeChange = async (event) => {
 
 onMounted(async () => {
   await loadSelectData()
+  currentExploitationId.value = localStorage.getItem('exploitation')
+  if (currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => String(e.code) === String(currentExploitationId.value)) || null
   await loadData(props.contract_data)
   if (route.query.contract_id){
       let response = await $ContractApiService.getDetail(route.query.contract_id)
@@ -157,6 +167,7 @@ watch([
   selectedContractStatuses,
   selectedRejectionReasons,
   selectedDebtMngs,
+  selectedExploitation,
 ], async () => {
   if (selectedAddedContracts.value.length > 0) {
     if (
@@ -224,6 +235,17 @@ watch(props.contract_data, async (newVal) => {
         <label class="block text-sm font-medium text-slate-600 mb-2">{{ $t('common.status') }}: {{ $t('contract') }}</label>
         <v-select multiple class="block w-full mr-1 custom-select" v-model="selectedContractStatuses"
           :options="contractStatuses" :loading="loadingContractStatuses" />
+      </div>
+
+      <div>
+        <label class="flex items-center gap-2 text-sm font-medium text-slate-600 mb-2">
+          <span>{{ $t('exploitation') }}</span>
+          <abbr v-if="currentExploitationId" :title="$t('customer_service_block.exploitation_fixed_by_current')" class="flex items-center">
+            <Icon name="fa6-solid:circle-info" class="text-slate-500" />
+          </abbr>
+        </label>
+        <v-select class="block w-full mr-1 custom-select" v-model="selectedExploitation" :options="exploitations"
+          :loading="loadingExploitations" :disabled="!!currentExploitationId" />
       </div>
 
       <div>

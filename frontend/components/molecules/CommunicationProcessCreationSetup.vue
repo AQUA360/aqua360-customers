@@ -111,6 +111,9 @@ const getData = async () => {
         filter_data.value.address_type = addressSelect.value
         filter_data.value.message_types = messageTypeSelect.value
         filter_data.value.company = props.companyId || null
+        // Amb una explotació actual seleccionada, sempre es filtra per ella (també als filtres sense selector)
+        const currentExploitationId = localStorage.getItem('exploitation')
+        if (currentExploitationId) filter_data.value.exploitation = currentExploitationId
         //filter_data.value.include = includeSelect.value
         let response_data = {
             type: typeSelect.value,

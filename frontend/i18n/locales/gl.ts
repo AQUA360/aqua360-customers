@@ -1241,6 +1241,7 @@ export default {
     contract_default: 'Predefinido no contrato (Segundo prioridade no contrato: Postal ou Dixital)',
     select_comm: 'Selecciona que comunicar',
     select_filter_type: 'Selecciona o tipo de filtrado',
+    exploitation_fixed_by_current: 'Hai unha explotación actual seleccionada: os destinatarios limítanse a esta explotación',
     select_mng: 'Selecciona unha xestión',
     group_recipients: 'Agrupa destinatarios por',
     no_grouping: 'No caso de non seleccionar ningunha opción, non se fará ningunha agrupación',
