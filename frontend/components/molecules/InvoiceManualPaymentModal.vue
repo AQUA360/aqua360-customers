@@ -71,6 +71,9 @@ const loadSkippedPaymentStatusTokens = async () => {
       return null;
     }
   }));
+  // Sense l'estat «cobrat» no es poden distingir els pagaments ja cobrats i es
+  // tornarien a registrar: si no es pot llegir, no s'obre el modal.
+  if (!values[0]) throw new Error('payment_status_paid_token not available');
   skippedPaymentStatusTokens.value = values.filter(Boolean);
 };
 
@@ -139,6 +142,8 @@ const getUnpaidPayments = async () => {
 };
 
 const pay = async () => {
+  if (paying.value) return;
+
   if (paymentDate.value && invoiceIssueDate.value && paymentDate.value < invoiceIssueDate.value) {
     toast.error(t('warning_block.warning_payment_date_before_invoice_issue_date'));
     paymentDate.value = invoiceIssueDate.value;
@@ -146,6 +151,15 @@ const pay = async () => {
   }
 
   if (!confirm(t('confirmation_text_block.confirm_short_pay_payment'))) return;
+
+  // Es capturen les dades abans de la primera espera: si es tanca o es torna a
+  // obrir el modal mentre es cobra, l'operació en curs segueix amb aquestes.
+  const operation = {
+    paymentDate: paymentDate.value,
+    paymentMethod: paymentMethod.value,
+    isPiggyContract: isPiggyContract.value,
+    isBalance: selectedPaymentType.value?.token == 'BALANCE',
+  };
 
   paying.value = true;
   try {
@@ -155,15 +169,13 @@ const pay = async () => {
       return;
     }
 
-    const isBalance = selectedPaymentType.value?.token == 'BALANCE';
-
     for (const payment of unpaidPayments) {
       await $PaymentApiService.manualPayment({
         id: payment.id,
-        payment_date: paymentDate.value,
-        is_piggy_contract: isPiggyContract.value,
-        payment_method: paymentMethod.value,
-        amount: isBalance ? payment.amount : null,
+        payment_date: operation.paymentDate,
+        is_piggy_contract: operation.isPiggyContract,
+        payment_method: operation.paymentMethod,
+        amount: operation.isBalance ? payment.amount : null,
       });
     }
 

@@ -35,6 +35,7 @@ const status_pending_token = ref(null);
 const type_budget_token = ref(null)
 const status_paid_token = ref(null);
 const status_cancelled_token = ref(null);
+const status_dropped_token = ref(null);
 const paymentModalRef = ref(null);
 
 // Es pot cobrar des d'aquí una factura ja emesa amb import pendent, sempre que
@@ -47,6 +48,7 @@ const canPay = computed(() => {
   return statusToken !== status_pending_token.value
     && statusToken !== status_paid_token.value
     && statusToken !== status_cancelled_token.value
+    && statusToken !== status_dropped_token.value
     && Number(invoice.left_to_pay) > 0
     && invoice.payment_type_token_final !== 'DIRECT_DEBIT';
 });
@@ -129,6 +131,7 @@ onMounted( async () => {
   type_budget_token.value = await $ConfigProjectApiService.get('invoice_type_budget_token');
   status_paid_token.value = await $ConfigProjectApiService.get('invoice_status_paid_token');
   status_cancelled_token.value = await $ConfigProjectApiService.get('invoice_status_cancelled_token');
+  status_dropped_token.value = await $ConfigProjectApiService.get('invoice_status_dropped_token');
   
   getData();
 });
