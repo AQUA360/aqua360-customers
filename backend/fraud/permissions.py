@@ -1,6 +1,15 @@
 from rest_framework import permissions
 from rest_framework import exceptions
 
+from auth.permissions import DjangoModelViewPermissions
+
+
+class FraudModelPermission(DjangoModelViewPermissions):
+    """Fraus: veure demana `view_fraud` o veure punts de subministrament (fitxa del punt)."""
+
+    read_fallback_perms = ('service.view_supplypoint',)
+
+
 class FraudPermission(permissions.BasePermission):
     
     def has_permission(self, request, view):

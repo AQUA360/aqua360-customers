@@ -11,17 +11,3 @@
 # Regenerar-la (després de migrar vistes, no per acceptar-ne de noves):
 #   python manage.py view_permissions_audit --write-baseline
 
-auth.views.GroupViewSet
-auth.views.UserViewSet
-dashboard.views.DashboardCardDataView
-dashboard.views.DashboardCardListView
-dashboard.views.DashboardLayoutView
-dashboard.views.SidebarLayoutView
-fraud.views.fraud_view.FraudViewSet
-notification.views.calendar_task_view.CalendarTaskViewSet
-notification.views.general_note_view.GeneralNoteViewSet
-notification.views.incident_view.IncidentViewSet
-notification.views.notification_preference_view.NotificationPreferenceView
-notification.views.notification_view.NotificationViewSet
-search.view.search_results
-search.views.search_history_view.HistoryViewSet

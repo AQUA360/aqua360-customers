@@ -271,6 +271,26 @@ class UserMinimalSerializer(serializers.HyperlinkedModelSerializer):
         model = User
         fields = [ 'id', 'first_name', 'last_name', 'username', 'email' ]
 
+class UserSelectorSerializer(serializers.ModelSerializer):
+    """Usuaris per als selectors (assignar ordres, incidències, tasques...): només el que cal
+    per triar-los. La fitxa completa (correu, rol, permisos) demana `auth.view_user`."""
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'first_name', 'last_name']
+        read_only_fields = fields
+
+
+class GroupSelectorSerializer(serializers.ModelSerializer):
+    """Grups per als selectors (plantilles de documents diaris, configuració d'incidències):
+    sense els usuaris ni els permisos, que demanen `auth.view_group`."""
+
+    class Meta:
+        model = Group
+        fields = ['id', 'name']
+        read_only_fields = fields
+
+
 class OwnProfileSerializer(serializers.ModelSerializer):
     """Dades del propi usuari: pot canviar nom, cognoms i correu.
 

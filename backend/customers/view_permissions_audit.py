@@ -69,6 +69,21 @@ EXEMPT_VIEWS = {
     'documentmanager.views_export.export_job_view.ExportJobViewSet': "cua de descàrregues de l'usuari: el queryset és sempre el de request.user",
     'billing.views.reading_batch_generate_view.TaskProgressView': "progrés d'una tasca de Celery: l'id és un UUID4 no endevinable i no hi ha propietari registrat (pendent, SEC-0367)",
     'rest_framework.routers.APIRootView': "índex d'URLs de l'API, sense dades",
+    # Pàgina d'inici, menú i preferències de l'usuari mateix (#3116)
+    'dashboard.views.DashboardLayoutView': "disposició de la pàgina d'inici de l'usuari mateix",
+    'dashboard.views.SidebarLayoutView': "menú lateral de l'usuari mateix",
+    'dashboard.views.DashboardCardListView': "catàleg de cards: només les que l'usuari pot veure segons els seus permisos",
+    'dashboard.views.DashboardCardDataView': "dades d'una card: comprova card.is_allowed() amb els permisos de l'usuari",
+    'notification.views.notification_preference_view.NotificationPreferenceView': "preferències de notificació de l'usuari mateix",
+    'search.view.search_results': 'cercador: només busca als models dels quals l\'usuari té view_<model>',
+    # Eines personals: cadascú veu el que és seu o el que és per a tothom (#3116)
+    'notification.views.notification_view.NotificationViewSet': "avisos de l'usuari mateix o per a tothom (queryset per request.user)",
+    'notification.views.calendar_task_view.CalendarTaskViewSet': "tasques del calendari de l'usuari mateix o per a tothom (queryset per request.user)",
+    'notification.views.general_note_view.GeneralNoteViewSet': 'notes generals per a tots els usuaris (avisos interns); escriure demana el permís del model',
+    'search.views.search_history_view.HistoryViewSet': "historial de cerca de l'usuari mateix (queryset per request.user)",
+    # Selectors d'usuari (ordres, incidències, calendari...): sense view_user, només id, usuari i nom
+    'auth.views.UserViewSet': "selectors d'usuari: sense view_user només id, usuari i nom (UserSelectorSerializer); escriure, només el superusuari",
+    'auth.views.GroupViewSet': "selectors de grup: sense view_group només id i nom (GroupSelectorSerializer); escriure, només el superusuari",
 }
 
 HTTP_METHODS = ('get', 'post', 'put', 'patch', 'delete')

@@ -13,12 +13,12 @@ class UserFilter(filters.FilterSet):
         fields = ['group', 'no_group', 'hide_admin', 'search']
     
     def filter_search(self, queryset, name, value):
-        return queryset.filter(
-            Q(username__icontains=value) |
-            Q(first_name__icontains=value) |
-            Q(last_name__icontains=value) |
-            Q(email__icontains=value)
-        )
+        query = Q(username__icontains=value) | Q(first_name__icontains=value) | Q(last_name__icontains=value)
+        # Pel correu, només qui el pot veure (si no, serviria per endevinar-lo)
+        request = getattr(self, 'request', None)
+        if request is not None and request.user.has_perm('auth.view_user'):
+            query |= Q(email__icontains=value)
+        return queryset.filter(query)
     
     def filter_group(self, queryset, name, value):
         if value:
