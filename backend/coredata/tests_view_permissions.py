@@ -263,3 +263,24 @@ class StreetHolidayPermissionsTestCase(TestCase):
         data = {'date': '2026-12-25', 'name': 'Nadal'}
         self.assertEqual(self._call(create_view, 'post', '/coredata/holiday/', self.incident_viewer, data).status_code, 403)
         self.assertEqual(self._call(create_view, 'post', '/coredata/holiday/', self.holiday_editor, data).status_code, 201)
+
+
+class ReturnReasonPermissionsTestCase(TestCase):
+    """Motius de devolució (#3116): lectura amb el permís del model o de cobraments/factures."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.no_perms = User.objects.create_user('no-perms-3116', 'no-perms-3116@example.com', 'x')
+        cls.payment_viewer = User.objects.create_user('payment-viewer-3116', 'payment-viewer-3116@example.com', 'x')
+        cls.payment_viewer.user_permissions.add(_perm('billing.view_payment'))
+        cls.factory = APIRequestFactory()
+
+    def _get(self, user):
+        from coredata.views.return_reason_view import ReturnReasonViewSet
+        request = self.factory.get('/coredata/return-reason/')
+        force_authenticate(request, user=User.objects.get(pk=user.pk))
+        return ReturnReasonViewSet.as_view({'get': 'list'})(request)
+
+    def test_return_reason_read(self):
+        self.assertEqual(self._get(self.no_perms).status_code, 403)
+        self.assertEqual(self._get(self.payment_viewer).status_code, 200)

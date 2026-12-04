@@ -13,8 +13,6 @@
 
 auth.views.GroupViewSet
 auth.views.UserViewSet
-contract.views.contract_use_aca_view.ContractUseAcaView
-coredata.views.return_reason_view.ReturnReasonViewSet
 dashboard.views.DashboardCardDataView
 dashboard.views.DashboardCardListView
 dashboard.views.DashboardLayoutView
@@ -25,7 +23,5 @@ notification.views.general_note_view.GeneralNoteViewSet
 notification.views.incident_view.IncidentViewSet
 notification.views.notification_preference_view.NotificationPreferenceView
 notification.views.notification_view.NotificationViewSet
-pricing.views.price_rate_view.PriceRateViewSet
-pricing.views.product_view.ProductViewSet
 search.view.search_results
 search.views.search_history_view.HistoryViewSet

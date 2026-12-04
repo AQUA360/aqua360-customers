@@ -2,12 +2,13 @@
 from rest_framework.decorators import action
 from rest_framework import viewsets, status
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.pagination import PageNumberPagination
 from rest_framework import viewsets
 from django.db.models import Q
 
 from auth.permissions import PermissionManager
+from pricing.permissions import PriceRateModelPermission
 from ..models import PriceRate
 from ..serializers.price_rate_serializer import PriceRateSerializer, PriceRateSaveSerializer, create_price_rate_log
 
@@ -20,7 +21,7 @@ class PriceRateViewSet(viewsets.ModelViewSet):
     # Les tarifes sense producte també es mostren, perquè es puguin revisar i eliminar
     queryset = PriceRate.objects.filter(Q(product__isnull=True) | Q(product__is_active=True), is_active=True).order_by('token')
     serializer_class = PriceRateSerializer
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, PriceRateModelPermission]
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
     filterset_class = PriceRateFilter
     search_fields = ['token', 'product__token', 'name']
