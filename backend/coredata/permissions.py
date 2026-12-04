@@ -176,6 +176,12 @@ class StreetPermission(DjangoModelViewPermissions):
     read_only_actions = ('resolve_ids',)
 
 
+class ReturnReasonPermission(DjangoModelViewPermissions):
+    """Motius de devolució: catàleg dels cobraments i les factures."""
+
+    read_fallback_perms = ('billing.view_payment', 'billing.view_invoice')
+
+
 class HolidayPermission(DjangoModelViewPermissions):
     """Festius: els llegeix la configuració d'incidències (càlcul de terminis en dies
     hàbils); modificar-los demana el permís del model."""

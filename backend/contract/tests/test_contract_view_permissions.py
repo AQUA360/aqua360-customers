@@ -377,3 +377,31 @@ class ContractPdfDownloadTestCase(TestCase):
         # El fitxer temporal va a una carpeta aleatòria: el nom no es pot endevinar.
         saved_path = storage.save.call_args[0][0]
         self.assertRegex(saved_path, r'^tmp/contract_docs/[0-9a-f]{32}/doc\.pdf$')
+
+
+class ContractUseAcaPermissionsTestCase(TestCase):
+    """Ús ACA (#3116): consultar demana `view_contract`; tornar-lo a omplir, `change_contract`."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.no_perms = _user('no-perms-aca-3116')
+        cls.viewer = _user('viewer-aca-3116', 'contract.view_contract')
+        cls.editor = _user('editor-aca-3116', 'contract.change_contract')
+        cls.factory = APIRequestFactory()
+
+    def _call(self, method, user):
+        from contract.views.contract_use_aca_view import ContractUseAcaView
+        request = getattr(self.factory, method)('/contract/contract-use-aca/', {'dry_run': True}, format='json')
+        force_authenticate(request, user=User.objects.get(pk=user.pk))
+        return ContractUseAcaView.as_view()(request)
+
+    @patch('contract.views.contract_use_aca_view.get_use_aca_stats', return_value={})
+    def test_get_requires_view_contract(self, _stats):
+        self.assertEqual(self._call('get', self.no_perms).status_code, 403)
+        self.assertEqual(self._call('get', self.viewer).status_code, 200)
+
+    @patch('contract.views.contract_use_aca_view.run_fill_contract_use_aca', return_value={})
+    def test_post_requires_change_contract(self, run_fill):
+        self.assertEqual(self._call('post', self.viewer).status_code, 403)
+        run_fill.assert_not_called()
+        self.assertEqual(self._call('post', self.editor).status_code, 200)

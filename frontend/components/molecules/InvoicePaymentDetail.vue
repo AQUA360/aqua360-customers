@@ -50,6 +50,12 @@ const showDetail = function (component, id) {
   emit('show-detail', component, id)
 }
 
+const openInNewWindow = (id) => {
+  const url = new URL('/billing/wallet-managements', window.location.origin);
+  url.searchParams.set('id', id);
+  window.open(url.toString(), '_blank');
+}
+
 watch(() => props.invoice_id, () => {
   getData();
 });
@@ -92,16 +98,14 @@ getData();
             <td class="p-2">{{ element.payment_date ? formatDate(element.payment_date) : '-' }}</td>
             <td class="p-2">
               <div class="flex items-center gap-2">
-                <span v-if="isSubRegion" class="text-slate-500 text-sm">{{ element.token }}</span>
-                <button v-else class="text-start text-sky-500 underline"
+                <button class="text-start text-sky-500 underline"
                   @click="showDetail('PaymentRegion', element.id)">
                   {{ element.token }}
                 </button>
-                <!-- <div v-else class="flex items-center ">
-                  <span class="text-slate-500 text-sm">
-                    {{ element.token }}
-                  </span>
-                </div> -->
+                <button type="button" class="px-1 text-sky-500 hover:text-sky-600"
+                  :title="t('call_block.open_in_new_tab')" @click="openInNewWindow(element.id)">
+                  <Icon name="fa6-solid:arrow-up-right-from-square" />
+                </button>
                 <span v-if="element.is_duplicate" class="text-slate-500 text-sm">
                   ({{ $t('common.duplicate') }})
                 </span>
