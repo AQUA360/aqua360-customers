@@ -1,10 +1,12 @@
 from django.utils.translation import gettext
-from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
+from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from auth.permissions import DjangoModelViewPermissions
 from communication.models import Communication, CommunicationProcessStatus, CommunicationStatus, CommunicationProcess
+from communication.permissions import CommunicationProcessChangePermission
 from communication.tasks import send_communications_task
 from coredata.models import ConfigProject
 import logging
@@ -13,8 +15,16 @@ logger = logging.getLogger(__name__)
 
 
 class ManageSendCommunicationsViewSet(APIView):
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, DjangoModelViewPermissions]
     queryset = Communication.objects.all().order_by('-created_at')
+
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            # El GET no consulta: envia les comunicacions digitals del procés. Demana el
+            # mateix permís que la pantalla per mostrar l'opció d'enviar.
+            return [IsAuthenticated(), CommunicationProcessChangePermission()]
+        return super().get_permissions()
+
     def post(self, request, *args, **kwargs):
         communication_ids = request.data.get('communication_ids', [])
         process_id = request.data.get('process_id', None)
@@ -59,7 +69,6 @@ class ManageSendCommunicationsViewSet(APIView):
     
     def get(self, request, *args, **kwargs):
         try:
-            print("inside get")
             process_id = kwargs.get('id')
             process = CommunicationProcess.objects.get(id=process_id)
             
@@ -67,7 +76,6 @@ class ManageSendCommunicationsViewSet(APIView):
             only_returned = request.query_params.get('only_returned') == 'true'
 
             # Start the Celery task
-            print("before sending comss")
             task = send_communications_task.delay(
                 process_id=process_id,
                 only_returned=only_returned
@@ -81,6 +89,5 @@ class ManageSendCommunicationsViewSet(APIView):
             
         except Exception as e:
             logger.exception("Error inesperat")
-            print(f"error: {e}")
             return Response({"error": gettext("An unexpected error has occurred.")}, status=status.HTTP_400_BAD_REQUEST)
         
