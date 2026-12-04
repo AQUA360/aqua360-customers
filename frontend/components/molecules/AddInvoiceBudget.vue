@@ -157,7 +157,11 @@ const issue_date = ref(new Date(Date.now()).toISOString().split('T')[0]);
 const send_at = ref(null);
 const period_year = ref(new Date().getFullYear());
 const period_month = ref(new Date().getMonth() + 1);
-const period_days = ref(90)
+// En refer una factura, el període per defecte és el de la factura original i només s'envia
+// al backend si l'usuari el canvia a mà; altrament el càlcul fa servir el de la factura original.
+const period_days = ref(props.in_invoice?.billing_period_days || 90)
+const periodDaysChanged = ref(false)
+const periodDaysPayload = () => (props.in_invoice && !periodDaysChanged.value) ? {} : { period_days: period_days.value }
 const invoices = ref([])
 const companyBanks = ref([])
 const companies = ref([])
@@ -435,7 +439,7 @@ const getData = async (load = true) => {
           issue_date: issue_date.value,
           send_at: send_at.value,
           selected_exploitation: selectedExploitation.value,
-          period_days: period_days.value,
+          ...periodDaysPayload(),
           period_year: period_year.value,
           period_month: period_month.value
         }
@@ -457,7 +461,7 @@ const getData = async (load = true) => {
             issue_date: issue_date.value,
             send_at: send_at.value,
             selected_exploitation: selectedExploitation.value,
-            period_days: period_days.value,
+            ...periodDaysPayload(),
             period_year: period_year.value,
             period_month: period_month.value
           }
@@ -1093,7 +1097,7 @@ const generateBudget = async () => {
   }
 }
 
-watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electronicInvoiceData, due_date, issue_date, send_at, selectedExploitation, period_days, period_year, period_month, paymentTypeOptionsById, selectedCompanyId, selectedCategoryId], () => {
+watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electronicInvoiceData, due_date, issue_date, send_at, selectedExploitation, period_days, periodDaysChanged, period_year, period_month, paymentTypeOptionsById, selectedCompanyId, selectedCategoryId], () => {
   paymentData.value = {
     type_id: selectedPaymentType.value,
     IBAN: paymentTypeOptionsById?.value[selectedPaymentType?.value]?.token == 'DIRECT_DEBIT' && selectedBankDebit.value ? selectedBankDebit.value?.id : null,
@@ -1103,7 +1107,7 @@ watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electro
     issue_date: issue_date.value,
     send_at: send_at.value,
     selected_exploitation: selectedExploitation.value,
-    period_days: period_days.value,
+    ...periodDaysPayload(),
     period_year: period_year.value,
     period_month: period_month.value,
     company_id: selectedCompanyId.value,
@@ -1391,7 +1395,7 @@ watch(() => props.object_id, () => {
           <div v-else></div>
           <div class="input-group">
             <label for="period_days_select" class="block text-sm font-medium text-slate-600 mb-2">{{ $t('billing_block.billing_period') }} </label>
-            <select id="period_days_select" v-model.number="period_days" class="input" :disabled="selectedCustom?.type == 'custom'">
+            <select id="period_days_select" v-model.number="period_days" @change="periodDaysChanged = true" class="input" :disabled="selectedCustom?.type == 'custom'">
               <option v-for="period_type in period_types" :value="period_type.code" :key="period_type.code">
                 {{ period_type.label }}
               </option>
