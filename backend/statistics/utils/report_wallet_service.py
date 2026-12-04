@@ -817,7 +817,7 @@ def generate_wallet_cash_detailed_summary(request, black_fill=None, white_bold_f
                                             ).exclude(
                                                 payment_type_token=payment_type_debit
                                             ).filter(
-                                                Q(paid_at__range=(start_date.date(), end_date.date()))
+                                                Q(payment_date__range=(start_date.date(), end_date.date()))
                                             )
 
 
