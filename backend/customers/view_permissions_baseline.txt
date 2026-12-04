@@ -11,9 +11,6 @@
 # Regenerar-la (després de migrar vistes, no per acceptar-ne de noves):
 #   python manage.py view_permissions_audit --write-baseline
 
-communication.views.communication_generate_files_view.CommunicationGenerateFilesViewSet
-communication.views.communication_view.CommunicationViewSet
-communication.views.manage_send_communications_view.ManageSendCommunicationsViewSet
 contract.views.contract_use_aca_view.ContractUseAcaView
 coredata.views.return_reason_view.ReturnReasonViewSet
 pricing.views.price_rate_view.PriceRateViewSet

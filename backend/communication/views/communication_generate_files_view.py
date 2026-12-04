@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from celery.result import AsyncResult
 
+from auth.permissions import DjangoModelViewPermissions
 from communication.models import Communication
 from communication.tasks import generate_files_task
 from communication.utils.communication_service import get_uploaded_file_from_request, upload_communication_document
@@ -14,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class CommunicationGenerateFilesViewSet(APIView):
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, DjangoModelViewPermissions]
     queryset = Communication.objects.all().order_by('-created_at')
     
     def post(self, request, *args, **kwargs):
@@ -89,7 +90,9 @@ class CommunicationGenerateFilesViewSet(APIView):
                     progress = 100
                     task_status = 'SUCCESS'
                 else:
-                    result = str(task_result.result)
+                    # El detall de l'error només al log: pot exposar dades internes
+                    logger.error("La tasca %s ha fallat: %r", task_id, task_result.result)
+                    result = None
                     progress = 0
                     task_status = 'FAILURE'
             else:
