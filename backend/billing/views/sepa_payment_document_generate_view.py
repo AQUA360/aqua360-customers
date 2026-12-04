@@ -222,9 +222,9 @@ def get_sepa_payments_and_batches(request):
     joined_payment_status_tokens = ConfigProject.objects.filter(token__in=joined_payment_status_tokens_config).values_list('value', flat=True)
     is_return = selected_payments_type == "return"
     if is_return:
-        filters = Q(payment_type_token="BANK_TRANSFER")
+        filters = Q(payment_type_token="BANK_TRANSFER", is_active=True)
     else:
-        filters = Q(payment_type_token="DIRECT_DEBIT")
+        filters = Q(payment_type_token="DIRECT_DEBIT", is_active=True)
     
     # If is_commitment is True, we only want commitments.
     # If False, we might want both or just invoices. 
@@ -389,6 +389,7 @@ def get_sepa_payments_and_batches(request):
     payments = (
         Payment.objects.filter(filters)
         .exclude(status__token__in=excluded_status_tokens)
+        .exclude(is_active=False)
         .exclude(remittances__id__isnull=False, remittances__sent_at__isnull=True)
         .exclude(joined_payments__status__token__in=joined_payment_status_tokens)
         .select_related('invoice__contract', 'commitment_deposit__contract', 'contract')
