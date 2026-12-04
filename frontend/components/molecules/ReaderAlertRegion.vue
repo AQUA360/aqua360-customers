@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import AtomsReadingEdit from '~/components/atoms/ReadingEdit.vue';
 import Pagination from '~/components/molecules/Pagination.vue';
+import TableHeader from '~/components/atoms/TableHeader.vue';
 
 const props = defineProps({
   batch_id: {
@@ -34,13 +35,25 @@ const pagination = ref({
 
 const totalAlerts = computed(() => Object.values(props.breakdown).reduce((sum, count) => sum + Number(count || 0), 0));
 
+// Ordenació del llistat (claus del backend), la mateixa que la llista «Assignades»:
+// per defecte per consum
+const DEFAULT_SORT = 'calculated_value';
+const sortBy = ref(DEFAULT_SORT);
+const sortDesc = ref(false);
+
+// Identificador de la darrera petició: les respostes antigues no actualitzen el llistat
+let latestRequestId = 0;
+
 const loadAlertReadings = async (page = 1) => {
   if (!selectedAlert.value) return;
+  const requestId = ++latestRequestId;
   loadingReadings.value = true;
   try {
     const result = await $ReadingApiService.getReadingsByBatchMinimal(
-      props.batch_id, page, 'reader_alert=' + encodeURIComponent(selectedAlert.value)
+      props.batch_id, page, 'reader_alert=' + encodeURIComponent(selectedAlert.value),
+      false, false, sortBy.value || DEFAULT_SORT, sortDesc.value
     );
+    if (requestId !== latestRequestId) return;
     readings.value = result.results || [];
     Object.assign(pagination.value, {
       page: page,
@@ -49,14 +62,37 @@ const loadAlertReadings = async (page = 1) => {
       previous: result.previous,
       next: result.next
     });
+  } catch (err) {
+    console.error(err);
   } finally {
-    loadingReadings.value = false;
+    if (requestId === latestRequestId) {
+      loadingReadings.value = false;
+    }
   }
+};
+
+const handleSort = (key) => {
+  if (sortBy.value === key) {
+    sortDesc.value = !sortDesc.value;
+  } else {
+    sortBy.value = key;
+    sortDesc.value = false;
+  }
+  pagination.value.page = 1;
+  // Fins que no arribi la primera pàgina del nou ordre no es pot canviar de pàgina:
+  // si la petició falla, el llistat antic no es barreja amb pàgines del nou ordre
+  pagination.value.next = null;
+  pagination.value.previous = null;
+  readings.value = [];
+  loadAlertReadings(1);
 };
 
 const openAlert = (name) => {
   selectedAlert.value = name;
   showingDetailId.value = 0;
+  // Cada tipus d'alerta comença amb l'ordre per defecte
+  sortBy.value = DEFAULT_SORT;
+  sortDesc.value = false;
   loadAlertReadings(1);
 };
 
@@ -66,6 +102,8 @@ const backToList = () => {
 };
 
 const handlePageChange = (newPage) => {
+  // No es canvia de pàgina mentre es carrega un canvi d'ordre o una altra pàgina
+  if (loadingReadings.value) return;
   loadAlertReadings(newPage);
 };
 
@@ -113,6 +151,30 @@ const closeSubRegion = () => {
         <Icon name="fa6-solid:arrow-left" /> {{ t('common.previous') }}
       </button>
       <h2 class="text-lg font-semibold mb-4">{{ selectedAlert }}</h2>
+      <!-- Capçaleres per ordenar les targetes: les mateixes columnes i graella que el llistat de lectures del pas 3 -->
+      <div
+        class="grid grid-cols-[24px,1.2fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,2fr,80px,40px,100px] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-200 items-center bg-white">
+        <span class="p-2"></span>
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.contracts')" sortKey="contract__token" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('common.type') }}</span>
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.prev_leak') }}</span>
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.previous_reading') }}</span>
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('reading')" sortKey="reading_value" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.leak') }}</span>
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.consumption')" sortKey="calculated_value"
+          :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('service_block.is_general')" sortKey="meter__is_general" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.alerts') }}</span>
+        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.days')" sortKey="consumption_days" :currentSortBy="sortBy"
+          :sortDesc="sortDesc" @sort="handleSort" />
+        <span class="p-4"></span>
+        <span class="p-3"></span>
+      </div>
       <div v-if="loadingReadings" class="text-center py-4">{{ t('common.loading') }}...</div>
       <div v-else-if="readings.length === 0" class="text-center py-8 text-sm text-slate-400">{{ t('common.no_records') }}</div>
       <div v-else>
