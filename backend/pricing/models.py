@@ -174,6 +174,9 @@ class PriceRate(models.Model):
     # marcar-la, `sync_return_fee_config()` desmarca la que hi hagues i deixa
     # els ConfigProject de `RETURN_FEE_CONFIG_TOKENS` apuntant al seu token.
     is_return_fee = models.BooleanField(default=False)
+    # Tarifes que la reobertura ràpida d'un tall proposa per a la factura de
+    # reconnexió. N'hi pot haver més d'una (drets de reconnexió, desplaçament...).
+    is_supply_reopen_fee = models.BooleanField(default=False)
     #is_process_fee = models.BooleanField(default=False)
     
     is_active = models.BooleanField(default=True)
@@ -511,6 +514,9 @@ class AccountingPricing(models.Model):
     declared_as = models.CharField(max_length=255, null=True, blank=True)
     # Optional title for returns/undeclares. When empty, declared_as / name is used.
     declared_as_return = models.CharField(max_length=255, null=True, blank=True)
+    # When True, counterpart and related (additional) lines in the same
+    # declaration use this pricing's declared_as title instead of their own.
+    declared_as_on_counterpart = models.BooleanField(default=False)
     # Conditional overrides for the accounting concept token (account prefix).
     # Ordered list of {field, op, value, concept_token, apply_to_return, position}.
     # First match wins; matched invoices/payments split into a separate declaration line.
@@ -637,12 +643,21 @@ class AccountingAdditionalLine(models.Model):
     )
 
     is_negative = models.BooleanField(default=False)
-    DECLARE_CHOICES = AccountingPricing.DECLARE_CHOICES
+    # debt/have/none — none skips emitting this extra line for that path.
+    DECLARE_CHOICES = [
+        ('debt', _('Debt')),
+        ('have', _('Have')),
+        ('none', _('Not declared')),
+    ]
     SIGN_CHOICES = AccountingPricing.SIGN_CHOICES
     declare_as = models.CharField(max_length=10, choices=DECLARE_CHOICES, default='debt')
     declare_sign = models.CharField(max_length=10, choices=SIGN_CHOICES, default='positive')
+    # Credit notes and category undeclare (e.g. endowment → irrecoverable).
     return_declare_as = models.CharField(max_length=10, choices=DECLARE_CHOICES, default='debt')
     return_sign = models.CharField(max_length=10, choices=SIGN_CHOICES, default='negative')
+    # Paid endowment/irrecoverable reversal (independent of return_* above).
+    return_declare_as_payment = models.CharField(max_length=10, choices=DECLARE_CHOICES, default='debt')
+    return_sign_payment = models.CharField(max_length=10, choices=SIGN_CHOICES, default='negative')
     is_active = models.BooleanField(default=True)
     def __str__(self):
         return f"AccountingAditionalLine {self.name}"

@@ -35,6 +35,7 @@ from django.db.models.functions import Coalesce
 from faker import Faker
 fake = Faker()
 from rest_framework.pagination import PageNumberPagination
+from billing.permissions import SepaConceptConfigPermission
 
 logger = logging.getLogger(__name__)
 
@@ -221,9 +222,9 @@ def get_sepa_payments_and_batches(request):
     joined_payment_status_tokens = ConfigProject.objects.filter(token__in=joined_payment_status_tokens_config).values_list('value', flat=True)
     is_return = selected_payments_type == "return"
     if is_return:
-        filters = Q(payment_type_token="BANK_TRANSFER")
+        filters = Q(payment_type_token="BANK_TRANSFER", is_active=True)
     else:
-        filters = Q(payment_type_token="DIRECT_DEBIT")
+        filters = Q(payment_type_token="DIRECT_DEBIT", is_active=True)
     
     # If is_commitment is True, we only want commitments.
     # If False, we might want both or just invoices. 
@@ -268,10 +269,10 @@ def get_sepa_payments_and_batches(request):
         filters &= (Q(invoice__id__in=invoices) | Q(commitment_deposit__invoices__id__in=invoices))
         
     if send_date_start:
-        filters &= (Q(invoice__send_at__gte=send_date_start) | Q(due_date__gte=send_date_start) | Q(invoice__issue_date__gte=send_date_start)) | Q(payment_date__gte=send_date_start)
+        filters &= (Q(invoice__send_at__gte=send_date_start) | Q(due_date__gte=send_date_start, invoice__send_at__isnull=True) | Q(invoice__issue_date__gte=send_date_start, invoice__send_at__isnull=True)) | Q(payment_date__gte=send_date_start, invoice__send_at__isnull=True)
         
     if send_date_end:
-        filters &= (Q(invoice__send_at__lte=send_date_end) | Q(due_date__lte=send_date_end) | Q(invoice__issue_date__lte=send_date_end)) | Q(payment_date__lte=send_date_end)
+        filters &= (Q(invoice__send_at__lte=send_date_end) | Q(due_date__lte=send_date_end, invoice__send_at__isnull=True) | Q(invoice__issue_date__lte=send_date_end, invoice__send_at__isnull=True)) | Q(payment_date__lte=send_date_end, invoice__send_at__isnull=True)
         
     if issue_date_start:
         filters &= (Q(invoice__issue_date__gte=issue_date_start) | Q(commitment_deposit__invoices__issue_date__gte=issue_date_start))
@@ -388,6 +389,7 @@ def get_sepa_payments_and_batches(request):
     payments = (
         Payment.objects.filter(filters)
         .exclude(status__token__in=excluded_status_tokens)
+        .exclude(is_active=False)
         .exclude(remittances__id__isnull=False, remittances__sent_at__isnull=True)
         .exclude(joined_payments__status__token__in=joined_payment_status_tokens)
         .select_related('invoice__contract', 'commitment_deposit__contract', 'contract')
@@ -984,7 +986,7 @@ class SEPAConceptConfigViewSet(APIView):
     Configuració global del concepte del rebut bancari: quins camps hi surten. La desa per a tots els
     usuaris i la fan servir totes les remeses (GET: consultar; PUT: desar, requereix permís de canvi).
     """
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, SepaConceptConfigPermission]
     queryset = ConfigProject.objects.all()
 
     def get(self, request, *args, **kwargs):

@@ -49,7 +49,8 @@ Resposta: qualsevol `2xx` és entregat. `408`, `429`, `5xx` i errors de xarxa es
 |---|---|---|
 | `contract.created` | Es crea un contracte en confirmar una sol·licitud d'alta | `contract`, `contract_request`, `holder`, `supply_point` |
 | `contract_termination.confirmed` | El contracte passa a baixa | `contract`, `termination_request`, `holder` |
-| `contract_termination.cancelled` | Es desfà una baixa | `contract`, `termination_request` |
+| `contract_termination.cancelled` | Es desfà una baixa (el contracte havia passat a baixa) | `contract`, `termination_request` |
+| `contract_termination_request.cancelled` | S'anul·la una sol·licitud de baixa abans que el contracte passi a baixa (també en anul·lar un canvi de titular); el contracte continua actiu | `termination_request {id, code, is_change_of_name}`, `contract {id, code}` |
 | `contract_request.cancelled` | Una sol·licitud d'alta passa a l'estat anul·lat | `contract_request {id, code}`, `status {token, name}` |
 | `invoice.issued` | Una factura solta rep el número legal (no pressupostos) | factura (vegeu `invoice_data`) |
 | `billing.issued` | Facturació massiva confirmada | `billing`, `part`, `parts`, `invoices[]` |

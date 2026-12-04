@@ -11,6 +11,7 @@ from rest_framework.pagination import PageNumberPagination
 from django.db.models import Q, Prefetch, F, CharField, Value
 from django.db.models.functions import Concat
 from django.utils.translation import gettext as _
+from django.utils import timezone
 
 from auth.permissions import PermissionManager
 from billing.models import Reading, ReadingBatch
@@ -40,6 +41,7 @@ from billing.utils.reading_service import (
     READING_ESTIMATE_PERIOD_SAME_PERIOD_PREVIOUS_YEAR,
     READING_ESTIMATE_STATISTIC_CHOICES,
     READING_ESTIMATE_STATISTIC_MEAN,
+    find_previous_good_reading,
     modify_existing_readings,
     recalculate_estimated_readings,
 )
@@ -52,12 +54,14 @@ from billing.tasks import export_batch_readings_task, export_readings_task
 from documentmanager.utils.export_jobs import enqueue_export, export_job_response
 from documentmanager.utils.export_permissions import export_permission_class
 from communication.utils.communication_process_service import add_reading_to_communication_process
+from lecturapp.utils.batch_scope_service import pending_manual_batch_for_reading
+from billing.permissions import ReadingModelPermission
 class ReadingViewSet(viewsets.ModelViewSet):
   """
   API endpoint that allows reading batches to be viewed or edited.
   """
   queryset = Reading.objects.all().filter(is_active=True).order_by('-reading_date', 'is_close', '-created_at', '-reading_value')
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, ReadingModelPermission]
   filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
   filterset_class = ReadingFilter
   search_fields = ['token', 'contract__token', 'meter__code']
@@ -67,6 +71,14 @@ class ReadingViewSet(viewsets.ModelViewSet):
       'reading_value',
       'routeposition_position',
       'routeposition_code',
+      # Columnes del llistat de lectures assignades del lot (camps reals del model)
+      'contract__token',
+      'reading_date',
+      'original_reading_date',
+      'leak_value',
+      'is_estimated',
+      'consumption_days',
+      'meter__is_general',
   ]
 
   def get_queryset(self):
@@ -529,6 +541,43 @@ class ReadingViewSet(viewsets.ModelViewSet):
     )
     return Response(export_job_response(job), status=status.HTTP_202_ACCEPTED)
     
+  @action(detail=False, methods=['get'], url_path='previous-reading')
+  def get_previous_reading(self, request):
+    """
+    Previous good reading of a supply point before a date, for the reading
+    modification screen when the previous reading is not among the loaded ones.
+    Same contract first and, if it has none, any contract (change of ownership).
+    """
+    contract_id = request.query_params.get('contract_id') or None
+    supply_point_id = request.query_params.get('supply_point_id') or None
+    reading_date = request.query_params.get('reading_date') or None
+    meter_id = request.query_params.get('meter_id') or None
+    is_close = str(request.query_params.get('is_close', '')).lower() in ('1', 'true')
+    exclude_ids = []
+    for value in (request.query_params.get('exclude_ids') or '').split(','):
+      value = value.strip()
+      if value.lstrip('-').isdigit() and int(value) > 0:
+        exclude_ids.append(int(value))
+
+    if not supply_point_id or not reading_date:
+      return Response({
+        'error': 'supply_point_id and reading_date are required',
+        'status': 'error'
+      }, status=status.HTTP_400_BAD_REQUEST)
+
+    reading = find_previous_good_reading(
+      supply_point_id,
+      reading_date,
+      contract_id=contract_id,
+      meter_id=meter_id,
+      exclude_ids=exclude_ids,
+      is_close=is_close,
+    )
+    return Response({
+      'reading': ReadingSerializer(reading).data if reading else None,
+      'status': 'ok'
+    })
+
   @action(detail=False, methods=['post'], url_path='get-modification-data')
   def get_modification_data(self, request):
     contract_id = request.data.get('contract_id', None)
@@ -548,12 +597,30 @@ class ReadingViewSet(viewsets.ModelViewSet):
     mod_contract = Contract.objects.get(id=contract_id)
     mod_supply_point = SupplyPoint.objects.get(id=supply_point_id)
     
-    readings = Reading.objects.filter(
+    # The 15 newest GOOD readings plus every control reading of the same period.
+    # Counting control readings in the 15 left good readings (and their previous
+    # reading) out of the screen, so it saved them without a previous reading.
+    reading_ordering = ('-reading_date', '-created_at')
+    base_readings = Reading.objects.filter(
       contract__id=contract_id, supply_point__id=supply_point_id,
-      # is_control=False, 
       is_active=True
-      ).order_by('-reading_date', '-created_at')[:15]
-    
+      )
+    good_readings = list(
+      base_readings.filter(is_control=False)
+      .order_by(*reading_ordering)
+      .values_list('id', 'reading_date')[:15]
+    )
+    if good_readings:
+      good_ids = [reading_id for reading_id, _date in good_readings]
+      good_dates = [reading_date for _id, reading_date in good_readings if reading_date]
+      readings_q = Q(id__in=good_ids)
+      if good_dates:
+        readings_q |= Q(is_control=True, reading_date__gte=min(good_dates))
+      readings = base_readings.filter(readings_q).order_by(*reading_ordering)
+    else:
+      fallback_ids = list(base_readings.order_by(*reading_ordering).values_list('id', flat=True)[:15])
+      readings = base_readings.filter(id__in=fallback_ids).order_by(*reading_ordering)
+
     serialized_readings = ReadingSerializer(readings, many=True).data
     meters = Meter.objects.filter(
       Q(id__in=readings.values_list('meter', flat=True)) |
@@ -585,14 +652,22 @@ class ReadingViewSet(viewsets.ModelViewSet):
       ).count() > 0,
     } for contract in contracts_in_meter]
     
+    # Lot obert on aniran les lectures manuals noves (la data de la lectura ha de ser
+    # igual o posterior a la creació del lot): la pantalla l'ofereix i el preselecciona.
+    pending_batch = pending_manual_batch_for_reading(mod_supply_point.meter, timezone.now().date())
+    batches = list(batches)
+    if pending_batch and pending_batch not in batches:
+      batches.insert(0, pending_batch)
+
     batches_serialized =[
       {
         'id': batch.id,
         'name': batch.name,
         'token': batch.token,
-        'status': batch.status.name,
-        'status_token': batch.status.token,
-        'status_color': batch.status.color,
+        'status': batch.status.name if batch.status else None,
+        'status_token': batch.status.token if batch.status else None,
+        'status_color': batch.status.color if batch.status else None,
+        'created_date': timezone.localdate(batch.created_at) if batch.created_at else None,
       } for batch in batches
     ]
     PERIOD_MONTHS_MAP = {
@@ -643,7 +718,7 @@ class ReadingViewSet(viewsets.ModelViewSet):
         supply_point__id=supply_point_id,
       ).distinct()
       latest_termination_reading = termination_readings.order_by('-reading_date').first()
-      latest_reading = readings.first()  # already ordered by -reading_date and sliced
+      latest_reading = readings.first()  # already ordered by -reading_date
       if latest_termination_reading and latest_reading and latest_termination_reading.id == latest_reading.id:
         termination_reading = latest_termination_reading.id
       
@@ -653,6 +728,9 @@ class ReadingViewSet(viewsets.ModelViewSet):
       'readings': serialized_readings,
       'meters': serialized_meters,
       'batches': batches_serialized,
+      'pending_batch_id': pending_batch.id if pending_batch else None,
+      # El lot s'ha buscat per al comptador actual del punt: només val per a les seves lectures
+      'pending_batch_meter_id': mod_supply_point.meter_id if pending_batch else None,
       'contracts': contracts_serialized,
       'period_data': billing_period_serialized,
       'contract_created_at': mod_contract.registration_date if mod_contract.registration_date else mod_contract.created_at,   #IN CASE OF INITIAL READING FOR NEW CONTRACT
@@ -825,7 +903,7 @@ class ReadingDetailViewSet(viewsets.ModelViewSet):
   API endpoint that allows reading batches to be viewed or edited.
   """
   queryset = Reading.objects.all().filter(is_active=True).order_by('-reading_date')
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, ReadingModelPermission]
   filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
   filterset_class = ReadingFilter
   search_fields = ['token']

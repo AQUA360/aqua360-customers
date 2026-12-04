@@ -19,7 +19,7 @@ def filter_readings_by_active_process(readings, active=True):
 
 
 def add_reading_to_communication_process(reading, user):
-    print("add_reading_to_communication_process", reading)
+    print(f"add_reading_to_communication_process reading_id={reading.id}")
     
     communication_process_status_draft_token = ConfigProject.objects.get(token='communication_process_status_draft_token').value
     use_type_reading_token = ConfigProject.objects.get(token='communication_use_type_reading').value

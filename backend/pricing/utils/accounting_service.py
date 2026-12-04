@@ -131,6 +131,9 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
     #   have to the selected pricing's account instead of the invoice match.
     #   cost_center_on_counterpart also puts the payment pricing cost center
     #   on that have/counterpart line (default: only the payment line has it).
+    #   declared_as_on_counterpart reuses this pricing's declare-as title on
+    #   the counterpart line and related additional lines (and, when set on
+    #   the counterpart/clients pricing, also on the paired payment bank line).
     #   Piggy-bank payments follow AccountingConfig (movement debt/have +
     #   sign, optional counter on a selected pricing). When
     #   include_piggy_status_payments is on, status payment_status_piggy_token
@@ -259,6 +262,7 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
                     register_key=entry.get('register_key'),
                     concept_override=_bucket_concept_override(entry),
                     cost_center_code=entry.get('cost_center_code'),
+                    share_declared_as_title=entry.get('share_declared_as_title'),
                 )
                 if debt_line:
                     payment_debt_lines.extend(_expand_with_additional_lines(
@@ -299,6 +303,7 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
                     register_key=entry.get('register_key'),
                     concept_override=_bucket_concept_override(entry),
                     cost_center_code=entry.get('cost_center_code'),
+                    share_declared_as_title=entry.get('share_declared_as_title'),
                 )
                 if debt_line:
                     payment_debt_lines.extend(_expand_with_additional_lines(
@@ -337,6 +342,7 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
                 register_key=entry.get('register_key'),
                 concept_override=_bucket_concept_override(entry),
                 cost_center_code=entry.get('cost_center_code'),
+                share_declared_as_title=entry.get('share_declared_as_title'),
             )
             if counter_line:
                 payment_debt_lines.extend(_expand_with_additional_lines(
@@ -361,6 +367,7 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
                 register_key=entry.get('register_key'),
                 concept_override=_bucket_concept_override(entry),
                 cost_center_code=entry.get('cost_center_code'),
+                share_declared_as_title=entry.get('share_declared_as_title'),
             )
             if counter_line:
                 payment_debt_lines.extend(_expand_with_additional_lines(
@@ -398,6 +405,7 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
                 register_key=entry.get('register_key'),
                 concept_override=_bucket_concept_override(entry),
                 cost_center_code=entry.get('cost_center_code'),
+                share_declared_as_title=entry.get('share_declared_as_title'),
             )
             if debt_line:
                 payment_debt_lines.extend(_expand_with_additional_lines(
@@ -549,6 +557,11 @@ def _invoice_spec(accounting_pricing, main_accounting=None):
         ),
         'concept_token_rules': own_rules,
         'main_concept_token_rules': main_rules,
+        'name': _line_title(accounting_pricing),
+        'return_name': _line_title(accounting_pricing, is_return=True),
+        'declared_as_on_counterpart': bool(
+            getattr(accounting_pricing, 'declared_as_on_counterpart', False)
+        ),
     }
 
 
@@ -689,6 +702,7 @@ def _ensure_invoice_group(
     register_share_category=None,
     register_key=None,
     movement_date=None,
+    share_declared_as_title=None,
 ):
     bucket = groups.get(group_key)
     if bucket is None:
@@ -703,6 +717,8 @@ def _ensure_invoice_group(
             bucket['register_key'] = register_key
         if movement_date is not None:
             bucket['movement_date'] = movement_date
+        if share_declared_as_title:
+            bucket['share_declared_as_title'] = share_declared_as_title
         if concept_override:
             bucket['concept_token_override'] = concept_override.get('concept_token')
             bucket['concept_token_override_apply_to_return'] = bool(
@@ -710,6 +726,8 @@ def _ensure_invoice_group(
             )
             bucket['concept_token_override_source'] = concept_override.get('source') or 'own'
         groups[group_key] = bucket
+    elif share_declared_as_title and not bucket.get('share_declared_as_title'):
+        bucket['share_declared_as_title'] = share_declared_as_title
     return bucket
 
 
@@ -754,6 +772,17 @@ def _undeclare_settings_from_sources(source_specs):
     }
 
 
+def _share_declared_as_from_sources(source_specs):
+    """Declare-as title to reuse on counterpart/related when a source opts in."""
+    for spec in source_specs or ():
+        if not spec.get('declared_as_on_counterpart'):
+            continue
+        title = _optional_text(spec.get('name'))
+        if title:
+            return title
+    return None
+
+
 def _undeclare_invoice(
     buckets,
     specs,
@@ -762,6 +791,7 @@ def _undeclare_invoice(
     origin_names,
     undeclare_settings=None,
     register_share_category=None,
+    share_declared_as_title=None,
 ):
     """Reverse the invoice only on original accounts that carry tax and subtotal.
 
@@ -771,6 +801,8 @@ def _undeclare_invoice(
     the reversal is declared on the previous account.
     register_share_category ties the reversal to the new declaration's register
     (endowment undeclare shares with endowment; irrecoverable with irrecoverable).
+    share_declared_as_title (from the pricing that undeclares, when it opts in)
+    replaces the previous account's own declare-as title on the reversal line.
     """
     settings = undeclare_settings or {
         'declare_as': _DECLARE_DEBT,
@@ -806,6 +838,7 @@ def _undeclare_invoice(
             concept_override=override,
             register_share_category=register_share_category,
             movement_date=movement_date,
+            share_declared_as_title=share_declared_as_title,
         )
         _add_invoice_to_bucket(bucket, row, tax_amounts, -1)
     return matched
@@ -884,6 +917,7 @@ def _group_invoice_amounts(accounting_pricings, normal_invoices, endowment_invoi
                 origin_names,
                 undeclare_settings=_undeclare_settings_from_sources(matched),
                 register_share_category=_INVOICE_CATEGORY_ENDOWMENT,
+                share_declared_as_title=_share_declared_as_from_sources(matched),
             )
 
     for row in irrecoverable_rows:
@@ -891,6 +925,7 @@ def _group_invoice_amounts(accounting_pricings, normal_invoices, endowment_invoi
         if not any(spec['undeclare_previous'] for spec in matched):
             continue
         undeclare_settings = _undeclare_settings_from_sources(matched)
+        share_title = _share_declared_as_from_sources(matched)
         if not _undeclare_invoice(
             undeclare_buckets,
             endowment_specs,
@@ -899,6 +934,7 @@ def _group_invoice_amounts(accounting_pricings, normal_invoices, endowment_invoi
             origin_names,
             undeclare_settings=undeclare_settings,
             register_share_category=_INVOICE_CATEGORY_IRRECOVERABLE,
+            share_declared_as_title=share_title,
         ):
             _undeclare_invoice(
                 undeclare_buckets,
@@ -908,6 +944,7 @@ def _group_invoice_amounts(accounting_pricings, normal_invoices, endowment_invoi
                 origin_names,
                 undeclare_settings=undeclare_settings,
                 register_share_category=_INVOICE_CATEGORY_IRRECOVERABLE,
+                share_declared_as_title=share_title,
             )
 
     return buckets, undeclare_buckets
@@ -1204,13 +1241,17 @@ def _build_additional_line_from_parent(parent_line, additional_line):
     extra.pop('undeclare_override_declare_as', None)
     extra.pop('undeclare_override_sign', None)
     is_return = bool(parent_line.get('undeclared')) or total < 0 or subtotal < 0
+    # Prefer an explicit shared title from the parent (payment/main opt-in),
+    # else the additional line's own declared_as / name.
+    shared_title = _optional_text(parent_line.get('share_declared_as_title'))
+    line_title = shared_title or _additional_line_title(
+        additional_line,
+        is_return=is_return,
+    )
     extra.update({
         'accounting_concept': _additional_line_concept_token(additional_line, total),
         'accounting_pricing': additional_line.token,
-        'accounting_pricing_name': _additional_line_title(
-            additional_line,
-            is_return=is_return,
-        ),
+        'accounting_pricing_name': line_title,
         'name': concept.name,
         'category': concept.category,
         'iva': _flip_iva_values(parent_line.get('iva'), negative=flip),
@@ -1226,6 +1267,7 @@ def _build_additional_line_from_parent(parent_line, additional_line):
 
 _DECLARE_DEBT = 'debt'
 _DECLARE_HAVE = 'have'
+_DECLARE_NONE = 'none'
 _SIGN_POSITIVE = 'positive'
 _SIGN_NEGATIVE = 'negative'
 
@@ -1381,24 +1423,75 @@ def _apply_declare_settings(line, settings_source=None):
     return updated
 
 
+def _is_payment_undeclare_parent(parent_line):
+    """True for invoice undeclares triggered by a collection (carry payment register_key).
+
+    Parent keeps return_category=invoice so its own token/declare settings stay
+    unchanged; only additional lines use the payment selectors.
+    """
+    if not parent_line:
+        return False
+    if parent_line.get('return_category') == 'payment':
+        return True
+    return bool(parent_line.get('undeclared')) and parent_line.get('register_key') is not None
+
+
+def _additional_line_should_emit(additional_line, parent_line):
+    """False when the applicable declare selector is none for this parent path.
+
+    Paths: normal → declare_as; payment return/undeclare → return_declare_as_payment;
+    other returns (credit notes, category undeclare) → return_declare_as.
+    """
+    is_return = bool(parent_line.get('undeclared')) or _line_has_negative_amount(parent_line)
+    if not is_return:
+        return getattr(additional_line, 'declare_as', None) != _DECLARE_NONE
+    if _is_payment_undeclare_parent(parent_line):
+        return getattr(additional_line, 'return_declare_as_payment', None) != _DECLARE_NONE
+    return getattr(additional_line, 'return_declare_as', None) != _DECLARE_NONE
+
+
 def _expand_with_additional_lines(accounting_pricing, lines):
     """After each parent line, emit its active AccountingAdditionalLine clones.
 
-    Extra lines use their own declare/return settings.
+    Extra lines use their own declare/return/payment settings. Selector none
+    skips emission for that path. Payment undeclare is detected via the
+    parent's register_key without retargeting the parent's return_category.
     """
     parent_lines = list(lines or [])
     if not parent_lines:
         return parent_lines
 
     extras = _active_additional_lines(accounting_pricing)
+    share_own_title = bool(
+        getattr(accounting_pricing, 'declared_as_on_counterpart', False)
+    )
     expanded = []
     for parent_line in parent_lines:
+        # When this pricing opts in, related lines reuse its declare-as title
+        # (unless a parent already stamped a shared title, e.g. payment main).
+        line_for_extras = parent_line
+        if share_own_title and not _optional_text(parent_line.get('share_declared_as_title')):
+            own_title = _optional_text(parent_line.get('accounting_pricing_name'))
+            if not own_title:
+                is_return = bool(parent_line.get('undeclared')) or (
+                    _as_float(parent_line.get('total')) < 0
+                    or _as_float(parent_line.get('subtotal')) < 0
+                )
+                own_title = _line_title(accounting_pricing, is_return=is_return)
+            if own_title:
+                line_for_extras = dict(parent_line)
+                line_for_extras['share_declared_as_title'] = own_title
         # Build extras from the signed parent first, then apply settings so
         # is_negative still flips relative to the original signed amounts.
         built_extras = []
         for additional_line in extras:
-            extra = _build_additional_line_from_parent(parent_line, additional_line)
+            if not _additional_line_should_emit(additional_line, line_for_extras):
+                continue
+            extra = _build_additional_line_from_parent(line_for_extras, additional_line)
             if extra:
+                # Route extras through payment return_* without changing the parent.
+                if _is_payment_undeclare_parent(parent_line):
+                    extra['return_category'] = 'payment'
                 built_extras.append((additional_line, extra))
         expanded.append(_apply_declare_settings(parent_line, accounting_pricing))
         for additional_line, extra in built_extras:
@@ -1528,6 +1621,12 @@ def _get_invoice_category_line(
 
     is_return = bool(undeclared) or _as_float(total) < 0 or _as_float(subtotal) < 0
     override = _bucket_concept_override(bucket)
+    shared_title = _optional_text(bucket.get('share_declared_as_title'))
+    line_title = shared_title or _invoice_line_name(
+        accounting_pricing,
+        origin_name,
+        is_return=is_return,
+    )
     line = {
         'accounting_concept': _line_concept_token(
             accounting_pricing,
@@ -1537,11 +1636,7 @@ def _get_invoice_category_line(
             concept_override=override,
         ),
         'accounting_pricing': accounting_pricing.token,
-        'accounting_pricing_name': _invoice_line_name(
-            accounting_pricing,
-            origin_name,
-            is_return=is_return,
-        ),
+        'accounting_pricing_name': line_title,
         'name': concept.name,
         'exploitation': accounting_pricing.exploitation,
         'category': concept.category,
@@ -1560,6 +1655,8 @@ def _get_invoice_category_line(
             else None
         ),
     }
+    if shared_title:
+        line['share_declared_as_title'] = shared_title
     # IVA lines inherit main clients-account override for the IR02 counterpart slot.
     if main_accounting and override and override.get('source') == 'main':
         line['main_concept_token_override'] = _line_concept_token(
@@ -2015,6 +2112,9 @@ def _payment_spec(accounting_pricing):
             accounting_pricing.counterpart_accounting_pricing_id
             if getattr(accounting_pricing, 'counterpart_accounting_pricing_id', None)
             else None
+        ),
+        'declared_as_on_counterpart': bool(
+            getattr(accounting_pricing, 'declared_as_on_counterpart', False)
         ),
         'cost_center_on_counterpart': bool(
             getattr(accounting_pricing, 'cost_center_on_counterpart', False)
@@ -2846,6 +2946,37 @@ def _payment_origin_names(invoice_specs_by_category):
     }
 
 
+def _payment_title_share_lookup(invoice_specs_by_category, specs_by_id):
+    """Map pricing id → spec fields used for shared declare-as titles."""
+    lookup = {}
+    for specs in (invoice_specs_by_category or {}).values():
+        for spec in specs or ():
+            if spec.get('id') is not None:
+                lookup[spec['id']] = spec
+    for pricing_id, spec in (specs_by_id or {}).items():
+        lookup[pricing_id] = spec
+    return lookup
+
+
+def _shared_declared_as_title(payment_spec, counterpart_spec, amount):
+    """Title to reuse on counterpart/related lines when either side opts in.
+
+    Payment pricing wins when both set declared_as_on_counterpart.
+    """
+    negative = _as_float(amount) < 0
+    if payment_spec and payment_spec.get('declared_as_on_counterpart'):
+        title = (
+            payment_spec.get('return_name') if negative else payment_spec.get('name')
+        ) or ''
+        return _optional_text(title)
+    if counterpart_spec and counterpart_spec.get('declared_as_on_counterpart'):
+        title = (
+            counterpart_spec.get('return_name') if negative else counterpart_spec.get('name')
+        ) or ''
+        return _optional_text(title)
+    return None
+
+
 def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs_by_category):
     """Split each movement into a payment line and a matching counter line.
 
@@ -2856,9 +2987,12 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
     grouped_totals = defaultdict(lambda: defaultdict(lambda: Decimal('0')))
     debt_totals = defaultdict(lambda: Decimal('0'))
     counter_totals = defaultdict(lambda: Decimal('0'))
+    # register_key → shared declare-as title (payment or counterpart opt-in).
+    shared_titles_by_register = {}
     restore_groups = {}
     undeclare_groups = {}
     origin_names = _payment_origin_names(invoice_specs_by_category)
+    title_lookup = _payment_title_share_lookup(invoice_specs_by_category, specs_by_id)
 
     for row in rows:
         spec, used_fallback = _matching_payment_spec(specs_by_category, row)
@@ -2938,6 +3072,7 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
             sign_key,
         )
 
+        fallback_share_spec = None
         if used_fallback:
             restore_clients_counterpart = _apply_payment_category_fallback_undeclare(
                 row,
@@ -2951,6 +3086,32 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
             if not restore_clients_counterpart:
                 # Endowment/irrecoverable reversal replaces the normal-clients have.
                 invoice_id = None
+            # Prefer sharing the undeclared category pricing's declare-as title
+            # (e.g. DOTACIO) onto the bank line when that pricing opts in.
+            fallback_share_spec = next(
+                (
+                    cat_spec
+                    for cat_spec in _matching_specs(
+                        invoice_specs_by_category.get(row.get('invoice_category'), ()),
+                        row,
+                    )
+                    if cat_spec.get('declared_as_on_counterpart')
+                ),
+                None,
+            )
+
+        counterpart_spec = title_lookup.get(invoice_id) if invoice_id is not None else None
+        if counterpart_spec is None and counter_pricing_id:
+            counterpart_spec = title_lookup.get(counter_pricing_id)
+        # Fallback undeclare target wins over a normal clients counterpart when
+        # that category pricing opted into shared declare-as titles.
+        shared_title = _shared_declared_as_title(
+            spec,
+            fallback_share_spec or counterpart_spec,
+            amount,
+        )
+        if shared_title:
+            shared_titles_by_register[register_key] = shared_title
 
         if not spec['grouped_lines']:
             bucket_entry = {
@@ -2967,6 +3128,12 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
                     payment_concept_rule_key[2]
                 )
                 bucket_entry['concept_token_override_source'] = 'own'
+            if shared_title:
+                shared_line_name = _payment_line_name(shared_title, payment_type_name)
+                bucket_entry['share_declared_as_title'] = shared_line_name
+                # Only override the bank title when the counterpart opted in.
+                if not spec.get('declared_as_on_counterpart'):
+                    bucket_entry['line_name'] = shared_line_name
             buckets[spec['id']].append(bucket_entry)
             if invoice_id is not None:
                 debt_totals[(
@@ -3060,20 +3227,21 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
             sign_key,
         ), total in groups.items():
             detail_name = _payment_detail_name(payment_type_name, origin_name)
+            register_key = _payment_register_key(
+                pricing_id,
+                movement_date,
+                _payment_type_id,
+                payment_type_name,
+                _origin_key,
+                declare_as,
+                concept_rule_key,
+                sign_key,
+            )
             bucket_entry = {
                 'movement_date': movement_date,
                 'total': total,
                 'payment_type_name': detail_name,
-                'register_key': _payment_register_key(
-                    pricing_id,
-                    movement_date,
-                    _payment_type_id,
-                    payment_type_name,
-                    _origin_key,
-                    declare_as,
-                    concept_rule_key,
-                    sign_key,
-                ),
+                'register_key': register_key,
             }
             if declare_as in (_DECLARE_DEBT, _DECLARE_HAVE):
                 bucket_entry['declare_as'] = declare_as
@@ -3081,6 +3249,14 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
                 bucket_entry['concept_token_override'] = concept_rule_key[1]
                 bucket_entry['concept_token_override_apply_to_return'] = bool(concept_rule_key[2])
                 bucket_entry['concept_token_override_source'] = 'own'
+            shared_title = shared_titles_by_register.get(register_key)
+            if shared_title:
+                shared_line_name = _payment_line_name(shared_title, detail_name)
+                bucket_entry['share_declared_as_title'] = shared_line_name
+                payment_spec = specs_by_id.get(pricing_id) or {}
+                # Only override the bank title when the counterpart opted in.
+                if not payment_spec.get('declared_as_on_counterpart'):
+                    bucket_entry['line_name'] = shared_line_name
             buckets[pricing_id].append(bucket_entry)
 
     debt_entries = defaultdict(list)
@@ -3098,16 +3274,20 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
         sign_key,
     ), total in debt_totals.items():
         spec = specs_by_id[payment_id]
-        title_base = (
-            spec.get('return_name') if total < 0 else spec.get('name')
-        ) or ''
+        counterpart_spec = title_lookup.get(invoice_id) or {}
+        detail_name = _payment_detail_name(payment_type_name, origin_name)
+        shared_title = _shared_declared_as_title(spec, counterpart_spec, total)
+        if shared_title:
+            title_base = shared_title
+        else:
+            title_base = (
+                spec.get('return_name') if total < 0 else spec.get('name')
+            ) or ''
+        line_name = _payment_line_name(title_base, detail_name)
         entry = {
             'total': total,
             'movement_date': movement_date,
-            'line_name': _payment_line_name(
-                title_base,
-                _payment_detail_name(payment_type_name, origin_name),
-            ),
+            'line_name': line_name,
             'payment_pricing_id': payment_id,
             'declare_as': declare_as,
             'register_key': _payment_register_key(
@@ -3121,6 +3301,8 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
                 sign_key,
             ),
         }
+        if shared_title:
+            entry['share_declared_as_title'] = line_name
         if concept_rule_key:
             entry['concept_token_override'] = concept_rule_key[1]
             entry['concept_token_override_apply_to_return'] = bool(concept_rule_key[2])
@@ -3151,16 +3333,20 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
         sign_key,
     ), total in counter_totals.items():
         spec = specs_by_id.get(payment_id) or {}
-        title_base = (
-            spec.get('return_name') if total < 0 else spec.get('name')
-        ) or ''
+        counterpart_spec = title_lookup.get(counter_pricing_id) or {}
+        detail_name = _payment_detail_name(payment_type_name, origin_name)
+        shared_title = _shared_declared_as_title(spec, counterpart_spec, total)
+        if shared_title:
+            title_base = shared_title
+        else:
+            title_base = (
+                spec.get('return_name') if total < 0 else spec.get('name')
+            ) or ''
+        line_name = _payment_line_name(title_base, detail_name)
         entry = {
             'total': total,
             'movement_date': movement_date,
-            'line_name': _payment_line_name(
-                title_base,
-                _payment_detail_name(payment_type_name, origin_name),
-            ),
+            'line_name': line_name,
             'payment_pricing_id': payment_id,
             'declare_as': declare_as,
             'register_key': _payment_register_key(
@@ -3174,6 +3360,8 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
                 sign_key,
             ),
         }
+        if shared_title:
+            entry['share_declared_as_title'] = line_name
         if concept_rule_key:
             entry['concept_token_override'] = concept_rule_key[1]
             entry['concept_token_override_apply_to_return'] = bool(concept_rule_key[2])
@@ -3262,6 +3450,7 @@ def _get_payment_category_lines(accounting_pricing, bucket_entries, iva_accounti
             total = total_amount
 
         override = _bucket_concept_override(entry)
+        line_name = _optional_text(entry.get('line_name'))
         line = {
             'accounting_concept': _line_concept_token(
                 accounting_pricing,
@@ -3270,7 +3459,7 @@ def _get_payment_category_lines(accounting_pricing, bucket_entries, iva_accounti
                 concept_override=override,
             ),
             'accounting_pricing': accounting_pricing.token,
-            'accounting_pricing_name': _line_title(
+            'accounting_pricing_name': line_name or _line_title(
                 accounting_pricing,
                 entry.get('payment_type_name'),
                 is_return=total_amount < 0,
@@ -3289,6 +3478,12 @@ def _get_payment_category_lines(accounting_pricing, bucket_entries, iva_accounti
             'main_accounting': main_accounting,
             'cost_center_code': cost_center_code,
         }
+        shared_title = _optional_text(entry.get('share_declared_as_title')) or line_name
+        if shared_title and (
+            entry.get('share_declared_as_title')
+            or getattr(accounting_pricing, 'declared_as_on_counterpart', False)
+        ):
+            line['share_declared_as_title'] = shared_title
         # Piggy-bank rules may force a column; otherwise pricing.declare_as applies.
         if entry.get('declare_as') in (_DECLARE_DEBT, _DECLARE_HAVE):
             line['declare_as'] = entry['declare_as']
@@ -3308,6 +3503,7 @@ def _get_payment_debt_line(
     register_key=None,
     concept_override=None,
     cost_center_code=None,
+    share_declared_as_title=None,
 ):
     """Counterpart line for a payment (invoice have, or piggy-bank counter)."""
     if total is None:
@@ -3318,6 +3514,7 @@ def _get_payment_debt_line(
     concept = accounting_pricing.accounting_concept
     if not concept:
         return None
+    resolved_name = line_name if line_name else _line_title(accounting_pricing)
     line = {
         'accounting_concept': _line_concept_token(
             accounting_pricing,
@@ -3326,7 +3523,7 @@ def _get_payment_debt_line(
             concept_override=concept_override,
         ),
         'accounting_pricing': accounting_pricing.token,
-        'accounting_pricing_name': line_name if line_name else _line_title(accounting_pricing),
+        'accounting_pricing_name': resolved_name,
         'name': concept.name,
         'exploitation': accounting_pricing.exploitation,
         'category': concept.category,
@@ -3342,6 +3539,16 @@ def _get_payment_debt_line(
         # Normally empty; payment pricing may opt in via cost_center_on_counterpart.
         'cost_center_code': cost_center_code,
     }
+    shared_title = (
+        _optional_text(share_declared_as_title)
+        or (
+            resolved_name
+            if getattr(accounting_pricing, 'declared_as_on_counterpart', False)
+            else None
+        )
+    )
+    if shared_title:
+        line['share_declared_as_title'] = shared_title
     if movement_date is not None:
         line['movement_date'] = movement_date
     if register_key is not None:
@@ -3558,6 +3765,9 @@ def bulk_save_accounting_pricing(data, user):
                 )
                 if category != 'payment':
                     cost_center_on_counterpart = False
+                declared_as_on_counterpart = bool(
+                    item.get('declared_as_on_counterpart', False)
+                )
                 invoice_category = item.get('invoice_category', None)
                 token_return = _optional_text(item.get('token_return')) or None
                 token_return_invoice = _optional_text(item.get('token_return_invoice')) or None
@@ -3655,6 +3865,7 @@ def bulk_save_accounting_pricing(data, user):
                             else None
                         )
                         accounting_pricing_saved.cost_center_on_counterpart = cost_center_on_counterpart
+                        accounting_pricing_saved.declared_as_on_counterpart = declared_as_on_counterpart
                         accounting_pricing_saved.separate_by_origin = separate_by_origin
                         accounting_pricing_saved.accounting_cost_center = cost_center
                         product_ids = _merge_related_ids(product_ids, accounting_pricing_saved.products)
@@ -3713,6 +3924,7 @@ def bulk_save_accounting_pricing(data, user):
                             undeclare_sign=undeclare_sign,
                             counterpart_accounting_pricing=counterpart_pricing,
                             cost_center_on_counterpart=cost_center_on_counterpart,
+                            declared_as_on_counterpart=declared_as_on_counterpart,
                             invoice_category=invoice_category,
                             outgoing_payments=outgoing_payments,
                             incoming_payments=incoming_payments,
@@ -3764,6 +3976,7 @@ def bulk_save_accounting_pricing(data, user):
                         else None
                     )
                     accounting_pricing_saved.cost_center_on_counterpart = cost_center_on_counterpart
+                    accounting_pricing_saved.declared_as_on_counterpart = declared_as_on_counterpart
                     accounting_pricing_saved.invoice_category = invoice_category
                     accounting_pricing_saved.outgoing_payments = outgoing_payments
                     accounting_pricing_saved.incoming_payments = incoming_payments

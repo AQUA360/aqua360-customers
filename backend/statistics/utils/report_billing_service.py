@@ -2961,7 +2961,7 @@ def generate_billing_detailed_consumption_summary(request, black_fill=None, whit
             'contract__supply_point_default__placement',
             'contract__supply_point_default__cluster_nozzle__cluster',
             'contract__supply_point_default__route_position__route',
-            'contract__supply_point_default__property__route_position__route',
+            'contract__supply_point_default__route_position__route',
             'contract__use_type',
             'contract_termination__contract',
             'contract_request',
@@ -4863,6 +4863,9 @@ def generate_no_register_aca_contracts_report(request, black_fill=None, white_bo
         traceback.print_exc()
         return Response({"error": gettext("An unexpected error has occurred.")}, status=status.HTTP_500_INTERNAL_SERVER_ERROR), None, None
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar els reports per client: si existeix report_billing_service_personalized,
 # s'usen les seves funcions en lloc de les d'aquest mòdul.
 try:

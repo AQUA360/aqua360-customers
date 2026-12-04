@@ -478,6 +478,22 @@ CACHES = {
     }
 }
 
+# Comptadors dels límits d'intents de l'Oficina Virtual. Per defecte van en memòria, per procés
+# (el límit real és `taxa * nombre de processos`), a la cache per defecte. Amb OV_THROTTLE_REDIS_URL (p. ex.
+# redis://redis:6379/1) es comparteixen entre processos i el límit és exacte.
+OV_THROTTLE_REDIS_URL = config("OV_THROTTLE_REDIS_URL", default="")
+if OV_THROTTLE_REDIS_URL:
+    CACHES["throttle"] = {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": OV_THROTTLE_REDIS_URL,
+        "KEY_PREFIX": "ov_throttle",
+    }
+# Taxa general de l'OV (per compte) per als endpoints que no en tenen una de pròpia
+OV_GENERAL_THROTTLE_RATE = config("OV_GENERAL_THROTTLE_RATE", default="600/min")
+# Taxa (per compte i per endpoint) dels endpoints de l'OV amb límit propi: consultes per DNI,
+# pagaments, tràmits, IBAN i SEPA. Cada endpoint té el seu comptador.
+OV_ENDPOINT_THROTTLE_RATE = "150/min"
+
 # Optional: contract list first-page cache TTL in seconds (default 300 = 5 min)
 CONTRACT_LIST_CACHE_TIMEOUT = config("CONTRACT_LIST_CACHE_TIMEOUT", default=1500, cast=int)
 
@@ -497,6 +513,8 @@ REST_FRAMEWORK = {
     # Límit d'intents de login per IP (els scopes s'apliquen amb ScopedRateThrottle)
     "DEFAULT_THROTTLE_RATES": {
         "login": "10/min",
+        # Login de la LecturApp (per IP); el bloqueig per usuari el fa django-axes
+        "lecturapp_login": "10/min",
         # Canvi de la contrasenya pròpia (per usuari): limita endevinar l'actual
         "password_change": "5/min",
         # Recuperació de la contrasenya des del login (per IP): demanar el correu
@@ -525,6 +543,9 @@ REST_FRAMEWORK.update(
 # per inactivitat o per antiguitat, el que arribi primer.
 AUTH_TOKEN_IDLE_HOURS = config("AUTH_TOKEN_IDLE_HOURS", default=24, cast=int)
 AUTH_TOKEN_MAX_AGE_DAYS = config("AUTH_TOKEN_MAX_AGE_DAYS", default=7, cast=int)
+# Tokens dels operaris (LecturApp i GOT): caduquen aquests dies després del login, encara que
+# es facin servir (cal tornar a iniciar sessió).
+LECTURAPP_TOKEN_MAX_AGE_DAYS = config("LECTURAPP_TOKEN_MAX_AGE_DAYS", default=30, cast=int)
 # Caducitat del token de DRF dels usuaris d'integració: en caducar, cal tornar a fer login.
 AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS = config("AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS", default=15, cast=int)
 # Usuaris d'integració amb token de DRF: els de les variables que ja creen

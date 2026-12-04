@@ -35,6 +35,7 @@ from billing.utils.payment_service import (
     split_general_payment,
 )
 from billing.utils.remittance_mark_service import in_pending_remittance
+from billing.utils.estimated_reading_value import get_displayed_reading_value
 from decouple import config
 from coredata.models import (
     ConfigProject,
@@ -46,6 +47,7 @@ from coredata.models import (
     PersonContact,
     StreetNumberType,
 )
+from coredata.utils.iban_validator_utils import resolve_account_bic
 from coredata.utils.iban_validator_utils import validate_iban as is_valid_iban
 from coredata.utils.person_dni_utils import normalize_person_dni, normalized_dni_expression
 from django.utils import timezone
@@ -113,8 +115,10 @@ class ContractSerializer(serializers.ModelSerializer):
         return obj.created_at.strftime("%d/%m/%Y")
     
     def get_termination_date(self, obj):
-        contract_termination_completed_token = ConfigProject.objects.get(token="contract_termination_completed_token").value
-        contract_terminated_status = ConfigProject.objects.get(token="contract_terminated_status").value
+        contract_termination_completed_token = _config_value("contract_termination_completed_token")
+        contract_terminated_status = _config_value("contract_terminated_status")
+        if not contract_termination_completed_token or not contract_terminated_status:
+            return None
         termination = ContractTerminationRequest.objects.filter(
             contract=obj,
             status__token=contract_termination_completed_token
@@ -831,6 +835,12 @@ class PersonInvoiceOVSerializer(
         return bool(payer) and payer == self.context.get("dni")
 
 
+def _displayed_values_cache(serializer):
+    """Memòria dels valors mostrats de les lectures, compartida per tota la
+    resposta (el context és el del serializer arrel)."""
+    return serializer.context.setdefault("_displayed_reading_values", {})
+
+
 class InvoiceConsumptionSerializer(serializers.ModelSerializer):
     meter = serializers.CharField(source="contract.supply_point_default.meter.code")
     reading = serializers.SerializerMethodField()
@@ -852,7 +862,9 @@ class InvoiceConsumptionSerializer(serializers.ModelSerializer):
     def get_reading(self, obj):
         # Get the latest reading for this invoice, or '' if none exist
         reading = obj.readings.order_by("-reading_date").first()
-        return reading.reading_value if reading else ""
+        if not reading:
+            return ""
+        return get_displayed_reading_value(reading, _displayed_values_cache(self))
 
     def get_is_estimated(self, obj):
         reading = obj.readings.order_by("-reading_date").first()
@@ -869,7 +881,7 @@ class BilledConsumptionsOVSerializer(serializers.Serializer):
 
     def get_consumptions(self, obj):
         # For each invoice, return its consumption data
-        serializer = InvoiceConsumptionSerializer(obj)
+        serializer = InvoiceConsumptionSerializer(obj, context=self.context)
         return [serializer.data]
 
 
@@ -914,7 +926,12 @@ class InvoicePaidSerializer(serializers.Serializer):
 
     def update(self, validated_data):
         #invoice type invoice to avoid getting budgets
-        invoice_type_invoice_token = ConfigProject.objects.get(token="invoice_type_invoice_token").value
+        invoice_type_invoice_token = _config_value("invoice_type_invoice_token")
+        if not invoice_type_invoice_token:
+            logger.error("ConfigProject invoice_type_invoice_token is not configured")
+            raise serializers.ValidationError(
+                {"error": "Payment confirmation is not available."}
+            )
         invoice: Invoice = exclude_future_invoices(Invoice.objects).filter(
             token=validated_data["invoice_token"],
             contract__token=validated_data["contract_token"],
@@ -1315,8 +1332,10 @@ class ContractFullDetailSerializer(serializers.ModelSerializer):
         return obj.created_at.strftime("%d/%m/%Y")
 
     def get_termination_date(self, obj):
-        contract_termination_completed_token = ConfigProject.objects.get(token="contract_termination_completed_token").value
-        contract_terminated_status = ConfigProject.objects.get(token="contract_terminated_status").value
+        contract_termination_completed_token = _config_value("contract_termination_completed_token")
+        contract_terminated_status = _config_value("contract_terminated_status")
+        if not contract_termination_completed_token or not contract_terminated_status:
+            return None
         termination = ContractTerminationRequest.objects.filter(
             contract=obj,
             status__token=contract_termination_completed_token
@@ -1853,7 +1872,7 @@ class ConsumptionHistoryItemSerializer(serializers.ModelSerializer):
     `reading_date` (nomenclatura HF `{any}-{q}T`)."""
 
     period = serializers.SerializerMethodField()
-    reading = serializers.FloatField(source="reading_value", read_only=True, allow_null=True)
+    reading = serializers.SerializerMethodField()
     consumption = serializers.FloatField(source="real_consumption", read_only=True, allow_null=True)
     reading_date = serializers.DateField(read_only=True, allow_null=True)
     is_estimated = serializers.BooleanField(read_only=True)
@@ -1885,10 +1904,17 @@ class ConsumptionHistoryItemSerializer(serializers.ModelSerializer):
                 return f"{obj.reading_date.year}-{q}T"
         return None
 
+    def get_reading(self, obj):
+        value = get_displayed_reading_value(obj, _displayed_values_cache(self))
+        return float(value) if value is not None else None
+
     def get_previous_reading(self, obj):
         if not obj.previous_reading or obj.previous_reading.reading_value is None:
             return None
-        return float(obj.previous_reading.reading_value)
+        value = get_displayed_reading_value(
+            obj.previous_reading, _displayed_values_cache(self)
+        )
+        return float(value) if value is not None else None
 
 
 class ConsumptionDownloadRequestSerializer(serializers.Serializer):
@@ -1966,12 +1992,45 @@ class SignedContractUploadSerializer(serializers.Serializer):
         return value
 
 
+SEPA_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _config_value(token):
+    """Valor d'un ConfigProject, o None si no existeix (no ha de provocar un 500)."""
+    return ConfigProject.objects.filter(token=token).values_list("value", flat=True).first()
+
+# extensió -> inicis possibles del contingut (magic bytes)
+_SEPA_SIGNATURES = {
+    ".pdf": (b"%PDF-",),
+    ".jpg": (b"\xff\xd8\xff",),
+    ".jpeg": (b"\xff\xd8\xff",),
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".gif": (b"GIF87a", b"GIF89a"),
+    ".bmp": (b"BM",),
+    ".tif": (b"II*\x00", b"MM\x00*"),
+    ".tiff": (b"II*\x00", b"MM\x00*"),
+    ".webp": (b"RIFF",),
+}
+
+
+def _sepa_content_matches(name, head):
+    """El contingut ha de ser el que diu l'extensió (no només el nom del fitxer)."""
+    extension = "." + name.rsplit(".", 1)[-1] if "." in name else ""
+    if extension == ".heic":
+        return head[4:8] == b"ftyp"
+    if extension == ".webp" and head[8:12] != b"WEBP":
+        return False
+    signatures = _SEPA_SIGNATURES.get(extension)
+    return bool(signatures) and any(head.startswith(signature) for signature in signatures)
+
+
 class SepaDocumentUploadSerializer(serializers.Serializer):
     """Valida el upload del mandato SEPA firmado (multipart/form-data):
     el documento (`sepa`) y el IBAN de la cuenta de domiciliación (`iban`)."""
 
     sepa = serializers.FileField(required=True)
     iban = serializers.CharField(required=True)
+    holder_dni = serializers.CharField(required=False, allow_blank=True, max_length=50)
 
     def validate_iban(self, value):
         # Limpia espacios (en blanco por agrupación) y normaliza a mayúsculas
@@ -1987,6 +2046,16 @@ class SepaDocumentUploadSerializer(serializers.Serializer):
         ):
             raise serializers.ValidationError(
                 "Invalid file type. Only PDF or image files are allowed."
+            )
+        if value.size > SEPA_MAX_BYTES:
+            raise serializers.ValidationError(
+                f"The file is too large (maximum {SEPA_MAX_BYTES // (1024 * 1024)} MB)."
+            )
+        head = value.read(16)
+        value.seek(0)
+        if not _sepa_content_matches(name, head):
+            raise serializers.ValidationError(
+                "The file content does not match its extension."
             )
         return value
 
@@ -2005,6 +2074,7 @@ class CancelDirectDebitSerializer(serializers.Serializer):
     period = serializers.CharField(required=True)
     role = serializers.CharField(required=True)
     new_payment_type = serializers.CharField(required=False)
+    holder_dni = serializers.CharField(required=False, allow_blank=True, max_length=50)
 
 
 class ContactDataOVSerializer(BillingDataOVSerializer):
@@ -2076,6 +2146,27 @@ class InvoiceStatusDictionarySerializer(serializers.ModelSerializer):
     class Meta:
         model = InvoiceStatus
         fields = ("token", "name")
+
+
+class ContractTerminationTypeDictionarySerializer(serializers.ModelSerializer):
+    """Entrada del diccionari de tipus de baixa (`token`, `name`,
+    `is_default`).
+
+    `is_default` no és el camp del model: només és cert per al tipus que
+    aplica la baixa quan no s'envia `reason_token` (la vista el passa a
+    `context["default_pk"]`).
+    """
+
+    is_default = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ContractTerminationType
+        fields = ("token", "name", "is_default")
+
+    def get_is_default(self, instance):
+        """Return whether this is the type used when reason_token is omitted."""
+        default_pk = self.context.get("default_pk")
+        return default_pk is not None and instance.pk == default_pk
 
 
 class PriceRateDictionarySerializer(serializers.ModelSerializer):
@@ -3029,16 +3120,16 @@ class ContractTerminationProcedureRequestSerializer(serializers.Serializer):
         max_length=255, validators=[reject_ov_blocked_dni]
     )
     observation = serializers.CharField(max_length=1000, required=False, allow_blank=True, allow_null=True)
+    # Opcional: si s'omet, és nul o buit, la vista usa el tipus per defecte.
     reason_token = serializers.CharField(
-        max_length=255
+        max_length=255, required=False, allow_blank=True, allow_null=True
     )
 
     def validate(self, attrs):
         """Add the resolved termination type to attrs and return it.
 
+        Missing, null, or blank tokens yield None for the view's fallback.
         Raise ValidationError on reason_token if a nonblank token is unknown.
-        A blank or absent token yields None when this method is called directly;
-        normal field validation requires a nonblank reason_token.
         """
         reason_token = (attrs.get("reason_token") or "").strip()
         termination_type = None
@@ -3066,12 +3157,46 @@ class ContractTerminationProcedureResponseSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
-CONTRACT_CHANGE_BANK_FIELDS = (
+# Dades bancàries que es desen al compte d'un tràmit d'alta o de canvi de nom.
+PROCEDURE_BANK_FIELDS = (
     "iban",
     "iban_holder_name",
     "iban_holder_dni",
     "iban_holder_swift",
 )
+# Obligatòries per a domiciliació. El SWIFT/BIC no ho és: si no s'envia, es
+# dedueix de l'IBAN (registre oficial per als IBAN espanyols).
+PROCEDURE_DIRECT_DEBIT_REQUIRED_FIELDS = (
+    "iban",
+    "iban_holder_name",
+    "iban_holder_dni",
+)
+PROCEDURE_DIRECT_DEBIT_REQUIRED_MESSAGE = "This field is required for direct debit."
+PROCEDURE_SWIFT_NOT_DEDUCIBLE_MESSAGE = (
+    "This field is required for direct debit when the BIC cannot be "
+    "deduced from the IBAN."
+)
+
+
+def procedure_direct_debit_errors(data):
+    """Errors de les dades bancàries d'un tràmit domiciliat, `{camp: missatge}`.
+
+    Demana l'IBAN i el nom i el DNI del titular. El SWIFT/BIC només es demana
+    si no s'envia i no es pot deduir de l'IBAN: sense BIC, la sol·licitud no es
+    podria finalitzar al back office."""
+    errors = {
+        field: PROCEDURE_DIRECT_DEBIT_REQUIRED_MESSAGE
+        for field in PROCEDURE_DIRECT_DEBIT_REQUIRED_FIELDS
+        if not data.get(field)
+    }
+    iban = data.get("iban")
+    if (
+        iban
+        and not data.get("iban_holder_swift")
+        and resolve_account_bic(iban) is None
+    ):
+        errors["iban_holder_swift"] = PROCEDURE_SWIFT_NOT_DEDUCIBLE_MESSAGE
+    return errors
 
 
 class ContractChangeOutgoingSerializer(serializers.Serializer):
@@ -3181,7 +3306,8 @@ class ContractChangeIncomingSerializer(ProcedureNewHolderSerializer):
     def validate(self, attrs):
         """Return attrs with the procedure type, payment type and holder resolved.
 
-        Require all four bank fields for DIRECT_DEBIT, and the personal fields
+        Require the bank fields for DIRECT_DEBIT (the SWIFT/BIC only when it
+        cannot be deduced from the IBAN), and the personal fields
         when the holder does not exist. Raise ValidationError with
         field-specific errors for unknown types or missing fields.
         """
@@ -3197,9 +3323,8 @@ class ContractChangeIncomingSerializer(ProcedureNewHolderSerializer):
         if payment_type is None:
             errors["payment_type_token"] = ["Payment type not found."]
         elif payment_type.token == "DIRECT_DEBIT":
-            for field in CONTRACT_CHANGE_BANK_FIELDS:
-                if not attrs.get(field):
-                    errors[field] = ["This field is required for direct debit."]
+            for field, message in procedure_direct_debit_errors(attrs).items():
+                errors[field] = [message]
         if errors:
             raise serializers.ValidationError(errors)
         attrs["procedure_type"] = procedure_type

@@ -627,14 +627,14 @@ const cancelBilling = async () => {
           </button>
         </div>
         <div class="p-4">
-          <div class="mb-4">
+          <!-- <div class="mb-4">
             <div class="mb-2 grid grid-cols-[150px,1fr]">
               <span class="text-slate-400 mt-4">
                 {{ t('billing_block.sel_issue_date') }}
               </span>
               <AtomsInputDate v-model="issue_date" class="no-border mr-2" />
             </div>
-          </div>
+          </div> -->
           <div class="mb-4">
             <div class="mb-2 grid grid-cols-[150px,1fr]">
               <span class="text-slate-400 mt-4">

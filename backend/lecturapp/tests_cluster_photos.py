@@ -49,13 +49,13 @@ class LecturappClusterPhotosTests(TestCase):
         self.headers = {'HTTP_X_APP_TOKEN': operator.generate_token().token}
         # La finca és a la ruta d'un lot obert: l'app només veu bateries de finques de lots oberts
         position = RoutePosition.objects.create(route=Route.objects.create(name='R-bateries'), position=1)
-        self.property = Property.objects.create(name='Finca', route_position=position)
+        self.property = Property.objects.create(name='Finca')
         self.batch = ReadingBatch.objects.create(token='LOT-BATERIES', name='Lot')
         self.batch.routes.add(position.route)
         # Bateria lligada a la finca a través d'un punt de subministrament
         self.cluster = Cluster.objects.create(token='BAT-1', nb_nozzles=4)
         nozzle = ClusterNozzle.objects.create(cluster=self.cluster, token='B1', row=1, col=2)
-        SupplyPoint.objects.create(token='SP-1', property=self.property, cluster_nozzle=nozzle)
+        SupplyPoint.objects.create(token='SP-1', property=self.property, cluster_nozzle=nozzle, route_position=position)
         # Bateria lligada directament a la finca
         self.direct_cluster = Cluster.objects.create(token='BAT-2', property=self.property)
         # Bateries que no han de sortir

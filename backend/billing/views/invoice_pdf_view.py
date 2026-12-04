@@ -34,6 +34,7 @@ from service.serializers.company_bank_serializer import CompanyBankSerializer
 from service.utils.company_bank_service import get_company_bank
 import base64
 from verifactu.utils.qr_service import generate_qr_base64
+from billing.permissions import InvoiceModelPermission
 
 
 PDF_CONFIG_TOKENS = (
@@ -54,7 +55,7 @@ PDF_CONFIG_TOKENS = (
 
 
 class InvoiceReportPDFDownloadViewSet(APIView):
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, InvoiceModelPermission]
   queryset = Invoice.objects.all().order_by('-created_at')
   def get(self, request, id, *args, **kwargs):
     invoice = get_invoice_for_pdf(invoice_id=id)
@@ -419,6 +420,9 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
         supply_point_default = getattr(contract, 'supply_point_default', None)
         if supply_point_default and supply_point_default.address:
             supply_address = AddressSerializer(supply_point_default.address).data
+        elif is_connection_request and connection_address:
+            # Connection requests have no supply point: templates read supply_address.address_complete
+            supply_address = {'address_complete': connection_address}
 
         if not physical_address and invoice.address_final:
             physical_address = invoice.address_final

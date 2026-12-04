@@ -1,6 +1,27 @@
 from rest_framework import permissions
 from rest_framework import exceptions
 
+from auth.permissions import DjangoModelViewPermissions
+
+# Pantalles d'altres mòduls que llegeixen tarifes i productes (selectors i línies)
+PRICING_READ_FALLBACK_PERMS = (
+    'contract.view_contract', 'contract.view_contractrequest', 'claimrequest.view_claimrequest',
+    'billing.view_invoice', 'billing.view_payment', 'billing.view_billing',
+)
+
+
+class PriceRateModelPermission(DjangoModelViewPermissions):
+    """Tarifes: veure demana `view_pricerate` o una pantalla que les fa servir; escriure, el permís del model."""
+
+    read_fallback_perms = PRICING_READ_FALLBACK_PERMS
+
+
+class ProductModelPermission(DjangoModelViewPermissions):
+    """Productes: veure demana `view_product` o una pantalla que els fa servir; escriure, el permís del model."""
+
+    read_fallback_perms = PRICING_READ_FALLBACK_PERMS
+
+
 class PriceRatePermission(permissions.BasePermission):
     
     def has_permission(self, request, view):

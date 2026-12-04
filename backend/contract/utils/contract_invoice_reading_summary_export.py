@@ -181,7 +181,7 @@ def build_invoice_reading_summary_csv_bytes(progress_callback=None):
             'category',
             'supply_point_default__connection__exploitation',
             'supply_point_default__route_position__route__route_zone',
-            'supply_point_default__property__route_position__route__route_zone',
+            'supply_point_default__route_position__route__route_zone',
             'supply_point_default__meter__meter_general',
         )
         .order_by('id')

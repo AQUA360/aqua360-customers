@@ -173,6 +173,7 @@ export default defineNuxtConfig({
     '~/plugins/api/billing/reading-api.js',
     '~/plugins/api/billing/reading-batch-api.js',
     '~/plugins/api/billing/reading-batch-template-api.js',
+    '~/plugins/api/lecturapp/announcement-api.js',
     '~/plugins/api/billing/contract-estimation-api.js',
     '~/plugins/api/billing/billing-batch-api.js',
     '~/plugins/api/billing/billing-batch-template-api.js',

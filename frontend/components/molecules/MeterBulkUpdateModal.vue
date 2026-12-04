@@ -20,6 +20,32 @@ const showErrors = ref(true);
 const showUnchanged = ref(false);
 const showDuplicates = ref(true);
 
+const instructionRules = ['meter_bulk_update_rule_1', 'meter_bulk_update_rule_2', 'meter_bulk_update_rule_3', 'meter_bulk_update_rule_4', 'meter_bulk_update_rule_5', 'meter_bulk_update_rule_6'];
+const instructionColumns = [
+  { name: 'code', type: 'required' },
+  { name: 'code2', type: 'text' },
+  { name: 'is_compound', type: 'yes_no' },
+  { name: 'is_property', type: 'yes_no' },
+  { name: 'is_general', type: 'yes_no' },
+  { name: 'manufacturer', type: 'text' },
+  { name: 'manufacturing_year', type: 'integer' },
+  { name: 'model', type: 'text' },
+  { name: 'comm_module', type: 'text' },
+  { name: 'comm_module_type', type: 'text' },
+  { name: 'comm_technology', type: 'text' },
+  { name: 'network_provider', type: 'text' },
+  { name: 'installation_at', type: 'date' },
+  { name: 'uninstallation_at', type: 'date' },
+  { name: 'digits', type: 'integer' },
+  { name: 'latitude', type: 'number' },
+  { name: 'longitude', type: 'number' },
+  { name: 'has_remote_reading', type: 'yes_no' },
+  { name: 'remote_reading_type', type: 'smart_other' },
+  { name: 'has_ever_been_remote', type: 'yes_no' },
+  { name: 'status', type: 'status_ref' },
+  { name: 'caliber', type: 'caliber_ref' },
+];
+
 const hasPreview = computed(() => !!preview.value);
 const canConfirm = computed(() => (preview.value?.stats?.to_update ?? 0) > 0);
 const duplicateCodes = computed(() => preview.value?.duplicate_codes_in_file ?? []);
@@ -167,6 +193,9 @@ const handleBackToUpload = () => {
                 {{ t('service_block.meter_bulk_update_download_template') }}
               </button>
             </div>
+
+            <MoleculesMeterBulkInstructions :rules="instructionRules" :columns="instructionColumns"
+              description-prefix="meter_bulk_update_instr_" />
 
             <div>
               <label class="block text-sm font-medium text-slate-500 mb-1" for="meter-bulk-file">

@@ -1,5 +1,5 @@
 <script setup>
-import { toRaw, ref, onMounted, computed } from 'vue';
+import { toRaw, ref, onMounted, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 
@@ -39,6 +39,7 @@ const name = ref(null);
 const surname = ref(null);
 const phone = ref(null);
 const email = ref(null);
+const is_supervisor = ref(false);
 
 // Computed to check if operator token starts with GMAO_
 const isGmaoOperator = computed(() => {
@@ -58,6 +59,7 @@ const getData = async () => {
     token.value = item.value.token;
     phone.value = item.value.phone;
     email.value = item.value.email;
+    is_supervisor.value = !!item.value.is_supervisor;
     
     // If app_user exists, load it into the form for editing
     if (item.value.app_user) {
@@ -105,7 +107,8 @@ const save = async () => {
         name: name.value,
         surname: surname.value,
         phone: phone.value,
-        email: email.value
+        email: email.value,
+        is_supervisor: is_supervisor.value,
       };
   
       if (showForm.value) {
@@ -306,6 +309,23 @@ onMounted(() => {
           <input type="text" v-model="email" class="input" v-validate-email
             :disabled="isGmaoOperator"
             :class="{ 'invalid': attemptedSave && email == '' || attemptedSave && email == null, 'bg-gray-100 cursor-not-allowed': isGmaoOperator }" />
+        </div>
+      </div>
+
+      <div class="row grid grid-cols-2 gap-3">
+        <div class="mb-4">
+          <label class="flex items-center gap-2 cursor-pointer" :class="{ 'cursor-not-allowed opacity-60': isGmaoOperator }">
+            <input
+              type="checkbox"
+              v-model="is_supervisor"
+              class="w-4 h-4 text-sky-600 border-gray-300 rounded focus:ring-sky-500"
+              :disabled="isGmaoOperator"
+            />
+            <span class="text-sm font-medium text-slate-700">
+              {{ t('order_block.is_supervisor') }}
+            </span>
+          </label>
+          <p class="mt-1 text-xs text-slate-500">{{ t('order_block.is_supervisor_help') }}</p>
         </div>
       </div>
 

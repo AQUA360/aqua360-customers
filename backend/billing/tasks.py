@@ -23,12 +23,13 @@ from decouple import config
 from django.conf import settings
 from django.db import transaction, close_old_connections
 from django.core.files.base import ContentFile
-from billing.utils.confirm_invoice_service import confirm_invoice
+from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_date
 from billing.utils.adjustment_service import billing_run_cache_scope
 from billing.utils.payment_service import disconnect_payment_signals, get_status_map, reconnect_payment_signals
 from billing.utils.datetime_utils import convert_date_with_timezone
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
+from lecturapp.utils.batch_scope_service import pending_manual_batch_for_reading
 from billing.utils.reading_service import (
     calculate_estimated_bag,
     check_billing_period,
@@ -1407,6 +1408,10 @@ def _process_reading_document_file(document, uploaded_file, reading_document_id)
         if previous_reading and previous_reading.reading_date.month >= last_month:
             last_reading_close.append(previous_reading)
 
+        # Lot obert de lectura manual on lligar la lectura, perquè a l'operari no li
+        # surti pendent de llegir (cap per a les de control ni per a telelectura).
+        pending_batch = None if is_control else pending_manual_batch_for_reading(meter, base_date)
+
         if allow_by_period or prev_reading_invoice:
             stats["created"] += 1
             print(
@@ -1430,6 +1435,7 @@ def _process_reading_document_file(document, uploaded_file, reading_document_id)
                 consumption_days=consumption_days if not is_control else 0,
                 leak_value=leak_value,
                 remote_alert=tele_obs,
+                batch=pending_batch,
             )
             if is_negative_reading:
                 new_reading.alert = reading_alert_negative
@@ -1452,6 +1458,8 @@ def _process_reading_document_file(document, uploaded_file, reading_document_id)
             new_reading.leak_value = leak_value
             new_reading.remote_alert = tele_obs
             new_reading.document = document
+            if new_reading.batch_id is None and pending_batch:
+                new_reading.batch = pending_batch
             # Overwrite keeps the row identity, so its own previous reading
             # must be re-resolved against the new date/contract (excluding the
             # row itself) and consumption recomputed from that reading, the
@@ -3067,7 +3075,7 @@ def process_invoice_documents(self, billing_id, invoice_ids, context, issue_date
   print("--------------------------------")
   print(f"Generate invoices final documents")
   print(f"Number of invoices: {len(invoice_ids)}")
-  print(f"Issue date: {issue_date}")
+  # print(f"Issue date: {issue_date}")
   print(f"End date: {end_date}")
   print(f"Send date: {send_at}")
   print("--------------------------------")
@@ -3155,12 +3163,8 @@ def process_invoice_documents(self, billing_id, invoice_ids, context, issue_date
     if invoice.status != confirmed_status:
       invoice.status = confirmed_status
 
+      # La data d'emissió no és personalitzable: confirm_invoice la fixa a avui.
       update_fields = ['status']
-      if issue_date:
-        invoice.issue_date = issue_date.date() if hasattr(issue_date, 'hour') else issue_date
-        invoice.billing_period_year = invoice.issue_date.year
-        invoice.billing_period_month = invoice.issue_date.month
-        update_fields.extend(['issue_date', 'billing_period_year', 'billing_period_month'])
       if end_at_aware:
         invoice.due_date = end_at_aware.date() if hasattr(end_at_aware, 'hour') else end_at_aware
         update_fields.append('due_date')
@@ -3215,7 +3219,7 @@ def process_invoice_documents(self, billing_id, invoice_ids, context, issue_date
   billing.status = processed_status
   billing.send_at = send_at_aware
   billing.billing_batches.update(
-    issue_date=issue_date.date() if issue_date else None,
+    issue_date=today_issue_date(),
     due_date=end_at_aware.date() if end_at_aware else None,
     send_at=send_at_aware
   )

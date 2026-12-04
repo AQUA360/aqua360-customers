@@ -37,6 +37,8 @@ EXEMPT_ACTIONS = {
     # Retorna els permisos del propi usuari per a la pantalla; amb ?id= (permisos
     # d'un grup) ja comprova a dins que l'usuari pot gestionar grups.
     'permissions': "permisos de l'usuari mateix per a la pantalla",
+    # Comptador del menú de documents diaris: sense permís d'estadístiques retorna zeros
+    'return_pending_daily_documents': "comptador del menú: sense permís retorna zeros",
 }
 
 # Vistes obertes a propòsit (públiques o amb autenticació pròpia). Clau: mòdul.Classe.
@@ -44,6 +46,8 @@ EXEMPT_ACTIONS = {
 # NO són aquí: el middleware només limita els usuaris d'aquests grups, però un usuari
 # intern també les pot cridar, i per això són a la baseline.
 EXEMPT_VIEWS = {
+    'statistics.views.daily_activity_view.DailyActivitySummaryView': "activitat pròpia de l'usuari; veure la d'altres demana view_user (resolve_activity_users)",
+    'statistics.views.daily_activity_view.ReportDailyActivitySummary': "Excel de l'activitat pròpia; la d'altres usuaris demana view_user (resolve_activity_users)",
     'auth.views.CustomAuthToken': 'login (obté el token)',
     'auth.views.LogoutView': 'tanca la sessió pròpia (revoca el token de la petició)',
     'auth.views.UserPermissionsView': "permisos de l'usuari mateix",
@@ -57,13 +61,29 @@ EXEMPT_VIEWS = {
     'communication.views.sms_callback_view.SmsCallbackView': "callback del proveïdor d'SMS",
     'lecturapp.views.AuthenticationView': "login de l'app de lectures",
     'lecturapp.views.validate_token': "validació del token de l'app de lectures",
-    'lecturapp.views.ReadingOperatorViewSet': "autenticació pròpia de l'app de lectures",
     'billing.views.reader_alert_view.ReaderAlertAppViewSet': "autenticació pròpia de l'app de lectures",
     'notification.views.incident_view.IncidentAppViewSet': "autenticació pròpia de l'app de lectures",
     'service.views.route_position_view.RoutePositionAppViewSet': "autenticació pròpia de l'app de lectures",
     'service.views.supply_point_placement_view.SupplyPointPlacementAppViewSet': "autenticació pròpia de l'app de lectures",
     'coredata.views.deploy_info_view.DeployInfoView': 'versió del desplegament, sense dades de clients',
+    'documentmanager.views_export.export_job_view.ExportJobViewSet': "cua de descàrregues de l'usuari: el queryset és sempre el de request.user",
+    'billing.views.reading_batch_generate_view.TaskProgressView': "progrés d'una tasca de Celery: l'id és un UUID4 no endevinable i no hi ha propietari registrat (pendent, SEC-0367)",
     'rest_framework.routers.APIRootView': "índex d'URLs de l'API, sense dades",
+    # Pàgina d'inici, menú i preferències de l'usuari mateix (#3116)
+    'dashboard.views.DashboardLayoutView': "disposició de la pàgina d'inici de l'usuari mateix",
+    'dashboard.views.SidebarLayoutView': "menú lateral de l'usuari mateix",
+    'dashboard.views.DashboardCardListView': "catàleg de cards: només les que l'usuari pot veure segons els seus permisos",
+    'dashboard.views.DashboardCardDataView': "dades d'una card: comprova card.is_allowed() amb els permisos de l'usuari",
+    'notification.views.notification_preference_view.NotificationPreferenceView': "preferències de notificació de l'usuari mateix",
+    'search.view.search_results': 'cercador: només busca als models dels quals l\'usuari té view_<model>',
+    # Eines personals: cadascú veu el que és seu o el que és per a tothom (#3116)
+    'notification.views.notification_view.NotificationViewSet': "avisos de l'usuari mateix o per a tothom (queryset per request.user)",
+    'notification.views.calendar_task_view.CalendarTaskViewSet': "tasques del calendari de l'usuari mateix o per a tothom (queryset per request.user)",
+    'notification.views.general_note_view.GeneralNoteViewSet': 'notes generals per a tots els usuaris (avisos interns); escriure demana el permís del model',
+    'search.views.search_history_view.HistoryViewSet': "historial de cerca de l'usuari mateix (queryset per request.user)",
+    # Selectors d'usuari (ordres, incidències, calendari...): sense view_user, només id, usuari i nom
+    'auth.views.UserViewSet': "selectors d'usuari: sense view_user només id, usuari i nom (UserSelectorSerializer); escriure, només el superusuari",
+    'auth.views.GroupViewSet': "selectors de grup: sense view_group només id i nom (GroupSelectorSerializer); escriure, només el superusuari",
 }
 
 HTTP_METHODS = ('get', 'post', 'put', 'patch', 'delete')

@@ -78,7 +78,9 @@
       "name": "CONTRACTACIÓ",
       "position": 4,
       "type": [
-        2
+        2,
+        6,
+        7
       ]
     }
   },

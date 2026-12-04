@@ -774,6 +774,179 @@ def resolve_reading_document_previous_reading(supply_point, meter, contract, rea
   return None, None
 
 
+def find_previous_good_reading(supply_point_id, reading_date, contract_id=None, meter_id=None, exclude_ids=None, is_close=False):
+  """
+  Latest good (active, non-control) reading of a supply point before a date.
+
+  A closing reading of another meter on the same date also counts, unless the
+  reading itself is a closing one (meter change: the closing reading of the old
+  meter precedes the first one of the new meter, as the screen does). The meter
+  is not restricted, so a meter change still chains to the old meter.
+
+  Tiers: first the same contract and, if it has none, any contract of the
+  supply point (change of ownership: the previous reading belongs to the
+  contract that preceded it).
+  """
+  reading_date = _parse_reading_date(reading_date)
+  if not supply_point_id or reading_date is None:
+    return None
+
+  date_q = Q(reading_date__lt=reading_date)
+  if meter_id and not is_close:
+    date_q |= Q(reading_date=reading_date, is_close=True) & ~Q(meter__id=meter_id)
+
+  queryset = Reading.objects.filter(
+    date_q,
+    supply_point__id=supply_point_id,
+    is_control=False,
+    is_active=True,
+  )
+  exclude_ids = [i for i in (exclude_ids or []) if i]
+  if exclude_ids:
+    queryset = queryset.exclude(id__in=exclude_ids)
+  ordering = ('-reading_date', '-created_at', '-id')
+
+  if contract_id:
+    previous = queryset.filter(contract__id=contract_id).order_by(*ordering).first()
+    if previous is not None:
+      return previous
+
+  return queryset.order_by(*ordering).first()
+
+
+def _parse_reading_date(value):
+  if not value:
+    return None
+  if isinstance(value, datetime.datetime):
+    return value.date()
+  if isinstance(value, datetime.date):
+    return value
+  value = str(value)
+  if '|' in value:
+    # Screen option key: id|date|meter|value|calculated|control
+    parts = value.split('|')
+    value = parts[1] if len(parts) > 1 else ''
+  try:
+    return datetime.datetime.strptime(value, "%Y-%m-%d").date()
+  except (TypeError, ValueError):
+    return None
+
+
+def _resolve_modified_previous_reading(item, contract_id, supply_point_id, own_reading, replaced):
+  """
+  Previous reading of a reading saved from the modification screen.
+
+  `replaced` maps the screen id (existing id or negative temporary id, as str)
+  to the reading that replaces it in this same save.
+
+  Order:
+    1. The previous reading id sent by the screen.
+    2. The previous reading date sent by the screen (same contract).
+    3. The previous reading the reading already had.
+    4. The latest good reading of the supply point before the date
+       (not for initial readings).
+
+  Returns (previous_reading, from_screen). from_screen is False when the
+  screen did not know the previous reading (steps 3 and 4), so the caller must
+  recompute the consumption days.
+  """
+  reading_date = _parse_reading_date(item.get('reading_date'))
+  if reading_date is None:
+    return None, False
+  meter_id = item.get('meter_id')
+  own_id = own_reading.id if own_reading else None
+  own_is_close = bool(item.get('is_close') or (own_reading is not None and own_reading.is_close))
+
+  def _current(candidate):
+    if candidate is None:
+      return None
+    return replaced.get(str(candidate.id), candidate)
+
+  def _is_valid(candidate):
+    if candidate is None or not candidate.is_active or candidate.is_control:
+      return False
+    # Same supply point only (a change of ownership keeps the supply point).
+    if supply_point_id and str(candidate.supply_point_id) != str(supply_point_id):
+      return False
+    if own_id and (candidate.id == own_id or candidate.previous_reading_id == own_id):
+      return False
+    # A reading created in this same save keeps the date as the screen sent it (str).
+    candidate_date = _parse_reading_date(candidate.reading_date)
+    if candidate_date is None:
+      return False
+    if candidate_date < reading_date:
+      return True
+    # Same date: only the closing reading of another meter (meter change).
+    return (
+      candidate_date == reading_date and
+      bool(candidate.is_close) and not own_is_close and
+      str(candidate.meter_id) != str(meter_id)
+    )
+
+  # 1. Id sent by the screen
+  previous_id = item.get('previous_reading_id')
+  if previous_id not in (None, ''):
+    candidate = replaced.get(str(previous_id))
+    if candidate is None:
+      try:
+        candidate = _current(Reading.objects.filter(id=int(previous_id)).first())
+      except (TypeError, ValueError):
+        candidate = None
+    if _is_valid(candidate):
+      return candidate, True
+
+  # 2. Date sent by the screen
+  previous_date = _parse_reading_date(item.get('previous_reading_option_key'))
+  if previous_date is not None:
+    candidates = Reading.objects.filter(
+      contract__id=contract_id,
+      supply_point__id=supply_point_id,
+      reading_date=previous_date,
+      is_control=False,
+      is_active=True,
+    )
+    if own_id:
+      candidates = candidates.exclude(id=own_id)
+    candidates = [c for c in candidates if _is_valid(c)]
+    if candidates:
+      candidates.sort(key=lambda c: (
+        str(c.meter_id) != str(meter_id),
+        -(c.created_at.timestamp() if c.created_at else 0),
+        -c.id,
+      ))
+      return candidates[0], True
+
+  # 3. The previous reading it already had
+  if own_reading is not None:
+    candidate = _current(own_reading.previous_reading)
+    if _is_valid(candidate):
+      return candidate, False
+
+  # 4. Latest good reading of the supply point
+  is_initial = item.get('is_initial') or (own_reading is not None and own_reading.is_initial)
+  if not is_initial:
+    candidate = find_previous_good_reading(
+      supply_point_id,
+      reading_date,
+      contract_id=contract_id,
+      meter_id=meter_id,
+      exclude_ids=[own_id],
+      is_close=own_is_close,
+    )
+    if candidate is not None:
+      return candidate, False
+
+  return None, False
+
+
+def _consumption_days_from_previous(reading_date, previous_reading, fallback):
+  reading_date = _parse_reading_date(reading_date)
+  previous_date = _parse_reading_date(previous_reading.reading_date) if previous_reading else None
+  if reading_date is None or previous_date is None:
+    return fallback
+  return (reading_date - previous_date).days
+
+
 def _get_billable_contract_for_supply_point(supply_point, contract_active_token):
   """
   Active billable contract for a supply point (block_billing=False).
@@ -1240,11 +1413,26 @@ def get_statistical_daily_avg(contract, month, target_year, offset_days):
   Per a cada any, busca el mes sol·licitat, i si no el té, busca el mes més proper 
   d'aquell any. Després fa la mitjana d'aquests valors anuals recollits.
   """
+  records = list(ContractConsumption.objects.filter(contract=contract).order_by('pk'))
+  return statistical_daily_avg_from_records(records, month, target_year, offset_days)
+
+
+def statistical_daily_avg_from_records(records, month, target_year, offset_days):
+  """
+  El càlcul de get_statistical_daily_avg sobre els registres de
+  ContractConsumption d'un contracte ja carregats (ordenats per pk), per
+  poder-los llegir en bloc per a molts contractes alhora.
+  """
   import datetime
-  
+
   if target_year is None:
       target_year = datetime.datetime.now().year
-      
+
+  # El primer registre de cada (any, mes)
+  by_year_period = {}
+  for r in records:
+      by_year_period.setdefault((r.year, r.period), r)
+
   dailies = []
   
   # Prioritat de cerca mensual: mateix mes, -1, +1, -2, +2...
@@ -1258,7 +1446,7 @@ def get_statistical_daily_avg(contract, month, target_year, offset_days):
       for m_off in month_offsets:
           search_month = ((month + m_off - 1) % 12) + 1
           
-          record = ContractConsumption.objects.filter(contract=contract, year=y, period=search_month).first()
+          record = by_year_period.get((y, search_month))
           if record:
               record_found = record
               break
@@ -1280,14 +1468,10 @@ def get_statistical_daily_avg(contract, month, target_year, offset_days):
       return sum(dailies) / len(dailies)
       
   # Fallback a registres antics sense any 'legacy' o global
-  query = ContractConsumption.objects.filter(contract=contract)
-  if target_year:
-      query = query.filter(Q(year__lte=target_year) | Q(year__isnull=True))
-      
-  records = query.all()
-  if records:
+  fallback = [r for r in records if r.year is None or r.year <= target_year]
+  if fallback:
       global_dailies = []
-      for r in records:
+      for r in fallback:
           if r.daily_consumption is not None:
               global_dailies.append(Decimal(str(r.daily_consumption)))
           elif r.consumption is not None:
@@ -1335,10 +1519,15 @@ def get_average_consumption_object(contract, month, target_year=None):
   # Retorna un "pseudoregistre" o el primer que trobi (ja no s'utilitza per a l'estimació principal)
   return ContractConsumption.objects.filter(contract=contract, period=month).order_by('-year').first()
 
-def get_average_consumption(contract, month):
+def get_average_consumption(contract, month, records=None):
+  """Consum mitjà mensual del contracte. `records`: els seus registres de
+  ContractConsumption ja carregats (ordenats per pk), si se'n tenen."""
   from datetime import datetime
   # Fem servir la nova lògica de mitjana multi-anual (assumint mensualitat per defecte en aquest wrapper)
-  daily_avg = get_statistical_daily_avg(contract, month, datetime.now().year, 30)
+  if records is None:
+    daily_avg = get_statistical_daily_avg(contract, month, datetime.now().year, 30)
+  else:
+    daily_avg = statistical_daily_avg_from_records(records, month, datetime.now().year, 30)
   if daily_avg is not None:
     return daily_avg * Decimal('30.44')
   return None
@@ -1951,7 +2140,7 @@ def recalculate_estimated_readings(reading_ids):
     'supply_point__meter', 'supply_point__meter__status',
     'contract__use_type', 'supply_point__connection', 'supply_point__connection__use_type',
     'supply_point__route_position__route__biller',
-    'supply_point__property__route_position__route__biller',
+    'supply_point__route_position__route__biller',
   )
 
   updated_readings = []
@@ -2204,6 +2393,14 @@ def _replace_reading_copy_group(reading, new_reading, user, skip_ids=()):
   return [r for r in replacements.values() if r.id != new_reading.id]
 
 
+def _pending_batch_for_manual_reading(meter, reading_date, is_estimated=False, is_close=False):
+  """Lot obert de lectura manual per a una lectura entrada sense lot (None si no toca)."""
+  if is_estimated or is_close:
+    return None
+  from lecturapp.utils.batch_scope_service import pending_manual_batch_for_reading
+  return pending_manual_batch_for_reading(meter, reading_date)
+
+
 def modify_existing_readings(readings_data, readings_to_update, readings_to_delete=None, user=None):
   
   if readings_to_delete:
@@ -2217,7 +2414,10 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
   
   readings_cache = {r.id: r for r in Reading.objects.filter(id__in=readings_to_update)}
   active_contract = ConfigProject.objects.get(token='contract_active_token').value
-  
+  # Screen id (existing id or negative temporary id, as str) -> reading that
+  # replaces it in this save, so later readings can chain to it.
+  replaced = {}
+
   for data in readings_data:
     print("\ndata", data)
     supply_point_id = data.get('supply_point_id')
@@ -2244,7 +2444,6 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
         calculated_value = reading_item.get('calculated_value')
         origin = reading_item.get('origin')
         reading_batch_id = reading_item.get('batch_id')
-        previous_reading_date = reading_item.get('previous_reading_option_key')
         meter_id = reading_item.get('meter_id')
         consumption_days = reading_item.get('consumption_days')
         is_control = reading_item.get('is_control', False)
@@ -2261,22 +2460,13 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
           batch = ReadingBatch.objects.get(id=reading_batch_id)
         except:
           batch = None
-        try:
-          previous_reading_date_date = datetime.datetime.strptime(previous_reading_date, "%Y-%m-%d").date()
-          previous_reading = Reading.objects.filter(
-            contract__id=contract_id,
-            reading_date=previous_reading_date_date, 
-            is_control=False)
-          if previous_reading.count() > 1:
-            if datetime.datetime.strptime(reading_date, "%Y-%m-%d").date() == previous_reading_date_date:
-              previous_reading = previous_reading.exclude(meter__id=meter_id).first()
-            else:
-              previous_reading = previous_reading.get(meter__id=meter_id)
-          else:
-            previous_reading = previous_reading.first()
-        except:
-          print("no previous reading found")
-          previous_reading = None
+        own_reading = readings_cache.get(reading_id) if reading_id else None
+        if is_control:
+          previous_reading, previous_from_screen = None, True
+        else:
+          previous_reading, previous_from_screen = _resolve_modified_previous_reading(
+            reading_item, contract_id, supply_point_id, own_reading, replaced,
+          )
 
         try:
           meter = Meter.objects.get(id=meter_id)
@@ -2315,12 +2505,16 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
                 leak_int = int(float(leak_value or 0))
                 if estimated_used and int(float(estimated_used) )> (calculated_int - (leak_int or 0)):
                   estimated_used = calculated_int - (leak_int or 0)
-                
+                if not previous_from_screen:
+                  consumption_days = _consumption_days_from_previous(reading_date, previous_reading, consumption_days)
+
                 contract_terminations = reading.contract_termination_requests.all()
                 
                 new_reading = Reading.objects.create(
                     token=f"{supply_point.meter.code}/MOD",
-                    batch=batch,
+                    batch=batch or _pending_batch_for_manual_reading(
+                      meter, reading_date, is_estimated=is_estimated, is_close=reading.is_close,
+                    ),
                     contract=reading.contract,
                     supply_point=reading.supply_point,
                     meter=meter,
@@ -2337,6 +2531,7 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
                     is_control=False, 
                     previous_reading=previous_reading
                 )
+                replaced[str(reading_id)] = new_reading
                 reading.is_control = True
                 if reading.original_readings and reading.original_readings.count() > 0:
                   og_reading = reading.original_readings.first()
@@ -2365,6 +2560,17 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
                 _replace_reading_copy_group(reading, new_reading, user, skip_ids=readings_cache.keys())
 
             else:
+              # Unchanged reading: if it chains to another previous reading now
+              # (it had none, or it was replaced or deleted), keep the days
+              # consistent in place instead of creating a modification.
+              if (
+                previous_reading is not None and
+                not previous_from_screen and
+                reading.previous_reading_id != previous_reading.id
+              ):
+                reading.consumption_days = _consumption_days_from_previous(
+                  reading.reading_date, previous_reading, reading.consumption_days,
+                )
               reading.previous_reading = previous_reading
               reading.is_control = is_control
               reading.origin = origin
@@ -2380,6 +2586,11 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
             else:
               contracts = [contract]
             
+            if not is_control and not previous_from_screen:
+              consumption_days = _consumption_days_from_previous(reading_date, previous_reading, consumption_days)
+            if batch is None and not is_control and not is_initial:
+              # Un sol cop per lectura: amb add_to_all, la de cada contracte va al mateix lot
+              batch = _pending_batch_for_manual_reading(meter, reading_date, is_estimated=is_estimated)
             for cr in contracts:
               new_cal_value = calculated_value
               if cr.id == contract.id:
@@ -2446,6 +2657,8 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
               print("created_reading", created_reading)
               if created_reading.contract.id == contract.id:
                 new_reading = created_reading
+                if reading_id not in (None, ''):
+                  replaced[str(reading_id)] = created_reading
                 print("new_reading", new_reading)
         
         if new_reading and new_reading.calculated_value and int(float(new_reading.calculated_value)) < 0:

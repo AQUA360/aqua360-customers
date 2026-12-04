@@ -41,6 +41,9 @@ const getData = async (load = true) => {
 };
 getData();
 
+// Si el servidor diu qui pot editar (p. ex. només l'autor), mana el servidor.
+const isEditable = (element) => element.can_edit ?? (!!element.user && !element.status_name);
+
 const loadObservations = async (data) => {
   observations.value = [];
   const results = [...data.results];
@@ -72,7 +75,7 @@ const loadObservations = async (data) => {
       observation: element.observation,
       status_name: element.status_name,
       is_important: element.is_important,
-      editable: !!element.user && !element.status_name
+      editable: isEditable(element)
     }
     observations.value.push(observation);
   }
@@ -177,7 +180,7 @@ const addObservation = async (observation) => {
       date: res.created_at,
       observation: observation,
       status_name: res.status_name,
-      editable: !!res.user && !res.status_name,
+      editable: isEditable(res),
     };
     if (props.allow_mark) {
       new_observation.is_important = res.is_important;

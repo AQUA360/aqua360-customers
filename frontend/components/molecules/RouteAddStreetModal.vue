@@ -48,7 +48,9 @@ const orderOptions = computed(() => [
 ]);
 const groupByOptions = computed(() => [
   { value: 'number', label: t('service_block.route_add_street_group_number') },
-  { value: 'property', label: t('service_block.route_add_street_group_property') }
+  { value: 'property', label: t('service_block.route_add_street_group_property') },
+  { value: 'cluster', label: t('service_block.route_add_street_group_cluster') },
+  { value: 'supply_point', label: t('service_block.route_add_street_group_supply_point') }
 ]);
 const assignedOptions = computed(() => [
   { value: 'skip', label: t('service_block.route_add_street_assigned_skip') },
@@ -140,7 +142,7 @@ const handleConfirm = async () => {
     const result = await $RouteApiService.addStreet(props.routeId, payload.value);
     toast.success(t('service_block.route_add_street_success', {
       positions: result?.created_positions ?? 0,
-      properties: result?.assigned_properties ?? 0
+      supply_points: result?.assigned_supply_points ?? 0
     }));
     open.value = false;
     emit('done', result);
@@ -264,9 +266,6 @@ const actionClass = (action) => {
                   {{ t('service_block.route_add_street_stat_positions', { count: preview.totals?.positions ?? 0 }) }}
                 </span>
                 <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                  {{ t('service_block.route_add_street_stat_properties', { count: preview.totals?.properties ?? 0 }) }}
-                </span>
-                <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
                   {{ t('service_block.route_add_street_stat_supply_points', { count: preview.totals?.supply_points ?? 0 }) }}
                 </span>
                 <span v-if="preview.totals?.moved" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
@@ -294,7 +293,7 @@ const actionClass = (action) => {
                     <tr>
                       <th class="px-3 py-2 font-medium w-20">{{ t('common.position') }}</th>
                       <th class="px-3 py-2 font-medium w-1/3">{{ t('address_block.street') }}</th>
-                      <th class="px-3 py-2 font-medium">{{ t('common.properties') }}</th>
+                      <th class="px-3 py-2 font-medium">{{ t('common.supply_points') }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -303,23 +302,23 @@ const actionClass = (action) => {
                       <td class="px-3 py-2 text-slate-800">{{ pos.label }}</td>
                       <td class="px-3 py-2">
                         <div class="flex flex-wrap gap-1">
-                          <span v-for="prop in pos.properties" :key="prop.id"
-                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs" :class="actionClass(prop.action)"
-                            :title="prop.name || prop.token">
-                            <span class="font-medium">{{ prop.token }}</span>
-                            <span v-if="prop.supply_points_count" class="opacity-75">
-                              · {{ t('service_block.route_add_street_sp_count', { count: prop.supply_points_count }) }}
+                          <span v-for="sp in pos.supply_points" :key="sp.id"
+                            class="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded text-xs" :class="actionClass(sp.action)"
+                            :title="[sp.address, sp.meter_code].filter(Boolean).join(' · ') || sp.token">
+                            <span class="font-medium">{{ sp.token }}</span>
+                            <span v-if="sp.property_token || sp.cluster_token" class="opacity-75">
+                              · {{ [sp.property_token, sp.cluster_token].filter(Boolean).join(' / ') }}
                             </span>
-                            <span v-if="prop.action === 'move' && prop.current_route" class="font-semibold no-underline">
-                              · {{ t('service_block.route_add_street_badge_move', { route: prop.current_route.token }) }}
+                            <span v-if="sp.action === 'move' && sp.current_route" class="font-semibold no-underline">
+                              · {{ t('service_block.route_add_street_badge_move', { route: sp.current_route.token }) }}
                             </span>
-                            <span v-else-if="prop.action === 'skip'" class="font-semibold">
-                              · {{ prop.current_route
-                                ? t('service_block.route_add_street_badge_skip_route', { route: prop.current_route.token })
+                            <span v-else-if="sp.action === 'skip'" class="font-semibold">
+                              · {{ sp.current_route
+                                ? t('service_block.route_add_street_badge_skip_route', { route: sp.current_route.token })
                                 : t('service_block.route_add_street_badge_skip') }}
                             </span>
                           </span>
-                          <span v-if="!pos.properties?.length" class="text-slate-400">—</span>
+                          <span v-if="!pos.supply_points?.length" class="text-slate-400">—</span>
                         </div>
                       </td>
                     </tr>

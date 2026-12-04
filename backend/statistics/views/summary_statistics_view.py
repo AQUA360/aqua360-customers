@@ -7,6 +7,7 @@ from django.db.models.functions import Coalesce
 from ..models import ContractConsumption, BillingConsumption
 from contract.models import ContractUseType, Contract
 import datetime
+from statistics.permissions import StatisticsReadPermission
 
 
 def _parse_bool_param(value):
@@ -44,7 +45,7 @@ class ConsumptionSummaryByUseType(APIView):
     Accepta els paràmetres opcionals `active` i `is_billable` (booleans) per filtrar
     els contractes agregats a cada resum; si no s'envien, es manté el comportament actual.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, StatisticsReadPermission]
 
     def get(self, request, *args, **kwargs):
         active_param = _parse_bool_param(request.query_params.get('active'))
@@ -115,7 +116,7 @@ class BillingSummaryByUseType(APIView):
     Accepta els paràmetres opcionals `active` i `is_billable` (booleans) per filtrar
     els contractes agregats a cada resum; si no s'envien, es manté el comportament actual.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, StatisticsReadPermission]
 
     def get(self, request, *args, **kwargs):
         active_param = _parse_bool_param(request.query_params.get('active'))

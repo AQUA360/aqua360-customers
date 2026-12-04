@@ -31,6 +31,11 @@ const selectedTypes = ref([])
 const selectedStatuses = ref([])
 const selectedStartCreatedDate = ref(null)
 const selectedEndCreatedDate = ref(null)
+const exploitations = ref([])
+const selectedExploitation = ref(null)
+const loadingExploitations = ref(false)
+// Amb una explotació actual seleccionada, el filtre d'explotació hi queda fixat
+const currentExploitationId = ref(null)
 
 const communication_filter_data = ref({})
 
@@ -121,6 +126,7 @@ const loadData = async (contractData) => {
   if (contractData?.comm_start_created_date) selectedStartCreatedDate.value = contractData?.comm_start_due_date
   if (contractData?.comm_end_created_date) selectedEndCreatedDate.value = contractData?.comm_end_due_date
   if (contractData?.comm_statuses) selectedStatuses.value = statuses.value.filter(c => contractData?.comm_statuses?.includes(c.code))
+  if (contractData?.exploitation && !currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => e.code == contractData.exploitation) || null
   if (contractData?.in_process) inProcess.value = contractData?.in_process
 }
 
@@ -128,6 +134,7 @@ const loadSelectData = async () => {
   await fetchConfigData('communication', 'communication-use-type', useTypes, loadingUseTypes);
   await fetchConfigData('communication', 'message-type', types, loadingTypes);
   await fetchConfigData('communication', 'communication-status', statuses, loadingStatuses);
+  await fetchConfigData('service', 'exploitation', exploitations, loadingExploitations);
 }
 
 
@@ -143,12 +150,15 @@ const emitChange = () => {
     comm_end_created_date: selectedEndCreatedDate.value,
     comm_statuses: selectedStatuses.value.map(c => c.code),
     in_process: inProcess.value,
+    exploitation: selectedExploitation.value ? selectedExploitation.value.code : null,
   }
   emit('change', communication_filter_data.value)
 }
 
 onMounted(async () => {
   await loadSelectData()
+  currentExploitationId.value = localStorage.getItem('exploitation')
+  if (currentExploitationId.value) selectedExploitation.value = exploitations.value.find(e => String(e.code) === String(currentExploitationId.value)) || null
   await loadData(props.person_data)
 })
 
@@ -164,6 +174,7 @@ watch([
   selectedPersons,
   selectedContracts,
   inProcess,
+  selectedExploitation,
 ], async () => {
   await emitChange()
 }, { deep: true });
@@ -264,6 +275,18 @@ watch(props.communication_data, async (newVal) => {
         <v-select multiple class="block w-full mr-1 custom-select" v-model="selectedTypes" :options="types"
           :loading="loadingTypes" />
       </div>
+
+      <div class="mb-2">
+        <label class="flex items-center gap-2 text-sm font-medium text-slate-600 mb-2">
+          <span>{{ $t('exploitation') }}</span>
+          <abbr v-if="currentExploitationId" :title="$t('customer_service_block.exploitation_fixed_by_current')" class="flex items-center">
+            <Icon name="fa6-solid:circle-info" class="text-slate-500" />
+          </abbr>
+        </label>
+        <v-select class="block w-full mr-1 custom-select" v-model="selectedExploitation" :options="exploitations"
+          :loading="loadingExploitations" :disabled="!!currentExploitationId" />
+      </div>
+      <span></span>
 
       <SearchEntityInput :service="$PersonApiService" @select="onPersonSelected"
         :title="$t('search_block.search_person')" :result_value="'full_name'" class="mt-auto" />

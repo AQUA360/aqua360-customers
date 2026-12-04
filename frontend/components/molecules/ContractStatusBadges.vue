@@ -76,7 +76,7 @@ onMounted(async () => {
 
 
 <template>
-    <div class="flex gap-x-3 mb-1">
+    <div class="flex flex-wrap gap-x-3 gap-y-1 mb-1">
         <div class="flex items-center gap-2 rounded px-2 py-1 border truncate"
             :class="`bg-${contract.status?.color}-100 border-${contract.status?.color}-600`">
             <Icon name="fa6-solid:file-contract" :class="`text-${contract.status?.color}-600`" />

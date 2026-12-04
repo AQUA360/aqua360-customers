@@ -2995,7 +2995,7 @@
             "updated_at": "2026-10-22T00:00:00.000Z",
             "token": "order_reason_contract_activation",
             "name": "Motiu ordre Alta de contracte",
-            "value": "contract_activation",
+            "value": "contracting",
             "file": null
         }
     },
@@ -3007,7 +3007,7 @@
             "updated_at": "2026-10-22T00:00:00.000Z",
             "token": "order_reason_new_connection_request",
             "name": "Motiu ordre Nova sol·licitud d'escomesa",
-            "value": "new_connection_request",
+            "value": "contracting",
             "file": null
         }
     },
@@ -3019,7 +3019,7 @@
             "updated_at": "2026-10-22T00:00:00.000Z",
             "token": "order_reason_customer_supply_cut",
             "name": "Motiu ordre Tall de subministrament",
-            "value": "customer_supply_cut_request",
+            "value": "general",
             "file": null
         }
     },
@@ -3188,6 +3188,42 @@
             "token": "invoice_warning_terminated_contract",
             "name": "Token de l'avís de factura de contracte de baixa",
             "value": "terminated_contract",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 269,
+        "fields": {
+            "created_at": "2026-12-01T00:00:00.000Z",
+            "updated_at": "2026-12-01T00:00:00.000Z",
+            "token": "cluster_supply_point_placement_token",
+            "name": "Token de la ubicació del punt en convertir una escomesa a bateria",
+            "value": "BATERIA",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 270,
+        "fields": {
+            "created_at": "2026-12-01T00:00:00.000Z",
+            "updated_at": "2026-12-01T00:00:00.000Z",
+            "token": "order_type_restore_supply_token",
+            "name": "Token del tipus d'ordre de reposició de subministrament",
+            "value": "restore_supply",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 271,
+        "fields": {
+            "created_at": "2026-12-01T00:00:00.000Z",
+            "updated_at": "2026-12-01T00:00:00.000Z",
+            "token": "order_reason_non_payment_token",
+            "name": "Token del motiu d'ordre impagament",
+            "value": "non_payment",
             "file": null
         }
     }

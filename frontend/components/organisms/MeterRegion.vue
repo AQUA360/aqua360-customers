@@ -168,12 +168,11 @@ const getSupplyPointsForItem = (item) => {
   return null;
 };
 
-/** Localización: del supply point si existe, si no del meter (address_street) */
+/** Localització: la del punt de subministrament (el comptador no té adreça pròpia) */
 const getLocationForItem = (item) => {
   const sps = getSupplyPointsForItem(item);
   const sp = sps?.[0];
-  if (sp?.address_complete) return sp.address_complete;
-  return formatStreetDisplay(item?.address_street) || '–';
+  return sp?.address_complete || '–';
 };
 
 /** Estado para badge; si hay supply point con status lo usamos */

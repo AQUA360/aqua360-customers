@@ -21,7 +21,7 @@ from billing.filter.payment_filter import PaymentFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
 
-from billing.utils.invoice_service import invoice_return_charge
+from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
 from billing.utils.payment_return_warnings import is_rectified_invoice
 from billing.utils.remittance_mark_service import payment_in_pending_remittance
 from billing.utils.sepa_invalid_account_service import get_invalid_account_reject_tokens, handle_invalid_account_return, invalid_account_return_has_changes, is_invalid_account_reject_token
@@ -33,6 +33,7 @@ from contract.models import Contract, PaymentType, PiggyBankMovement
 from coredata.models import ConfigProject, PersonPiggyBankMovement
 from logger.models import LogCommitmentDepositMovement
 import logging
+from billing.permissions import PaymentModelPermission
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ class PaymentOrderingFilter(OrderingFilter):
 class PaymentViewSet(viewsets.ModelViewSet):
     queryset = Payment.objects.filter(is_active=True)
     serializer_class = PaymentSerializer
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, PaymentModelPermission]
     filterset_class = PaymentFilter
     filter_backends = [DjangoFilterBackend, PaymentOrderingFilter]
 
@@ -653,12 +654,20 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 logger.warning("Failed to add negative payment to balance for payment %s: %s", payment.id, str(e))
                 return Response({"error": "Unable to process payment."}, status=status.HTTP_400_BAD_REQUEST)
             if payment.invoice:
+                # Reforcem factura pagada: abonar l'import negatiu al saldo liquida la factura.
                 disconnect_payment_signals()
                 try:
-                    invoice = Invoice.objects.get(pk=payment.invoice_id)
+                    invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
+                    paid_invoice_token = ConfigProject.objects.get(token='invoice_status_paid_token').value
+                    paid_status = InvoiceStatus.objects.get(token=paid_invoice_token)
+                    update_fields = ['payment_type_final', 'payment_type_token_final']
+                    if not invoice.status or invoice.status.token != paid_invoice_token:
+                        log_invoice_status(invoice, paid_status, user)
+                        invoice.status = paid_status
+                        update_fields.append('status')
                     invoice.payment_type_final = pay_method.name
                     invoice.payment_type_token_final = pay_method.token
-                    invoice.save(update_fields=['payment_type_final', 'payment_type_token_final'])
+                    invoice.save(update_fields=update_fields)
                 finally:
                     reconnect_payment_signals()
             serialized_invoices = PaymentSerializer(payment)
@@ -749,6 +758,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 payment.invoice.refresh_from_db()
                 if used_token == paid_status_token:
                     check_claim_payments_for_paid_invoice(payment.invoice, user)
+                    check_paid_invoice_cut_supply_point(payment.invoice, user)
             finally:
                 reconnect_payment_signals()
         if used_token == paid_status_token:

@@ -3,7 +3,7 @@ import logging
 import re
 from django.utils import timezone
 from billing.models import CommitmentDeposit, DocumentSEPA, DocumentSEPALine, Invoice, InvoiceStatus, Payment, PaymentMovement, PaymentStatus
-from billing.utils.invoice_service import change_status_logger
+from billing.utils.invoice_service import change_status_logger, check_paid_invoice_cut_supply_point
 from contract.models import Contract, PaymentType, PiggyBank, PiggyBankMovement
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
@@ -45,6 +45,9 @@ def generate_mandate_id(general_payment, mandate_token, overwrite = None):
     return mandate_id
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix generate_mandate_id_personalized,
 # s'usa la seva generate_mandate_id en lloc de la d'aquest mòdul.
 try:
@@ -495,6 +498,8 @@ def settle_negative_payment_to_piggy(payment, user, payment_date=None):
         payment.save()
 
         # Sense update_payment: cal marcar la factura pagada aquí.
+        # abs() perquè remaining = total - paid falla amb imports negatius
+        # (un abonament "de més" deixaria remaining > 0 i no marcaría pagada).
         invoice = payment.invoice
         if invoice:
             paid_status = InvoiceStatus.objects.get(token=paid_invoice_token)
@@ -503,14 +508,16 @@ def settle_negative_payment_to_piggy(payment, user, payment_date=None):
                 (p.amount or 0)
                 for p in invoice.payments.filter(status__token__in=[paid_token, piggy_token])
             )
-            remaining = float(invoice.total_final or 0) - float(total_paid)
-            if remaining <= 0:
+            invoice_total = float(invoice.total_final or 0)
+            fully_paid = abs(float(total_paid)) + 0.001 >= abs(invoice_total)
+            if fully_paid:
                 if not invoice.status or invoice.status.token != paid_invoice_token:
                     log_invoice_status(invoice, paid_status, user)
                     invoice.status = paid_status
                 invoice.payment_type_final = balance_type.name
                 invoice.payment_type_token_final = balance_type.token
                 invoice.save()
+                check_paid_invoice_cut_supply_point(invoice, user)
     finally:
         reconnect_payment_signals()
 
@@ -566,6 +573,7 @@ def save_negative_invoice_to_piggy_bank(invoice, user, payment_date=None):
         invoice.payment_type_final = balance_type.name
         invoice.payment_type_token_final = balance_type.token
         invoice.save()
+        check_paid_invoice_cut_supply_point(invoice, user)
     finally:
         reconnect_payment_signals()
     return invoice

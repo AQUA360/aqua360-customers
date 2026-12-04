@@ -3,7 +3,7 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
+from rest_framework.permissions import IsAuthenticated
 from rest_framework import viewsets
 
 from ..filters.product_filter import ProductFilter
@@ -16,11 +16,12 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter, SearchFilter
 
 from auth.permissions import PermissionManager
+from pricing.permissions import ProductModelPermission
 
 class ProductViewSet(viewsets.ModelViewSet):
     queryset = Product.objects.filter(is_active=True).order_by('position')
     serializer_class = ProductSerializer
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, ProductModelPermission]
     filterset_class = ProductFilter
     filter_backends = [DjangoFilterBackend, OrderingFilter]
     ordering_fields = [

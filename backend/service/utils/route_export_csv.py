@@ -1,7 +1,6 @@
 from documentmanager.utils.csv_safety import SafeCsvWriter
 from io import StringIO
 
-from django.db.models import Q
 from django.utils.translation import gettext as _
 
 from service.models import Property, SupplyPoint
@@ -26,23 +25,16 @@ def build_route_export_headers():
 
 
 def route_position_row_values(route_position):
-    # Punts que pertanyen efectivament a la posició (propis o heretats de la
-    # finca) i les seves finques; també les finques de la posició sense punts.
+    # Punts de la posició i, només informatiu, les seves finques.
     supply_points = list(
-        SupplyPoint.objects.filter(position_supply_points_q(route_position)).order_by('id')
+        SupplyPoint.objects.filter(position_supply_points_q(route_position)).order_by('property_id', 'id')
     )
     property_ids = {sp.property_id for sp in supply_points if sp.property_id}
-    properties = list(
-        Property.objects.filter(is_active=True).filter(
-            Q(id__in=property_ids) | Q(route_position=route_position, supply_points__isnull=True)
-        ).distinct()
-    )
+    properties = list(Property.objects.filter(is_active=True, id__in=property_ids).order_by('id'))
     farm_labels = [_property_label(prop) for prop in properties]
-    supply_point_labels = []
-    for prop in properties:
-        for supply_point in supply_points:
-            if supply_point.property_id == prop.id and supply_point.is_active:
-                supply_point_labels.append(_supply_point_label(supply_point))
+    supply_point_labels = [
+        _supply_point_label(supply_point) for supply_point in supply_points if supply_point.is_active
+    ]
 
     return [
         route_position.position if route_position.position is not None else '',

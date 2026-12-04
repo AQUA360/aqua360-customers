@@ -803,12 +803,12 @@ def generate_register_billing_summary(request, black_fill, white_bold_font, task
         'contract__supply_point_default__address',
         'contract__supply_point_default__connection__dma',
         'contract__supply_point_default__route_position__route__route_zone',
-        'contract__supply_point_default__property__route_position__route__route_zone',
+        'contract__supply_point_default__route_position__route__route_zone',
         'contract_termination', 'contract_termination__contract',
         'contract_termination__contract__supply_point_default__address',
         'contract_termination__contract__supply_point_default__connection__dma',
         'contract_termination__contract__supply_point_default__route_position__route__route_zone',
-        'contract_termination__contract__supply_point_default__property__route_position__route__route_zone',
+        'contract_termination__contract__supply_point_default__route_position__route__route_zone',
         'contract_termination__contract__address_contact__address',
         'contract_termination__contract__use_type',
         'contract_request',
@@ -850,7 +850,7 @@ def generate_register_billing_summary(request, black_fill, white_bold_font, task
                 'supply_point_default__address',
                 'supply_point_default__connection__dma',
                 'supply_point_default__route_position__route__route_zone',
-                'supply_point_default__property__route_position__route__route_zone',
+                'supply_point_default__route_position__route__route_zone',
                 *_address_display_relations('address_contact__address'),
                 *_address_display_relations('supply_point_default__address'),
             )
@@ -2552,6 +2552,8 @@ def generate_bails_report(request, black_fill=None, white_bold_font=None, task=N
             
             municipi = resolve_municipi(contract.supply_point_default)
             
+            # Persona declarada a la fiança (no el titular actual, que pot haver canviat)
+            holder_token, holder_surname, holder_name = bail_contract.get_declared_holder()
             lines_content = [
                 "FI", contract.token, bail_contract.created_at.strftime('%d/%m/%Y'),
                 bail_total, street_type, 
@@ -2561,8 +2563,8 @@ def generate_bails_report(request, black_fill=None, white_bold_font=None, task=N
                 "", address.postal_code if address else "", municipi,
                 
                 address.building if address else "", "",
-                contract.holder.token, 
-                (f"{contract.holder.surname + ', ' if contract.holder.surname else ''}{contract.holder.name if contract.holder.name else ''}").upper()[:50],
+                holder_token,
+                (f"{holder_surname + ', ' if holder_surname else ''}{holder_name}").upper()[:50],
                 
                 "", "", ""
             ]
@@ -2592,6 +2594,8 @@ def generate_bails_report(request, black_fill=None, white_bold_font=None, task=N
             
             municipi = resolve_municipi(contract.supply_point_default)
 
+            # Persona declarada a la fiança (no el titular actual, que pot haver canviat)
+            holder_token, holder_surname, holder_name = bail_ter.get_declared_holder()
             lines_content = [
                 "CA", contract.token, bail_ter.return_date.strftime('%d/%m/%Y'),
                 -bail_total, street_type,
@@ -2601,8 +2605,8 @@ def generate_bails_report(request, black_fill=None, white_bold_font=None, task=N
                 "", address.postal_code if address else "", municipi,
                 
                 address.building if address else "", "",
-                contract.holder.token, 
-                (f"{contract.holder.surname + ', ' if contract.holder.surname else ''}{contract.holder.name if contract.holder.name else ''}").upper()[:50],
+                holder_token,
+                (f"{holder_surname + ', ' if holder_surname else ''}{holder_name}").upper()[:50],
                 
                 "", "", ""
             ]
@@ -3005,6 +3009,9 @@ def generate_pending_invoices_values_report(request, black_fill=None, white_bold
 """
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar els reports per client: si existeix report_service_personalized,
 # s'usen les seves funcions en lloc de les d'aquest mòdul.
 try:

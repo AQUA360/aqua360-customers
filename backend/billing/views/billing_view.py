@@ -46,6 +46,7 @@ from billing.utils.billing_process_errors import (
   build_contract_error, dedupe_contract_readings, no_invoice_generated_error, remove_billing_process_errors, upsert_billing_process_error,
 )
 import logging
+from billing.permissions import BillingModelPermission
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ class BillingViewSet(viewsets.ModelViewSet):
   API endpoint that allows reading batches to be viewed or edited.
   """
   queryset = Billing.objects.all().order_by('-created_at').filter(is_active=True)
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, BillingModelPermission]
   filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
   filterset_class = BillingFilter
   search_fields = ['token','name']
@@ -259,11 +260,33 @@ class BillingViewSet(viewsets.ModelViewSet):
         Q(id__in=exploitation_contracts.values('id'))
       ).values_list('id', flat=True)
 
+      # Una factura (o prefactura) d'aquesta mateixa facturació també cobreix el període si
+      # la seva lectura cau dins d'un marge de tolerància (per defecte el 33% de la durada
+      # del període, el mateix límit que les lectures estimades) per davant o per darrere.
+      # Així una lectura de l'endemà de la fi del període no fa que el contracte surti com
+      # a possible no facturat. El marge només val per a lectures d'aquesta facturació (o
+      # sense facturació, si la factura és d'aquesta facturació): mai per a lectures que ja
+      # pertanyen a una altra facturació.
+      try:
+        tolerance_percentage = int(ConfigProject.objects.get(token='reading_estimate_limit_percentage').value)
+      except (ConfigProject.DoesNotExist, ValueError, TypeError):
+        tolerance_percentage = 33
+      period_days = (last_end_reading - first_start_reading).days + 1
+      tolerance = datetime.timedelta(days=round(period_days * tolerance_percentage / 100))
+      linked_to_billing = (
+        Q(readings__billing=billing) |
+        (Q(billing=billing) & Q(readings__billing__isnull=True))
+      )
+
       invoiced_in_period_contract_ids = set(Invoice.objects.filter(
         contract_id__in=candidate_contract_ids
       ).filter(
         Q(readings__reading_date__range=(first_start_reading, last_end_reading)) |
-        Q(readings__isnull=True, issue_date__range=(first_start_reading, last_end_reading))
+        Q(readings__isnull=True, issue_date__range=(first_start_reading, last_end_reading)) |
+        (
+          linked_to_billing &
+          Q(readings__reading_date__range=(first_start_reading - tolerance, last_end_reading + tolerance))
+        )
       ).values_list('contract_id', flat=True).distinct())
 
       # Els contractes no facturables no són avisos: es compten a part i no surten a la llista.
@@ -296,7 +319,7 @@ class BillingViewSet(viewsets.ModelViewSet):
         'status',
         *effective_route_select_related('supply_point_default__'),
         'supply_point_default__route_position__route__biller',
-        'supply_point_default__property__route_position__route__biller',
+        'supply_point_default__route_position__route__biller',
       )
 
       filtered_contract_ids = list(filtered_contracts.values_list('id', flat=True))
@@ -343,15 +366,9 @@ class BillingViewSet(viewsets.ModelViewSet):
       ).exclude(
         supply_points__isnull=True
       ).filter(
-        # Algun punt sense ruta efectiva (ni pròpia ni de la finca)
-        Q(supply_points__route_position__isnull=False, supply_points__route_position__route__isnull=True) |
-        (
-          Q(supply_points__route_position__isnull=True) & (
-            Q(supply_points__property__isnull=True) |
-            Q(supply_points__property__route_position__isnull=True) |
-            Q(supply_points__property__route_position__route__isnull=True)
-          )
-        )
+        # Algun punt sense ruta
+        Q(supply_points__route_position__isnull=True) |
+        Q(supply_points__route_position__route__isnull=True)
       ).values_list('id', flat=True).distinct())
 
       contract_ids_with_price_rates = set(Contract.objects.filter(
@@ -990,7 +1007,7 @@ class BillingViewSet(viewsets.ModelViewSet):
       return super().get_permissions()
 
 class BillingRoutesView(views.APIView):
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, BillingModelPermission]
   queryset = Billing.objects.all().order_by('-created_at')
   def get(self, request):
     try:
@@ -1012,7 +1029,7 @@ class BillingRoutesView(views.APIView):
       return Response({"error": "Unexpected error occurred."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     
 class BillingBadgesView(views.APIView):
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, BillingModelPermission]
   queryset = Billing.objects.all().order_by('-created_at')
   def get(self, request):
     try:
@@ -1115,7 +1132,7 @@ def add_badges(response, billing, key):
     })
     
 class StartBillingView(views.APIView):
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, BillingModelPermission]
   queryset = Billing.objects.all().order_by('-created_at')
   def get(self, request):
     try:

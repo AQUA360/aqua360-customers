@@ -6634,6 +6634,10 @@ msgstr "Piso-puerta"
 msgid "The current password is not correct."
 msgstr "La contraseña actual no es correcta."
 
+#: order/utils/order_address.py
+msgid "The order has no address and cannot be sent to the GMAO. Choose an address, a supply point, a connection or a contract with an address."
+msgstr "La orden no tiene ninguna dirección y no se puede enviar al GMAO. Elija una dirección, un punto de suministro, una acometida o un contrato con dirección."
+
 #: auth/serializers.py
 msgid "Enter your current password to change the email."
 msgstr "Hay que indicar la contraseña actual para cambiar el correo electrónico."
@@ -6683,3 +6687,16 @@ msgstr "Si el botón no funciona, copia esta dirección en el navegador:"
 #: auth/password_reset_service.py coredata/templates/password_reset_email.html
 msgid "The link is not valid or has expired. Request a new one."
 msgstr "El enlace no es válido o ha caducado. Pide uno nuevo."
+
+#: contract/serializers/contract_serializer.py
+msgid "Only the author can edit this observation."
+msgstr "Solo el autor puede editar esta observación."
+
+#: billing/utils/invoice_service.py
+msgid "Supply restoration after payment of unpaid invoice."
+msgstr "Reposición del suministro tras el pago de una factura impagada."
+
+#: claimrequest/utils/claim_invoice_exclusion_service.py
+#, python-format
+msgid "Invoice %(invoice)s cancelled"
+msgstr "Factura %(invoice)s anulada"

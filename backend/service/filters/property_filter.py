@@ -24,8 +24,11 @@ class PropertyFilter(filters.FilterSet):
         return queryset.filter(search_q)
     
     def filter_only_unassigned(self, queryset, name, value):
+        # Finques sense cap punt en ruta (la ruta és dels punts).
         if value:
-            queryset = queryset.filter(route_position=None)
+            queryset = queryset.filter(~Exists(
+                SupplyPoint.objects.filter(property_id=OuterRef("pk"), route_position__isnull=False)
+            ))
         return queryset
     
     def filter_exploitation(self, queryset, name, value):

@@ -63,6 +63,13 @@ const filteredPositions = computed(() => allPositions.value)
 const changesTab = ref('new') // 'new' | 'edited' | 'removed'
 const newPositions = ref([])
 const editedPositions = ref([])
+// Posicions desades mogudes arrossegant en aquesta sessió (per pintar-les al mapa)
+const movedPositionIds = ref([])
+const mapNewIds = computed(() => newPositions.value.map(p => p.id).filter(Boolean))
+const mapEditedIds = computed(() => [
+  ...editedPositions.value.map(p => p.id).filter(Boolean),
+  ...movedPositionIds.value,
+])
 const activeChanges = computed(() => {
   if (changesTab.value === 'edited') return editedPositions.value;
   if (changesTab.value === 'removed') return selected_positions_to_remove.value;
@@ -369,6 +376,7 @@ const openAddStreet = () => {
 
 const onStreetAdded = async () => {
   await reloadPositions();
+  refreshMap(); // les posicions noves també al mapa
 };
 
 // Arrossegar una posició reordena la llista. La nova posició "objectiu" que
@@ -401,6 +409,7 @@ const onDraggableEnd = async (event) => {
   reordering.value = true;
   try {
     await $RouteApiService.moveRoutePosition(draggedItem.id, targetPosition, props.route.id);
+    if (!movedPositionIds.value.includes(draggedItem.id)) movedPositionIds.value.push(draggedItem.id);
   } catch (error) {
     console.error('Error movent la posició de ruta:', error);
   } finally {
@@ -411,10 +420,12 @@ const onDraggableEnd = async (event) => {
     allPositions.value = [];
     await getPositions(1, false);
     reordering.value = false;
+    refreshMap();
   }
 }
 
 const newPosition = async (position) => {
+  refreshMap();
   // Only shift the contiguous occupied block starting at the insertion point.
   // Stop at the first free gap — positions beyond a gap don't need to move.
   const hasConflict = allPositions.value.some(p => Number(p.position) === Number(position.position));
@@ -699,14 +710,69 @@ const scrollToPosition = (positionNum) => {
   });
 };
 
-onMounted(() => {
-  getData()
+// Mapa de les posicions (en ordre de ruta). Es torna a carregar quan
+// canvien les posicions desades (alta, edició o reordenació).
+const showMap = ref(true);
+const mapRefreshKey = ref(0);
+const refreshMap = () => { mapRefreshKey.value++; };
+
+// Obre la regió d'edició d'una posició pel seu id (des del mapa o de ?position)
+const openPositionById = async (positionId) => {
+  if (!positionId || !props.route?.id) return;
+  let position = allPositions.value.find(p => p.id === positionId);
+  if (!position) {
+    try {
+      position = await $RouteApiService.getRoutePosition(positionId);
+    } catch (error) {
+      console.error('Error loading route position:', error);
+      return;
+    }
+  }
+  if (!position || (position.route?.id && position.route.id !== props.route.id)) return;
+  editPosition(position);
+  scrollToPosition(position.position);
+};
+
+// ?position=<id>: obre directament la regió d'edició d'aquesta posició
+// (p. ex. des de «Modificar» de la subregió de posició de RouteRegion). La
+// regió s'obre de seguida amb un indicador de càrrega mentre arriben la ruta i
+// la posició, perquè no sembli que no passa res.
+const pageRoute = useRoute();
+const openingPosition = ref(false);
+const openPositionFromQuery = async () => {
+  const positionId = Number(pageRoute.query.position);
+  if (!positionId) {
+    await getData();
+    return;
+  }
+  openingPosition.value = true;
+  showRegion.value = true;
+  try {
+    await getData();
+    await openPositionById(positionId);
+  } finally {
+    openingPosition.value = false;
+    // No s'ha pogut obrir (no existeix o és d'una altra ruta): es tanca la regió buida
+    if (!editingPosition.value) showRegion.value = false;
+  }
+};
+
+onMounted(async () => {
+  await openPositionFromQuery();
 });
 
 onUnmounted(() => {
   removeScrollListener();
 });
 
+
+// Punts de la posició (la posició és dels punts) i, com a referència, les seves finques
+const positionSupplyPoints = (element) => element?.selected_supply_points || element?.supply_points || [];
+const positionSupplyPointsLabel = (element) => positionSupplyPoints(element).map(sp => sp.token).filter(Boolean).join(', ');
+const positionPropertiesLabel = (element) => {
+  const tokens = positionSupplyPoints(element).map(sp => sp.property_token || sp.property?.token).filter(Boolean);
+  return [...new Set(tokens)].join(', ');
+};
 </script>
 
 <template>
@@ -789,11 +855,11 @@ onUnmounted(() => {
 
           <div class="text-gray-900 rounded shadow">
             <div v-if="activeChanges.length > 0"
-              class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center border-b leading-4 ">
+              class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center border-b leading-4 ">
               <span class="p-1 text-slate-400">{{ t('order') }}</span>
               <span class="p-1 text-slate-400">{{ t('common.identification') }}</span>
-              <span class="p-1 text-slate-400">{{ t('common.name') }}</span>
-              <span class="p-1 text-slate-400">{{ t('common.properties') }}</span>
+              <span class="p-1 text-slate-400">{{ t('address_block.address') }}</span>
+              <span class="p-1 text-slate-400">{{ t('common.supply_points') }}</span>
             </div>
 
             <div v-if="activeChanges.length === 0" class="p-3 text-center text-slate-400 text-sm">
@@ -801,24 +867,15 @@ onUnmounted(() => {
             </div>
 
             <div v-for="element in activeChanges" :key="element.id || element.token"
-              class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
+              class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
               :class="{ 'bg-yellow-50': element.is_new, 'bg-sky-50': element.is_edited && !element.is_new, 'bg-red-50': changesTab === 'removed' }">
               <div class="p-2 text-slate-800">{{ element.position }}</div>
-              <div class="p-2 text-slate-800">{{ element.token }}</div>
-              <div class="p-2 text-slate-800">{{ element.name || '-' }}</div>
+              <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.token }}</div>
+              <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.address || '-' }}</div>
               <div class="p-2 text-slate-800 relative">
-                <template v-if="element._properties_display">
-                  <span v-for="(prop, i) in element._properties_display" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                </template>
-                <template v-else-if="element.properties && element.properties.length > 0">
-                  <template v-if="typeof element.properties[0] === 'object'">
-                    <span v-for="(prop, i) in element.properties" :key="prop.id">
-                      {{ i > 0 ? ', ' : '' }}{{ prop.name || [prop.address_street?.name, prop.address_street_number?.name, prop.address_city?.name].filter(Boolean).join(' ') || prop.token }}
-                    </span>
-                  </template>
-                  <template v-else>
-                    <span v-for="(prop, i) in element.properties" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                  </template>
+                <template v-if="positionSupplyPointsLabel(element)">
+                  <span class="block break-words">{{ positionSupplyPointsLabel(element) }}</span>
+                  <span v-if="positionPropertiesLabel(element)" class="block text-xs text-slate-500 break-words">{{ positionPropertiesLabel(element) }}</span>
                 </template>
                 <span v-else class="text-slate-400">-</span>
                 <div v-if="changesTab !== 'removed'" class="absolute right-1 top-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-300">
@@ -860,8 +917,9 @@ onUnmounted(() => {
               <Icon name="fa6-solid:spinner" class="animate-spin text-sky-600" />
               <span class="text-sm text-slate-600">{{ t('common.loading') }}...</span>
             </div>
+            <!-- Mateixa reserva de barra de desplaçament que la llista, perquè les columnes quadrin -->
             <div v-if="allPositions.length > 0"
-              class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center border-b leading-4 ">
+              class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center border-b leading-4 overflow-hidden [scrollbar-gutter:stable]">
               <span class="p-1 text-slate-400 cursor-pointer hover:text-slate-600 transition-colors duration-200 flex items-center justify-center gap-1"
                 @click="handleSort('position')">
                 {{ t('order') }}
@@ -879,24 +937,17 @@ onUnmounted(() => {
                 <Icon v-else name="fa6-solid:sort" class="text-xs opacity-50" />
               </span>
               <span class="p-1 text-slate-400 cursor-pointer hover:text-slate-600 transition-colors duration-200 flex items-center justify-center gap-1"
-                @click="handleSort('name')">
-                {{ t('common.name') }}
-                <Icon v-if="sortBy === 'name'" 
+                @click="handleSort('address_street__name')">
+                {{ t('address_block.address') }}
+                <Icon v-if="sortBy === 'address_street__name'" 
                   :name="sortDesc ? 'fa6-solid:arrow-down' : 'fa6-solid:arrow-up'" 
                   class="text-xs" />
                 <Icon v-else name="fa6-solid:sort" class="text-xs opacity-50" />
               </span>
-              <span class="p-1 text-slate-400 cursor-pointer hover:text-slate-600 transition-colors duration-200 flex items-center justify-center gap-1"
-                @click="handleSort('properties')">
-                {{ t('common.properties') }}
-                <Icon v-if="sortBy === 'properties'" 
-                  :name="sortDesc ? 'fa6-solid:arrow-down' : 'fa6-solid:arrow-up'" 
-                  class="text-xs" />
-                <Icon v-else name="fa6-solid:sort" class="text-xs opacity-50" />
-              </span>
+              <span class="p-1 text-slate-400 flex items-center justify-center">{{ t('common.supply_points') }}</span>
             </div>
 
-            <div class="dragArea max-h-96 overflow-y-auto">
+            <div class="dragArea max-h-96 overflow-y-auto [scrollbar-gutter:stable]">
               <template v-if="!hasPositionSearch">
                 <!-- Insert-before-first button -->
                 <div class="relative h-1 flex items-center justify-center group/insert cursor-pointer z-10"
@@ -912,7 +963,7 @@ onUnmounted(() => {
                   @end="onDraggableEnd">
                   <template #item="{ element, index }">
                     <div>
-                      <div class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
+                      <div class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
                         :class="{ 'bg-yellow-50': element.is_new }"
                         :id="'pos-' + (element.id || element.token)">
                         <div class="p-2 text-slate-800 flex">
@@ -925,21 +976,12 @@ onUnmounted(() => {
                             {{ element.position }}
                           </div>
                         </div>
-                        <div class="p-2 text-slate-800">{{ element.token }}</div>
-                        <div class="p-2 text-slate-800">{{ element.name || '-' }}</div>
+                        <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.token }}</div>
+                        <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.address || '-' }}</div>
                         <div class="p-2 text-slate-800 relative">
-                          <template v-if="element._properties_display">
-                            <span v-for="(prop, i) in element._properties_display" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                          </template>
-                          <template v-else-if="element.properties && element.properties.length > 0">
-                            <template v-if="typeof element.properties[0] === 'object'">
-                              <span v-for="(prop, i) in element.properties" :key="prop.id">
-                                {{ i > 0 ? ', ' : '' }}{{ prop.name || [prop.address_street?.name, prop.address_street_number?.name, prop.address_city?.name].filter(Boolean).join(' ') || prop.token }}
-                              </span>
-                            </template>
-                            <template v-else>
-                              <span v-for="(prop, i) in element.properties" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                            </template>
+                          <template v-if="positionSupplyPointsLabel(element)">
+                            <span class="block break-words">{{ positionSupplyPointsLabel(element) }}</span>
+                            <span v-if="positionPropertiesLabel(element)" class="block text-xs text-slate-500 break-words">{{ positionPropertiesLabel(element) }}</span>
                           </template>
                           <span v-else class="text-slate-400">-</span>
                           <div class="absolute right-1 top-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-300">
@@ -975,7 +1017,7 @@ onUnmounted(() => {
               </template>
               <template v-else>
                 <div v-for="element in filteredPositions" :key="element.id || element.token"
-                  class="group grid grid-cols-[0.5fr,1.5fr,1.5fr,2.5fr] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
+                  class="group grid grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2.5fr)] divide-x text-sm text-center leading-4 border-b transition-all duration-300"
                   :class="{ 'bg-yellow-50': element.is_new }"
                   :id="'pos-' + (element.id || element.token)">
                   <div class="p-2 text-slate-800 flex">
@@ -983,21 +1025,12 @@ onUnmounted(() => {
                       {{ element.position }}
                     </div>
                   </div>
-                  <div class="p-2 text-slate-800">{{ element.token }}</div>
-                  <div class="p-2 text-slate-800">{{ element.name || '-' }}</div>
+                  <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.token }}</div>
+                  <div class="p-2 text-slate-800 [overflow-wrap:anywhere]">{{ element.address || '-' }}</div>
                   <div class="p-2 text-slate-800 relative">
-                    <template v-if="element._properties_display">
-                      <span v-for="(prop, i) in element._properties_display" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                    </template>
-                    <template v-else-if="element.properties && element.properties.length > 0">
-                      <template v-if="typeof element.properties[0] === 'object'">
-                        <span v-for="(prop, i) in element.properties" :key="prop.id">
-                          {{ i > 0 ? ', ' : '' }}{{ prop.name || [prop.address_street?.name, prop.address_street_number?.name, prop.address_city?.name].filter(Boolean).join(' ') || prop.token }}
-                        </span>
-                      </template>
-                      <template v-else>
-                        <span v-for="(prop, i) in element.properties" :key="i">{{ i > 0 ? ', ' : '' }}{{ prop }}</span>
-                      </template>
+                    <template v-if="positionSupplyPointsLabel(element)">
+                      <span class="block break-words">{{ positionSupplyPointsLabel(element) }}</span>
+                      <span v-if="positionPropertiesLabel(element)" class="block text-xs text-slate-500 break-words">{{ positionPropertiesLabel(element) }}</span>
                     </template>
                     <span v-else class="text-slate-400">-</span>
                     <div class="absolute right-1 top-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-300">
@@ -1041,6 +1074,20 @@ onUnmounted(() => {
                 <Icon name="fa6-solid:road" /> {{ t('service_block.route_add_street') }}</button>
             </div>
           </div>
+          <!-- Mapa de la ruta: posicions unides en ordre; clicar un punt l'obre -->
+          <div v-if="props.route?.id" class="mt-3">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm text-slate-500">{{ t('service_block.route_map') }}</span>
+              <button type="button" @click="showMap = !showMap" :aria-expanded="showMap"
+                class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-sm text-sky-600 hover:bg-slate-100">
+                <Icon :name="showMap ? 'fa6-solid:eye-slash' : 'fa6-solid:map-location-dot'" class="text-xs" aria-hidden="true" />
+                {{ showMap ? t('service_block.route_map_hide') : t('service_block.route_map_show') }}
+              </button>
+            </div>
+            <MoleculesRoutePositionsMap v-if="showMap" :routeId="props.route.id" :refreshKey="mapRefreshKey"
+              :selectedId="editingPosition?.id ?? null" :newIds="mapNewIds" :editedIds="mapEditedIds"
+              @select="openPositionById" />
+          </div>
         </div>
 
         <div class="col-span-2 flex flex-row-reverse mt-4">
@@ -1054,15 +1101,28 @@ onUnmounted(() => {
 
     </div>
     <div role="region" id="right_page"
-      class="fixed h-screen overflow-hidden border-l border-gray-100 top-0 right-0 transition-all duration-500 ease py-2 text-base bg-white z-10"
+      class="fixed flex flex-col h-screen overflow-hidden border-l border-gray-100 top-0 right-0 transition-all duration-500 ease py-2 text-base bg-white z-10"
       :class="{ 'translate-x-0': showRegion, 'translate-x-full': !showRegion, 'w-[95%]': isSubRegionOpen, 'w-1/2': !isSubRegionOpen }">
-      <div id="region_nav" class="mb-3 px-3">
+      <div id="region_nav" class="mb-3 px-3 shrink-0">
         <button @click="toggleRegion(false)"
           class="px-2 py-1 text-sky-500 hover:bg-slate-200 rounded active:bg-slate-300">
           <Icon name="fa6-solid:angles-right" class="text-slate-500" /></button>
       </div>
-      <div class="h-full" :class="{ 'overflow-y-auto px-10 pb-24': !editingPositions }">
-        <div :class="{ 'px-10 pb-24 h-full': editingPositions }">
+      <div class="flex-1 min-h-0" :class="{ 'overflow-y-auto px-10 pb-24': !editingPositions }">
+        <div v-if="openingPosition" role="status" aria-live="polite"
+          class="flex h-full flex-col items-center justify-center gap-3 px-10 pb-24 text-slate-500">
+          <Icon name="fa6-solid:spinner" class="animate-spin text-3xl text-sky-500" aria-hidden="true" />
+          <span class="text-base">{{ t('service_block.route_position_loading') }}</span>
+          <div class="mt-4 w-full max-w-md space-y-3" aria-hidden="true">
+            <div class="h-4 w-1/3 rounded bg-slate-200 animate-pulse" />
+            <div class="grid grid-cols-4 gap-3">
+              <div v-for="n in 4" :key="n" class="h-9 rounded bg-slate-100 animate-pulse" />
+            </div>
+            <div class="h-24 rounded bg-slate-100 animate-pulse" />
+            <div class="h-56 rounded bg-slate-100 animate-pulse" />
+          </div>
+        </div>
+        <div v-else :class="{ 'pl-10 pr-4 h-full': editingPositions }">
           <OrganismsAddRoutePosition v-if="editingPositions" :routeToken="token+''" :selectedOptions="selected_positions" @selected="loadPositions"
             :numPositions="totalPositionsCount" :isSubRegionOpen="isSubRegionOpen" :route_id="props.route?.id" @created="newPosition"
             :editingPosition="editingPosition" :insertAfterPosition="insertAfterPositionValue"

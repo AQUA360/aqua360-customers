@@ -115,6 +115,8 @@ const tokenReturnLineitem = ref('');
 const name = ref('');
 const declaredAsReturn = ref('');
 const declaredAs = ref('');
+/** When True, counterpart and related (additional) lines reuse this declare-as title. */
+const declaredAsOnCounterpart = ref(false);
 /** Normal amounts: debt/have column + normal/negative sign. */
 const declareAs = ref('debt');
 const declareSign = ref('positive');
@@ -131,6 +133,11 @@ const declareAsOptions = computed(() => [
     { token: 'debt', name: t('pricing_block.accounting_declare_debt') },
     { token: 'have', name: t('pricing_block.accounting_declare_have') },
 ]);
+/** Additional lines may skip emission with "none". */
+const additionalDeclareAsOptions = computed(() => [
+    ...declareAsOptions.value,
+    { token: 'none', name: t('pricing_block.accounting_declare_none') },
+]);
 const signOptions = computed(() => [
     { token: 'positive', name: t('pricing_block.accounting_sign_normal') },
     { token: 'negative', name: t('pricing_block.accounting_sign_negative') },
@@ -144,14 +151,20 @@ const optionalSignOptions = computed(() => [
     ...signOptions.value,
 ]);
 
-const declareAsLabel = (value) =>
-    value === 'have'
+const declareAsLabel = (value) => {
+    if (value === 'none') return t('pricing_block.accounting_declare_none');
+    return value === 'have'
         ? t('pricing_block.accounting_declare_have')
         : t('pricing_block.accounting_declare_debt');
+};
 const signLabel = (value) =>
     value === 'negative'
         ? t('pricing_block.accounting_sign_negative')
         : t('pricing_block.accounting_sign_normal');
+const additionalDeclareSummary = (declareAs, sign) => {
+    if (declareAs === 'none') return declareAsLabel('none');
+    return `${declareAsLabel(declareAs)} · ${signLabel(sign)}`;
+};
 
 const declareSettingsSummaryChips = computed(() => [
     {
@@ -391,10 +404,15 @@ const additionalLineForm = ref({
     declareSign: 'positive',
     returnDeclareAs: 'debt',
     returnSign: 'negative',
+    returnDeclareAsPayment: 'debt',
+    returnSignPayment: 'negative',
 });
 
 const normalizeDeclareAs = (value, fallback = 'debt') =>
     value === 'have' || value === 'debt' ? value : fallback;
+/** Additional-line selectors also allow "none" (skip emission). */
+const normalizeAdditionalDeclareAs = (value, fallback = 'debt') =>
+    value === 'have' || value === 'debt' || value === 'none' ? value : fallback;
 const normalizeSign = (value, fallback = 'positive') =>
     value === 'negative' || value === 'positive' ? value : fallback;
 const optionalDeclareAs = (value) =>
@@ -502,6 +520,8 @@ const resetAdditionalLineForm = () => {
         declareSign: 'positive',
         returnDeclareAs: 'debt',
         returnSign: 'negative',
+        returnDeclareAsPayment: 'debt',
+        returnSignPayment: 'negative',
     };
     additionalLineAttemptedSave.value = false;
 };
@@ -581,10 +601,14 @@ const openAdditionalLinePanel = async (line = null) => {
                 line.accounting_cost_center,
             ),
             isNegative: !!line.is_negative,
-            declareAs: normalizeDeclareAs(line.declare_as),
+            declareAs: normalizeAdditionalDeclareAs(line.declare_as),
             declareSign: normalizeSign(line.declare_sign),
-            returnDeclareAs: normalizeDeclareAs(line.return_declare_as),
+            returnDeclareAs: normalizeAdditionalDeclareAs(line.return_declare_as),
             returnSign: normalizeSign(line.return_sign, 'negative'),
+            returnDeclareAsPayment: normalizeAdditionalDeclareAs(
+                line.return_declare_as_payment,
+            ),
+            returnSignPayment: normalizeSign(line.return_sign_payment, 'negative'),
         };
     } else {
         resetAdditionalLineForm();
@@ -625,10 +649,14 @@ const saveAdditionalLine = async () => {
             declared_as: optionalText(form.declaredAs),
             declared_as_return: optionalText(form.declaredAsReturn),
             is_negative: !!form.isNegative,
-            declare_as: normalizeDeclareAs(form.declareAs),
+            declare_as: normalizeAdditionalDeclareAs(form.declareAs),
             declare_sign: normalizeSign(form.declareSign),
-            return_declare_as: normalizeDeclareAs(form.returnDeclareAs),
+            return_declare_as: normalizeAdditionalDeclareAs(form.returnDeclareAs),
             return_sign: normalizeSign(form.returnSign, 'negative'),
+            return_declare_as_payment: normalizeAdditionalDeclareAs(
+                form.returnDeclareAsPayment,
+            ),
+            return_sign_payment: normalizeSign(form.returnSignPayment, 'negative'),
             is_active: true,
         });
         closeAdditionalLinePanel();
@@ -2160,6 +2188,7 @@ const getAccountingPricingData = async () => {
         name.value = response.name || '';
         declaredAs.value = response.declared_as || '';
         declaredAsReturn.value = response.declared_as_return || '';
+        declaredAsOnCounterpart.value = response.declared_as_on_counterpart === true;
         conceptTokenRules.value = normalizeConceptTokenRules(response.concept_token_rules);
         declareAs.value = normalizeDeclareAs(response.declare_as);
         declareSign.value = normalizeSign(response.declare_sign);
@@ -2387,6 +2416,7 @@ const buildBasePayload = () => ({
     name: (name.value || '').trim(),
     declared_as: optionalText(declaredAs.value),
     declared_as_return: optionalText(declaredAsReturn.value),
+    declared_as_on_counterpart: declaredAsOnCounterpart.value === true,
     concept_token_rules: serializeConceptTokenRules(),
     declare_as: normalizeDeclareAs(declareAs.value),
     declare_sign: normalizeSign(declareSign.value),
@@ -3607,6 +3637,16 @@ onMounted(async () => {
                                 <p class="mt-1 text-[11px] leading-snug text-slate-500">
                                     {{ t('pricing_block.accounting_pricing_declared_as_hint') }}
                                 </p>
+                                <label
+                                    class="mt-2 inline-flex items-center gap-2 text-[12px] text-sky-950"
+                                    :class="existingSelection ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'">
+                                    <input v-model="declaredAsOnCounterpart" type="checkbox" class="checkbox"
+                                        :disabled="!!existingSelection" />
+                                    <span>{{ t('pricing_block.accounting_pricing_declared_as_on_counterpart') }}</span>
+                                </label>
+                                <p class="mt-1 text-[11px] leading-snug text-slate-500">
+                                    {{ t('pricing_block.accounting_pricing_declared_as_on_counterpart_hint') }}
+                                </p>
                             </div>
 
                             <div>
@@ -4604,16 +4644,15 @@ onMounted(async () => {
                                     </span>
                                     <span
                                         class="mt-1 inline-block rounded-md bg-sky-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-sky-800">
-                                        {{
-                                            (line.declare_as === 'have'
-                                                ? t('pricing_block.accounting_declare_have')
-                                                : t('pricing_block.accounting_declare_debt'))
-                                        }}
+                                        {{ additionalDeclareSummary(line.declare_as, line.declare_sign) }}
+                                        /
+                                        {{ additionalDeclareSummary(line.return_declare_as, line.return_sign) }}
                                         /
                                         {{
-                                            (line.return_declare_as === 'have'
-                                                ? t('pricing_block.accounting_declare_have')
-                                                : t('pricing_block.accounting_declare_debt'))
+                                            additionalDeclareSummary(
+                                                line.return_declare_as_payment ?? line.return_declare_as,
+                                                line.return_sign_payment ?? line.return_sign,
+                                            )
                                         }}
                                     </span>
                                 </button>
@@ -4774,7 +4813,8 @@ onMounted(async () => {
                                         class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                                         {{ t('pricing_block.accounting_pricing_value_declare_as') }}
                                     </label>
-                                    <v-select v-model="additionalLineForm.declareAs" :options="declareAsOptions"
+                                    <v-select v-model="additionalLineForm.declareAs"
+                                        :options="additionalDeclareAsOptions"
                                         :reduce="(option) => option.token" label="name" class="block w-full"
                                         :clearable="false" append-to-body />
                                 </div>
@@ -4785,14 +4825,16 @@ onMounted(async () => {
                                     </label>
                                     <v-select v-model="additionalLineForm.declareSign" :options="signOptions"
                                         :reduce="(option) => option.token" label="name" class="block w-full"
-                                        :clearable="false" append-to-body />
+                                        :clearable="false" append-to-body
+                                        :disabled="additionalLineForm.declareAs === 'none'" />
                                 </div>
                                 <div>
                                     <label
                                         class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                                         {{ t('pricing_block.accounting_pricing_return_declare_as') }}
                                     </label>
-                                    <v-select v-model="additionalLineForm.returnDeclareAs" :options="declareAsOptions"
+                                    <v-select v-model="additionalLineForm.returnDeclareAs"
+                                        :options="additionalDeclareAsOptions"
                                         :reduce="(option) => option.token" label="name" class="block w-full"
                                         :clearable="false" append-to-body />
                                 </div>
@@ -4803,7 +4845,38 @@ onMounted(async () => {
                                     </label>
                                     <v-select v-model="additionalLineForm.returnSign" :options="signOptions"
                                         :reduce="(option) => option.token" label="name" class="block w-full"
+                                        :clearable="false" append-to-body
+                                        :disabled="additionalLineForm.returnDeclareAs === 'none'" />
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <p class="text-[11px] leading-snug text-slate-500">
+                                        {{ t('pricing_block.accounting_pricing_additional_line_declare_none_hint') }}
+                                    </p>
+                                </div>
+                                <div>
+                                    <label
+                                        class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                                        {{ t('pricing_block.accounting_pricing_additional_line_payment_declare_as') }}
+                                    </label>
+                                    <v-select v-model="additionalLineForm.returnDeclareAsPayment"
+                                        :options="additionalDeclareAsOptions"
+                                        :reduce="(option) => option.token" label="name" class="block w-full"
                                         :clearable="false" append-to-body />
+                                </div>
+                                <div>
+                                    <label
+                                        class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                                        {{ t('pricing_block.accounting_pricing_additional_line_payment_sign') }}
+                                    </label>
+                                    <v-select v-model="additionalLineForm.returnSignPayment" :options="signOptions"
+                                        :reduce="(option) => option.token" label="name" class="block w-full"
+                                        :clearable="false" append-to-body
+                                        :disabled="additionalLineForm.returnDeclareAsPayment === 'none'" />
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <p class="text-[11px] leading-snug text-slate-500">
+                                        {{ t('pricing_block.accounting_pricing_additional_line_payment_declare_hint') }}
+                                    </p>
                                 </div>
                             </div>
                         </div>

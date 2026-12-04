@@ -18,7 +18,7 @@ from xhtml2pdf import pisa
 from billing.models import JoinedPayment, Payment, PaymentRemittance, PaymentStatus
 from billing.serializers.payment_serializer import PaymentListSerializer
 from billing.utils.barcode_service import generate_barcode, get_payments_company_bank
-from billing.utils.invoice_service import get_use_exploitation_token_for_payment
+from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, get_use_exploitation_token_for_payment
 from billing.utils.payment_service import check_claim_payments_for_paid_invoice, check_paid_claim_requests_for_payments, disconnect_payment_signals, generate_payment_movement, log_payment_status, reconnect_payment_signals
 from contract.models import Contract, PaymentType
 from contract.serializers.contract_serializer import ContractMinimalListSerializer
@@ -289,6 +289,7 @@ def mark_payments_as_paid(joined_payment, user, payment_origin = None):
                 payment.invoice.save()
                 payment.invoice.refresh_from_db()
                 check_claim_payments_for_paid_invoice(payment.invoice, user)
+                check_paid_invoice_cut_supply_point(payment.invoice, user)
             finally:
                 reconnect_payment_signals()
 

@@ -139,8 +139,8 @@ const handleAssignToMe = async () => {
 };
 
 // Handle operators updated from modal
-const handleOperatorsUpdated = async (assignedOperators) => {
-  await fetchOrder(); // Reload to get updated operators
+const handleOperatorsUpdated = async () => {
+  await Promise.all([fetchOrder(), fetchReports()]);
 };
 
 const handleBack = () => {

@@ -1,6 +1,6 @@
 <script setup>
 // components/organisms/ClusterDetail.vue
-import { ref, watch } from 'vue';
+import { ref, watch, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import FieldDetail from '~/components/atoms/FieldDetail.vue';
@@ -32,6 +32,14 @@ const emit = defineEmits(['show-detail', 'change']);
 
 const pending = ref(false);
 const localData = ref(props.data || null);
+
+// Persona declarada: NIF opcional, "-" només si no hi ha cap dada
+const declaredHolderLabel = computed(() => {
+  const d = localData.value || {};
+  const name = `${d.holder_name_final || ''} ${d.holder_surname_final || ''}`.trim();
+  const parts = [d.holder_token_final, name].filter(Boolean);
+  return parts.length ? parts.join(' - ') : '-';
+});
 
 const returnBail = async () => {
   //TODO: retornar bail
@@ -121,6 +129,11 @@ watch(() => props.data, () => {
           <!-- <button class="px-2 py-1 text-gray-500" @click="emit('clickChangeStatus')"><Icon name="fa6-solid:pencil" /></button> -->
         </span>
       </FieldDetail>
+    </div>
+    <!-- Persona declarada a la fiança (titular en crear-la). Les fiances anteriors no la tenen. -->
+    <div role="row" class="">
+      <FieldDetail :label='$t("billing_block.bail_declared_holder")'
+        :value="declaredHolderLabel" />
     </div>
     <div role="row" class="grid grid-cols-2 gap-3">
       <FieldDetail :label='$t("invoice")'>

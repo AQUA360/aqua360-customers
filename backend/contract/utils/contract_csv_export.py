@@ -49,8 +49,7 @@ def _supply_point_address(supply_point):
 
 def _route_and_route_position_from_supply_point(supply_point):
     """
-    Route / RoutePosition efectiva del SupplyPoint: la seva posició pròpia o,
-    si no en té, supply_point.property.route_position → route / position.
+    Route / RoutePosition del SupplyPoint.
     Retorna (route_label, route_position_label).
     """
     if not supply_point:

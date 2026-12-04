@@ -82,18 +82,33 @@ def serialize_contract_show_price_rates(contract):
 
 class ContractObservationSerializer(serializers.ModelSerializer):
     user = UserMinimalSerializer(read_only=True)
+    can_edit = serializers.SerializerMethodField()
+
     class Meta:
         model = ContractObservation
         fields = '__all__'
         read_only_fields = ['status', 'status_name', 'is_active', 'created_at', 'updated_at']
 
+    def _request_user_id(self):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        return user.pk if user is not None and user.is_authenticated else None
+
+    def get_can_edit(self, obj):
+        # Només l'autor pot reescriure el text, i mai les observacions automàtiques.
+        is_automatic = obj.user_id is None or bool(obj.status_name)
+        return not is_automatic and obj.user_id == self._request_user_id()
+
     def update(self, instance, validated_data):
         # En modificar no es pot canviar de contracte.
         validated_data.pop('contract', None)
-        # Les observacions automàtiques (sense autor o de canvi d'estat) no es poden reescriure.
-        is_automatic = instance.user_id is None or bool(instance.status_name)
-        if is_automatic and 'observation' in validated_data and validated_data['observation'] != instance.observation:
-            raise serializers.ValidationError({'observation': _('Automatic observations cannot be edited.')})
+        if 'observation' in validated_data and validated_data['observation'] != instance.observation:
+            # Les observacions automàtiques (sense autor o de canvi d'estat) no es poden reescriure.
+            if instance.user_id is None or bool(instance.status_name):
+                raise serializers.ValidationError({'observation': _('Automatic observations cannot be edited.')})
+            # Cada usuari només pot reescriure les observacions que ha escrit ell.
+            if instance.user_id != self._request_user_id():
+                raise serializers.ValidationError({'observation': _('Only the author can edit this observation.')})
         return super().update(instance, validated_data)
 
 class ContractLogSerializer(serializers.ModelSerializer):
@@ -1357,6 +1372,8 @@ class ContractWithPaymentsSerializer(serializers.ModelSerializer):
         else:
             representation['holder'] = ''
             representation['holder_token'] = None
+        # Per poder excloure de la gestió tots els contractes d'un mateix titular
+        representation['holder_id'] = instance.holder_id
         
         if instance.holder and not instance.holder.is_juridic:
             representation['vulnerability_level'] = instance.holder.vulnerability_level

@@ -14,6 +14,7 @@ import { usePermissions } from '~/middleware/permission';
 import SupplyPointRegion from '~/components/organisms/SupplyPointRegion.vue';
 import MeterRegion from '~/components/organisms/MeterRegion.vue';
 import ClusterDetail from '../molecules/ClusterDetail.vue';
+import SupplyPointRouteModal from '~/components/molecules/SupplyPointRouteModal.vue';
 import ClusterDocumentsData from '../molecules/ClusterDocumentsData.vue';
 import Pagination from '../molecules/Pagination.vue';
 
@@ -165,9 +166,10 @@ const showSubRegion = function () {
   emit('show-subregion', true);
 }
 
-const handlePositionChanged = () => {
-  //closeSubRegion();
-  //getData();
+// Posar tots els punts de la bateria a la mateixa posició de ruta
+const showAssignRouteModal = ref(false);
+const onClusterRouteAssigned = async () => {
+  await getData();
 }
 
 // subregions details
@@ -229,6 +231,7 @@ const setActiveTab = (tab) => {
         <H1Region class="mb-3">{{ $t('cluster') }}</H1Region>
         <OptionsDropdown v-if="objectPermissions.can_change" id="ConnectionRequestRegionOptions">
           <DropdownOption :name="`${t('common.modify')} ${t('cluster')}`" @click="edit"></DropdownOption>
+          <DropdownOption :name="t('service_block.route_assign_cluster')" @click="showAssignRouteModal = true"></DropdownOption>
         </OptionsDropdown>
       </div>
 
@@ -387,9 +390,12 @@ const setActiveTab = (tab) => {
         <MeterRegion v-if="showRegionDetailComponent === 'MeterRegion'" :id="regionDetailId" :isSubRegion="true" />
         <OrganismsConnectionRegion v-if="showRegionDetailComponent === 'ConnectionRegion'" :id="regionDetailId"
           :isSubRegion="true" />
-        <OrganismsRoutePositionEdit v-if="showRegionDetailComponent === 'RouteRegion'" :id="regionDetailId"
-          :position_id="position_id" :isSubRegion="true" @change="handlePositionChanged" />
+        <OrganismsRouteRegion v-if="showRegionDetailComponent === 'RouteRegion'" :id="regionDetailId"
+          :isSubRegion="true" />
       </div>
     </div>
+
+    <SupplyPointRouteModal v-if="objectPermissions?.can_change" v-model:open="showAssignRouteModal"
+      :cluster-id="props.id" @saved="onClusterRouteAssigned" />
   </div><!-- end region__content -->
 </template>

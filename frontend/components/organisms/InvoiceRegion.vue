@@ -20,6 +20,7 @@ import PriceRateRegion from './PriceRateRegion.vue';
 import SEPAManagementViewDocument from './SEPAManagementViewDocument.vue';
 import InvoiceSurchargeDetail from '../molecules/InvoiceSurchargeDetail.vue';
 import ChangeStatus from '../molecules/ChangeStatus.vue';
+import InvoiceClaimExclusionNotice from '../molecules/InvoiceClaimExclusionNotice.vue';
 import ContractTerminationRegion from './ContractTerminationRegion.vue';
 import IncidentEdit from '../molecules/IncidentEdit.vue';
 import IncidentList from '../molecules/IncidentList.vue';
@@ -78,6 +79,10 @@ const status_irrecoverable_token = ref(null);
 const status_endowment_token = ref(null);
 const status_commitment_token = ref(null);
 const status_canceled_token = ref(null);
+const status_dropped_token = ref(null);
+// Treure la factura de les gestions d'impagats obertes en anul·lar-la
+const excludeFromClaims = ref(false);
+const checkingClaims = ref(false);
 const status_payoff_token = ref(null);
 const invoice_token = ref(null)
 const origin_reading = ref(null)
@@ -149,6 +154,7 @@ const getData = async (load = true) => {
     status_commitment_token.value = await $ConfigProjectApiService.get('invoice_status_commitment_token');
     invoice_token.value = await $ConfigProjectApiService.get('invoice_type_invoice_token');
     status_canceled_token.value = await $ConfigProjectApiService.get('invoice_status_cancelled_token');
+    status_dropped_token.value = await $ConfigProjectApiService.get('invoice_status_dropped_token');
     status_payoff_token.value = await $ConfigProjectApiService.get('invoice_status_payoff_token');
     const result = await $InvoiceApiService.getDetail(invoiceId.value);
     data.value = result;
@@ -621,7 +627,7 @@ const handleRefactor = async () => {
           }}</button></p>
     </div>
     <div v-else-if="objectPermissions?.can_view" class="pr-2 relative pb-24 transition-all duration-500 ease"
-      :class="{ 'h-full overflow-y-auto': !isSubRegion, 'mr-[48vw]': SubRegion && showRegionDetailComponent != 'PersonBankSelect' }">
+      :class="{ 'h-full overflow-y-auto': !isSubRegion, 'mr-[48vw]': !isSubRegion && SubRegion && showRegionDetailComponent != 'PersonBankSelect' }">
       <!-- Modals Component -->
       <TypedConfirmationModal v-model:open="openDeleteConfirmation"
         :message="data.type.token != invoice_token ? t('confirmation_text_block.confirm_delete_budget') : t('confirmation_text_block.confirm_delete_pre_invoice')"
@@ -1043,13 +1049,16 @@ const handleRefactor = async () => {
     </div><!-- end if pending -->
 
     <Teleport to="body">
+      <Transition enter-active-class="transition-transform duration-500 ease-out"
+        leave-active-class="transition-transform duration-500 ease-in" enter-from-class="translate-x-full"
+        enter-to-class="translate-x-0" leave-from-class="translate-x-0" leave-to-class="translate-x-full">
       <div v-if="SubRegion == true && showRegionDetailComponent != 'PersonBankSelect'" role="region" id="subregion"
-        class="h-full border-l border-gray-100 transition-all duration-500 ease text-base bg-white flex flex-col overflow-hidden shadow-2xl fixed top-0 right-0 w-[48vw]"
+        class="h-full border-l border-gray-100 text-base bg-white flex flex-col overflow-hidden shadow-2xl fixed top-0 right-0 w-[48vw]"
         :class="{
-          'z-40': pinnedContractCoversPage,
-          'z-50': !pinnedContractCoversPage,
-          'translate-x-0': SubRegion,
-          'translate-x-full': !SubRegion,
+          'z-[60]': isSubRegion && !pinnedContractCoversPage,
+          'z-[44]': isSubRegion && pinnedContractCoversPage,
+          'z-40': !isSubRegion && pinnedContractCoversPage,
+          'z-50': !isSubRegion && !pinnedContractCoversPage,
         }">
         <div id="region_nav" class="mb-3 px-3">
           <button @click="closeSubRegion()" class="px-2 py-1 text-sky-500 hover:bg-slate-200 active:bg-slate-300">
@@ -1082,7 +1091,14 @@ const handleRefactor = async () => {
             :isSubRegion="true" />
           <ChangeStatus v-if="showRegionDetailComponent === 'ChangeStatus'" entity="invoice" parent_entity="invoice"
             :id="invoiceId" :status="data.status?.id" module="billing" :reasonToken="status_irrecoverable_token"
-            @changed="updateSubRegion" :forceToken="forceToken" />
+            @changed="updateSubRegion" :forceToken="forceToken"
+            :extraPayload="{ exclude_from_claims: excludeFromClaims }" :blockSave="checkingClaims">
+            <template #extra="{ statusToken }">
+              <InvoiceClaimExclusionNotice
+                v-if="[status_canceled_token, status_dropped_token].filter(Boolean).map(String).includes(String(statusToken))"
+                :invoiceId="invoiceId" v-model="excludeFromClaims" @busy="checkingClaims = $event" />
+            </template>
+          </ChangeStatus>
           <IncidentEdit v-if="showRegionDetailComponent == 'IncidentEdit'" :invoice_id="regionDetailId"
             @change="updateSubRegion()" />
           <IncidentRegion v-if="showRegionDetailComponent === 'IncidentRegion'" :id="parseInt(regionDetailId)"
@@ -1097,6 +1113,7 @@ const handleRefactor = async () => {
             :title="`${t('common.history_changes')} ${data?.serie_final || ''}`" />
         </div>
       </div>
+      </Transition>
     </Teleport>
   </div><!-- end region__content -->
 

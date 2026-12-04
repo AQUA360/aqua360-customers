@@ -314,6 +314,16 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  // Pas 3: normalitza la data de les lectures del lot (apply=false només previsualitza).
+  const normalizeDates = async (id, data) => {
+    const apiUrl = apiHost + '/billing/reading-batch-summary/' + id + '/normalize-dates/';
+    const response = await $apiManager.fetch(apiUrl, 'POST', data, { 'Content-Type': 'application/json' });
+    if (!response) {
+      throw new Error('Error no trobat');
+    }
+    return response;
+  }
+
   const revert = async (id) => {
     const apiUrl = apiHost + entity + id + '/revert/';
     // suppressToast: the caller handles 404/409/500 messages explicitly
@@ -349,6 +359,12 @@ export default defineNuxtPlugin(nuxtApp => {
       throw error;
     }
   }
+
+  // Posicions de les rutes del lot amb coordenades i estat de lectura (mapa de progrés)
+  const getPositionsProgress = async (id) => {
+    const apiUrl = `${apiHost}${entity}${id}/positions-progress/`;
+    return await $apiManager.fetch(apiUrl, 'GET');
+  };
 
   const exportSupplyPointsCsv = async (batchId) => {
     const apiUrl = `${apiHost}/billing/reading/by-batch/supply-points/csv-export/?batch=${batchId}`;
@@ -398,11 +414,13 @@ export default defineNuxtPlugin(nuxtApp => {
     createMissingBatch,
     getNoRouteSupplyPoints,
     estimateReadings,
+    normalizeDates,
     revert,
     returnToPending,
     getPermissions,
     exportCsv,
     exportSupplyPointsCsv,
+    getPositionsProgress,
     downloadBatch,
     updateForceManual,
     exportData

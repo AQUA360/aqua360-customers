@@ -2,6 +2,11 @@ import datetime
 
 
 def generate_token(model_class, field='-id', *args, offset=1, **kwargs):
+    """Identificador de negoci (data + número correlatiu), previsible a propòsit.
+
+    NO és un secret: cap endpoint pot fer servir aquest token com a única credencial
+    d'accés. Per a un enllaç o una sessió d'accés cal un valor aleatori (`secrets`/uuid4).
+    """
     token = ''
     now = datetime.datetime.now()
     #token += now.strftime("%y%m%d%H%M%S")
@@ -13,7 +18,6 @@ def generate_token(model_class, field='-id', *args, offset=1, **kwargs):
     
     if 'token' in field:
         next_id = (int(last_instance.token) if last_instance else 0) + offset
-        print(next_id)
     else:
         next_id = (last_instance.id if last_instance else 0) + offset
 
@@ -35,6 +39,9 @@ def check_token_exists(token, model, repeat=0):
 # no la defineix, el token d'una sol·licitud no es regenera mai automàticament.
 contract_request_token_matches = None
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar les funcions per client: si existeix name_utils_personalized,
 # s'usen les seves generate_token i/o check_token_exists en lloc de les d'aquest mòdul.
 try:

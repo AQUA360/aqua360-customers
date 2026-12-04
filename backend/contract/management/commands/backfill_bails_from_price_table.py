@@ -130,6 +130,10 @@ class Command(BaseCommand):
 
             original_contract = min(family_contracts, key=_contract_original_date)
             original_date = _contract_original_date(original_contract)
+            # Declarant: titular del contracte original (el més antic de la família), que és
+            # qui el va registrar i va pagar la fiança. Les subrogacions/canvis de nom no
+            # han de canviar qui va declarar la fiança.
+            declared_holder = original_contract.holder or current_contract.holder
             amount = _price_for_date(original_date)
 
             if amount == 0:
@@ -147,14 +151,15 @@ class Command(BaseCommand):
                     f"original={original_date} (contract id={original_contract.id}), "
                     f"import={amount}, created_at fiança={original_date}, "
                     f"fiança vinculada a contract id={current_contract.id} "
-                    f"(token={current_contract.token}, holder={current_contract.holder_id})"
+                    f"(token={current_contract.token}, holder={current_contract.holder_id}), "
+                    f"declarant holder id={declared_holder.id if declared_holder else None}"
                 )
                 continue
 
             original_created_at = timezone.make_aware(datetime.combine(original_date, time.min))
 
             with transaction.atomic():
-                bail = Bail.objects.create(
+                bail = Bail(
                     token=generate_token(Bail),
                     contract=current_contract,
                     product=None,
@@ -169,6 +174,8 @@ class Command(BaseCommand):
                     is_active=True,
                     is_billing=False,
                 )
+                bail.set_declared_holder(declared_holder)
+                bail.save()
                 # created_at és auto_now_add: cal forçar-lo explícitament després del create().
                 Bail.objects.filter(pk=bail.pk).update(created_at=original_created_at)
                 current_contract.bails.add(bail)

@@ -247,7 +247,7 @@ const handleSubRegionEvent = (event) => {
           @sort="handleSort" />
         <TableHeader :label="$t('common.status')" sortKey="status_name" :currentSortBy="sortBy" :sortDesc="sortDesc"
           @sort="handleSort" />
-        <TableHeader :label="$t('route')" sortKey="property_route_position_token" :currentSortBy="sortBy"
+        <TableHeader :label="$t('route')" sortKey="route_position_token" :currentSortBy="sortBy"
           :sortDesc="sortDesc" @sort="handleSort" />
         <TableHeader :label="$t('meter')" sortKey="meter_code" :currentSortBy="sortBy" :sortDesc="sortDesc"
           @sort="handleSort" />
@@ -291,7 +291,7 @@ const handleSubRegionEvent = (event) => {
             </AtomsColorBadge>
           </span>
 
-          <span :class="{'selected':selectedSupplyPoints.includes(item.id)}" class="p-1 text-nowrap transition-all duration-200">{{ item.property_route_position_token }}</span>
+          <span :class="{'selected':selectedSupplyPoints.includes(item.id)}" class="p-1 text-nowrap transition-all duration-200">{{ item.route_position_token }}</span>
           <span :class="{'selected':selectedSupplyPoints.includes(item.id)}" class="p-1 text-nowrap transition-all duration-200">{{ item.meter_code }}</span>
           <span :class="{'selected':selectedSupplyPoints.includes(item.id)}" class="p-1 text-nowrap transition-all duration-200">{{ item.cluster_nozzle_token }}</span>
           <span :class="{'selected':selectedSupplyPoints.includes(item.id)}" class="p-1 text-nowrap transition-all duration-200">{{ item.connection_name || item.connection_token }}</span>

@@ -1,5 +1,11 @@
 import re
-from service.models import Property, RoutePosition, Route
+from coredata.models import Street
+from service.models import RoutePosition, SupplyPoint
+
+
+# True si una instal·lació substitueix el ganxo (bloc del final del mòdul). Per
+# defecte no fa res i els desplaçaments en bloc se'l poden saltar.
+SYNC_PROPERTY_TOKENS_PERSONALIZED = False
 
 
 def sync_property_tokens_with_route_position(route_position):
@@ -37,65 +43,90 @@ def clean_street_name_for_search(street_name):
     clean_name = re.sub(preposition_pattern, '', clean_name, flags=re.IGNORECASE)
     return clean_name.strip()
 
-def auto_assign_route_to_property(property_obj):
-    """
-    Tries to find the best route for a property by looking at other properties on the same street.
-    """
-    if property_obj.route_position:
-        return property_obj.route_position
-
-    street = property_obj.address_street
-    city = property_obj.address_city
-    
-    if not street or not city:
+def _find_nearby_route_position(street_id, city_id):
+    """Una posició d'una ruta al mateix carrer i població (o, si no n'hi ha,
+    a un carrer amb un nom semblant)."""
+    if not street_id or not city_id:
         return None
-
-    # Try to find a RoutePosition in the same street and city
-    # We use a similar logic to the watchdog script
-    clean_name = clean_street_name_for_search(street.name)
-    
-    # First, try exact street match
     nearby_rp = RoutePosition.objects.filter(
-        address_street=street,
-        address_city=city,
+        address_street_id=street_id,
+        address_city_id=city_id,
+        route__isnull=False
+    ).select_related('route').first()
+    if nearby_rp:
+        return nearby_rp
+    street = Street.objects.filter(id=street_id).first()
+    clean_name = clean_street_name_for_search(street.name) if street else None
+    if not clean_name:
+        return None
+    return RoutePosition.objects.filter(
+        address_street__name__icontains=clean_name,
+        address_city_id=city_id,
         route__isnull=False
     ).select_related('route').first()
 
-    # If no exact match, try fuzzy name match
-    if not nearby_rp and clean_name:
-        nearby_rp = RoutePosition.objects.filter(
-            address_street__name__icontains=clean_name,
-            address_city=city,
-            route__isnull=False
-        ).select_related('route').first()
 
-    if nearby_rp:
-        route = nearby_rp.route
-        # Create a new RoutePosition for this property
-        new_rp = RoutePosition.objects.create(
-            position=0,
-            route=route,
-            token=f"{route.token}/{property_obj.token or property_obj.id}",
-            address_street=property_obj.address_street,
-            address_street_number=property_obj.address_street_number,
-            address_city=property_obj.address_city,
-            address_postal_code=property_obj.address_postal_code,
-            latitude=property_obj.latitude,
-            longitude=property_obj.longitude
-        )
-        property_obj.route_position = new_rp
-        property_obj.save()
-        sync_property_tokens_with_route_position(new_rp)
-        return new_rp
-
-    return None
+def auto_assign_route_to_supply_points(supply_points, address_values, label):
+    """Els punts sense posició de ruta van a una posició nova d'una ruta que
+    ja passa pel mateix carrer (la mateixa parada per a tots). Retorna la
+    posició creada o None."""
+    pending_ids = [sp.id for sp in supply_points if not sp.route_position_id]
+    if not pending_ids:
+        return None
+    nearby_rp = _find_nearby_route_position(
+        address_values.get('address_street_id'), address_values.get('address_city_id'))
+    if not nearby_rp:
+        return None
+    route = nearby_rp.route
+    new_rp = RoutePosition.objects.create(
+        position=0,
+        route=route,
+        token=f"{route.token}/{label}",
+        **address_values,
+    )
+    SupplyPoint.objects.filter(id__in=pending_ids, route_position__isnull=True).update(route_position=new_rp)
+    sync_property_tokens_with_route_position(new_rp)
+    return new_rp
 
 
+def auto_assign_route_to_property(property_obj):
+    """Els punts de la finca sense ruta van a una ruta que ja passa pel seu
+    carrer. La finca no es modifica."""
+    supply_points = list(property_obj.supply_points.filter(route_position__isnull=True))
+    address_values = {
+        'address_street_id': property_obj.address_street_id,
+        'address_street_number_id': property_obj.address_street_number_id,
+        'address_city_id': property_obj.address_city_id,
+        'address_postal_code_id': property_obj.address_postal_code_id,
+        'latitude': property_obj.latitude,
+        'longitude': property_obj.longitude,
+    }
+    return auto_assign_route_to_supply_points(
+        supply_points, address_values, property_obj.token or property_obj.id)
+
+
+def auto_assign_route_to_supply_point(supply_point):
+    """Si el punt no té ruta, el posa a una ruta que ja passa pel seu carrer."""
+    if supply_point.route_position_id:
+        return supply_point.route_position
+    from service.utils.route_bulk_service import supply_point_address_values
+    new_rp = auto_assign_route_to_supply_points(
+        [supply_point], supply_point_address_values(supply_point), supply_point.token or supply_point.id)
+    if new_rp is not None:
+        # El punt s'ha desat amb update(): la instància també ha de tenir la posició
+        supply_point.route_position = new_rp
+    return new_rp
+
+
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix property_route_service_personalized,
 # s'usa la seva sync_property_tokens_with_route_position en lloc de la d'aquest mòdul.
 try:
     from service.utils import property_route_service_personalized
     if hasattr(property_route_service_personalized, 'sync_property_tokens_with_route_position'):
         sync_property_tokens_with_route_position = property_route_service_personalized.sync_property_tokens_with_route_position
+        SYNC_PROPERTY_TOKENS_PERSONALIZED = True
 except ImportError:
     pass

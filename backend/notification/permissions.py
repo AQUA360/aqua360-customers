@@ -1,6 +1,19 @@
 from rest_framework import permissions
 from rest_framework import exceptions
 
+from auth.permissions import DjangoModelViewPermissions
+
+
+class IncidentModelPermission(DjangoModelViewPermissions):
+    """Incidències: veure demana `view_incident` o una fitxa que les llista (contracte, persona,
+    factura, fiança, ordre, comunicació); escriure, el permís del model."""
+
+    read_fallback_perms = (
+        'contract.view_contract', 'coredata.view_person', 'billing.view_invoice',
+        'billing.view_commitmentdeposit', 'order.view_order', 'communication.view_communication',
+    )
+
+
 class IncidentPermission(permissions.BasePermission):
     
     def has_permission(self, request, view):

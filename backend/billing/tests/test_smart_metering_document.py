@@ -219,8 +219,9 @@ class TestSmartMeteringDocument(TestCase):
             has_remote_reading=True, remote_reading_type='SMART_METERING',
         )
         position = RoutePosition.objects.create(route=route)
-        prop = Property.objects.create(route_position=position)
-        sp = SupplyPoint.objects.create(token=f'SP-{code}', meter=meter, status=self.sp_status, property=prop)
+        prop = Property.objects.create()
+        sp = SupplyPoint.objects.create(token=f'SP-{code}', meter=meter, status=self.sp_status, property=prop,
+                                        route_position=position)
         contract = Contract.objects.create(
             company=self.company, token=f'C-{code}', status=self.contract_status,
             is_active=True, supply_point_default=sp,
@@ -384,8 +385,8 @@ class TestSmartMeteringDocument(TestCase):
             reading_date=READING_DATE, reading_value=130, calculated_value=0,
         )
         # The supply point moves to another route after the load.
-        sp_b.property.route_position.route = route_c
-        sp_b.property.route_position.save()
+        sp_b.route_position.route = route_c
+        sp_b.route_position.save()
 
         load_c = self._post_import(scope={'route_ids': [route_c.id]})
 

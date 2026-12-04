@@ -1,68 +1,132 @@
+from django.utils import timezone
 from rest_framework import serializers
 from django_filters import rest_framework as filters
 from coredata.serializers import CitySerializer, PostalCodeSerializer, StreetNumberSerializer, StreetSerializer
-from service.utils.route_positions_service import route_count_total_readings, route_position_change, regenerate_route_position_token
+from django.db import transaction
+from service.utils.route_positions_service import route_count_total_readings, make_room_for_position, regenerate_route_position_token, refresh_shifted_positions
 from service.utils.property_route_service import sync_property_tokens_with_route_position
-from ..models import ( Property, RouteZone, RoutePosition, Route, SupplyPoint )
+from service.utils.route_bulk_service import address_values_from, move_supply_points, resolve_supply_points
+from service.utils.position_address_service import address_input_serializer_fields, apply_address_input, pop_address_input
+from ..models import ( RouteZone, RoutePosition, Route, SupplyPoint )
 from django.db.models import Count, Q, Sum
-from service.utils.route_scope import position_supply_points_q, route_supply_points_q
+from service.utils.route_scope import route_supply_points_q
 
 
-def _serialize_properties(route_position):
-    """Retorna una llista lleugera de propietats amb adreça i supply points.
-
-    Inclou les finques de la posició i les dels punts que hi tenen la posició
-    pròpia, però només amb els punts que pertanyen efectivament a la posició.
-    """
-    result = []
-    position_supply_points = (
-        SupplyPoint.objects.filter(position_supply_points_q(route_position))
-        .order_by('id')
-        .values('id', 'token', 'name', 'property_id', 'route_position_id')
+def _serialize_supply_points(route_position):
+    """Punts de subministrament de la posició, amb la seva finca i bateria."""
+    supply_points = (
+        SupplyPoint.objects.filter(route_position=route_position)
+        .select_related('address', 'property', 'meter', 'cluster_nozzle__cluster', 'status', 'placement')
+        .order_by('property__token', 'token', 'id')
     )
-    supply_points_by_property = {}
-    for sp in position_supply_points:
-        supply_points_by_property.setdefault(sp['property_id'], []).append(sp)
-    properties = Property.objects.filter(
-        Q(route_position=route_position) | Q(id__in=[pid for pid in supply_points_by_property if pid])
-    ).select_related('address_street', 'address_street_number', 'address_city', 'address_postal_code').order_by('id')
-    for prop in properties:
-        supply_points = [
-            {
-                'id': sp['id'],
-                'token': sp['token'],
-                'name': sp['name'],
-                'own_route_position': sp['route_position_id'] is not None,
-            }
-            for sp in supply_points_by_property.get(prop.id, [])
-        ]
-        result.append({
-            'id': prop.id,
-            'token': prop.token,
-            'name': prop.name,
-            'address_street': StreetSerializer(prop.address_street).data if prop.address_street else None,
-            'address_street_number': StreetNumberSerializer(prop.address_street_number).data if prop.address_street_number else None,
-            'address_city': CitySerializer(prop.address_city).data if prop.address_city else None,
-            'address_postal_code': PostalCodeSerializer(prop.address_postal_code).data if prop.address_postal_code else None,
-            'supply_points': supply_points,
-        })
-    return result
+    return [
+        {
+            'id': sp.id,
+            'token': sp.token,
+            'name': sp.name,
+            'is_active': sp.is_active,
+            'status': sp.status.name if sp.status_id else None,
+            'address': str(sp.address) if sp.address_id else None,
+            'meter_code': sp.meter.code if sp.meter_id else None,
+            'placement': sp.placement.name if sp.placement_id else None,
+            'property': {'id': sp.property.id, 'token': sp.property.token, 'name': sp.property.name}
+            if sp.property_id else None,
+            'cluster': {'id': sp.cluster_nozzle.cluster.id, 'token': sp.cluster_nozzle.cluster.token,
+                        'nozzle_position': sp.cluster_nozzle.position}
+            if sp.cluster_nozzle_id and sp.cluster_nozzle.cluster_id else None,
+        }
+        for sp in supply_points
+    ]
 
 
-def _assign_own_supply_points(route_position, property_ids, supply_points_ids, unassign_missing=False):
-    """Els punts seleccionats que no pertanyen a cap de les finques de la
-    posició hi queden assignats amb ruta pròpia. Amb `unassign_missing`, els
-    punts amb ruta pròpia en aquesta posició que ja no hi són seleccionats
-    tornen a seguir la ruta de la seva finca."""
-    supply_points_ids = supply_points_ids or []
-    property_ids = set(property_ids or [])
-    if unassign_missing:
-        route_position.supply_points.exclude(id__in=supply_points_ids).update(route_position=None)
-    if not supply_points_ids:
+def _serialize_properties(supply_points):
+    """Finques dels punts de la posició (només informatiu: la posició és dels
+    punts, no de la finca)."""
+    properties = {}
+    for sp in supply_points:
+        prop = sp['property']
+        if prop and prop['id'] not in properties:
+            properties[prop['id']] = {**prop, 'supply_points': []}
+        if prop:
+            properties[prop['id']]['supply_points'].append({'id': sp['id'], 'token': sp['token'], 'name': sp['name']})
+    return list(properties.values())
+
+
+def _apply_supply_points(route_position, supply_points_ids=None, property_ids=None, cluster_ids=None,
+                         replace=False):
+    """Posa a la posició els punts indicats i els de les finques i bateries
+    indicades. Amb `replace`, els punts de la posició que no hi són es treuen
+    de ruta."""
+    if replace and supply_points_ids is not None:
+        keep = set(resolve_supply_points(supply_points_ids, property_ids, cluster_ids).values_list('id', flat=True))
+        route_position.supply_points.exclude(id__in=keep).update(route_position=None)
+    if supply_points_ids or property_ids or cluster_ids:
+        move_supply_points(resolve_supply_points(supply_points_ids, property_ids, cluster_ids), route_position)
+    _fill_address_from_supply_points(route_position)
+
+
+def _fill_address_from_supply_points(route_position):
+    """Una posició sense adreça agafa la del primer dels seus punts (i les
+    coordenades, si tampoc no en té)."""
+    if route_position.address_street_id and route_position.latitude is not None:
         return
-    selected = SupplyPoint.objects.filter(id__in=supply_points_ids)
-    selected.filter(property_id__in=property_ids).update(route_position=None)
-    selected.exclude(property_id__in=property_ids).update(route_position=route_position)
+    first = route_position.supply_points.select_related('address', 'property', 'meter').order_by('id').first()
+    if first is None:
+        return
+    values = address_values_from(first)
+    update_fields = []
+    if not route_position.address_street_id and values.get('address_street_id'):
+        for field in ('address_street_id', 'address_street_number_id', 'address_postal_code_id', 'address_city_id'):
+            setattr(route_position, field, values.get(field))
+            update_fields.append(field)
+    if route_position.latitude is None and values.get('latitude') is not None:
+        route_position.latitude = values['latitude']
+        route_position.longitude = values.get('longitude')
+        update_fields += ['latitude', 'longitude']
+    if update_fields:
+        route_position.save(update_fields=update_fields)
+
+
+def _apply_route_positions(route, positions_data):
+    """Posa les posicions {id, position} a la ruta amb el seu número, en bloc.
+    Se salten les que ja hi són amb aquest número (p. ex. les que el servidor
+    ja ha desplaçat en inserir-ne una): en una ruta llarga, el desat no torna
+    a escriure-les una a una."""
+    wanted = {int(item['id']): item['position'] for item in positions_data}
+    current = {
+        rp_id: (route_id, position)
+        for rp_id, route_id, position in RoutePosition.objects.filter(id__in=wanted)
+        .values_list('id', 'route_id', 'position')
+    }
+    now = timezone.now()
+    changed = [
+        RoutePosition(id=rp_id, route_id=route.id, position=position, updated_at=now)
+        for rp_id, position in wanted.items()
+        if rp_id in current and current[rp_id] != (route.id, position)
+    ]
+    if changed:
+        RoutePosition.objects.bulk_update(changed, ['route', 'position', 'updated_at'], batch_size=500)
+        # Ident. ({token_ruta}_{posicio}) d'acord amb el número i la ruta nous
+        refresh_shifted_positions(route.id, [rp.id for rp in changed])
+
+
+def position_address(route_position):
+    """Adreça llegible de la posició: carrer i número, i municipi."""
+    street = ' '.join(filter(None, [
+        getattr(route_position.address_street, 'name', None),
+        str(route_position.address_street_number) if route_position.address_street_number_id else None,
+    ]))
+    city = getattr(route_position.address_city, 'name', None)
+    return ', '.join(filter(None, [street, city])) or None
+
+
+class _SupplyPointsRepresentationMixin:
+    def add_supply_points(self, representation, instance):
+        representation['address'] = position_address(instance)
+        supply_points = _serialize_supply_points(instance)
+        representation['supply_points'] = supply_points
+        representation['properties'] = _serialize_properties(supply_points)
+        return representation
 
 
 class RouteZoneSerializer(serializers.ModelSerializer):
@@ -70,30 +134,19 @@ class RouteZoneSerializer(serializers.ModelSerializer):
         model = RouteZone
         fields = '__all__'
 
-class RoutePositionListSerializer(serializers.ModelSerializer):
-    # read
-    properties = serializers.SerializerMethodField()
-    
-    # write
-    property_ids = serializers.ListField(
-        child=serializers.IntegerField(),
-        write_only=True,
+class RoutePositionListSerializer(_SupplyPointsRepresentationMixin, serializers.ModelSerializer):
+    route_id = serializers.IntegerField(write_only=True,
         required=False,
-        allow_null=True)
-    route_id = serializers.IntegerField(write_only=True, 
-        required=False, 
         allow_null=True)
 
     class Meta:
         model = RoutePosition
         fields = '__all__'
 
-    def get_properties(self, obj):
-        return _serialize_properties(obj)
-    
     def to_representation(self, instance):
         representation = super().to_representation(instance)
         representation['name'] = instance.name
+        self.add_supply_points(representation, instance)
 
         route = instance.route
 
@@ -112,11 +165,9 @@ class RoutePositionListSerializer(serializers.ModelSerializer):
         
         return representation
 
-class RoutePositionSerializer(serializers.ModelSerializer):
-    # read
-    properties = serializers.SerializerMethodField()
-    
-    # write
+class RoutePositionSerializer(_SupplyPointsRepresentationMixin, serializers.ModelSerializer):
+    # write: els punts de la posició. Les finques i bateries hi afegeixen tots
+    # els seus punts.
     property_ids = serializers.ListField(
         child=serializers.IntegerField(),
         write_only=True,
@@ -132,40 +183,53 @@ class RoutePositionSerializer(serializers.ModelSerializer):
         required=False, 
         allow_null=True
     )
+    cluster_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        write_only=True,
+        required=False,
+        allow_null=True
+    )
     position_num = serializers.IntegerField(write_only=True, 
         required=False, 
         allow_null=True)
-    
+
     class Meta:
         model = RoutePosition
         fields = '__all__'
 
-    def get_properties(self, obj):
-        return _serialize_properties(obj)
+    def get_fields(self):
+        # Adreça de la posició (mateix format que la de la finca)
+        fields = super().get_fields()
+        fields.update(address_input_serializer_fields())
+        return fields
 
     def create(self, validated_data):
         supply_points_ids = validated_data.pop('supply_points_ids', None)
         property_ids = validated_data.pop('property_ids', None)
+        cluster_ids = validated_data.pop('cluster_ids', None)
+        validated_data.pop('position_num', None)
         route_id = validated_data.pop('route_id', None)
+        address = pop_address_input(validated_data)
 
-        route_position = RoutePosition.objects.create(**validated_data)
+        route_position = RoutePosition(**validated_data)
+        if address is not None:
+            apply_address_input(route_position, address)
 
-        if route_id and route_id != 0:
-            route = Route.objects.get(id=route_id)
-            if route:
-                route.positions.add(route_position)
-                route.save()
+        with transaction.atomic():
+            # Número ja ocupat: aquesta s'hi insereix i les següents corren un número
+            if route_id and route_position.position is not None:
+                make_room_for_position(route_id, route_position.position)
+            route_position.save()
 
-        if property_ids:
-            for property_id in property_ids:
-                prop = Property.objects.filter(id=property_id).first()
-                if prop:
-                    prop.route_position = route_position
-                    prop.save()
+            if route_id and route_id != 0:
+                route = Route.objects.get(id=route_id)
+                if route:
+                    route.positions.add(route_position)
+                    route.save()
 
-        _assign_own_supply_points(route_position, property_ids or [], supply_points_ids)
+        _apply_supply_points(route_position, supply_points_ids, property_ids, cluster_ids)
 
-        if property_ids or supply_points_ids:
+        if property_ids or supply_points_ids or cluster_ids:
             sync_property_tokens_with_route_position(route_position)
 
         return route_position
@@ -173,13 +237,15 @@ class RoutePositionSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         supply_points_ids = validated_data.pop('supply_points_ids', None)
         property_ids = validated_data.pop('property_ids', None)
-        
+        cluster_ids = validated_data.pop('cluster_ids', None)
+
         # Acceptem tant 'position' (enviat pel front normalment) com 'position_num' per trigger de canvi
         new_position = validated_data.pop('position_num', None)
         if new_position is None:
             new_position = validated_data.get('position', None)
         
         route_id = validated_data.pop('route_id', None)
+        address = pop_address_input(validated_data)
         
         # Eliminem 'id' de validated_data si hi és, ja que és un camp del model en Meta.fields
         validated_data.pop('id', None)
@@ -190,6 +256,8 @@ class RoutePositionSerializer(serializers.ModelSerializer):
         # Actualitzem camps directes
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+        if address is not None:
+            apply_address_input(instance, address)
 
         if route_id:
             route = Route.objects.filter(id=route_id).first()
@@ -199,33 +267,22 @@ class RoutePositionSerializer(serializers.ModelSerializer):
         # Si la posició ha canviat o se'ns demana explícitament (new_position)
         # Executem la lògica de reordenació si tenim ruta
         position_changed = new_position is not None and (new_position != old_position or route_id != old_route_id)
-        if position_changed:
-            instance.position = new_position
-            if instance.route:
-                route_position_change(instance.route.id, new_position, exclude_id=instance.id)
+        with transaction.atomic():
+            if position_changed:
+                instance.position = new_position
+                if instance.route:
+                    # Número ja ocupat: aquesta s'hi insereix i les següents corren un número
+                    make_room_for_position(instance.route.id, new_position, exclude_id=instance.id)
 
-        instance.save()
+            instance.save()
 
         if position_changed:
             regenerate_route_position_token(instance)
 
-        if property_ids is not None:
-            # 1. Desvinculem aquelles que ja no estan a la llista per aquesta RoutePosition
-            instance.properties.exclude(id__in=property_ids).update(route_position=None)
-            
-            # 2. Vinculem les que sí que hi són
-            for property_id in property_ids:
-                prop = Property.objects.filter(id=property_id).first()
-                if prop:
-                    prop.route_position = instance
-                    prop.save()
-
-        # 3. Punts seleccionats d'altres finques: van a aquesta posició com a
-        # ruta pròpia. Desmarcar un punt el treu de la ruta, no de la finca.
-        if supply_points_ids is not None:
-            property_ids_for_sp = property_ids if property_ids is not None else list(
-                instance.properties.values_list('id', flat=True))
-            _assign_own_supply_points(instance, property_ids_for_sp, supply_points_ids, unassign_missing=True)
+        # Amb supply_points_ids, la posició queda exactament amb aquests punts
+        # (més els de les finques i bateries indicades): els que es desmarquen
+        # es treuen de ruta. Sense, només s'hi afegeixen finques o bateries.
+        _apply_supply_points(instance, supply_points_ids, property_ids, cluster_ids, replace=True)
 
         sync_property_tokens_with_route_position(instance)
 
@@ -254,7 +311,8 @@ class RoutePositionSerializer(serializers.ModelSerializer):
         representation['address_street_number'] = StreetNumberSerializer(instance.address_street_number).data if instance.address_street_number else None
         representation['address_city'] = CitySerializer(instance.address_city).data if instance.address_city else None
         representation['address_postal_code'] = PostalCodeSerializer(instance.address_postal_code).data if instance.address_postal_code else None
-        
+        self.add_supply_points(representation, instance)
+
         return representation
     
 class RoutePositionAppSerializer(serializers.ModelSerializer):
@@ -294,12 +352,7 @@ class RouteSerializer(serializers.ModelSerializer):
             route.route_zone = zone
 
         if position_ids_to_add:
-            for position_data in position_ids_to_add:
-                position = RoutePosition.objects.get(id=position_data['id'])
-                if position:
-                    position.position = position_data['position']
-                    position.save()
-                    route.positions.add(position)
+            _apply_route_positions(route, position_ids_to_add)
                     
         if position_ids_to_remove:
             for position_id in position_ids_to_remove:
@@ -318,25 +371,22 @@ class RouteSerializer(serializers.ModelSerializer):
             zone = RouteZone.objects.get(id=route_zone_id)
             instance.route_zone = zone
 
+        # Primer la ruta: refresh_shifted_positions agafa el token de la ruta
+        # desat, i ha de ser el nou si també canvia
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+
+        instance.save()
+
         if position_ids_to_add:
-            # Ordre descendent per evitar col·lisions de unique_together(route, position):
-            # primer desplacem les posicions altes (que no xoquen amb ningú) i
-            # després assignem les baixes (que ja estan lliures).
-            for position_data in sorted(position_ids_to_add, key=lambda x: x['position'], reverse=True):
-                RoutePosition.objects.filter(id=position_data['id']).update(position=position_data['position'])
-                rp = RoutePosition.objects.get(id=position_data['id'])
-                instance.positions.add(rp)
-                    
+            _apply_route_positions(instance, position_ids_to_add)
+
         if position_ids_to_remove:
             for position_id in position_ids_to_remove:
                 position = RoutePosition.objects.get(id=position_id)
                 if position:
                     instance.positions.remove(position)
 
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-
-        instance.save()
         return instance
     
     def to_representation(self, instance):

@@ -5,6 +5,7 @@ from coredata.models import Address, City, Province, Street, StreetNumber, Stree
 from coredata.utils.address_utils import address_extra_filter, normalize_address_extra, resolve_street_number
 from coredata.utils.name_utils import generate_token
 from service.serializers.supply_point_serializer import SupplyPointSaveNozzleSerializer, SupplyPointSerializer
+from service.utils.route_bulk_service import join_shared_route_position
 from ..models import ( ClusterNozzle, Cluster, SupplyPoint, SupplyPointPlacement, SupplyPointStatus )
 from .value_objects_serializer import ClusterNozzleStatusSerializer, ClusterNozzleTypeSerializer
 
@@ -128,7 +129,8 @@ class ClusterNozzleSaveSerializer(serializers.ModelSerializer):
             supply_point.token = generate_token(SupplyPoint) if not supply_point.token else supply_point.token
             supply_point.property = cluster_nozzle.cluster.property
             supply_point.save()
-        
+            join_shared_route_position(supply_point)
+
         return cluster_nozzle
     
 
@@ -178,6 +180,7 @@ class ClusterNozzleSaveSerializer(serializers.ModelSerializer):
                 )
                 new_supply_point.token = str(new_supply_point.id).zfill(6)
                 new_supply_point.save()
+                join_shared_route_position(new_supply_point)
         return instance
     
     def _create_address_from_data(self, address_data):

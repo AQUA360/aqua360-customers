@@ -631,8 +631,11 @@ def create_bails(contract, piggy_bank):
                 "is_active":True,
                 "is_billing":True
             }
-            
-            bail = Bail.objects.create(**data)
+
+            bail = Bail(**data)
+            # Persona declarada: el titular del contracte en el moment de crear la fiança
+            bail.set_declared_holder(contract.holder)
+            bail.save()
             contract.bails.add(bail)
             
             """ piggy_bank_movement = PiggyBankMovement.objects.create(

@@ -43,8 +43,8 @@ class TestSyncReadingsSharedMeter(TestCase):
 
         cls.biller = Biller.objects.create(token='biller-shared', name='Biller', period_type='trimestral')
         route = Route.objects.create(name='R-shared', biller=cls.biller)
-        position = RoutePosition.objects.create(route=route, position=1)
-        cls.property = Property.objects.create(name='Property shared', route_position=position)
+        cls.position = RoutePosition.objects.create(route=route, position=1)
+        cls.property = Property.objects.create(name='Property shared')
 
         cls.old_batch = ReadingBatch.objects.create(token='batch-shared-old', name='Old')
         cls.batch = ReadingBatch.objects.create(token='batch-shared-new', name='New')
@@ -54,7 +54,8 @@ class TestSyncReadingsSharedMeter(TestCase):
         pairs = []
         for i in range(1, total_supply_points + 1):
             sp = SupplyPoint.objects.create(
-                token=f'{code}-SP{i}', meter=meter, status=self.sp_status, property=self.property
+                token=f'{code}-SP{i}', meter=meter, status=self.sp_status, property=self.property,
+                route_position=self.position,
             )
             contract = Contract.objects.create(
                 company=self.company,
@@ -172,20 +173,22 @@ class TestLecturappExcludesInactiveMeters(TestCase):
         }
         route = Route.objects.create(token='route-inactive-meters')
         cls.position = RoutePosition.objects.create(route=route, position=1)
-        cls.property = Property.objects.create(token='property-inactive-meters', route_position=cls.position)
+        cls.property = Property.objects.create(token='property-inactive-meters')
         cls.meters = {}
         for token, status in statuses.items():
             meter = Meter.objects.create(code=f'METER-STATUS-{token}', status=status)
-            SupplyPoint.objects.create(token=f'sp-status-{token}', meter=meter, property=cls.property)
+            SupplyPoint.objects.create(token=f'sp-status-{token}', meter=meter, property=cls.property,
+                                       route_position=cls.position)
             cls.meters[token] = meter
 
         # Posició on només hi ha un comptador inactiu: no s'ha d'enviar.
         cls.inactive_position = RoutePosition.objects.create(route=route, position=2)
-        inactive_property = Property.objects.create(token='property-only-inactive', route_position=cls.inactive_position)
+        inactive_property = Property.objects.create(token='property-only-inactive')
         SupplyPoint.objects.create(
             token='sp-only-inactive',
             meter=Meter.objects.create(code='METER-ONLY-INACTIVE', status=statuses['-1']),
             property=inactive_property,
+            route_position=cls.inactive_position,
         )
         cls.route = route
         cls.context = {'include_telecontrol': True}
@@ -241,9 +244,9 @@ class TestLecturappPropertySplitAcrossRoutes(TestCase):
         cls.monthly = Route.objects.create(token='SPLIT-M')
         cls.quarterly_position = RoutePosition.objects.create(route=cls.quarterly, position=1, token='SPLIT-T_1')
         cls.monthly_position = RoutePosition.objects.create(route=cls.monthly, position=1, token='SPLIT-M_1')
-        cls.property = Property.objects.create(token='split-property', route_position=cls.quarterly_position)
+        cls.property = Property.objects.create(token='split-property')
 
-        def supply_point(token, status, route_position=None):
+        def supply_point(token, status, route_position=cls.quarterly_position):
             meter = Meter.objects.create(code=f'M-{token}', status=meter_status)
             SupplyPoint.objects.create(token=token, meter=meter, property=cls.property, status=status,
                                        route_position=route_position)
@@ -255,8 +258,9 @@ class TestLecturappPropertySplitAcrossRoutes(TestCase):
 
         # Posició on només hi ha un punt de baixa: no s'envia.
         cls.removed_position = RoutePosition.objects.create(route=cls.quarterly, position=2, token='SPLIT-T_2')
-        removed_property = Property.objects.create(token='split-removed', route_position=cls.removed_position)
+        removed_property = Property.objects.create(token='split-removed')
         SupplyPoint.objects.create(token='split-removed-sp', property=removed_property, status=removed,
+                                   route_position=cls.removed_position,
                                    meter=Meter.objects.create(code='M-REMOVED', status=meter_status))
 
     def meters_at(self, position, include_disabled=True):
@@ -337,10 +341,11 @@ class TestLecturappMeterWithSeveralContracts(TestCase):
 
         route = Route.objects.create(token='TWO-CONTRACTS')
         position = RoutePosition.objects.create(route=route, position=1, token='TWO-CONTRACTS_1')
-        cls.property = Property.objects.create(token='two-contracts-property', route_position=position)
+        cls.property = Property.objects.create(token='two-contracts-property')
         cls.meter = Meter.objects.create(code='M-TWO-CONTRACTS', status=meter_status)
         supply_point = SupplyPoint.objects.create(
-            token='two-contracts-sp', meter=cls.meter, property=cls.property, status=sp_status)
+            token='two-contracts-sp', meter=cls.meter, property=cls.property, status=sp_status,
+            route_position=position)
         contracts = []
         for i in (1, 2):
             contract = Contract.objects.create(

@@ -194,7 +194,10 @@ def get_order_operator(lc_operator):
 
 
 def operator_scope_filter(order_operator):
-    """Un operari només veu les ordres assignades a ell o sense assignar."""
+    """Un operari només veu les ordres assignades a ell o sense assignar.
+    Un supervisor veu totes les ordres."""
+    if order_operator.is_supervisor:
+        return Q()
     return Q(operators=order_operator) | Q(operators__isnull=True)
 
 
@@ -202,9 +205,13 @@ def scoped_orders(order_operator):
     return Order.objects.filter(operator_scope_filter(order_operator)).distinct()
 
 
-def other_operator_requested(lc_operator, lecture_user_id):
-    """Cert si es demana una llista d'un altre operari (no es permet al GOT)."""
-    return bool(lecture_user_id) and str(lecture_user_id) != str(lc_operator.id)
+def other_operator_requested(lc_operator, lecture_user_id, order_operator=None):
+    """Cert si es demana la llista d'un altre operari sense permís de supervisor."""
+    if not lecture_user_id or str(lecture_user_id) == str(lc_operator.id):
+        return False
+    if order_operator is None:
+        order_operator = get_order_operator(lc_operator)
+    return not (order_operator and order_operator.is_supervisor)
 
 
 def build_orders_queryset(base_filter=None, exploitation_id=None):
@@ -345,7 +352,7 @@ def operator_orders(request):
 
     # Parse filter parameters
     lecture_user_id = request.GET.get("lecture_user_id")
-    if other_operator_requested(lc_operator, lecture_user_id):
+    if other_operator_requested(lc_operator, lecture_user_id, order_operator):
         return JsonResponse(
             {"success": False, "message": "No tens permís per veure ordres d'un altre operari"},
             status=403,
@@ -377,8 +384,12 @@ def operator_orders(request):
                 status=404,
             )
     else:
-        # Default: filter by authenticated operator
-        orders = build_orders_queryset({"operators": order_operator}).exclude(status__token__in=[draft_status, cancelled_status]).distinct()
+        # Default: les meves (supervisor: totes les del seu abast)
+        orders = build_orders_queryset(
+            operator_scope_filter(order_operator)
+            if order_operator.is_supervisor
+            else {"operators": order_operator}
+        ).exclude(status__token__in=[draft_status, cancelled_status]).distinct()
 
     # Apply pagination
     paginated_orders, pagination = paginate_queryset(orders, request)
@@ -427,7 +438,7 @@ def operator_orders_list(request):
 
     # Parse filter parameters
     lecture_user_id = request.GET.get("lecture_user_id")
-    if other_operator_requested(lc_operator, lecture_user_id):
+    if other_operator_requested(lc_operator, lecture_user_id, order_operator):
         return JsonResponse(
             {"success": False, "message": "No tens permís per veure ordres d'un altre operari"},
             status=403,
@@ -463,7 +474,7 @@ def operator_orders_list(request):
                 status=404,
             )
     else:
-        # Default: les meves ordres i les sense assignar
+        # Default: les meves i sense assignar (supervisor: totes)
         orders = build_orders_queryset(operator_scope_filter(order_operator), exploitation_id=exploitation_id).exclude(status__token=order_cancelled_token).distinct()
     
     
@@ -542,7 +553,7 @@ def order_detail(request, order_id):
             {"success": False, "message": "No operator profile found"}, status=403
         )
 
-    # Només ordres assignades a l'operari o sense assignar
+    # Operari: seves o sense assignar. Supervisor: totes.
     order = get_object_or_404(scoped_orders(order_operator), id=order_id)
     serializer = OrderGotSerializer(order)
 
@@ -648,6 +659,7 @@ def order_lecture_users(request):
                     "full_name": f"{user.name} {user.surname}".strip(),
                     "operator_id": operator.id,
                     "operator_token": operator.token,
+                    "is_supervisor": operator.is_supervisor,
                     "is_current_user": user.id == lc_operator.id,
                 }
             )
@@ -669,8 +681,8 @@ def assign_lecture_user(request, order_id):
 
     Un operari només es pot assignar o desassignar a ell mateix, i només d'ordres
     seves o sense assignar. Assignar a altres operaris o substituir-ne la llista
-    ("set") retorna 403: ho fa el coordinador des del programa. Cada canvi queda
-    al registre.
+    ("set") requereix ser supervisor (is_supervisor); si no, retorna 403.
+    Cada canvi queda al registre.
 
     Methods:
         POST: Assign/deassign operators
@@ -703,8 +715,8 @@ def assign_lecture_user(request, order_id):
             {"success": False, "message": "No operator profile found"}, status=403
         )
 
-    # Un operari només gestiona la seva pròpia assignació, i només d'ordres seves o sense assignar.
-    # Assignar feina a altres és cosa del coordinador, des del programa, no del GOT.
+    # Sense ser supervisor, només es pot gestionar l'assignació pròpia
+    # (ordres seves o sense assignar). Els supervisors poden (des)assignar altres.
     order = get_object_or_404(scoped_orders(order_operator), id=order_id)
 
     # Parse request body
@@ -719,7 +731,8 @@ def assign_lecture_user(request, order_id):
     lecture_user_id = data.get("lecture_user_id")
     lecture_user_ids = data.get("lecture_user_ids", [])
 
-    if action == "set":
+    is_supervisor = bool(order_operator.is_supervisor)
+    if action == "set" and not is_supervisor:
         return JsonResponse(
             {"success": False, "message": "No tens permís per reassignar l'ordre a altres operaris"},
             status=403,
@@ -727,7 +740,7 @@ def assign_lecture_user(request, order_id):
     requested_ids = lecture_user_ids if lecture_user_ids else (
         [lecture_user_id] if lecture_user_id is not None else []
     )
-    if any(str(uid) != str(lc_operator.id) for uid in requested_ids):
+    if not is_supervisor and any(str(uid) != str(lc_operator.id) for uid in requested_ids):
         return JsonResponse(
             {"success": False, "message": "Només et pots assignar o desassignar a tu mateix"},
             status=403,
@@ -1498,7 +1511,7 @@ def order_report(request, order_id):
     from order.models import OrderReport
     from order.serializers.order_report_serializer import OrderReportSerializer
 
-    # Només informes d'ordres assignades a l'operari o sense assignar
+    # Operari: seves o sense assignar. Supervisor: totes.
     order = get_object_or_404(scoped_orders(order_operator), id=order_id)
 
     reports = OrderReport.objects.filter(order=order).order_by(
@@ -1733,7 +1746,7 @@ def get_orders_report(request):
         
         
     lecture_user_id = request.GET.get("lecture_user_id")
-    if other_operator_requested(lc_operator, lecture_user_id):
+    if other_operator_requested(lc_operator, lecture_user_id, order_operator):
         return JsonResponse(
             {"success": False, "message": "No tens permís per veure ordres d'un altre operari"},
             status=403,
@@ -1764,7 +1777,7 @@ def get_orders_report(request):
                 status=404,
             )
     else:
-        # Default: les meves ordres i les sense assignar
+        # Default: les meves i sense assignar (supervisor: totes)
         orders = build_orders_queryset(operator_scope_filter(order_operator), exploitation_id=exploitation_id).distinct()
     
     if not show_pending:

@@ -27,6 +27,7 @@ from billing.utils.invoice_service import apply_invoice_payment_method, get_elec
 from billing.utils.invoice_list_queryset import invoice_list_queryset
 from billing.utils.invoice_period import period_year_counts
 from billing.utils.invoice_suppression_service import suppress_invoice
+from claimrequest.utils.claim_invoice_exclusion_service import invoice_open_claims
 from communication.permissions import CommunicationProcessChangePermission
 from communication.utils.communication_process_service import add_reading_to_communication_process, filter_readings_by_active_process
 from coredata.models import ConfigProject, PersonAddress, PersonPiggyBankMovement
@@ -37,6 +38,7 @@ from billing.views.epayment_document_generate_view import generate_xml
 from statistics.utils.report_service import delete_file_later
 from django.db import transaction
 import logging
+from billing.permissions import InvoiceModelPermission
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +47,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
   API endpoint that allows reading batches to be viewed or edited.
   """
   queryset = Invoice.objects.all().filter(is_active=True).order_by('-issue_date', '-created_at','status__position')
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, InvoiceModelPermission]
   filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
   filterset_class = InvoiceFilter
   search_fields = ['token','title_final', 'number', 'contract__token', 'contract_request__token', 'customer_final', 'customer_token_final', 'serie_final', 'payment_bank_final' ]
@@ -92,6 +94,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     return_paid_total_balance = request.data.get('return_paid_total_balance', False)
     return_paid_total_balance_type = request.data.get('return_paid_total_balance_type', False)
     return_paid_total_balance_type_iban = request.data.get('return_paid_total_balance_type_iban', False)
+    exclude_from_claims = request.data.get('exclude_from_claims') is True
     
     reason = InvoiceSuppressionReason.objects.get(id=reason_id)
     suppress_invoice(
@@ -100,9 +103,15 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         return_paid_total_balance=return_paid_total_balance,
         return_paid_total_balance_type=return_paid_total_balance_type,
         return_paid_total_balance_type_iban=return_paid_total_balance_type_iban,
+        exclude_from_claims=exclude_from_claims,
     )
     
     return Response({'message': 'Invoice returned successfully'}, status=status.HTTP_200_OK)
+
+  @action(detail=True, methods=['get'], url_path='open-claims')
+  def open_claims(self, request, pk=None):
+    """Gestions d'impagats obertes on és la factura, per avisar abans d'anul·lar-la o abonar-la."""
+    return Response({'results': invoice_open_claims(self.get_object())})
    
   @action(detail=True, methods=['put'], url_path='change-payment-method')
   def change_payment_method_invoice(self, request, pk=None):

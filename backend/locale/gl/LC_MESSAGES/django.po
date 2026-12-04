@@ -5194,6 +5194,10 @@ msgstr "Andar-porta"
 msgid "The current password is not correct."
 msgstr "O contrasinal actual non é correcto."
 
+#: order/utils/order_address.py
+msgid "The order has no address and cannot be sent to the GMAO. Choose an address, a supply point, a connection or a contract with an address."
+msgstr "A orde non ten ningún enderezo e non se pode enviar ao GMAO. Escolla un enderezo, un punto de subministración, unha acometida ou un contrato con enderezo."
+
 #: auth/serializers.py
 msgid "Enter your current password to change the email."
 msgstr "Hai que indicar o contrasinal actual para cambiar o correo electrónico."
@@ -5243,3 +5247,16 @@ msgstr "Se o botón non funciona, copia este enderezo no navegador:"
 #: auth/password_reset_service.py coredata/templates/password_reset_email.html
 msgid "The link is not valid or has expired. Request a new one."
 msgstr "A ligazón non é válida ou caducou. Pide unha nova."
+
+#: contract/serializers/contract_serializer.py
+msgid "Only the author can edit this observation."
+msgstr "Só o autor pode editar esta observación."
+
+#: billing/utils/invoice_service.py
+msgid "Supply restoration after payment of unpaid invoice."
+msgstr "Restablecemento da subministración tras o pagamento da factura pendente."
+
+#: claimrequest/utils/claim_invoice_exclusion_service.py
+#, python-format
+msgid "Invoice %(invoice)s cancelled"
+msgstr "Factura %(invoice)s anulada"

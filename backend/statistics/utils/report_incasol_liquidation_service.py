@@ -161,16 +161,17 @@ def generate_incasol_liquidation_report(request, black_fill=None, white_bold_fon
             st_type = street_types_by_id.get(street.type_id) if street and street.type_id else None
             street_type = (st_type.aca_abbreviation or st_type.abbreviation or "") if st_type else ""
             municipi = resolve_municipi(contract.supply_point_default)
-            holder = contract.holder
+            # Persona declarada a la fiança (no el titular actual, que pot haver canviat)
+            holder_token, holder_surname, holder_name = bail.get_declared_holder()
             return _build_detail_line(
                 tipus, _base_token(contract.token), bail_date, bail_amount,
                 street_type, street.name if street else "",
                 str(address.street_number) if address and address.street_number else "",
                 address.stair if address else "", address.floor if address else "", address.door if address else "",
                 address.postal_code if address else "", municipi,
-                holder.token if holder else "",
-                holder.surname if holder else "",
-                holder.name if holder else "",
+                holder_token,
+                holder_surname,
+                holder_name,
             )
 
         idx = 0

@@ -34,16 +34,17 @@ class LecturappBatchScopeTests(TestCase):
         meter_status, _ = MeterStatus.objects.get_or_create(token='1', defaults={'name': 'Actiu'})
 
         position = RoutePosition.objects.create(route=Route.objects.create(name='R-lot'), position=1)
-        cls.property = Property.objects.create(name='Finca del lot', route_position=position)
+        cls.property = Property.objects.create(name='Finca del lot')
         cls.route_meter = Meter.objects.create(code='M-RUTA', status=meter_status)
         cls.sub_meter = Meter.objects.create(code='M-SUB', status=meter_status, meter_general=cls.route_meter)
-        SupplyPoint.objects.create(token='SP-RUTA', meter=cls.route_meter, property=cls.property)
+        SupplyPoint.objects.create(token='SP-RUTA', meter=cls.route_meter, property=cls.property, route_position=position)
         cls.fix_meter = Meter.objects.create(code='M-FIX', status=meter_status)
 
         other_position = RoutePosition.objects.create(route=Route.objects.create(name='R-altra'), position=1)
-        cls.other_property = Property.objects.create(name='Altra finca', route_position=other_position)
+        cls.other_property = Property.objects.create(name='Altra finca')
         cls.other_meter = Meter.objects.create(code='M-ALTRE', status=meter_status)
-        cls.other_sp = SupplyPoint.objects.create(token='SP-ALTRE', meter=cls.other_meter, property=cls.other_property)
+        cls.other_sp = SupplyPoint.objects.create(token='SP-ALTRE', meter=cls.other_meter, property=cls.other_property,
+                                               route_position=other_position)
 
         cls.batch = ReadingBatch.objects.create(token='LOT-OBERT', name='Obert', status=cls.status_open)
         cls.batch.routes.add(position.route)

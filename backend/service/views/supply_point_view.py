@@ -15,7 +15,7 @@ from auth.permissions import PermissionManager
 from billing.models import EstimatedBagMovement, Reading
 from service.models import Meter, MeterStatus, Route, SupplyCut, SupplyPoint, SupplyPointMeterHistory, SupplyPointObservation, Property
 from service.serializers.supply_point_meter_history_serializer import SupplyPointMeterHistorySerializer
-from service.utils.route_bulk_service import set_supply_point_route
+from service.utils.route_bulk_service import RouteBulkError, set_supply_point_route
 from service.utils.route_scope import serialize_effective_route
 from service.serializers.supply_point_serializer import SupplyPointListSerializer, SupplyPointSerializer
 from service.filters.supply_point_filter import SupplyPointFilter
@@ -28,7 +28,7 @@ from rest_framework import status
 from ..utils.supply_point_service import supply_point_activate, supply_point_change_address, supply_point_change_meter, supply_point_deactivate, supply_point_change_property
 from service.services.meter_change_service import (
     get_meter_assignments_elsewhere, is_reassign_confirmed, lock_meter, meter_assigned_response_data,
-    release_meter_from_other_supply_points, set_meter_change_dates,
+    pending_batch_for_meter_change_reading, release_meter_from_other_supply_points, set_meter_change_dates,
 )
 from fraud.models import Fraud, FraudStatus
 from coredata.models import ConfigProject
@@ -36,24 +36,27 @@ from service.permissions import SupplyPointPermission
 from contract.permissions import ContractPermission, ContractRequestPermission
 from fraud.permissions import FraudPermission
 import logging
+from service.permissions import (
+    CanChangeSupplyPoint, CanChangeSupplyPointMeter, ServiceModelPermission,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class SupplyPointViewSet(viewsets.ModelViewSet):
     serializer_class = SupplyPointSerializer
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, ServiceModelPermission]
     filterset_class = SupplyPointFilter
     filter_backends = [DjangoFilterBackend, OrderingFilter]
     ordering_fields = ['token', 'address_complete', 'address_city', 'status_name', 'type_name',
-                       'property_route_position_token', 'meter_code', 'cluster_nozzle_token',
+                       'route_position_token', 'meter_code', 'cluster_nozzle_token',
                        'connection_token', 'connection_exploitation_name', 'placement_name']
 
     def get_queryset(self):
         return SupplyPoint.objects.select_related(
             'type',
             'status',
-            'property__route_position',
+            'route_position',
             'meter',
             'cluster_nozzle',
             'connection__exploitation',
@@ -103,7 +106,6 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
         queryset = SupplyPoint.objects.select_related(
             'type',
             'status',
-            'property__route_position',
             'route_position',
             'meter',
             'cluster_nozzle',
@@ -148,7 +150,7 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
             meter_code=F('meter__code'),
             connection_token=F('connection__token'),
             connection_exploitation_name=F('connection__exploitation__name'),
-            property_route_position_token=Coalesce(F('route_position__token'), F('property__route_position__token')),
+            route_position_token=F('route_position__token'),
             address_complete=F('address__address_search'),
             address_city=F('address__city__name'),
             placement_name=F('placement__name'),
@@ -286,6 +288,8 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
         
         def _create_meter_reading(meter, reading_data, date, supply_point, previous_reading, active_contract_token):
             supply_point_contracts = supply_point.contracts.filter(status__token=active_contract_token)
+            # Lot obert per al comptador nou, buscat un cop abans de crear cap lectura.
+            reading_batch = pending_batch_for_meter_change_reading(meter, date, reading_data.get('is_close'))
             for contract in supply_point_contracts:
                 contract_prev_reading = Reading.objects.filter(
                     contract=contract,
@@ -334,6 +338,7 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
                     real_consumption=int(calculated_value) - int(used_estimated or 0), 
                     estimated_used=used_estimated,
                     previous_reading=contract_prev_reading,
+                    batch=reading_batch,
                 )
                 
                 if used_estimated and used_estimated > 0:
@@ -373,17 +378,22 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='set-route')
     def set_route(self, request, pk=None):
-        """Assigna al punt una ruta pròpia, diferent de la de la finca.
+        """Assigna la posició de ruta del punt.
 
-        Body: { "route_id": <int|null>, "position": <int|null> }. Amb
-        route_id null, el punt torna a seguir la ruta de la finca.
+        Body: { "route_id": <int|null>, "position": <int|null>,
+                "position_id": <int|null>, "include_cluster": <bool> }.
+        - position_id: una posició existent de la ruta.
+        - position: número per a una posició nova (desplaça les posteriors);
+          buit, al final de la ruta.
+        - include_cluster: hi mou també els altres punts de la seva bateria.
+        Sense route_id ni position_id, el punt (i la bateria) es treuen de ruta.
         """
         supplypoint_permissions = PermissionManager.get_model_permissions(request.user, 'supplypoint', 'service')
         if not supplypoint_permissions['can_change']:
             return Response({"error": "Insufficient permissions to update supply points"}, status=status.HTTP_403_FORBIDDEN)
 
         supply_point = SupplyPoint.objects.select_related(
-            'property__route_position', 'route_position').filter(pk=pk).first()
+            'route_position', 'property', 'cluster_nozzle').filter(pk=pk).first()
         if not supply_point:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -393,17 +403,22 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
             route = Route.objects.filter(id=route_id, is_active=True).first()
             if not route:
                 return Response({'detail': 'La ruta no existeix.'}, status=status.HTTP_400_BAD_REQUEST)
-        position = request.data.get('position')
         try:
-            position = int(position) if position not in (None, '') else None
-        except (TypeError, ValueError):
+            position = _optional_int(request.data.get('position'))
+            position_id = _optional_int(request.data.get('position_id'))
+        except ValueError:
             return Response({'detail': 'La posició ha de ser un enter.'}, status=status.HTTP_400_BAD_REQUEST)
         if position is not None and position < 1:
             return Response({'detail': 'La posició ha de ser 1 o més.'}, status=status.HTTP_400_BAD_REQUEST)
+        include_cluster = str(request.data.get('include_cluster', '')).lower() in ('1', 'true', 'yes')
 
-        set_supply_point_route(supply_point, route, position)
+        try:
+            set_supply_point_route(supply_point, route, position=position, position_id=position_id,
+                                   include_cluster=include_cluster)
+        except RouteBulkError as e:
+            return Response({'detail': e.message}, status=status.HTTP_400_BAD_REQUEST)
         supply_point = SupplyPoint.objects.select_related(
-            'route_position__route__route_zone', 'property__route_position__route__route_zone').get(pk=supply_point.pk)
+            'route_position__route__route_zone').get(pk=supply_point.pk)
         return Response({'effective_route': serialize_effective_route(supply_point)})
 
     @action(detail=False, methods=['post'], url_path='bulk-update-property')
@@ -473,17 +488,15 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
         if self.action == 'permissions':
             return [IsAuthenticated()]
         elif self.action == 'update_meter':
-            return [IsAuthenticated()]
-        elif self.action == 'bulk_update_property':
-            return [IsAuthenticated()]
-        elif self.action == 'set_route':
-            # La vista comprova el permís de modificar punts (no el d'afegir).
-            return [IsAuthenticated()]
+            return [IsAuthenticated(), CanChangeSupplyPointMeter()]
+        elif self.action in ('bulk_update_property', 'set_route'):
+            # Modifiquen punts existents: cal el permís de modificar (no el d'afegir).
+            return [IsAuthenticated(), CanChangeSupplyPoint()]
         return super().get_permissions()
 
 
 class SupplyPointActivateView(APIView):
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, ServiceModelPermission]
     queryset = SupplyPoint.objects.all()
     
     def put(self, request, id):
@@ -498,7 +511,7 @@ class SupplyPointActivateView(APIView):
             return Response({"error": gettext("An unexpected error has occurred.")}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class SupplyPointDeactivateView(APIView):
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, ServiceModelPermission]
     queryset = SupplyPoint.objects.all()
     
     def put(self, request, id):
@@ -521,7 +534,7 @@ class SupplyPointDeactivateView(APIView):
 
 
 class SupplyPointChangeAddressView(APIView):
-    permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    permission_classes = [IsAuthenticated, ServiceModelPermission]
     queryset = SupplyPoint.objects.all()
     
     def put(self, request, id):
@@ -540,3 +553,12 @@ class SupplyPointChangeAddressView(APIView):
         except Exception as e:
             logger.exception("Error inesperat")
             return Response({"error": gettext("An unexpected error has occurred.")}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+def _optional_int(value):
+    if value in (None, ''):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValueError(value) from None

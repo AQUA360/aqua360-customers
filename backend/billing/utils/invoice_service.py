@@ -5,7 +5,7 @@ import logging
 import math
 import os
 import time
-from billing.utils.confirm_invoice_service import confirm_invoice
+from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_date
 from coredata.utils.other_utils import round_ceil
 from django.conf import settings
 from django.db.models.signals import post_save, pre_save
@@ -17,9 +17,11 @@ from datetime import timedelta, date
 from dateutil.relativedelta import relativedelta
 from billing.utils.reading_service import calculate_estimated_bag, count_general_meter_billable_targets
 from contract.models import Bail, Contract, ContractRequest, ContractTerminationRequest, PaymentType, PiggyBankMovement
-from coredata.utils.name_utils import generate_token
+from coredata.utils.name_utils import check_token_exists, generate_token
 from coredata.utils.validators_utils import validate_nif
 from logger.models import LogInvoiceChangeStatus, LogInvoiceDataChange
+from order.models import Order, OrderReason, OrderStatus, OrderType
+from order.utils.claim_request_order_service import get_order_type_initials
 from service.models import Company, CompanyBank, ConnectionRequest, Exploitation, Meter, SupplyPoint, SupplyPointStatus
 from claimrequest.models import ClaimRequest
 from coredata.models import ConfigProject, Person, PersonBank, PersonContact, PersonPiggyBankMovement
@@ -194,6 +196,37 @@ def get_close_previous_previous_reading(reading, *, same_contract=False, no_bill
     if no_billing and prev_prev.billing:
         return None
     return prev_prev
+
+
+def get_pending_previous_readings(reading):
+    """
+    Lectures del mateix contracte anteriors a `reading` (seguint previous_reading) que
+    encara no són a cap factura ni pressupost no anul·lat, fins a la darrera facturada.
+
+    La lectura de baixa calcula el consum des de la lectura anterior, encara que aquesta
+    no estigui facturada. Si una lectura periòdica pendent es queda fora de la baixa, la
+    facturació del lot no la cobra (els contractes de baixa no es facturen d'ofici) i el
+    consum es perd. Les lectures de tancament les tracten get_close_previous_reading i
+    get_close_previous_previous_reading: aquí s'atura en trobar-ne una.
+    """
+    pending = []
+    if not reading:
+        return pending
+    cancelled_status = get_invoice_cancelled_status()
+    seen = {reading.id}
+    prev = reading.previous_reading
+    while prev and prev.id not in seen:
+        seen.add(prev.id)
+        if prev.is_close or prev.is_initial or prev.is_control or not prev.is_active:
+            break
+        if prev.contract_id != reading.contract_id:
+            break
+        # Factura definitiva (F) o prefactura/pressupost (P): ja la cobra una altra via.
+        if prev.invoices.filter(type_final__in=['F', 'P']).exclude(status=cancelled_status).exists():
+            break
+        pending.append(prev)
+        prev = prev.previous_reading
+    return pending
 
 
 def get_leak_value(reading):
@@ -1064,7 +1097,7 @@ def generate_consumption_invoice_multiple(
             'number': number,
             'contract': contract_base,
             'used_aca': contract_base.use_aca,
-            'issue_date': billing_batch.issue_date if billing_batch and billing_batch.issue_date else issue_date.date(),
+            'issue_date': today_issue_date(),
             'due_date': billing_batch.due_date if billing_batch and billing_batch.due_date else extra_payment_data.get('due_date') if extra_payment_data and extra_payment_data.get('due_date') else None,
             'send_at': billing_batch.send_at if billing_batch and billing_batch.send_at else extra_payment_data.get('send_at') if extra_payment_data and extra_payment_data.get('send_at') else None,
             'title_final': title if title else f"{invoice_type.name.upper()} {contract_base.token}",
@@ -2544,15 +2577,47 @@ def invoice_contract_termination_generate(
 
     added_leak_by_reading = {}
 
+    # Lectures periòdiques pendents de facturar entre la darrera facturada i la de baixa
+    # (p. ex. una lectura d'un lot encara no facturat): el seu consum es cobra a la baixa.
+    pending_by_reading = {}
+    for reading in readings or []:
+        pending = get_pending_previous_readings(reading)
+        if pending:
+            pending_by_reading[reading.id] = pending
+    # Per als recàlculs: les pendents ja són dins del consum i no s'hi han de tornar a sumar
+    # (ni el consum ni la fuita) quan la lectura de baixa és de tancament.
+    readings_with_pending = list(readings or []) + [
+        pending_reading
+        for pending_readings in pending_by_reading.values()
+        for pending_reading in pending_readings
+    ]
+
+    def _pending_value(reading, net=False):
+        total = 0.0
+        for pending_reading in pending_by_reading.get(reading.id, []):
+            value = float(pending_reading.calculated_value or 0)
+            if net and reading_estimated.lower() == 'true' and pending_reading.estimated_used and pending_reading.estimated_used > 0:
+                value -= float(pending_reading.estimated_used)
+            total += value
+        return total
+
+    def _reading_days(reading):
+        days = reading.consumption_days or 0
+        for pending_reading in pending_by_reading.get(reading.id, []):
+            days += pending_reading.consumption_days or 0
+        return days
+
     if readings and len(readings) > 0:
         if not any(reading.meter for reading in readings):
             return None
-        pre_check_readings(readings)
-        consumption = sum(reading.calculated_value for reading in readings)
+        # Les pendents també passen pel descompte del consum estimat ja facturat, com a la facturació
+        # ordinària; per data, perquè la bossa es consumeixi primer amb les més antigues.
+        pre_check_readings(readings_with_pending)
+        consumption = sum(float(reading.calculated_value) + _pending_value(reading) for reading in readings)
         
-        consumption_days = max(reading.consumption_days for reading in readings)
-        min_days = min(reading.consumption_days for reading in readings)
-        min_days_reading = next((r for r in readings if r.consumption_days == min_days), None)
+        consumption_days = max(_reading_days(reading) for reading in readings)
+        min_days = min(_reading_days(reading) for reading in readings)
+        min_days_reading = next((r for r in readings if _reading_days(r) == min_days), None)
         consumption_og = consumption
         for reading in readings:
             accumulate_added_leak(added_leak_by_reading, reading)
@@ -2587,7 +2652,7 @@ def invoice_contract_termination_generate(
             consumption = 0
             for reading in readings:
                 consumption_returned, added_leak_by_reading = recalc_consumption_gen_meter(
-                    reading, reading.calculated_value, reading.supply_point, added_leak_by_reading, readings
+                    reading, float(reading.calculated_value) + _pending_value(reading), reading.supply_point, added_leak_by_reading, readings_with_pending
                 )
                 consumption += consumption_returned
         except:
@@ -2629,10 +2694,15 @@ def invoice_contract_termination_generate(
                 if reading_estimated.lower() == 'true':
                     if reading.estimated_used and reading.estimated_used > 0:
                         reading_calculated_value = float(reading_calculated_value) - float(reading.estimated_used)
+                pending_readings = pending_by_reading.get(reading.id, [])
+                if pending_readings:
+                    reading_calculated_value = float(reading_calculated_value) + _pending_value(reading, net=True)
                 real_consumption += reading_calculated_value
                 leak_reading = None
-                if reading.leak_value and float(reading.leak_value) > 0:
-                    leak_reading = float(reading.leak_value)
+                reading_leak = float(reading.leak_value) if reading.leak_value and float(reading.leak_value) > 0 else 0.0
+                reading_leak += sum(get_leak_value(pending_reading) for pending_reading in pending_readings)
+                if reading_leak > 0:
+                    leak_reading = reading_leak
                     total_leak += leak_reading
                 total_leak = float(total_leak) + float(added_leak) if total_leak else float(added_leak)
                 leak_reading = leak_reading + float(added_leak) if leak_reading else float(added_leak) if added_leak > 0 else None
@@ -2644,7 +2714,7 @@ def invoice_contract_termination_generate(
                         consumption_total = consumption
                     else:
                         consumption_total, added_leak_by_reading = recalc_consumption_gen_meter(
-                            reading, reading_calculated_value, reading.supply_point, added_leak_by_reading, readings
+                            reading, reading_calculated_value, reading.supply_point, added_leak_by_reading, readings_with_pending
                         )
                         reading.real_consumption = consumption_total
                         reading.save()
@@ -2662,6 +2732,11 @@ def invoice_contract_termination_generate(
                     prev_reading = None
                     if prev_readings.count() > 0:
                         prev_reading = prev_readings.first()
+                    # Amb lectures pendents, el període comença a la darrera lectura facturada.
+                    period_previous_reading = reading.previous_reading
+                    if pending_readings:
+                        period_previous_reading = pending_readings[-1].previous_reading
+                        prev_reading = period_previous_reading
                     prev_reading_date = prev_reading.reading_date if prev_reading else None
                     prev_billing_range = None
                     change_date = None
@@ -2671,7 +2746,7 @@ def invoice_contract_termination_generate(
                     if not prev_reading_date and contract and (contract.registration_date or contract.created_at):
                         prev_reading_date = contract.registration_date if contract.registration_date else contract.created_at.date()
                     
-                    if prev_reading_date and billing_range.start <= reading.reading_date and billing_range.start > prev_reading_date and reading.previous_reading and billing_range.start > reading.previous_reading.reading_date:
+                    if prev_reading_date and billing_range.start <= reading.reading_date and billing_range.start > prev_reading_date and period_previous_reading and billing_range.start > period_previous_reading.reading_date:
                         try:
                             prev_billing_range = price_rate_billing_ranges.filter(start__lte=reading.reading_date).exclude(id=billing_range.id).order_by('-start').first()
                         except BillingRange.DoesNotExist:
@@ -2788,6 +2863,10 @@ def invoice_contract_termination_generate(
             title_final = _("%(invoice_type)s Contract termination") % {"invoice_type": invoice_type.name.upper()}
         
         final_readings = list(readings)
+        for pending_readings in pending_by_reading.values():
+            for pending_reading in pending_readings:
+                if pending_reading not in final_readings:
+                    final_readings.append(pending_reading)
         try:
             for r in readings:
                 close_prev = get_close_previous_reading(r, same_contract=True)
@@ -2861,7 +2940,9 @@ def invoice_contract_termination_generate(
 
         invoice = Invoice.objects.create(**data)
         # print(f"invoice created: {invoice.id}")
-        invoice.readings.set(readings)
+        # Les lectures pendents queden vinculades a la baixa: així la facturació del lot no
+        # les torna a cobrar.
+        invoice.readings.set(readings_with_pending)
 
         k = 0
         for line_item_data in ordered_invoice_line_items_data:
@@ -2997,7 +3078,7 @@ def _pass_budget_to_invoice(invoice):
         invoice_type = InvoiceType.objects.get(token=ConfigProject.objects.get(token='invoice_type_invoice_token').value)
         budget_type = InvoiceType.objects.get(token=ConfigProject.objects.get(token='invoice_type_budget_token').value)
         status_confirmed = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_confirmed_token').value)
-        new_issue_date = invoice.batch.issue_date if invoice.batch and invoice.batch.issue_date else datetime.datetime.now().date()
+        new_issue_date = today_issue_date()
         pass  # log removed
         pass  # log removed
         token = check_existing_token(invoice.token, exploitation_token=invoice.exploitation.token if invoice.exploitation else '0')
@@ -3465,7 +3546,7 @@ def generate_empty_invoice(contract, connection_request, person, title, payment_
             'contract': contract,
             'used_aca': contract.use_aca if contract else None,
             'connection_request': connection_request,
-            'issue_date': billing_batch.issue_date if billing_batch and billing_batch.issue_date else issue_date.date(),
+            'issue_date': today_issue_date(),
             'due_date': billing_batch.due_date if billing_batch and billing_batch.due_date else payment_data.get('due_date') if payment_data and payment_data.get('due_date') else None,
             'send_at': billing_batch.send_at if billing_batch and billing_batch.send_at else payment_data.get('send_at') if payment_data and payment_data.get('send_at') else None,
             'title_final': title if title else f"{invoice_type.name.upper()}",
@@ -3696,6 +3777,9 @@ def generate_serie_final(serie_token, date_str, invoice_type=None, exclude_statu
         return f"{prefix}/{next_num:06d}"
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix generate_serie_final_personalized,
 # s'usa la seva generate_serie_final en lloc de la d'aquest mòdul.
 try:
@@ -3706,6 +3790,9 @@ except ImportError:
     pass
 
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix budget_to_invoice_personalized, s'usa
 # la seva personalize_budget_to_invoice_data en lloc de la d'aquest modul (no-op).
 try:
@@ -3715,6 +3802,9 @@ try:
 except ImportError:
     pass
 
+# AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
+# repositori, sinó que és una còpia pròpia d'algunes instal·lacions. Si canvies una
+# funció que pot substituir, revisa'n també les còpies: el canvi d'aquí no els arriba.
 # Permet personalitzar per client: si existeix generate_budget_serie_final_personalized,
 # s'usa la seva generate_budget_serie_final en lloc de la lògica per defecte per a pressupostos.
 generate_budget_serie_final = None
@@ -3922,3 +4012,163 @@ def get_electronic_invoices_data(request):
         return {'task_id': task_result.id}
     except Exception as e:
         raise Exception("Error while getting electronic invoices data: ", e)
+
+
+def _claim_request_cut_settled(invoice, contract, supply_point, cut_order_type_token, invoice_paid_status_token):
+    """El punt es pot reposar perquè el tall prové d'una reclamació d'impagats
+    que ja està saldada per a aquest contracte.
+
+    - Cap tall de servei obert (obres, avaria, Giswater...) manté el punt tallat.
+    - L'última ordre de tall del punt prové d'una reclamació (claim_request).
+    - La factura cobrada forma part d'aquesta reclamació.
+    - Tots els rebuts del contracte dins la reclamació estan cobrats. Els exclosos
+      manualment sense cobrar no bloquegen (han sortit de la gestió). Les factures
+      noves fora de la reclamació no compten: tenen la seva pròpia gestió.
+    """
+    from claimrequest.models import ClaimRequestPayment
+    from service.utils.supply_cut_service import _open_cut_affecting_sp
+
+    if _open_cut_affecting_sp(supply_point).exists():
+        return False
+
+    last_cut_order = (
+        Order.objects.filter(
+            contract=contract,
+            supply_point=supply_point,
+            type__token=cut_order_type_token,
+            is_active=True,
+        )
+        .order_by('-id')
+        .first()
+    )
+    if not last_cut_order or not last_cut_order.claim_request_id:
+        return False
+
+    claim_payments = ClaimRequestPayment.objects.filter(
+        claim_request_id=last_cut_order.claim_request_id,
+        contract=contract,
+    )
+    if not claim_payments.filter(payment__invoice=invoice).exists():
+        return False
+
+    # is_paid el marca check_claim_payments_for_paid_invoice només amb cobrament
+    # PAID real; l'estat de la factura cobreix també els cobraments amb moneder.
+    pending = claim_payments.filter(is_paid=False, is_excluded=False).exclude(
+        payment__invoice__status__token=invoice_paid_status_token
+    )
+    return not pending.exists()
+
+
+def check_paid_invoice_cut_supply_point(invoice, user=None):
+    """Crea ordres de reposició de subministrament quan una factura queda pagada
+    i amb ella el contracte salda la reclamació d'impagats que va originar el
+    tall dels seus punts (vegeu _claim_request_cut_settled).
+
+    És idempotent (no crea ordre si el punt ja en té una d'oberta) i es pot
+    cridar des de diversos fluxos per a la mateixa factura: la marca
+    `_supply_restore_checked` evita repetir la comprovació sobre la mateixa
+    instància (p. ex. update_payment + post_save de la factura).
+    """
+    if not invoice or not invoice.status:
+        return
+    if getattr(invoice, '_supply_restore_checked', False):
+        return
+
+    try:
+        invoice_paid_status_token = ConfigProject.objects.get(token='invoice_status_paid_token').value
+        if invoice.status.token != invoice_paid_status_token:
+            return
+        invoice._supply_restore_checked = True
+
+        contract = invoice.contract
+        contract_active_token = ConfigProject.objects.get(token='contract_active_token').value
+        if not contract or not contract.status or contract.status.token != contract_active_token:
+            return
+
+        supply_point_status_cut_token = ConfigProject.objects.get(token='supply_point_status_cut_token').value
+        supply_points = list(contract.supply_points.filter(status__token=supply_point_status_cut_token))
+        if not supply_points:
+            return
+
+        config = dict(
+            ConfigProject.objects.filter(
+                token__in=(
+                    'order_type_restore_supply_token',
+                    'order_type_supply_cut_token',
+                    'order_reason_non_payment_token',
+                    'order_status_pending_token',
+                    'order_status_cancelled_token',
+                    'order_status_completed_token',
+                )
+            ).values_list('token', 'value')
+        )
+        restore_type_token = config.get('order_type_restore_supply_token')
+        cut_type_token = config.get('order_type_supply_cut_token')
+        if not restore_type_token or not cut_type_token:
+            logger.warning(
+                "Supply restoration skipped for invoice %s: missing order type config tokens",
+                invoice.id,
+            )
+            return
+
+        restore_supply_order_type = OrderType.objects.get(token=restore_type_token)
+        order_reason = OrderReason.objects.filter(token=config.get('order_reason_non_payment_token')).first()
+        if not order_reason:
+            logger.warning(
+                "Supply restoration for invoice %s: non-payment order reason not found",
+                invoice.id,
+            )
+
+        supply_points = [
+            sp for sp in supply_points
+            if _claim_request_cut_settled(invoice, contract, sp, cut_type_token, invoice_paid_status_token)
+        ]
+        if not supply_points:
+            return
+
+        pending_token = config.get('order_status_pending_token')
+        status = (
+            OrderStatus.objects.filter(token=pending_token).first() if pending_token else None
+        ) or OrderStatus.objects.filter(is_default=True).first()
+        terminal_status_tokens = [
+            config[t] for t in ('order_status_cancelled_token', 'order_status_completed_token') if config.get(t)
+        ]
+
+        with translation.override(settings.LANGUAGE_CODE):
+            description = _("Supply restoration after payment of unpaid invoice.")
+
+        type_initials = get_order_type_initials(restore_type_token)
+
+        # Savepoint: un error de BD aquí no ha de trencar la transacció del
+        # flux de cobrament que ens crida (p. ex. vistes amb transaction.atomic).
+        with transaction.atomic():
+            for offset, supply_point in enumerate(supply_points, 1):
+                open_orders = Order.objects.filter(
+                    contract=contract,
+                    supply_point=supply_point,
+                    type=restore_supply_order_type,
+                    is_active=True,
+                )
+                if terminal_status_tokens:
+                    open_orders = open_orders.exclude(status__token__in=terminal_status_tokens)
+                if open_orders.exists():
+                    continue
+
+                token = check_token_exists(
+                    generate_token(Order, '-id', type_initials, offset=offset), Order
+                )
+                Order.objects.create(
+                    token=token,
+                    type=restore_supply_order_type,
+                    reason=order_reason,
+                    status=status,
+                    contract=contract,
+                    supply_point=supply_point,
+                    created_by=user,
+                    description=description,
+                )
+    except Exception:
+        logger.exception(
+            "Error while checking paid invoice cut supply point for invoice %s",
+            getattr(invoice, 'id', None),
+        )
