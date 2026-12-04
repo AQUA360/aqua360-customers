@@ -3,7 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import AllowAny, IsAuthenticated, DjangoModelPermissions
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter, SearchFilter
 from django.db.models import Q
@@ -13,6 +13,7 @@ from django.utils import timezone
 from auth.permissions import PermissionManager
 from lecturapp.mixins import LecturappAuthMixin
 from notification.filters.incident_filter import IncidentFilter
+from notification.permissions import IncidentModelPermission
 from notification.serializers.incident_serializer import *
 
 from ..models import Incident
@@ -30,7 +31,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
   queryset = Incident.objects.filter(is_active=True).select_related(
       'status', 'type', 'channel', 'assigned_to', 'contract', 'invoice', 'order_incident', 'receipt_document',
   ).order_by('status__position', '-created_at')
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, IncidentModelPermission]
   filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
   filterset_class = IncidentFilter
   pagination_class = IncidentPagination
