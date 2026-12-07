@@ -205,6 +205,15 @@ def scoped_orders(order_operator):
     return Order.objects.filter(operator_scope_filter(order_operator)).distinct()
 
 
+def resolvable_orders(order_operator):
+    """Ordres sobre les quals es pot actuar (informes, observacions, fotos,
+    finalitzar): les assignades a l'operari. Un supervisor pot actuar sobre
+    qualsevol ordre."""
+    if order_operator.is_supervisor:
+        return Order.objects.all()
+    return Order.objects.filter(operators=order_operator).distinct()
+
+
 def other_operator_requested(lc_operator, lecture_user_id, order_operator=None):
     """Cert si es demana la llista d'un altre operari sense permís de supervisor."""
     if not lecture_user_id or str(lecture_user_id) == str(lc_operator.id):
@@ -927,7 +936,7 @@ def add_order_observation(request, order_id):
             {"success": False, "message": "No operator profile found"}, status=403
         )
 
-    order = get_object_or_404(Order, id=order_id, operators=order_operator)
+    order = get_object_or_404(resolvable_orders(order_operator), id=order_id)
 
     # Parse request body
     try:
@@ -975,7 +984,7 @@ def finalize_order(request, order_id):
     import datetime
     from order.models import OrderReport
 
-    order = get_object_or_404(Order, id=order_id, operators=order_operator)
+    order = get_object_or_404(resolvable_orders(order_operator), id=order_id)
 
     # Check if order has at least one report
     if not OrderReport.objects.filter(order=order).exists():
@@ -1081,7 +1090,7 @@ def add_order_report(request, order_id):
     from coredata.utils.name_utils import generate_token
     from datetime import datetime, date
 
-    order = get_object_or_404(Order, id=order_id, operators=order_operator)
+    order = get_object_or_404(resolvable_orders(order_operator), id=order_id)
 
     # Parse request body
     try:
@@ -1298,7 +1307,7 @@ def upload_form_photo(request, order_id):
     from django.conf import settings
     from coredata.utils.name_utils import generate_token
 
-    order = get_object_or_404(Order, id=order_id, operators=order_operator)
+    order = get_object_or_404(resolvable_orders(order_operator), id=order_id)
 
     # Validate file is present
     if not request.FILES:
@@ -1437,7 +1446,7 @@ def remove_form_photo(request, order_id):
             {"success": False, "message": "No operator profile found"}, status=403
         )
 
-    order = get_object_or_404(Order, id=order_id, operators=order_operator)
+    order = get_object_or_404(resolvable_orders(order_operator), id=order_id)
 
     # Parse request body
     try:
@@ -1613,10 +1622,11 @@ def add_order_report_document(request, order_id, report_id):
     from django.conf import settings
 
     try:
-        order = get_object_or_404(Order, id=order_id, operators=order_operator)
-        order_report = get_object_or_404(
-            OrderReport, id=report_id, order=order, operator=order_operator
-        )
+        order = get_object_or_404(resolvable_orders(order_operator), id=order_id)
+        report_filter = {"id": report_id, "order": order}
+        if not order_operator.is_supervisor:
+            report_filter["operator"] = order_operator
+        order_report = get_object_or_404(OrderReport, **report_filter)
 
         if not request.FILES:
             return JsonResponse(
