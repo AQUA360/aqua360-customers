@@ -253,8 +253,10 @@ const getOriginalPersons = () => {
 }
 
 const applyRedoMeta = (option = redoOption.value) => {
-  if (!option) return option
-  const payload = { ...option }
+  // En refacturar (in_invoice) sempre s'ha d'enviar invoice_token, encara que RedoOptions no
+  // hagi emès cap opció (només ho fa si la factura té lectures o l'usuari canvia una opció).
+  // Sense ell el pressupost surt com a factura normal (sense sèrie ni token de refacturada).
+  const payload = { ...(option || {}) }
   if (props.in_invoice) {
     payload.title = props.in_invoice.title_final
     payload.invoice_token = props.in_invoice.token
