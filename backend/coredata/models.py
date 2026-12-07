@@ -693,6 +693,43 @@ class DeployRecord(models.Model):
         return f"{self.component} {self.release or self.commit} ({self.deployed_at:%Y-%m-%d %H:%M})"
 
 
+class IntegrationAccessToken(models.Model):
+    """Clau d'accés d'un usuari d'integració del grup `ov`: se'n crea una de nova a cada login.
+
+    La clau anterior no es talla: en fer login queda «substituïda» (`superseded_at`) i continua
+    valent AUTH_INTEGRATION_TOKEN_GRACE_MINUTES minuts, perquè les peticions en vol no fallin.
+    Totes caduquen AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS dies després de crear-se.
+    """
+
+    key = models.CharField(max_length=40, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="integration_access_tokens")
+    # default (no auto_now_add) perquè en migrar un Token de DRF es conserva la seva data de creació
+    created = models.DateTimeField(default=timezone.now)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Integration access token"
+        verbose_name_plural = "Integration access tokens"
+
+    def __str__(self):
+        return f"Integration token for {self.user}"
+
+    def expires_at(self):
+        from django.conf import settings
+        return self.created + timedelta(days=settings.AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS)
+
+    def valid_until(self):
+        """Límit de validesa: la caducitat per antiguitat o, si és substituïda, la fi del temps de gràcia."""
+        from django.conf import settings
+        limit = self.expires_at()
+        if self.superseded_at is not None:
+            limit = min(limit, self.superseded_at + timedelta(minutes=settings.AUTH_INTEGRATION_TOKEN_GRACE_MINUTES))
+        return limit
+
+    def is_valid(self, now=None):
+        return (now or timezone.now()) < self.valid_until()
+
+
 class AuthSessionToken(models.Model):
     """Token d'accés d'una sessió: se'n crea un a cada login d'una persona.
 

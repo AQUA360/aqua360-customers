@@ -220,9 +220,16 @@ Resposta:
 ```json
 {
   "username": "giswater",
-  "token": "7b21d0b21ac28cd8721688b5db7d484adc32101f"
+  "token": "7b21d0b21ac28cd8721688b5db7d484adc32101f",
+  "expires_at": "2026-12-22T10:00:00Z"
 }
 ```
+
+`expires_at` (ISO 8601, UTC) és el moment en què caduca el token: 15 dies des que es va crear
+(setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
+mentre no hagi caducat (el login torna el mateix token i la mateixa data). Un cop caducat, un nou
+login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
+usuaris d'integració.
 
 També es pot generar el token des de l'admin Django o amb `Token.objects.get_or_create(user=…)`.
 
@@ -373,9 +380,16 @@ Resposta:
 ```json
 {
   "username": "smartmetering",
-  "token": "7b21d0b21ac28cd8721688b5db7d484adc32101f"
+  "token": "7b21d0b21ac28cd8721688b5db7d484adc32101f",
+  "expires_at": "2026-12-22T10:00:00Z"
 }
 ```
+
+`expires_at` (ISO 8601, UTC) és el moment en què caduca el token: 15 dies des que es va crear
+(setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
+mentre no hagi caducat (el login torna el mateix token i la mateixa data). Un cop caducat, un nou
+login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
+usuaris d'integració.
 
 3. Incloure el token a cada crida:
 
@@ -524,16 +538,23 @@ Resposta `200`:
 ```json
 {
   "username": "gmao",
-  "token": "<token>"
+  "token": "<token>",
+  "expires_at": "2026-12-22T10:00:00Z"
 }
 ```
+
+`expires_at` (ISO 8601, UTC) és el moment en què caduca el token: 15 dies des que es va crear
+(setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
+mentre no hagi caducat (el login torna el mateix token i la mateixa data). Un cop caducat, un nou
+login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
+usuaris d'integració.
 
 - Credencials incorrectes o usuari que no és del grup `gmao`: `400` amb
   `{"non_field_errors": ["Unable to log in with provided credentials."]}` (la mateixa
   resposta en els dos casos).
 - Massa intents: `429`. Té les mateixes proteccions que el login general (límit
   d'intents per IP i bloqueig temporal de l'usuari després d'intents fallits).
-- El token és sempre el mateix per a l'usuari; no cal fer login a cada crida.
+- El token és el mateix per a l'usuari mentre no hagi caducat; no cal fer login a cada crida.
 
 3. Incloure el token a cada crida:
 
