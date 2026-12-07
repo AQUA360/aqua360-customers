@@ -81,8 +81,8 @@ function handleBackdropClick() {
 <template>
   <Teleport to="body">
     <div v-if="open">
-      <div class="fixed inset-0 bg-black bg-opacity-50 z-[60]" @click="handleBackdropClick" />
-      <div class="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto p-4" role="dialog"
+      <div class="fixed inset-0 bg-black bg-opacity-50 z-[120]" @click="handleBackdropClick" />
+      <div class="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto p-4" role="dialog"
         aria-modal="true" aria-labelledby="typed-confirm-title" @click="handleBackdropClick">
         <div class="bg-white rounded-lg shadow-xl p-6 max-w-lg w-full relative" @click.stop>
           <button type="button" class="absolute top-4 right-4 text-gray-500 hover:text-gray-700"
