@@ -582,7 +582,7 @@ export default {
     confirmation: 'Confirmation',
     cadastral: 'Cadastral',
     view_in_cadastral: 'View on the Cadastre',
-    cadastral_invalid: 'The cadastral reference does not have a valid format (14 or 20 alphanumeric characters).',
+    cadastral_invalid: 'The cadastral reference does not have a valid format: 14 alphanumeric characters, or 20 with 4 digits (positions 15–18) and 2 letters (positions 19–20) at the end.',
     completion: 'Completion',
     completion_date: 'Completion date',
     completed: 'Completed',

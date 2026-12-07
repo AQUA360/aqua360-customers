@@ -91,7 +91,13 @@ const connectionClicked = (connection) => {
   }, 200)
 }
 
+// Selectors que la persona ha buidat explícitament: s'envien com a null perquè el servidor
+// esborri el valor desat. Si només és que l'opció desada no s'ha trobat al catàleg, no s'envia res.
+const clearedSelects = {};
+const selectCode = (entity, selected) => selected.value?.code ?? (clearedSelects[entity] ? null : undefined);
+
 const updateSelected = (e) => {
+  clearedSelects[e.entity] = !e.id;
   if (e.entity == 'type') {
     type.value = e.id;
   }
@@ -115,10 +121,10 @@ const saveSupplyPoint = async () => {
     connection_id: selected_connection.value?.id,
     cadastral: spCadastral.value,
     token: token.value,
-    type: type.value?.code,
-    source: source.value?.code,
-    placement_id: placement.value?.code,
-    supply_type: supply_type.value?.code,
+    type: selectCode('type', type),
+    source: selectCode('source', source),
+    placement_id: selectCode('placement', placement),
+    supply_type: selectCode('supply_type', supply_type),
     property_id: selected_property?.value?.id,
     property_cadastral: spCadastral?.value,
     is_active: true
