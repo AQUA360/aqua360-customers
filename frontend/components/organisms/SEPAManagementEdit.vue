@@ -57,6 +57,7 @@ const include_excluded = ref(false)
 const excludeContractsWithPendingInvoices = ref(false)
 // Només els pagaments marcats amb "Marcar per remesar" des de la fitxa del pagament.
 const onlyMarkedForRemittance = ref(false)
+const onlyDigitalCommunication = ref(false)
 const useRemittanceDate = ref(false)
 // Filtre addicional només SEPA: motius de devolució (RejectMotive) amb mode
 // include (només aquests) o exclude (treure'ls de la remesa).
@@ -269,7 +270,7 @@ const excludedPaymentsSearchData = computed(() => (
 const totalToRemit = computed(() => Math.max(0, (Number(total_invoices.value) || 0) - (Number(total_excluded.value) || 0)))
 
 const computedAllowSearch = computed(() => {
-  const anyEspecificFilter = onlyMarkedForRemittance.value || selectedInvoices.value.length > 0 || selectedContracts.value.length > 0 || filter_send_date_start.value || (filter_send_date_start.value && filter_send_date_end.value);
+  const anyEspecificFilter = onlyMarkedForRemittance.value || onlyDigitalCommunication.value || selectedInvoices.value.length > 0 || selectedContracts.value.length > 0 || filter_send_date_start.value || (filter_send_date_start.value && filter_send_date_end.value);
   /* if (selectedBilling.value || (selectedExploitation.value && selectedOrigins.value) || anyEspecificFilter) return false; */
   if (selectedBilling.value || selectedExploitation.value || anyEspecificFilter) return false;
   return true;
@@ -304,6 +305,7 @@ const search = async (applyPendingInvoicesExclusion = true) => {
       due_date_end: filter_due_date_end.value,
       use_remittance_date: useRemittanceDate.value,
       only_marked_for_remittance: onlyMarkedForRemittance.value,
+      only_digital_communication: onlyDigitalCommunication.value,
 
       ...(props.onlySEPA ? {
         reject_motives: selectedRejectMotives.value.map(motive => motive.value),
@@ -415,6 +417,7 @@ const clickFinalize = async () => {
       include_excluded: include_excluded.value,
       use_remittance_date: useRemittanceDate.value,
       only_marked_for_remittance: onlyMarkedForRemittance.value,
+      only_digital_communication: onlyDigitalCommunication.value,
       create_doc: true,
 
       ...(props.onlySEPA ? {
@@ -828,6 +831,7 @@ const resetFilters = (reset_all = true) => {
   useRemittanceDate.value = false;
   excludeContractsWithPendingInvoices.value = false;
   onlyMarkedForRemittance.value = false;
+  onlyDigitalCommunication.value = false;
   rejectMotivesMode.value = 'include';
   conceptFields.value = [...savedConceptFields.value];
   selectedRejectMotives.value = [];
@@ -1188,6 +1192,22 @@ watch(selectedContracts, () => {
                   :aria-checked="onlyMarkedForRemittance">
                   <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
                     :class="onlyMarkedForRemittance ? 'translate-x-6' : 'translate-x-1'" />
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <label class="text-xs font-medium text-slate-600">
+                  {{ $t('billing_block.only_digital_communication') }}
+                  <abbr :title="$t('billing_block.info_only_digital_communication')">
+                    <Icon name="fa6-solid:info" class="w-3.5 h-3.5 text-slate-400 hover:text-slate-600" />
+                  </abbr>
+                </label>
+                <button type="button" @click="onlyDigitalCommunication = !onlyDigitalCommunication"
+                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full focus:outline-none"
+                  :class="onlyDigitalCommunication ? 'bg-sky-500' : 'bg-gray-300'" role="switch"
+                  :aria-checked="onlyDigitalCommunication">
+                  <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
+                    :class="onlyDigitalCommunication ? 'translate-x-6' : 'translate-x-1'" />
                 </button>
               </div>
 

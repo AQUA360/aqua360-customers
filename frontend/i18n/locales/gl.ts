@@ -2861,6 +2861,8 @@ export default {
     warning_commitment_term_not_found: "Non se atopou o prazo do compromiso deste recibo: só se cambiou o recibo. Revisa o prazo a man.",
     only_marked_for_remittance: "Só pagos marcados para remesar",
     info_only_marked_for_remittance: "Só se terán en conta os pagos marcados con «Marcar para remesar» desde a ficha do pago.",
+    only_digital_communication: "Só comunicacións dixitais",
+    info_only_digital_communication: "Só se terán en conta os pagos de contratos con comunicación dixital ou ambas (correo electrónico). Os de papel, físico ou sen comunicación non entran; pódense remesar despois sen marcar este filtro.",
     payments_to_remit: 'A remesar',
     exclude_contracts_with_pending_invoices_action: 'Excluír os de contratos con impagados',
     info_exclude_contracts_with_pending_invoices: "Ao buscar, marca como excluídos os pagos dos contratos que teñen facturas pendentes de pago (vencidas ou impagadas), sen contar as facturas de gastos de impagados. Non desaparecen do listado: pódense revisar e volver incluír desde a lapela «Excluídos».",

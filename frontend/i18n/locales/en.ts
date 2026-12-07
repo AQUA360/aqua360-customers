@@ -2861,6 +2861,8 @@ export default {
     warning_commitment_term_not_found: "The commitment term of this receipt was not found: only the receipt was changed. Check the term manually.",
     only_marked_for_remittance: "Only payments marked for remittance",
     info_only_marked_for_remittance: "Only payments flagged with «Mark for remittance» from the payment detail will be included.",
+    only_digital_communication: "Digital communications only",
+    info_only_digital_communication: "Only payments of contracts with digital or both communication (email) will be included. Paper, physical or no communication are left out; they can be remitted later without ticking this filter.",
     payments_to_remit: 'To remit',
     exclude_contracts_with_pending_invoices_action: 'Exclude those of contracts with unpaid invoices',
     info_exclude_contracts_with_pending_invoices: "On search, marks as excluded the payments of contracts having invoices pending payment (overdue or unpaid), not counting unpaid-management fee invoices. They do not disappear from the list: they can be reviewed and re-included from the «Excluded» tab.",
