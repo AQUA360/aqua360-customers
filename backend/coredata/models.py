@@ -769,9 +769,18 @@ class AuthSessionToken(models.Model):
             now - timedelta(days=settings.AUTH_TOKEN_MAX_AGE_DAYS),
         )
 
+    def expires_at(self):
+        """Moment en què caduca el token si no s'usa més: el més proper entre la inactivitat i l'antiguitat.
+
+        La inactivitat s'allarga amb cada ús (`last_used`); l'antiguitat, no."""
+        from django.conf import settings
+        return min(
+            self.last_used + timedelta(hours=settings.AUTH_TOKEN_IDLE_HOURS),
+            self.created + timedelta(days=settings.AUTH_TOKEN_MAX_AGE_DAYS),
+        )
+
     def is_expired(self, now=None):
-        idle_limit, age_limit = self.expiration_limits(now)
-        return self.last_used < idle_limit or self.created < age_limit
+        return (now or timezone.now()) > self.expires_at()
 
     @classmethod
     def purge_expired(cls, user=None):
