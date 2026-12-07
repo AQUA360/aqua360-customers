@@ -38,7 +38,8 @@ const availableBalance = computed(() => {
 
 const isPiggyContract = computed(() => Number(invoice.value?.contract_piggy_bank || 0) > 0);
 
-const isPiggyBankAvailable = computed(() => Number(availableBalance.value) >= leftToPay.value);
+// «Saldo» es mostra sempre que hi hagi saldo, com a la regió de pagament.
+const hasBalance = computed(() => Number(availableBalance.value) > 0);
 
 const selectedPaymentType = computed(() => {
   return paymentTypes.value.find((paymentType) => paymentType.id == paymentMethod.value) || null;
@@ -90,7 +91,7 @@ const loadPaymentTypes = async () => {
         });
       }
     });
-    if (!isPiggyBankAvailable.value) {
+    if (!hasBalance.value) {
       paymentTypes.value = paymentTypes.value.filter((paymentType) => paymentType.token != 'BALANCE');
     }
   } catch (err) {
