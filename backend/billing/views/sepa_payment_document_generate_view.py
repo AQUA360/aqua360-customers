@@ -399,6 +399,9 @@ def get_sepa_payments_and_batches(request):
             Q(invoice__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
             | Q(invoice__isnull=True, commitment_deposit__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
             | Q(invoice__isnull=True, commitment_deposit__isnull=True, contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+            # Factura sense contracte (p. ex. factura de baixa emesa a nom de l'alta):
+            # es fa servir el contracte del propi pagament.
+            | Q(invoice__isnull=False, invoice__contract__isnull=True, contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
         )
     
     payments = (
