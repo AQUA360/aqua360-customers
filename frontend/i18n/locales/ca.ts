@@ -585,6 +585,8 @@ export default {
     custom: 'Personalitzat',
     confirmation: 'Confirmació',
     cadastral: 'Cadastral',
+    view_in_cadastral: 'Veure al Cadastre',
+    cadastral_invalid: 'La referència cadastral no té un format vàlid: 14 caràcters alfanumèrics, o 20 amb 4 dígits (posicions 15–18) i 2 lletres (posicions 19–20) al final.',
     completion: 'Finalització',
     completion_date: 'Data de finalització',
     completed: 'Completat',
