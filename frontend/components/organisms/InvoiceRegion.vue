@@ -1055,7 +1055,7 @@ const handleRefactor = async () => {
       <div v-if="SubRegion == true && showRegionDetailComponent != 'PersonBankSelect'" role="region" id="subregion"
         class="h-full border-l border-gray-100 text-base bg-white flex flex-col overflow-hidden shadow-2xl fixed top-0 right-0 w-[48vw]"
         :class="{
-          'z-[60]': isSubRegion && !pinnedContractCoversPage,
+          'z-[105]': isSubRegion && !pinnedContractCoversPage,
           'z-[44]': isSubRegion && pinnedContractCoversPage,
           'z-40': !isSubRegion && pinnedContractCoversPage,
           'z-50': !isSubRegion && !pinnedContractCoversPage,
