@@ -4,6 +4,8 @@ import shutil
 import tempfile
 from datetime import timedelta, timezone as dt_timezone
 
+from unittest import mock
+
 from django.core.cache import cache
 from django.contrib.auth.models import AnonymousUser, Group, User
 from django.test import RequestFactory, TestCase, override_settings
@@ -13,7 +15,7 @@ from rest_framework.authtoken.models import Token
 
 from auth.serializers import UserSerializer
 from customers.views import protected_media_view
-from coredata.authentication import get_user_from_token_key
+from coredata.authentication import ExpiringTokenAuthentication, get_user_from_token_key
 from coredata.models import AuthSessionToken, IntegrationAccessToken
 
 PROTECTED_URL = "/auth/permission/my-permissions/"
@@ -274,6 +276,30 @@ class OvRotatingTokenTests(TestCase):
     def test_token_de_drf_antic_encara_serveix_abans_del_primer_login(self):
         legacy = Token.objects.create(user=self.user)
         self.assertEqual(self.status(legacy.key), 200)
+
+    def test_carrera_primer_login_entre_les_dues_lectures_no_dona_401(self):
+        # Simula que el primer login mou la clau del Token de DRF a la taula nova entre les dues lectures
+        legacy = Token.objects.create(user=self.user)
+        key = legacy.key
+        manager = IntegrationAccessToken.objects
+        real_select_related = manager.select_related
+        calls = {"n": 0}
+
+        def first_read_misses(*args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                # El Token ja s'ha mogut (login en curs) però aquesta primera lectura encara no el veu
+                IntegrationAccessToken.objects.create(
+                    user=self.user, key=key, created=legacy.created, superseded_at=timezone.now()
+                )
+                legacy.delete()
+                return IntegrationAccessToken.objects.none()
+            return real_select_related(*args, **kwargs)
+
+        with mock.patch.object(manager, "select_related", side_effect=first_read_misses):
+            user, auth = ExpiringTokenAuthentication().authenticate_credentials(key)
+        self.assertEqual(user, self.user)
+        self.assertEqual(auth.key, key)
 
     def test_ov_mana_si_l_usuari_es_tambe_d_un_altre_grup(self):
         self.user.groups.add(Group.objects.get_or_create(name="gmao")[0])

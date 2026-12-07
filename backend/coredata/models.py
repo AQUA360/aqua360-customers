@@ -697,7 +697,8 @@ class IntegrationAccessToken(models.Model):
     """Clau d'accés d'un usuari d'integració del grup `ov`: se'n crea una de nova a cada login.
 
     La clau anterior no es talla: en fer login queda «substituïda» (`superseded_at`) i continua
-    valent AUTH_INTEGRATION_TOKEN_GRACE_MINUTES minuts, perquè les peticions en vol no fallin.
+    valent fins a AUTH_INTEGRATION_TOKEN_GRACE_MINUTES minuts (sense superar mai la seva caducitat original:
+    `valid_until` és el mínim d'ambdues), perquè les peticions en vol no fallin.
     Totes caduquen AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS dies després de crear-se.
     """
 

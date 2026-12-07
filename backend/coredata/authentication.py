@@ -131,6 +131,12 @@ class ExpiringTokenAuthentication(TokenAuthentication):
             return self._authenticate_access_token(access_token)
 
         token = Token.objects.select_related("user").filter(key=key).first()
+        if token is None:
+            # Carrera: un primer login d'un usuari `ov` pot haver mogut el Token de DRF a la taula nova
+            # entre les dues lectures; es torna a consultar una vegada abans de fallar.
+            access_token = IntegrationAccessToken.objects.select_related("user").filter(key=key).first()
+            if access_token is not None:
+                return self._authenticate_access_token(access_token)
         if token is None or not is_integration_user(token.user):
             raise exceptions.AuthenticationFailed(_("Invalid token."))
         if integration_token_is_expired(token):

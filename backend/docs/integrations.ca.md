@@ -226,9 +226,10 @@ Resposta:
 ```
 
 `expires_at` (ISO 8601, UTC) és el moment en què caduca el token: 15 dies des que es va crear
-(setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
-mentre no hagi caducat (el login torna el mateix token i la mateixa data). Un cop caducat, un nou
-login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
+(valor per defecte, configurable amb el setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
+mentre no hagi caducat (el login torna el mateix token i la mateixa data; això només val per als
+usuaris que no són del grup `ov`: per als membres d'`ov` cada login dona una clau nova i la vella entra
+en gràcia, i han de desar cada clau nova). Un cop caducat, un nou login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
 usuaris d'integració.
 
 També es pot generar el token des de l'admin Django o amb `Token.objects.get_or_create(user=…)`.
@@ -386,9 +387,10 @@ Resposta:
 ```
 
 `expires_at` (ISO 8601, UTC) és el moment en què caduca el token: 15 dies des que es va crear
-(setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
-mentre no hagi caducat (el login torna el mateix token i la mateixa data). Un cop caducat, un nou
-login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
+(valor per defecte, configurable amb el setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
+mentre no hagi caducat (el login torna el mateix token i la mateixa data; això només val per als
+usuaris que no són del grup `ov`: per als membres d'`ov` cada login dona una clau nova i la vella entra
+en gràcia, i han de desar cada clau nova). Un cop caducat, un nou login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
 usuaris d'integració.
 
 3. Incloure el token a cada crida:
@@ -544,9 +546,10 @@ Resposta `200`:
 ```
 
 `expires_at` (ISO 8601, UTC) és el moment en què caduca el token: 15 dies des que es va crear
-(setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
-mentre no hagi caducat (el login torna el mateix token i la mateixa data). Un cop caducat, un nou
-login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
+(valor per defecte, configurable amb el setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
+mentre no hagi caducat (el login torna el mateix token i la mateixa data; això només val per als
+usuaris que no són del grup `ov`: per als membres d'`ov` cada login dona una clau nova i la vella entra
+en gràcia, i han de desar cada clau nova). Un cop caducat, un nou login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. Només es retorna per a
 usuaris d'integració.
 
 - Credencials incorrectes o usuari que no és del grup `gmao`: `400` amb
