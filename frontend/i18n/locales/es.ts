@@ -585,6 +585,8 @@ export default {
     custom: 'Personalizado',
     confirmation: 'Confirmación',
     cadastral: 'Cadastral',
+    view_in_cadastral: 'Ver en el Catastro',
+    cadastral_invalid: 'La referencia catastral no tiene un formato válido (14 o 20 caracteres alfanuméricos).',
     completion: 'Finalización',
     completion_date: 'Fecha de finalización',
     completed: 'Completado',

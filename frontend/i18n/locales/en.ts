@@ -581,6 +581,8 @@ export default {
     custom: 'Custom',
     confirmation: 'Confirmation',
     cadastral: 'Cadastral',
+    view_in_cadastral: 'View on the Cadastre',
+    cadastral_invalid: 'The cadastral reference does not have a valid format (14 or 20 alphanumeric characters).',
     completion: 'Completion',
     completion_date: 'Completion date',
     completed: 'Completed',

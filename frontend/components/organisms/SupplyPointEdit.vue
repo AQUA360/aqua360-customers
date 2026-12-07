@@ -115,10 +115,10 @@ const saveSupplyPoint = async () => {
     connection_id: selected_connection.value?.id,
     cadastral: spCadastral.value,
     token: token.value,
-    type: type.value.code,
+    type: type.value?.code,
     source: source.value?.code,
     placement_id: placement.value?.code,
-    supply_type: supply_type.value.code,
+    supply_type: supply_type.value?.code,
     property_id: selected_property?.value?.id,
     property_cadastral: spCadastral?.value,
     is_active: true
@@ -255,6 +255,13 @@ onMounted(async () => {
             }}</label>
           <input v-model="spCadastral" type="text" id="spCadastral" name="spCadastral"
             class="block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" />
+          <a v-if="getCadastralUrl(spCadastral)" :href="getCadastralUrl(spCadastral)" target="_blank" rel="noopener noreferrer"
+            class="mt-1 inline-block text-sm text-sky-600 hover:text-sky-800">
+            <Icon name="fa6-solid:arrow-up-right-from-square" class="mr-1" />{{ t('common.view_in_cadastral') }}
+          </a>
+          <p v-if="spCadastral && !isValidCadastral(spCadastral)" class="mt-1 text-sm text-amber-600">
+            <Icon name="fa6-solid:triangle-exclamation" class="mr-1" />{{ t('common.cadastral_invalid') }}
+          </p>
         </div>
       </div>
       <div class="mb-2 col-span-2">
@@ -308,7 +315,7 @@ onMounted(async () => {
               <label for="type" class="block text-sm text-slate-500 my-1 ml-1">
                 {{ $t('common.type') }}</label>
             </div>
-            <v-select class="block w-full mr-2 required" :disabled="types.length == 0" :model-value="type"
+            <v-select class="block w-full mr-2" :disabled="types.length == 0" :model-value="type"
               @update:modelValue="updateSelected({ entity: 'type', id: $event })" :options="types" />
           </div>
           <div class="mb-2">
@@ -316,7 +323,7 @@ onMounted(async () => {
               <label for="source" class="block text-sm text-slate-500 my-1 ml-1">
                 {{ $t('service_block.supply_source') }}</label>
             </div>
-            <v-select class="block w-full mr-2 required" :disabled="sources.length == 0" :model-value="source"
+            <v-select class="block w-full mr-2" :disabled="sources.length == 0" :model-value="source"
               @update:modelValue="updateSelected({ entity: 'source', id: $event })" :options="sources" />
           </div>
           <div class="mb-2">
@@ -324,7 +331,7 @@ onMounted(async () => {
               <label for="supply_type" class="block text-sm text-slate-500 my-1 ml-1">
                 {{ $t('service_block.supply_type') }}</label>
             </div>
-            <v-select class="block w-full mr-2 required" :disabled="types.length == 0" :model-value="supply_type"
+            <v-select class="block w-full mr-2" :disabled="types.length == 0" :model-value="supply_type"
               @update:modelValue="updateSelected({ entity: 'supply_type', id: $event })" :options="supply_types" />
           </div>
           <div class="mb-2">
@@ -332,7 +339,7 @@ onMounted(async () => {
               <label for="type" class="block text-sm text-slate-500 my-1 ml-1">
                 {{ $t('service_block.placement') }}</label>
             </div>
-            <v-select class="block w-full mr-2 required" :disabled="types.length == 0" :model-value="placement"
+            <v-select class="block w-full mr-2" :disabled="types.length == 0" :model-value="placement"
               @update:modelValue="updateSelected({ entity: 'placement', id: $event })" :options="placements" />
           </div>
         </div>

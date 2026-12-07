@@ -352,7 +352,18 @@ const onRouteSaved = async (newEffectiveRoute) => {
 
     <hr v-if="!reduced" class="my-2" />
     <div v-if="!reduced" role="row" class="grid grid-cols-2">
-      <FieldDetail :label="$t('common.cadastral')" :value="localData.cadastral?.toUpperCase()"></FieldDetail>
+      <FieldDetail :label="$t('common.cadastral')">
+        <span>
+          <a v-if="getCadastralUrl(localData.cadastral)" :href="getCadastralUrl(localData.cadastral)" target="_blank"
+            rel="noopener noreferrer" class="text-sky-600 hover:text-sky-800 underline">
+            {{ localData.cadastral.toUpperCase() }}
+            <Icon name="fa6-solid:arrow-up-right-from-square" class="ml-1 text-xs" />
+          </a>
+          <span v-else>{{ localData.cadastral?.toUpperCase() || '-' }}</span>
+          <Icon v-if="localData.cadastral && !isValidCadastral(localData.cadastral)" name="fa6-solid:triangle-exclamation"
+            class="ml-2 text-amber-500" :title="$t('common.cadastral_invalid')" />
+        </span>
+      </FieldDetail>
       <FieldDetail v-if="!isSubRegion && localData.connection" :label="$t('address_block.location')">
         <!--a href="" class="underline text-gray-700">Veure mapa</a-->
         <button @click="showMap()" class="text-sky-600 hover:text-sky-800 text-left"
