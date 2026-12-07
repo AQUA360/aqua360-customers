@@ -2472,6 +2472,13 @@ export default {
   },
 
   billing_block: {
+    return_before_redo_title: 'Abonar la factura original?',
+    return_before_redo_question: 'La factura {serie} que s\'està refent encara no està abonada ni anul·lada. Vol abonar-la abans de generar la nova factura?',
+    return_before_redo_warning: 'L\'abonament és opcional, però si no s\'abona la factura original seguirà vigent i el client tindrà dues factures pel mateix període.',
+    return_before_redo_yes: 'Sí, abonar-la',
+    return_before_redo_no: 'No, generar sense abonar',
+    return_before_redo_no_confirm: 'La factura original NO s\'abonarà i seguirà vigent. Segur que vol generar la nova factura igualment?',
+    return_before_redo_return_and_continue: 'Abonar i generar la factura',
     payment_method_alert_invalid_account_title: 'Avís: mètode de pagament canviat per un retorn SEPA amb compte invàlid.',
     payment_method_alert_invalid_account_detail: 'La factura ja no es domicilia. Cal revisar les dades bancàries.',
     payment_method_alert_blocked_title: 'Avís: aquesta factura no es domicilia.',

@@ -11,6 +11,7 @@ import PersonSearch from './PersonSearch.vue';
 import _ from 'lodash'
 import AppLoading from '~/components/atoms/AppLoading.vue';
 import Draggable from 'vuedraggable';
+import InvoiceReturnBeforeRedoModal from '~/components/molecules/InvoiceReturnBeforeRedoModal.vue';
 import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
 
 const { t } = useI18n();
@@ -19,6 +20,11 @@ const toast = useToast();
 
 const props = defineProps({
   holderPendingRegen: Boolean,
+  // Token de la factura original quan el pressupost és una refacturació (si no, s'usa item.refactored_token)
+  originalInvoiceToken: {
+    type: String,
+    default: null
+  },
   id: {
     type: Number,
     default: null
@@ -284,8 +290,22 @@ const canConvertToInvoice = computed(() => {
     && !item.value.invoice_budget;
 });
 
+const returnBeforeRedoRef = ref(null);
+
 const convertBudgetToInvoice = async () => {
   if (props.holderPendingRegen) return;
+  // Si el pressupost refà una factura que no és abonada ni anul·lada, es pregunta si s'ha d'abonar
+  // (abans de la confirmació de generar la factura)
+  const originalToken = props.originalInvoiceToken || item.value?.refactored_token;
+  console.debug('[InvoiceViewEdit] return-before-redo', { originalToken, hasModal: !!returnBeforeRedoRef.value });
+  if (originalToken) {
+    if (!returnBeforeRedoRef.value) {
+      console.error('InvoiceReturnBeforeRedoModal ref not available');
+      toast.error(t('common.error'));
+      return;
+    }
+    if (!(await returnBeforeRedoRef.value.ensureReturned(originalToken))) return;
+  }
   if (!confirm(t('confirmation_text_block.confirm_budget_invoice'))) return;
   generatingInvoice.value = true;
   try {
@@ -338,6 +358,7 @@ onMounted( async () => {
 
 <template>
     <div class="region__content pr-2 relative pb-24" :class="{ 'h-full overflow-y-auto': !isSubRegion }">
+      <InvoiceReturnBeforeRedoModal ref="returnBeforeRedoRef" />
       <div v-if="pending">
         <AppLoading :text="$t('common.loading')" />
       </div>

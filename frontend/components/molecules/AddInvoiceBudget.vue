@@ -19,6 +19,7 @@ import { checkPermission } from '~/middleware/permission';
 import { CustomInvoiceTypeChoices } from '~/utils/billing';
 import IndividualInvoiceForm from './IndividualInvoiceForm.vue';
 import RedoOptions from './RedoOptions.vue';
+import InvoiceReturnBeforeRedoModal from './InvoiceReturnBeforeRedoModal.vue';
 import SelectPaymentType from '~/components/molecules/SelectPaymentType.vue';
 import SelectInvoiceCategory from '~/components/molecules/SelectInvoiceCategory.vue';
 import InvoiceManualPaymentModal from '~/components/molecules/InvoiceManualPaymentModal.vue';
@@ -709,14 +710,22 @@ const ensureRedoHolderSelected = () => {
   return true
 }
 
+const returnBeforeRedoRef = ref(null)
+
 const generateInvoice = async () => {
   // La factura copia el titular del pressupost: un titular nou s'ha d'aplicar regenerant-lo.
   if (holderPendingRegen.value) {
     toast.warning(t('billing_block.regenerate_budget_holder'))
     return
   }
-  if (!confirm(t("confirmation_text_block.confirm_budget_invoice"))) return
   if (!ensureRedoHolderSelected()) return
+
+  // En refer una factura, si l'original no és abonada ni anul·lada, es pregunta si s'ha d'abonar
+  // (abans de la confirmació de generar la factura)
+  console.debug('[AddInvoiceBudget] return-before-redo', { token: props.in_invoice?.token, hasModal: !!returnBeforeRedoRef.value })
+  if (props.in_invoice?.token && !(await returnBeforeRedoRef.value?.ensureReturned(props.in_invoice.token))) return
+
+  if (!confirm(t("confirmation_text_block.confirm_budget_invoice"))) return
 
   let budget = invoices.value.find(invoice => !isInvoice(invoice))
   
@@ -1185,6 +1194,7 @@ watch(() => props.object_id, () => {
 
 <template>
   <div v-if="!loading" class="region__content h-full">
+    <InvoiceReturnBeforeRedoModal ref="returnBeforeRedoRef" :persons="localPersons" />
     <div class="pr-2 relative pb-24 h-full overflow-y-auto transition-all duration-500 ease"
       :class="{ 'mr-[48vw]': SubRegion }">
 
@@ -1565,7 +1575,7 @@ watch(() => props.object_id, () => {
           @disable-redo="disableRedo" @changed="refresh" :id="data?.id ? data.id : null" :object_id="object_id"
           :invoice_id="regionDetailId" :redo_budget="redoBudget" :payment_data="paymentData"
           :is_budget="showRegionComponent === 'BudgetEdit'" :is_connection="is_connection" :service="props.service"
-          :entity="entity" :redo_option="redoOption" :selected_custom="selectedCustom" :holder_id="budgetHolderId" :holderPendingRegen="holderPendingRegen"
+          :entity="entity" :redo_option="redoOption" :original_invoice_token="props.in_invoice?.token || null" :selected_custom="selectedCustom" :holder_id="budgetHolderId" :holderPendingRegen="holderPendingRegen"
           :isSubRegion="true" />
         <ChangeStatus v-if="showRegionComponent === 'ChangeStatus'" entity="invoice" parent_entity="invoice"
           :id="regionDetailId" :status="clickedInvoice?.status_id || clickedInvoice?.status?.id"

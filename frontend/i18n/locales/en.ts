@@ -2463,6 +2463,13 @@ export default {
   },
 
   billing_block: {
+    return_before_redo_title: 'Credit the original invoice?',
+    return_before_redo_question: 'Invoice {serie}, which is being redone, is not yet credited or cancelled. Do you want to credit it before generating the new invoice?',
+    return_before_redo_warning: 'Crediting is optional, but if the original invoice is not credited it will remain valid and the customer will have two invoices for the same period.',
+    return_before_redo_yes: 'Yes, credit it',
+    return_before_redo_no: 'No, generate without crediting',
+    return_before_redo_no_confirm: 'The original invoice will NOT be credited and will remain valid. Are you sure you want to generate the new invoice anyway?',
+    return_before_redo_return_and_continue: 'Credit and generate invoice',
     payment_method_alert_invalid_account_title: 'Warning: payment method changed by a SEPA return for an invalid account.',
     payment_method_alert_invalid_account_detail: 'The invoice is no longer sent to direct debit. Bank details need to be reviewed.',
     payment_method_alert_blocked_title: 'Warning: this invoice is not sent to direct debit.',

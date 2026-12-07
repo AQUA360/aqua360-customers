@@ -457,6 +457,7 @@ class GenerateInvoiceBudgetView(APIView):
                 except (Billing.DoesNotExist, ValueError, TypeError):
                     pass
 
+            custom_refactor_token = (redo_option.get("invoice_token") if redo_option else None) or top_invoice_token
             if selected_custom.get("type") == "reading":
                 readings = Reading.objects.filter(id__in=selected_custom.get("readings"), is_close=False)
                 
@@ -478,7 +479,7 @@ class GenerateInvoiceBudgetView(APIView):
                 period_days = PERIOD_MONTHS_MAP[period_type]
                 period_months = period_days / 30
                 
-                invoice = generate_consumption_invoice_multiple(contract, readings, title, None, is_budget=True, extra_payment_data=payment_data, period_months=period_months, billing=billing, billing_batch=billing_batch)
+                invoice = generate_consumption_invoice_multiple(contract, readings, title, custom_refactor_token, is_budget=True, extra_payment_data=payment_data, period_months=period_months, billing=billing, billing_batch=billing_batch)
             else:
                 origin = None
                 origin_id = selected_custom.get("origin")
@@ -493,7 +494,7 @@ class GenerateInvoiceBudgetView(APIView):
                     if origin.token == ConfigProject.objects.get(token='origin_reading_token').value:
                         transaction.set_rollback(True)
                         return Response({'error': 'L\'origen d\'aigua només es pot fer servir en la facturació per lectures.'}, status=status.HTTP_400_BAD_REQUEST)
-                invoice = generate_empty_invoice(contract, None, person, title, payment_data, exploitation, billing=billing, billing_batch=billing_batch, origin=origin)
+                invoice = generate_empty_invoice(contract, None, person, title, payment_data, exploitation, billing=billing, billing_batch=billing_batch, origin=origin, refactor_invoice=custom_refactor_token)
 
         if not invoice:
             if readings is not None and len(readings) > 0 and readings[0] and readings[0].consumption_days < 0:
