@@ -59,7 +59,7 @@ paths:
         Autentica un usuari Django i retorna el token per a les crides següents.
         L'usuari ha de pertànyer al grup `smartmetering` i ser creat prèviament
         per l'administrador del PA.
-        El camp `expires_at` (ISO 8601, UTC) només es retorna per als usuaris d'integració: és el moment
+        El camp `expires_at` (ISO 8601, UTC) es retorna sempre. Per als usuaris d'integració és el moment
         en què caduca el token, 15 dies (valor per defecte, configurable amb el setting
         `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`) després de crear-lo.
         No s'allarga en usar el token ni en tornar a fer login mentre no hagi caducat: el login torna el mateix
@@ -67,6 +67,10 @@ paths:
         cada login dona una clau nova i la vella entra en gràcia, de manera que han de desar cada clau nova).
         Un cop caducat, un nou login en crea un de nou. El canvi de contrasenya de
         l'usuari revoca el token.
+        Per a les persones (token de sessió) és el moment en què caducaria el token si no s'usa: el més
+        proper entre la inactivitat (`AUTH_TOKEN_IDLE_HOURS`, 24 h per defecte) i l'antiguitat
+        (`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat s'allarga usant el token, fins al
+        màxim d'antiguitat.
       operationId: login
       security: []
       requestBody:
@@ -217,7 +221,10 @@ components:
             Moment en què caduca el token (ISO 8601, UTC): 15 dies per defecte després de crear-lo
             (configurable amb `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-lo ni en tornar a fer login
             mentre no hagi caducat (excepte als usuaris del grup `ov`, que reben una clau nova a cada login).
-            Només per a usuaris d'integració.
+            Per als usuaris d'integració, tal com s'ha descrit. Per a les persones (token de sessió) és
+            el moment en què caducaria el token si no s'usa: el més proper entre la inactivitat
+            (`AUTH_TOKEN_IDLE_HOURS`, 24 h per defecte) i l'antiguitat (`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies
+            per defecte); la inactivitat s'allarga usant el token, fins al màxim d'antiguitat.
           example: "2026-12-22T10:00:00Z"
 
     ErrorDetail:

@@ -37,6 +37,30 @@ class AuthTokenTests(TestCase):
     def get(self, key, url=PROTECTED_URL):
         return self.client.get(url, HTTP_AUTHORIZATION=f"Token {key}")
 
+    def _iso(self, moment):
+        return moment.astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def test_login_de_persona_torna_expires_at_inactivitat(self):
+        response = self.client.post(reverse("login"), {"username": "persona", "password": "pwd-antiga"}).json()
+        session = AuthSessionToken.objects.get(key=response["token"])
+        # Acabat de crear: caduca abans per inactivitat (24 h) que per antiguitat (7 dies)
+        self.assertEqual(response["expires_at"], self._iso(session.last_used + timedelta(hours=24)))
+        self.assertEqual(response["expires_at"], self._iso(session.expires_at()))
+
+    def test_expires_at_de_la_sessio_es_el_minim_entre_inactivitat_i_antiguitat(self):
+        session = AuthSessionToken.create_for(self.user)
+        now = timezone.now()
+        AuthSessionToken.objects.filter(pk=session.pk).update(created=now - timedelta(days=6, hours=20), last_used=now)
+        session.refresh_from_db()
+        self.assertEqual(session.expires_at(), session.created + timedelta(days=7))
+        self.assertFalse(session.is_expired(session.expires_at()))
+        self.assertTrue(session.is_expired(session.expires_at() + timedelta(seconds=1)))
+
+    def test_login_de_superusuari_torna_expires_at(self):
+        User.objects.create_superuser("admin", "a@example.com", "pwd-admin")
+        response = self.client.post(reverse("login"), {"username": "admin", "password": "pwd-admin"}).json()
+        self.assertRegex(response["expires_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
     def test_login_crea_un_token_de_sessio_per_login(self):
         key1 = self.login()
         key2 = self.login()
@@ -172,12 +196,6 @@ class IntegrationTokenTests(TestCase):
         self.assertEqual(new["token"], token.key)
         self.assertEqual(new["expires_at"], self._iso_utc(token.created + timedelta(days=15)))
         self.assertGreaterEqual(new["expires_at"], old["expires_at"])
-
-    @override_settings(AUTH_TOKEN_NON_EXPIRING_USERS=[])
-    def test_login_de_persona_no_porta_expires_at(self):
-        User.objects.create_user("persona", "p@example.com", "pwd")
-        data = self._login_json("persona", "pwd")
-        self.assertEqual(set(data), {"username", "token"})
 
     def test_usuari_per_grup_conserva_el_token_permanent(self):
         user = User.objects.create_user("ovuser", "ov@example.com", "pwd")
@@ -315,9 +333,11 @@ class OvRotatingTokenTests(TestCase):
             self.assertEqual(first["expires_at"], second["expires_at"])
             self.assertFalse(IntegrationAccessToken.objects.filter(user=user).exists())
 
-    def test_persona_no_porta_expires_at(self):
+    def test_persona_porta_expires_at(self):
         User.objects.create_user("persona", "p@example.com", "pwd")
-        self.assertNotIn("expires_at", self.login("persona"))
+        data = self.login("persona")
+        self.assertEqual(set(data), {"username", "token", "expires_at"})
+        self.assertRegex(data["expires_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
     def test_fitxer_protegit_amb_clau_d_ov(self):
         media_root = tempfile.mkdtemp()

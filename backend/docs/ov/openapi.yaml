@@ -155,6 +155,10 @@ paths:
         (configurable con el setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`); no se alarga al usarla. Se recomienda volver a hacer login
         unos días antes de esa fecha y usar la clave nueva. Una vez caducada, la clave deja de funcionar.
         El cambio de contraseña del usuario revoca todas las claves.
+        `expires_at` se devuelve siempre. Para las personas (token de sesión) es el momento en que
+        caducaría el token si no se usa: el más próximo entre la inactividad (`AUTH_TOKEN_IDLE_HOURS`, 24
+        h por defecto) y la antigüedad (`AUTH_TOKEN_MAX_AGE_DAYS`, 7 días por defecto); la inactividad se
+        alarga usando el token, hasta el máximo de antigüedad.
       operationId: login
       security: []
       requestBody:
@@ -4037,6 +4041,8 @@ components:
             Momento en que caduca la clave devuelta (ISO 8601, UTC): 15 días por defecto después de crearla
             (configurable con `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No se alarga al usarla. La clave anterior sigue
             valiendo hasta 30 minutos tras un nuevo login, sin superar su caducidad original.
+            Para las personas (token de sesión) es la caducidad por inactividad o antigüedad, y se alarga
+            usando el token hasta el máximo de antigüedad.
           example: "2026-12-22T10:00:00Z"
 
     ErrorDetail:

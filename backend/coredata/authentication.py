@@ -86,8 +86,10 @@ def _purge_dead_access_tokens(user, now):
 
 
 def issue_token(user):
-    """Token per a un login: (clau, caducitat). La caducitat només existeix per als tokens d'integració (DRF,
-    renovat si ha caducat); per a persones (token de sessió) és None."""
+    """Token per a un login: (clau, caducitat). Integracions: token de DRF (renovat si ha caducat) i data fixa
+    de caducitat. Persones: token de sessió i caducitat si no s'usa (inactivitat o antiguitat, la més propera).
+    La caducitat només seria None per a un token que no caduqui mai, cosa que avui no passa: els usuaris
+    «sense caducitat» (per nom o grup) són d'integració i tenen la caducitat fixa."""
     if is_rotating_token_user(user):
         token = _rotate_access_token(user)
         return token.key, integration_token_expires_at(token)
@@ -98,7 +100,8 @@ def issue_token(user):
         token, _created = Token.objects.get_or_create(user=user)
         return token.key, integration_token_expires_at(token)
     AuthSessionToken.purge_expired(user)
-    return AuthSessionToken.create_for(user).key, None
+    session = AuthSessionToken.create_for(user)
+    return session.key, session.expires_at()
 
 
 def issue_token_key(user):

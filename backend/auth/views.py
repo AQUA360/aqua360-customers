@@ -84,10 +84,12 @@ class CustomAuthToken(ObtainAuthToken):
             )
 
         key, expires_at = issue_token(user)
-        data = {'username': user.username, 'token': key}
-        if expires_at is not None:
-            # Només els tokens d'integració caduquen a data fixa (ISO 8601, UTC)
-            data['expires_at'] = expires_at.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        # Sempre present (ISO 8601, UTC); null només si el token no caduqués mai
+        data = {
+            'username': user.username,
+            'token': key,
+            'expires_at': expires_at.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if expires_at else None,
+        }
         return Response(data)
 
 
