@@ -232,8 +232,7 @@ usuaris que no són del grup `ov`: per als membres d'`ov` cada login dona una cl
 en gràcia, i han de desar cada clau nova). Un cop caducat, un nou login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. `expires_at` es retorna
 sempre; per a les persones (token de sessió) és el moment en què caducaria el token si no s'usa: el més
 proper entre la inactivitat (`AUTH_TOKEN_IDLE_HOURS`, 24 h per defecte) i l'antiguitat
-(`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat s'allarga usant el token, fins al màxim
-d'antiguitat.
+(`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat s'allarga usant el token (l'activitat es registra com a màxim una vegada cada cinc minuts, `LAST_USED_REFRESH`), fins al màxim d'antiguitat.
 
 També es pot generar el token des de l'admin Django o amb `Token.objects.get_or_create(user=…)`.
 
@@ -396,8 +395,7 @@ usuaris que no són del grup `ov`: per als membres d'`ov` cada login dona una cl
 en gràcia, i han de desar cada clau nova). Un cop caducat, un nou login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. `expires_at` es retorna
 sempre; per a les persones (token de sessió) és el moment en què caducaria el token si no s'usa: el més
 proper entre la inactivitat (`AUTH_TOKEN_IDLE_HOURS`, 24 h per defecte) i l'antiguitat
-(`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat s'allarga usant el token, fins al màxim
-d'antiguitat.
+(`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat s'allarga usant el token (l'activitat es registra com a màxim una vegada cada cinc minuts, `LAST_USED_REFRESH`), fins al màxim d'antiguitat.
 
 3. Incloure el token a cada crida:
 
@@ -558,8 +556,7 @@ usuaris que no són del grup `ov`: per als membres d'`ov` cada login dona una cl
 en gràcia, i han de desar cada clau nova). Un cop caducat, un nou login en crea un de nou. El canvi de contrasenya de l'usuari el revoca. `expires_at` es retorna
 sempre; per a les persones (token de sessió) és el moment en què caducaria el token si no s'usa: el més
 proper entre la inactivitat (`AUTH_TOKEN_IDLE_HOURS`, 24 h per defecte) i l'antiguitat
-(`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat s'allarga usant el token, fins al màxim
-d'antiguitat.
+(`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat s'allarga usant el token (l'activitat es registra com a màxim una vegada cada cinc minuts, `LAST_USED_REFRESH`), fins al màxim d'antiguitat.
 
 - Credencials incorrectes o usuari que no és del grup `gmao`: `400` amb
   `{"non_field_errors": ["Unable to log in with provided credentials."]}` (la mateixa
