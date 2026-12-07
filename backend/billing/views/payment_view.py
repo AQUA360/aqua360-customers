@@ -127,6 +127,14 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 {"error": _("The payment is already in a remittance pending to be sent.")},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Només es poden marcar per remesar els pagaments amb domiciliació bancària (SEPA).
+        if (str(request.data.get('is_marked_for_remittance')).upper() == 'TRUE'
+                and not instance.is_marked_for_remittance
+                and instance.payment_type_token != 'DIRECT_DEBIT'):
+            return Response(
+                {"error": _("Only payments with direct debit (SEPA) as payment method can be marked for remittance.")},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
