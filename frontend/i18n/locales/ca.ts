@@ -2975,6 +2975,8 @@ export default {
     warning_commitment_term_not_found: "No s'ha trobat el termini del compromís d'aquest rebut: s'ha canviat només el rebut. Revisa el termini a mà.",
     only_marked_for_remittance: "Només pagaments marcats per remesar",
     info_only_marked_for_remittance: "Només es tindran en compte els pagaments marcats amb «Marcar per remesar» des de la fitxa del pagament.",
+    only_digital_communication: "Només comunicacions digitals",
+    info_only_digital_communication: "Només es tindran en compte els pagaments de contractes amb comunicació digital o ambdues (correu electrònic). Els de paper, físic o sense comunicació no hi entren; es poden remesar després sense marcar aquest filtre.",
     payments_to_remit: 'A remesar',
     exclude_contracts_with_pending_invoices_action: 'Excloure els de contractes amb impagats',
     info_exclude_contracts_with_pending_invoices: "En cercar, marca com a exclosos els pagaments dels contractes que tenen factures pendents de pagar (vençudes o impagades), sense comptar-hi les factures de despeses d'impagats. No desapareixen del llistat: es poden revisar i tornar a incloure des de la pestanya «Exclosos».",
