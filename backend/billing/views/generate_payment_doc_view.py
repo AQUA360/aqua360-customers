@@ -1,4 +1,4 @@
-from coredata.utils.test_environment import masked_account, masked_bank
+from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
 from coredata.utils.pdf_utils import stamp_test_document
 import threading
 from django.core.files.storage import default_storage
@@ -89,7 +89,7 @@ class GeneratePaymentDocDownloadViewSet(APIView):
     payment_type_token = payment.payment_type_token
     
     company_iban = masked_account(company_bank.iban) if company_bank else None
-    company_swift = masked_account(company_bank.swift) if company_bank else None
+    company_swift = masked_swift(company_bank.swift) if company_bank else None
 
     is_returned = False
     try:

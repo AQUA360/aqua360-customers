@@ -55,7 +55,14 @@ def masked_bank(bank):
 
 
 def masked_account(value):
-    """IBAN o BIC solt per mostrar en un document: a test, el valor de prova (si en té)."""
+    """IBAN solt per mostrar en un document: a test, l'IBAN de prova (si en té)."""
     if not value or not is_test_env():
         return value
     return TEST_IBAN
+
+
+def masked_swift(value):
+    """BIC/SWIFT solt per mostrar en un document: a test, el BIC de prova (si en té)."""
+    if not value or not is_test_env():
+        return value
+    return TEST_BIC

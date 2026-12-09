@@ -8,7 +8,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from billing.utils.barcode_service import get_barcode_values
 from coredata.utils.test_environment import (
-    TEST_BIC, TEST_IBAN, TEST_BARCODE_TRANSMITTER, is_test_env, masked_account, masked_bank, neutralize_sepa_tree,
+    TEST_BIC, TEST_IBAN, TEST_BARCODE_TRANSMITTER, is_test_env, masked_account, masked_bank, masked_swift, neutralize_sepa_tree,
 )
 from coredata.utils.pdf_utils import stamp_test_document
 
@@ -98,11 +98,17 @@ class MaskedBankTests(SimpleTestCase):
         self.assertEqual(masked_account("ES1"), TEST_IBAN)
         self.assertIsNone(masked_account(None))
 
+    @override_settings(ENV="test")
+    def test_swift_masked_with_bic(self):
+        self.assertEqual(masked_swift("REALESMMXXX"), TEST_BIC)
+        self.assertIsNone(masked_swift(None))
+
     @override_settings(ENV="prod")
     def test_untouched_outside_test(self):
         bank = SimpleNamespace(iban="ES1", swift="B")
         self.assertIs(masked_bank(bank), bank)
         self.assertEqual(masked_account("ES1"), "ES1")
+        self.assertEqual(masked_swift("B"), "B")
 
 
 class StampTests(SimpleTestCase):
@@ -129,3 +135,14 @@ class StampTests(SimpleTestCase):
     def test_untouched_outside_test(self):
         buf = self.pdf()
         self.assertIs(stamp_test_document(buf), buf)
+
+
+class SendTestEmailCommandTests(SimpleTestCase):
+    @override_settings(ENV="test")
+    def test_command_blocked_in_test(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        with mock.patch("django.core.mail.EmailMessage.send") as send:
+            with self.assertRaises(CommandError):
+                call_command("send_test_email", "--to", "a@example.com")
+        send.assert_not_called()

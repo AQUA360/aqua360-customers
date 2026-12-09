@@ -11,6 +11,7 @@ from django.core.mail import EmailMessage
 from django.core.management.base import BaseCommand, CommandError
 
 from communication.utils.send_errors import patch_httperror_add_note
+from coredata.utils.test_environment import is_test_env
 
 
 def _mask(value: str, keep: int = 4) -> str:
@@ -109,6 +110,9 @@ class Command(BaseCommand):
 
         if not to_email or "@" not in to_email:
             raise CommandError(f"Destinatari invàlid: {to_email!r}")
+
+        if is_test_env():
+            raise CommandError("Entorn de test (ENV=test): no s'envia cap correu.")
 
         backend = getattr(settings, "EMAIL_BACKEND", "")
         email_use_tls = getattr(settings, "EMAIL_USE_TLS", None)
