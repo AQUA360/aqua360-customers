@@ -41,6 +41,19 @@ const isPiggyContract = computed(() => Number(invoice.value?.contract_piggy_bank
 // «Saldo» es mostra sempre que hi hagi saldo, com a la regió de pagament.
 const hasBalance = computed(() => Number(availableBalance.value) > 0);
 
+// El saldo no pot pagar només una part de la factura: si no cobreix l'import,
+// no es deixa guardar i es proposa un compromís de pagament.
+const insufficientBalance = computed(() =>
+  selectedPaymentType.value?.token == 'BALANCE'
+  && Number(availableBalance.value) < leftToPay.value);
+
+// Mateixes condicions que l'opció «Nou compromís de pagament» del detall de la factura.
+const commitmentBlockedStatusTokens = ref([]);
+const canCreateCommitment = computed(() => {
+  const statusToken = invoice.value?.status?.token;
+  return !!statusToken && !commitmentBlockedStatusTokens.value.includes(statusToken);
+});
+
 const selectedPaymentType = computed(() => {
   return paymentTypes.value.find((paymentType) => paymentType.id == paymentMethod.value) || null;
 });
@@ -76,6 +89,28 @@ const loadSkippedPaymentStatusTokens = async () => {
   // tornarien a registrar: si no es pot llegir, no s'obre el modal.
   if (!values[0]) throw new Error('payment_status_paid_token not available');
   skippedPaymentStatusTokens.value = values.filter(Boolean);
+};
+
+const loadCommitmentBlockedStatusTokens = async () => {
+  const values = await Promise.all(
+    ['invoice_status_endowment_token', 'invoice_status_commitment_token'].map(async (token) => {
+      try {
+        return await $ConfigProjectApiService.get(token);
+      } catch (err) {
+        console.error(err);
+        return null;
+      }
+    }));
+  commitmentBlockedStatusTokens.value = values.filter(Boolean);
+};
+
+const createCommitment = () => {
+  const invoiceId = props.invoiceId;
+  close();
+  return navigateTo({
+    path: '/billing/commitment-deposits/add',
+    query: { invoice_id: invoiceId },
+  });
 };
 
 const loadPaymentTypes = async () => {
@@ -120,6 +155,7 @@ const open = async () => {
     paymentMethod.value = null;
     paymentDate.value = format(new Date(), 'yyyy-MM-dd');
     await loadSkippedPaymentStatusTokens();
+    await loadCommitmentBlockedStatusTokens();
     await loadPaymentTypes();
     isOpen.value = true;
   } catch (err) {
@@ -143,7 +179,7 @@ const getUnpaidPayments = async () => {
 };
 
 const pay = async () => {
-  if (paying.value) return;
+  if (paying.value || insufficientBalance.value) return;
 
   if (paymentDate.value && invoiceIssueDate.value && paymentDate.value < invoiceIssueDate.value) {
     toast.error(t('warning_block.warning_payment_date_before_invoice_issue_date'));
@@ -247,7 +283,20 @@ defineExpose({ open, loading });
                 </div>
               </div>
             </div>
-            <div v-else class="mt-2">
+            <div v-if="insufficientBalance" class="mt-3 p-3 rounded border border-amber-300 bg-amber-50 text-sm text-amber-800"
+              id="invoice_manual_payment_insufficient_balance">
+              <p>
+                {{ t('informative_block.info_balance_does_not_cover_invoice', {
+                  balance: formatMoneyWithCurrency(availableBalance),
+                  amount: formatMoneyWithCurrency(leftToPay),
+                }) }}
+              </p>
+              <button v-if="canCreateCommitment" type="button" class="button-secondary mt-2" @click="createCommitment">
+                <Icon name="fa6-solid:hand-holding-dollar" class="display-inline mr-2" />
+                {{ t('claim_block.new_commitment_deposit') }}
+              </button>
+            </div>
+            <div v-if="selectedPaymentType?.token != 'BALANCE'" class="mt-2">
               <label class="block font-medium text-slate-500 mb-2">{{ t('billing_block.total_to_pay') }}</label>
               <input type="number" :disabled="true" :value="leftToPay" class="input">
             </div>
@@ -255,7 +304,7 @@ defineExpose({ open, loading });
         </div>
         <div class="flex justify-end">
           <button class="button-primary flex items-center justify-center gap-2" @click="pay"
-            :disabled="paying || !paymentDate || !paymentMethod || paymentMethod == ''">
+            :disabled="paying || insufficientBalance || !paymentDate || !paymentMethod || paymentMethod == ''">
             <Icon v-if="paying" name="fa6-solid:spinner" class="animate-spin" />
             <span v-if="!paying">{{ $t('common.save') }}</span>
             <span v-else>{{ $t('common.processing') }}</span>

@@ -1,4 +1,5 @@
 from django.utils.translation import gettext
+from decimal import Decimal
 from django.conf import settings
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
@@ -36,6 +37,20 @@ import logging
 from billing.permissions import PaymentModelPermission
 
 logger = logging.getLogger(__name__)
+
+def get_available_balance(payment, contract):
+    """Saldo del moneder que cobreix el pagament: el del contracte i, sense
+    ell, el de la persona de la sol·licitud de la factura."""
+    if contract and contract.piggy_bank:
+        return Decimal(str(contract.piggy_bank.amount))
+    invoice = payment.invoice
+    if invoice and (invoice.connection_request or invoice.contract_request):
+        request_obj = invoice.connection_request or invoice.contract_request
+        person = request_obj.person
+        if person and person.piggy_bank:
+            return Decimal(str(person.piggy_bank.amount))
+    return Decimal('0')
+
 
 class PaymentOrderingFilter(OrderingFilter):
     def filter_queryset(self, request, queryset, view):
@@ -698,6 +713,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 elif payment.commitment_deposit:
                     contract = payment.commitment_deposit.contract
                 
+                # El saldo ha de cobrir tot l'import: si no, el pagament quedaria
+                # pagat sencer encara que el moneder es quedés a 0.
+                if pay_method.token == 'BALANCE' and Decimal(str(amount)) > get_available_balance(payment, contract):
+                    return Response({"error": "Insufficient balance."}, status=status.HTTP_400_BAD_REQUEST)
+
                 if contract and contract.piggy_bank and pay_method.token == 'BALANCE':
                     try:
                         piggy_bank = contract.piggy_bank
