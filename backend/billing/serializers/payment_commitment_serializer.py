@@ -1,9 +1,14 @@
 import uuid
+from decimal import Decimal
+from django.db import transaction
+from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositSerializer
 from billing.serializers.value_objects_serializer import PaymentCommitmentStatusSerializer
-from billing.utils.commitment_deposit_service import add_new_payment_deposit, add_wallet_payment
+from billing.utils.commitment_deposit_service import (
+    add_new_payment_deposit, add_wallet_payment, get_requested_payments, get_unrequested_amount
+)
 from contract.models import PiggyBankMovement
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
@@ -52,12 +57,18 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
     wallet_payment_date = serializers.DateField(required=False, allow_null=True)
     new_payer_name = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     new_payer_nif = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    payment_id = serializers.IntegerField(required=False, allow_null=True, write_only=True)
     
     class Meta:
         model = PaymentCommitment
         fields = '__all__'
     
     def create(self, validated_data):
+        # Un cobrament manual i el pagament sol·licitat que s'hi vincula es desen junts o no es desen.
+        with transaction.atomic():
+            return self._create(validated_data)
+    
+    def _create(self, validated_data):
         print("creating payment commitment")
         
         commitment_deposit_id = validated_data.pop('commitment_deposit_id', None)
@@ -66,12 +77,28 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         is_wallet = validated_data.pop('is_wallet', False)
         new_payer_name = validated_data.pop('new_payer_name', None)
         new_payer_nif = validated_data.pop('new_payer_nif', None)
+        payment_id = validated_data.pop('payment_id', None)
         
         validated_data['token'] = generate_token(PaymentCommitment)
         
         commitment_deposit = None
+        linked_payment = None
         if commitment_deposit_id:
-            commitment_deposit = CommitmentDeposit.objects.get(id=commitment_deposit_id)
+            commitment_deposit = CommitmentDeposit.objects.select_for_update().get(id=commitment_deposit_id)
+            # El pagament que ve del signal (is_wallet) ja és un cobrament validat: no es torna a comprovar.
+            if not is_guide and not is_wallet:
+                if payment_id:
+                    linked_payment = get_requested_payments(commitment_deposit).select_for_update().filter(id=payment_id).first()
+                    if not linked_payment:
+                        raise serializers.ValidationError({'detail': _("The selected payment is not a pending requested payment of this commitment.")})
+                    # L'import és el del pagament sol·licitat, no el que envia el client.
+                    validated_data['currently_paid'] = linked_payment.amount
+                else:
+                    unrequested = get_unrequested_amount(commitment_deposit)
+                    if unrequested <= 0:
+                        raise serializers.ValidationError({'detail': _("All the installments of the commitment are already requested. Link the payment to a pending one or cancel one first.")})
+                    if Decimal(validated_data.get('currently_paid') or 0) > unrequested:
+                        raise serializers.ValidationError({'detail': _("The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first.") % {'amount': unrequested}})
             validated_data['commitment_deposit'] = commitment_deposit
             
             if not is_guide:
@@ -112,6 +139,9 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             print(e)
             company_bank = None
 
+        if linked_payment:
+            return self._collect_requested_payment(linked_payment, validated_data, commitment_deposit)
+        
         payment = super().create(validated_data)
         
         if not is_guide:
@@ -121,6 +151,32 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             add_new_payment_deposit(payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif)
         
         return payment
+    
+    def _collect_requested_payment(self, linked_payment, validated_data, commitment_deposit):
+        """Marca com a cobrat un pagament ja sol·licitat en lloc de crear-ne un de nou.
+
+        El signal del pagament descompta el cobrament del compromís i paga les quotes confirmades."""
+        payment_type = validated_data.get('payment_type')
+        if payment_type:
+            linked_payment.payment_type = payment_type.name
+            linked_payment.payment_type_token = payment_type.token
+        if validated_data.get('payment_bank_final'):
+            linked_payment.payment_bank = validated_data['payment_bank_final']
+        if validated_data.get('payment_swift_final'):
+            linked_payment.payment_swift = validated_data['payment_swift_final']
+        new_payer_name = self.initial_data.get('new_payer_name')
+        new_payer_nif = self.initial_data.get('new_payer_nif')
+        if new_payer_name:
+            linked_payment.payer_final = new_payer_name
+        if new_payer_nif:
+            linked_payment.payer_token_final = new_payer_nif
+        linked_payment.payment_date = validated_data.get('payment_date') or linked_payment.payment_date
+        linked_payment.status = PaymentStatus.objects.get(
+            token=ConfigProject.objects.get(token='payment_status_paid_token').value)
+        linked_payment.save()
+        
+        return PaymentCommitment.objects.filter(
+            commitment_deposit=commitment_deposit, is_guide=False).order_by('-id').first()
     
     def update(self, instance, validated_data):
         from logger.models import LogCommitmentDepositMovement

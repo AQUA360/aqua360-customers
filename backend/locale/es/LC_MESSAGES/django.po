@@ -6694,3 +6694,16 @@ msgstr "Reposición del suministro tras el pago de una factura impagada."
 #, python-format
 msgid "Invoice %(invoice)s cancelled"
 msgstr "Factura %(invoice)s anulada"
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The selected payment is not a pending requested payment of this commitment."
+msgstr "El pago seleccionado no es un pago solicitado pendiente de este compromiso."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "All the installments of the commitment are already requested. Link the payment to a pending one or cancel one first."
+msgstr "Todas las cuotas del compromiso ya están solicitadas. Vincula el pago a uno de los pendientes o anula uno antes."
+
+#: billing/serializers/payment_commitment_serializer.py
+#, python-format
+msgid "The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first."
+msgstr "El importe supera las cuotas aún no solicitadas (%(amount)s). Vincula el pago a uno de los pendientes o anula uno antes."

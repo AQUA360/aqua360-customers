@@ -6656,3 +6656,16 @@ msgstr "Reposició del subministrament després del pagament d'una factura impag
 #, python-format
 msgid "Invoice %(invoice)s cancelled"
 msgstr "Factura %(invoice)s anul·lada"
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The selected payment is not a pending requested payment of this commitment."
+msgstr "El pagament seleccionat no és un pagament sol·licitat pendent d'aquest compromís."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "All the installments of the commitment are already requested. Link the payment to a pending one or cancel one first."
+msgstr "Totes les quotes del compromís ja estan sol·licitades. Vincula el pagament a un dels pendents o anul·la'n un abans."
+
+#: billing/serializers/payment_commitment_serializer.py
+#, python-format
+msgid "The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first."
+msgstr "L'import supera les quotes encara no sol·licitades (%(amount)s). Vincula el pagament a un dels pendents o anul·la'n un abans."

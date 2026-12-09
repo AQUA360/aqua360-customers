@@ -25,6 +25,8 @@ const saving = ref(false);
 const paymentTypeOptionsById = ref([]);
 
 const depositData = ref(null);
+const payableInfo = ref({ requested_payments: [], unrequested_amount: 0 });
+const linkedPaymentId = ref(null);
 const data = ref(null)
 
 const paymentDate = ref()
@@ -39,6 +41,24 @@ const availableBalance = computed(() => {
     return depositData.value.contract_piggy_bank;
 });
 
+const linkedPayment = computed(() =>
+    payableInfo.value.requested_payments.find(p => p.id === linkedPaymentId.value) || null
+);
+
+// Sense pagament vinculat, el nou només pot cobrir quotes encara no sol·licitades.
+const isBlocked = computed(() => !linkedPayment.value && Number(payableInfo.value.unrequested_amount) <= 0);
+const exceedsUnrequested = computed(() =>
+    !linkedPayment.value && Number(paymentAmount.value) > Number(payableInfo.value.unrequested_amount)
+);
+
+const onLinkedPaymentChange = () => {
+    if (linkedPayment.value) {
+        paymentAmount.value = Number(linkedPayment.value.amount);
+    } else {
+        paymentAmount.value = null;
+    }
+};
+
 const paymentTypeExcludeTokens = computed(() =>
     availableBalance.value <= 0 ? ['BALANCE'] : []
 );
@@ -48,6 +68,7 @@ const getData = async () => {
     try {
         const result = await $CommitmentDepositApiService.getDetail(props.id);
         depositData.value = result;
+        payableInfo.value = await $CommitmentDepositApiService.getPayableInfo(props.id);
         paymentDate.value = format(new Date(), 'yyyy-MM-dd').toString();
 
     } catch (err) {
@@ -66,6 +87,7 @@ const isValid = () => {
     if (!paymentDate.value) return false;
     if (!paymentAmount.value || paymentAmount.value == 0) return false;
     if (!selectedPaymentMethod.value) return false;
+    if (isBlocked.value || exceedsUnrequested.value) return false;
 
     return true;
 }
@@ -87,6 +109,7 @@ const save = async () => {
             payment_swift_final: selectedBankDebit.value?.swift || null,
             new_payer_name: newPayerName.value && newPayerNIF.value ? newPayerName.value : null,
             new_payer_nif: newPayerName.value && newPayerNIF.value ? newPayerNIF.value : null,
+            payment_id: linkedPaymentId.value || null,
             is_guide: false,
         };
 
@@ -103,7 +126,7 @@ const save = async () => {
 
 const onSelectPaymentMethod = () => {
     selectedBankDebit.value = null;
-    if (availableBalance.value > 0 && paymentTypeOptionsById.value[selectedPaymentMethod.value]?.token == 'BALANCE') {
+    if (!linkedPayment.value && availableBalance.value > 0 && paymentTypeOptionsById.value[selectedPaymentMethod.value]?.token == 'BALANCE') {
         if (availableBalance.value < depositData.value.remaining) {
             paymentAmount.value = availableBalance.value;
         } else {
@@ -149,6 +172,20 @@ onMounted(async () => {
         <div v-else>
             <H1Region class="mb-4">{{ $t('billing_block.new_paid_payment') }}</H1Region>
             <div class="my-2 grid grid-cols-2 gap-4">
+                <div class="mb-2 col-span-2">
+                    <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('billing_block.link_requested_payment') }}</label>
+                    <select v-model="linkedPaymentId" class="input" @change="onLinkedPaymentChange">
+                        <option :value="null">{{ t('billing_block.link_requested_payment_new') }}</option>
+                        <option v-for="p in payableInfo.requested_payments" :key="p.id" :value="p.id">
+                            {{ p.token }} · {{ p.due_date }} · {{ formatMoneyWithCurrency(p.amount) }}
+                        </option>
+                    </select>
+                    <p v-if="!linkedPaymentId" class="text-sm mt-2" :class="isBlocked ? 'text-red-500' : 'text-slate-500'">
+                        {{ t('billing_block.unrequested_amount') }}: {{ formatMoneyWithCurrency(payableInfo.unrequested_amount) }}
+                    </p>
+                    <p v-if="isBlocked" class="text-sm text-red-500 mt-1">{{ t('billing_block.all_installments_requested') }}</p>
+                    <p v-else-if="exceedsUnrequested" class="text-sm text-red-500 mt-1">{{ t('billing_block.amount_exceeds_unrequested') }}</p>
+                </div>
                 <div class="mb-2">
                     <AtomsInputDate v-model="paymentDate" :label="t('billing_block.payment_date')" class="mb-2"
                         :required="true" />
@@ -158,7 +195,7 @@ onMounted(async () => {
                     <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('billing_block.total_paid') }}
                         *</label>
                     <input required type="number" v-model="paymentAmount" 
-                    :disabled="paymentTypeOptionsById[selectedPaymentMethod] && paymentTypeOptionsById[selectedPaymentMethod].token == 'BALANCE'"
+                    :disabled="!!linkedPayment || (paymentTypeOptionsById[selectedPaymentMethod] && paymentTypeOptionsById[selectedPaymentMethod].token == 'BALANCE')"
                         :class="{ 'invalid': attemptedSave && (!paymentAmount || paymentAmount == 0) }" class="input" />
                 </div>
 
@@ -223,7 +260,7 @@ onMounted(async () => {
             </div>
             <hr />
             <div class="flex flex-row-reverse mt-4">
-                <button @click="save" :disabled="saving" class="button-primary">
+                <button @click="save" :disabled="saving || isBlocked" class="button-primary">
                     <Icon name="fa6-solid:floppy-disk" />&nbsp; {{ $t('common.save') }}
                 </button>
             </div>

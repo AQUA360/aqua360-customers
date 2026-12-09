@@ -9,6 +9,29 @@ from logger.models import LogCommitmentDepositMovement
 from notification.models import Notification
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
 
+def get_requested_payments(deposit):
+    """Pagaments del compromís ja sol·licitats i encara pendents de cobrar (sense factura)."""
+    pending_token = ConfigProject.objects.get(token='payment_status_pending_token').value
+    return Payment.objects.filter(
+        commitment_deposit=deposit, invoice__isnull=True, status__token=pending_token,
+    ).order_by('due_date', 'id')
+
+
+def get_unrequested_amount(deposit):
+    """Import de les quotes del compromís que encara no s'han sol·licitat (pendents o parcials).
+
+    Les quotes confirmades ja tenen un pagament sol·licitat: no compten com a lliures."""
+    free_tokens = [
+        ConfigProject.objects.get(token='payment_commitment_status_pending_token').value,
+        ConfigProject.objects.get(token='payment_commitment_status_partially_paid_token').value,
+    ]
+    total = Decimal('0')
+    quotes = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__token__in=free_tokens)
+    for quota in quotes:
+        total += max(Decimal(quota.amount or 0) - Decimal(quota.currently_paid or 0), Decimal('0'))
+    return total
+
+
 def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None):
     print("1 - adding new payment to commitment deposit")
     deposit = payment.commitment_deposit

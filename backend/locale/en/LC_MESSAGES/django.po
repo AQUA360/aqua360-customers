@@ -4680,3 +4680,16 @@ msgstr "Supply restoration after payment of unpaid invoice."
 #, python-format
 msgid "Invoice %(invoice)s cancelled"
 msgstr "Invoice %(invoice)s cancelled"
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The selected payment is not a pending requested payment of this commitment."
+msgstr ""
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "All the installments of the commitment are already requested. Link the payment to a pending one or cancel one first."
+msgstr ""
+
+#: billing/serializers/payment_commitment_serializer.py
+#, python-format
+msgid "The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first."
+msgstr ""
