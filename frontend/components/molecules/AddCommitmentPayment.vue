@@ -51,9 +51,28 @@ const exceedsUnrequested = computed(() =>
     !linkedPayment.value && Number(paymentAmount.value) > Number(payableInfo.value.unrequested_amount)
 );
 
+const isBalanceSelected = computed(() =>
+    paymentTypeOptionsById.value[selectedPaymentMethod.value]?.token == 'BALANCE'
+);
+
+// Amb saldo, el saldo ha de cobrir sencer el pagament sol·licitat (no es cobra parcialment).
+const balanceInsufficient = computed(() =>
+    !!linkedPayment.value && isBalanceSelected.value && Number(availableBalance.value) < Number(linkedPayment.value.amount)
+);
+
+// Import d'un pagament nou amb saldo: el mínim entre el saldo, el que queda per cobrar i les quotes lliures.
+const newBalanceAmount = () => Math.min(
+    Number(availableBalance.value),
+    Number(depositData.value.remaining),
+    Number(payableInfo.value.unrequested_amount),
+);
+
 const onLinkedPaymentChange = () => {
     if (linkedPayment.value) {
         paymentAmount.value = Number(linkedPayment.value.amount);
+    } else if (isBalanceSelected.value && availableBalance.value > 0) {
+        // El camp és desactivat amb saldo: s'ha de recalcular, no deixar-lo buit.
+        paymentAmount.value = Math.max(newBalanceAmount(), 0);
     } else {
         paymentAmount.value = null;
     }
@@ -87,7 +106,7 @@ const isValid = () => {
     if (!paymentDate.value) return false;
     if (!paymentAmount.value || paymentAmount.value == 0) return false;
     if (!selectedPaymentMethod.value) return false;
-    if (isBlocked.value || exceedsUnrequested.value) return false;
+    if (isBlocked.value || exceedsUnrequested.value || balanceInsufficient.value) return false;
 
     return true;
 }
@@ -126,12 +145,8 @@ const save = async () => {
 
 const onSelectPaymentMethod = () => {
     selectedBankDebit.value = null;
-    if (!linkedPayment.value && availableBalance.value > 0 && paymentTypeOptionsById.value[selectedPaymentMethod.value]?.token == 'BALANCE') {
-        if (availableBalance.value < depositData.value.remaining) {
-            paymentAmount.value = availableBalance.value;
-        } else {
-            paymentAmount.value = depositData.value.remaining;
-        }
+    if (!linkedPayment.value && availableBalance.value > 0 && isBalanceSelected.value) {
+        paymentAmount.value = Math.max(newBalanceAmount(), 0);
     }
 }
 
@@ -185,6 +200,7 @@ onMounted(async () => {
                     </p>
                     <p v-if="isBlocked" class="text-sm text-red-500 mt-1">{{ t('billing_block.all_installments_requested') }}</p>
                     <p v-else-if="exceedsUnrequested" class="text-sm text-red-500 mt-1">{{ t('billing_block.amount_exceeds_unrequested') }}</p>
+                    <p v-else-if="balanceInsufficient" class="text-sm text-red-500 mt-1">{{ t('billing_block.balance_insufficient_linked') }}</p>
                 </div>
                 <div class="mb-2">
                     <AtomsInputDate v-model="paymentDate" :label="t('billing_block.payment_date')" class="mb-2"

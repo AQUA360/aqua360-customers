@@ -3139,6 +3139,7 @@ export default {
     unrequested_amount: 'Cotas aínda por solicitar',
     all_installments_requested: 'Todas as cotas xa están solicitadas. Vincula o pagamento a un dos pendentes ou anula un antes.',
     amount_exceeds_unrequested: 'O importe supera as cotas aínda por solicitar.',
+    balance_insufficient_linked: 'O saldo non cobre todo o pagamento solicitado.',
     payment_date: 'Data de pago',
     accounting_office: 'Oficina contable',
     short_accounting_office: 'Of. contable',

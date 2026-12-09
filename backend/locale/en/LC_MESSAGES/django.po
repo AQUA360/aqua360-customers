@@ -4693,3 +4693,11 @@ msgstr ""
 #, python-format
 msgid "The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first."
 msgstr ""
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The commitment is not consistent."
+msgstr "The commitment is not consistent."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The balance does not cover the whole requested payment."
+msgstr "The balance does not cover the whole requested payment."

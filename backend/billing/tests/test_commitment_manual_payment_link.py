@@ -9,7 +9,7 @@ from billing.serializers.payment_commitment_serializer import PaymentCommitmentS
 from billing.models import (
     CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus,
 )
-from contract.models import Contract, PaymentType
+from contract.models import Contract, PaymentType, PiggyBank, PiggyBankMovement
 from coredata.models import ConfigProject
 
 
@@ -59,6 +59,7 @@ class CommitmentManualPaymentLinkTests(TestCase):
             for token in ('PC_PAID', 'PC_PARTIAL', 'PC_PENDING', 'PC_CONFIRMED', 'PC_CANCELLED')
         }
         PaymentType.objects.create(token='CARD', name='Targeta')
+        PaymentType.objects.create(token='BALANCE', name='Saldo')
 
     def setUp(self):
         self.contract = Contract.objects.create(token='C-COMPROMIS')
@@ -170,3 +171,76 @@ class CommitmentManualPaymentLinkTests(TestCase):
         self.assertFalse(PaymentCommitment.objects.filter(commitment_deposit=self.deposit, is_guide=False).exists())
         self.deposit.refresh_from_db()
         self.assertEqual(self.deposit.remaining, Decimal('300.00'))
+
+    def test_deposit_sent_as_model_field_is_validated_too(self):
+        for index in range(3):
+            self.add_quota(index, 'PC_CONFIRMED')
+        data = {
+            'commitment_deposit': self.deposit.id, 'payment_date': '2026-11-11', 'currently_paid': '100.00',
+            'payment_type_id': PaymentType.objects.get(token='CARD').id, 'is_guide': False,
+        }
+        serializer = PaymentCommitmentSaveSerializer(data=data, context={'user': None})
+        serializer.is_valid(raise_exception=True)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        self.assertFalse(self.deposit_payments().exists())
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.remaining, Decimal('300.00'))
+
+    def test_contradictory_deposit_ids_are_rejected(self):
+        other = CommitmentDeposit.objects.create(token='CP0003', contract=self.contract, total=Decimal('100.00'))
+        data = {
+            'commitment_deposit': other.id, 'commitment_deposit_id': self.deposit.id, 'payment_date': '2026-11-11',
+            'currently_paid': '100.00', 'payment_type_id': PaymentType.objects.get(token='CARD').id, 'is_guide': False,
+        }
+        serializer = PaymentCommitmentSaveSerializer(data=data, context={'user': None})
+        self.assertFalse(serializer.is_valid())
+
+    def test_linking_does_not_consume_free_installments(self):
+        free = self.add_quota(0, 'PC_PENDING')
+        confirmed = self.add_quota(1, 'PC_CONFIRMED')
+        self.add_quota(2, 'PC_CONFIRMED')
+        requested = self.add_requested_payment(1)
+
+        self.enter_payment(payment_id=requested.id)
+
+        free.refresh_from_db()
+        confirmed.refresh_from_db()
+        self.assertEqual(free.status, self.pc_status['PC_PENDING'])
+        self.assertEqual(free.currently_paid, Decimal('0.00'))
+        self.assertEqual(confirmed.status, self.pc_status['PC_PAID'])
+
+    def give_balance(self, amount):
+        piggy_bank = PiggyBank.objects.create(token='PB0001', amount=Decimal(amount))
+        self.contract.piggy_bank = piggy_bank
+        self.contract.save()
+        return piggy_bank
+
+    def test_linking_with_balance_discounts_it_once(self):
+        for index in range(3):
+            self.add_quota(index, 'PC_CONFIRMED')
+        requested = self.add_requested_payment(1)
+        piggy_bank = self.give_balance('300.00')
+
+        self.enter_payment(payment_id=requested.id, payment_type_id=PaymentType.objects.get(token='BALANCE').id)
+
+        piggy_bank.refresh_from_db()
+        self.assertEqual(piggy_bank.amount, Decimal('200.00'))
+        self.assertEqual(PiggyBankMovement.objects.filter(piggy_bank=piggy_bank, is_positive=False).count(), 1)
+
+    def test_linking_with_balance_that_does_not_cover_the_payment_is_rejected(self):
+        for index in range(3):
+            self.add_quota(index, 'PC_CONFIRMED')
+        requested = self.add_requested_payment(1)
+        piggy_bank = self.give_balance('50.00')
+
+        with self.assertRaises(ValidationError):
+            self.enter_payment(payment_id=requested.id, payment_type_id=PaymentType.objects.get(token='BALANCE').id)
+
+        piggy_bank.refresh_from_db()
+        requested.refresh_from_db()
+        self.assertEqual(piggy_bank.amount, Decimal('50.00'))
+        self.assertEqual(requested.status, self.payment_status['1'])
+        self.assertFalse(PiggyBankMovement.objects.filter(piggy_bank=piggy_bank).exists())

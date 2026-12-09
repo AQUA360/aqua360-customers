@@ -3201,6 +3201,7 @@ export default {
     unrequested_amount: 'Cuotas aún por solicitar',
     all_installments_requested: 'Todas las cuotas ya están solicitadas. Vincula el pago a uno de los pendientes o anula uno antes.',
     amount_exceeds_unrequested: 'El importe supera las cuotas aún por solicitar.',
+    balance_insufficient_linked: 'El saldo no cubre todo el pago solicitado.',
     payment_date: 'Fecha de pago',
     accounting_office: 'Oficina contable',
     short_accounting_office: 'Of. contable',

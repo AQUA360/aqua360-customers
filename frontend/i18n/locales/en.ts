@@ -3139,6 +3139,7 @@ export default {
     unrequested_amount: 'Installments not yet requested',
     all_installments_requested: 'All the installments are already requested. Link the payment to a pending one or cancel one first.',
     amount_exceeds_unrequested: 'The amount exceeds the installments not yet requested.',
+    balance_insufficient_linked: 'The balance does not cover the whole requested payment.',
     payment_date: 'Payment date',
     accounting_office: 'Accounting office',
     short_accounting_office: 'Acc. office',

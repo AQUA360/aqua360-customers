@@ -3201,6 +3201,7 @@ export default {
     unrequested_amount: 'Quotes encara per sol·licitar',
     all_installments_requested: 'Totes les quotes ja estan sol·licitades. Vincula el pagament a un dels pendents o anul·la\'n un abans.',
     amount_exceeds_unrequested: 'L\'import supera les quotes encara per sol·licitar.',
+    balance_insufficient_linked: 'El saldo no cobreix tot el pagament sol·licitat.',
     payment_date: 'Data de pagament',
     accounting_office: 'Oficina comptable',
     short_accounting_office: 'Of. comptable',

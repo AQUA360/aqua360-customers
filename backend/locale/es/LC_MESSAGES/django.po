@@ -6707,3 +6707,11 @@ msgstr "Todas las cuotas del compromiso ya están solicitadas. Vincula el pago a
 #, python-format
 msgid "The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first."
 msgstr "El importe supera las cuotas aún no solicitadas (%(amount)s). Vincula el pago a uno de los pendientes o anula uno antes."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The commitment is not consistent."
+msgstr "La información del compromiso no es coherente."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The balance does not cover the whole requested payment."
+msgstr "El saldo no cubre todo el pago solicitado."

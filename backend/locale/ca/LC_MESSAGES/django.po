@@ -6669,3 +6669,11 @@ msgstr "Totes les quotes del compromís ja estan sol·licitades. Vincula el paga
 #, python-format
 msgid "The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first."
 msgstr "L'import supera les quotes encara no sol·licitades (%(amount)s). Vincula el pagament a un dels pendents o anul·la'n un abans."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The commitment is not consistent."
+msgstr "La informació del compromís no és coherent."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The balance does not cover the whole requested payment."
+msgstr "El saldo no cobreix tot el pagament sol·licitat."

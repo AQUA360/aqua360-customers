@@ -32,7 +32,8 @@ def get_unrequested_amount(deposit):
     return total
 
 
-def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None):
+def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None,
+                            confirmed_only=False):
     print("1 - adding new payment to commitment deposit")
     deposit = payment.commitment_deposit
     if not deposit:
@@ -101,6 +102,9 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
     # IF CONFIRMED DO NOT PAY, ALREADY RELATED TO EXITING PAYMENT AND MONEY COULD COME FROM SOMEWHERE ELSE
     if payment_commitment_confirmed and is_wallet:
         valid_commitment_statuses.append(payment_commitment_confirmed)
+        if confirmed_only:
+            # Cobrament d'un pagament ja sol·licitat: només paga les quotes confirmades, mai les lliures.
+            valid_commitment_statuses = [payment_commitment_confirmed]
         
     deposit_guide_payments = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__in=valid_commitment_statuses).order_by('due_date').distinct()
     
@@ -259,6 +263,7 @@ def wallet_payment_deposit_update(payment, user):
         "payment_date": payment.payment_date,
         "is_guide": False,
         "is_wallet": True,
+        "confirmed_only": getattr(payment, '_confirmed_only', False),
     }
     
     PaymentCommitmentSaveSerializer(commitment_deposit, context={'user': user}).create(payment_data)

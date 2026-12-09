@@ -63,6 +63,17 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         model = PaymentCommitment
         fields = '__all__'
     
+    def validate(self, attrs):
+        # El compromís es pot enviar com a `commitment_deposit` (camp del model) o com a `commitment_deposit_id`:
+        # es resol a un de sol perquè les comprovacions de `_create` s'apliquin sempre.
+        if self.instance is None and attrs.get('commitment_deposit') is not None:
+            deposit = attrs.pop('commitment_deposit')
+            deposit_id = attrs.get('commitment_deposit_id')
+            if deposit_id and deposit_id != deposit.id:
+                raise serializers.ValidationError({'detail': _("The commitment is not consistent.")})
+            attrs['commitment_deposit_id'] = deposit.id
+        return attrs
+
     def create(self, validated_data):
         # Un cobrament manual i el pagament sol·licitat que s'hi vincula es desen junts o no es desen.
         with transaction.atomic():
@@ -78,6 +89,8 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         new_payer_name = validated_data.pop('new_payer_name', None)
         new_payer_nif = validated_data.pop('new_payer_nif', None)
         payment_id = validated_data.pop('payment_id', None)
+        # Només el signal d'un pagament sol·licitat ho envia: no ha de consumir quotes lliures.
+        confirmed_only = validated_data.pop('confirmed_only', False)
         
         validated_data['token'] = generate_token(PaymentCommitment)
         
@@ -93,6 +106,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
                         raise serializers.ValidationError({'detail': _("The selected payment is not a pending requested payment of this commitment.")})
                     # L'import és el del pagament sol·licitat, no el que envia el client.
                     validated_data['currently_paid'] = linked_payment.amount
+                    self._check_balance_covers(linked_payment, payment_type_id, commitment_deposit)
                 else:
                     unrequested = get_unrequested_amount(commitment_deposit)
                     if unrequested <= 0:
@@ -108,7 +122,9 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         if payment_type_id:
             payment_type_instance = PaymentType.objects.get(id=payment_type_id)
             validated_data['payment_type'] = payment_type_instance
-            if payment_type_instance.token == "BALANCE":
+            # En un pagament vinculat el saldo el descompta el signal en desar el pagament: aquí no, o es
+            # descomptaria dues vegades.
+            if payment_type_instance.token == "BALANCE" and not linked_payment:
                 contract = commitment_deposit.contract if commitment_deposit else None
                 if contract and contract.piggy_bank:
                     piggy_bank = contract.piggy_bank
@@ -148,14 +164,28 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             # Des dels signals no hi ha petició: arriba l'usuari resolt directament
             request = self.context.get('request')
             user = self.context.get('user') or (request.user if request else None)
-            add_new_payment_deposit(payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif)
+            add_new_payment_deposit(
+                payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif, confirmed_only=confirmed_only)
         
         return payment
     
+    def _check_balance_covers(self, linked_payment, payment_type_id, commitment_deposit):
+        """Un pagament sol·licitat no es pot cobrar amb saldo si el saldo no el cobreix sencer."""
+        if not payment_type_id:
+            return
+        payment_type = PaymentType.objects.filter(id=payment_type_id).first()
+        if not payment_type or payment_type.token != "BALANCE":
+            return
+        piggy_bank = commitment_deposit.contract.piggy_bank if commitment_deposit.contract else None
+        balance = Decimal(str(piggy_bank.amount)) if piggy_bank else Decimal('0')
+        if balance < Decimal(linked_payment.amount):
+            raise serializers.ValidationError({'detail': _("The balance does not cover the whole requested payment.")})
+
     def _collect_requested_payment(self, linked_payment, validated_data, commitment_deposit):
         """Marca com a cobrat un pagament ja sol·licitat en lloc de crear-ne un de nou.
 
-        El signal del pagament descompta el cobrament del compromís i paga les quotes confirmades."""
+        El signal del pagament descompta el cobrament del compromís (i el saldo, si és amb saldo) i paga
+        les quotes confirmades, sense consumir les lliures."""
         payment_type = validated_data.get('payment_type')
         if payment_type:
             linked_payment.payment_type = payment_type.name
@@ -171,6 +201,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         if new_payer_nif:
             linked_payment.payer_token_final = new_payer_nif
         linked_payment.payment_date = validated_data.get('payment_date') or linked_payment.payment_date
+        linked_payment._confirmed_only = True
         linked_payment.status = PaymentStatus.objects.get(
             token=ConfigProject.objects.get(token='payment_status_paid_token').value)
         linked_payment.save()
