@@ -4560,6 +4560,7 @@ export default {
     info_return_invoice_rectified: 'La factura ja s\'ha anul·lat amb una rectificativa i el deute és a la factura refeta: no es tornarà a obrir ni es reclamarà',
     info_paid_invoice_payment_method_locked: 'La factura ja està pagada: per canviar-ne el mètode de pagament, primer cal fer-ne el retorn i tornar-la a pagar',
     info_negative_invoice_piggy_bank_only: 'Aquesta factura negativa només es pot liquidar desant l\'import al saldo',
+    info_balance_does_not_cover_invoice: 'El saldo disponible ({balance}) no cobreix l\'import de la factura ({amount}). Es pot crear un compromís de pagament per gestionar-ho.',
     info_must_accept_first: 'Has d\'acceptar la sol·licitud abans de poder finalitzar-la',
     info_redo_leak: 'El consum real es restarà del consum total, marcant el restant com a fuita.\nEs treballa amb el consum real del comptador, NO amb el consum específic del contracte.',
     info_operation_var: 'El valor de la variable es multiplicarà per la variable de càlcul seleccionada',

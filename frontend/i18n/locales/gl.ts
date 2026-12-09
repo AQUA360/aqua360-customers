@@ -4435,6 +4435,7 @@ export default {
     info_return_invoice_rectified: 'A factura xa se anulou cunha rectificativa e a débeda está na factura refeita: non se volverá abrir nin se reclamará',
     info_paid_invoice_payment_method_locked: 'A factura xa está pagada: para cambiar o seu método de pagamento, primeiro hai que devolvela e volver pagala',
     info_negative_invoice_piggy_bank_only: 'Esta factura negativa só se pode liquidar gardando o importe no saldo',
+    info_balance_does_not_cover_invoice: 'O saldo dispoñible ({balance}) non cobre o importe da factura ({amount}). Pódese crear un compromiso de pagamento para xestionalo.',
     info_must_accept_first: 'Debes aceptar a solicitude primeiro para poder finalizala',
     info_redo_leak: 'O consumo real restarase do consumo total, marcando o resto como fuga.\nTraballase co consumo real do contador, NON co consumo específico do contrato.',
     info_operation_var: 'O valor da variable multiplicarase pola variable de cálculo seleccionada',
