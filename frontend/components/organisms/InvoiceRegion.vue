@@ -422,6 +422,16 @@ const reGenerateInvoice = async () => {
   }
 }
 
+// Descarrega el PDF ja generat de la factura, sense tornar-lo a generar, amb el nom de la
+// sèrie i el número (el mateix nom que en «Generar factura»).
+const downloadInvoiceFile = async () => {
+  if (!data.value?.invoice_file) {
+    toast.warning(t('billing_block.invoice_no_document'));
+    return;
+  }
+  await downloadDocument(data.value.invoice_file);
+}
+
 const sendModalOpen = ref(false);
 
 const openSendModal = () => {
@@ -448,7 +458,7 @@ const downloadDocument = async (invoice_file) => {
     const link = document.createElement('a');
     const file_url = URL.createObjectURL(file);
     link.href = file_url;
-    link.download = `${data.value.serie_final.replace('/', '_')}.pdf`;
+    link.download = `${String(data.value.serie_final || data.value.token || 'factura').replace(/\//g, '_')}.pdf`;
 
     link.click();
 
@@ -701,6 +711,11 @@ const handleRefactor = async () => {
           <DropdownOption v-if="data.status?.token != status_pending_token"
             :name="`${t('common.generate')} ${t('invoice').toLowerCase()}`" @click="reGenerateInvoice">
             <Icon name="fa6-solid:file-pdf" class="display-inline mr-2" /> {{ `${t('common.generate')}
+            ${t('invoice').toLowerCase()}` }}
+          </DropdownOption>
+          <DropdownOption v-if="data.status?.token != status_pending_token"
+            :name="`${t('common.download')} ${t('invoice').toLowerCase()}`" @click="downloadInvoiceFile">
+            <Icon name="fa6-solid:download" class="display-inline mr-2" /> {{ `${t('common.download')}
             ${t('invoice').toLowerCase()}` }}
           </DropdownOption>
           <DropdownOption v-if="data.status?.token != status_canceled_token"
