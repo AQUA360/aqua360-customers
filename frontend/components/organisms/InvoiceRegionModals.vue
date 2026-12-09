@@ -461,16 +461,14 @@ defineExpose({
               </option>
             </select>
           </div> -->
-          <div v-if="props.is_paid" class="flex items-center gap-2">
+          <div v-if="props.is_paid" class="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1">
+            <input type="checkbox" v-model="return_paid_total" id="return_paid_total" />
             <label class="block font-medium text-slate-500" for="return_paid_total">{{ $t('common.return_paid_total')
               }}</label>
-            <input type="checkbox" v-model="return_paid_total" id="return_paid_total" />
-            <div class="flex items-center gap-2">
-              <label class="block font-medium text-slate-500" for="return_paid_total_balance">{{
-                $t('common.return_paid_total_balance')
-              }}</label>
-              <input type="checkbox" v-model="return_paid_total_balance" id="return_paid_total_balance" />
-            </div>
+            <input type="checkbox" v-model="return_paid_total_balance" id="return_paid_total_balance" />
+            <label class="block font-medium text-slate-500" for="return_paid_total_balance">{{
+              $t('common.return_paid_total_balance')
+            }}</label>
           </div>
           <div v-if="props.is_paid && return_paid_total_balance" class="my-2">
             <!-- <label class="block font-medium text-slate-500" for="return_paid_total_balance">{{

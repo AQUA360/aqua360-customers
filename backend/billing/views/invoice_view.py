@@ -108,6 +108,41 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     
     return Response({'message': 'Invoice returned successfully'}, status=status.HTTP_200_OK)
 
+  @action(detail=False, methods=['get'], url_path='return-status')
+  def return_status(self, request):
+    """
+    Estat d'abonament d'una factura a refer (per token). El front el consulta abans de generar la
+    factura nova: si l'original no és abonada ni anul·lada, ofereix abonar-la.
+    """
+    token = request.query_params.get('token')
+    if not token:
+      return Response({'error': 'token is required'}, status=status.HTTP_400_BAD_REQUEST)
+    # El token no és únic: pressupost i factura el comparteixen, i ens interessa la factura
+    invoice_type_token = ConfigProject.objects.filter(token='invoice_type_invoice_token').values_list('value', flat=True).first()
+    candidates = Invoice.objects.filter(token=token, is_active=True).select_related('status')
+    invoice = candidates.filter(type__token=invoice_type_token).order_by('-id').first() or candidates.order_by('-id').first()
+    if not invoice:
+      return Response({'error': 'Invoice not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    returned_status_tokens = set(ConfigProject.objects.filter(
+      token__in=['invoice_status_cancelled_token', 'invoice_status_dropped_token', 'invoice_status_payoff_token']
+    ).values_list('value', flat=True))
+    status_token = invoice.status.token if invoice.status else None
+    is_returned = bool(invoice.is_suppressed or invoice.return_token or status_token in returned_status_tokens)
+    paid_status_token = ConfigProject.objects.filter(token='invoice_status_paid_token').values_list('value', flat=True).first()
+    payment_paid_token = ConfigProject.objects.filter(token='payment_status_paid_token').values_list('value', flat=True).first()
+    has_paid_payments = bool(payment_paid_token and invoice.payments.filter(status__token=payment_paid_token).exists())
+    return Response({
+      'id': invoice.id,
+      'token': invoice.token,
+      'serie_final': invoice.serie_final,
+      'status_token': status_token,
+      'is_returned': is_returned,
+      'is_paid': bool(paid_status_token and status_token == paid_status_token) or has_paid_payments,
+      'has_paid_payments': has_paid_payments,
+      'customer_token_final': invoice.customer_token_final,
+    })
+
   @action(detail=True, methods=['get'], url_path='open-claims')
   def open_claims(self, request, pk=None):
     """Gestions d'impagats obertes on és la factura, per avisar abans d'anul·lar-la o abonar-la."""

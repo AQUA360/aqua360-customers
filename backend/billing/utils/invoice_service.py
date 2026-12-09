@@ -3403,8 +3403,11 @@ def check_person_piggy_bank(invoice, total, generate_payment=False):
         return 0
     
 
-def generate_empty_invoice(contract, connection_request, person, title, payment_data, exploitation_instance, billing=None, billing_batch=None, price_rates=None, is_budget=True, invoice=None, origin=None):
+def generate_empty_invoice(contract, connection_request, person, title, payment_data, exploitation_instance, billing=None, billing_batch=None, price_rates=None, is_budget=True, invoice=None, origin=None, refactor_invoice=None):
     """Crea un pressupost o factura personalitzada, sense lectures.
+
+    `refactor_invoice` és el token de la factura original que es refà; es desa a
+    `refactored_token` (determina la sèrie de refacturada en confirmar).
 
     `origin` és el ProductOrigin triat; sense, «Altres» (`origin_other_token`).
     L'origen d'aigua (`origin_reading_token`) és el de la facturació per
@@ -3594,7 +3597,7 @@ def generate_empty_invoice(contract, connection_request, person, title, payment_
             'invoice_class': invoice_class,
             'invoice_class_token_final': invoice_class.token,
             'simplified': True if simplified else False,
-            'refactored_token': None,
+            'refactored_token': refactor_invoice,
             'real_consumption': None,
         }
 
