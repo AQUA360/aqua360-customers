@@ -52,7 +52,7 @@
       "pk": 5,
       "fields": {
           "token": "globus",
-          "name": "Globus",
+          "name": "Globo",
           "position": null,
           "is_default": false,
           "created_at": null,

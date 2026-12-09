@@ -28,7 +28,7 @@
       "pk": 3,
       "fields": {
           "token": "mixta",
-          "name": "MIXTA (PRESA DIRECTA Y DEPÓSITO ELEVADO)",
+          "name": "MIXTA (TOMA DIRECTA Y DEPÓSITO ELEVADO)",
           "position": 2,
           "is_default": false,
           "created_at": null,
@@ -52,7 +52,7 @@
       "pk": 5,
       "fields": {
           "token": "presa_directa",
-          "name": "PRESA DIRECTA (CON GRUPO DE PRESIÓN)",
+          "name": "TOMA DIRECTA (CON GRUPO DE PRESIÓN)",
           "position": 4,
           "is_default": false,
           "created_at": null,
@@ -64,7 +64,7 @@
       "pk": 6,
       "fields": {
           "token": "presa_directa_descalcificador",
-          "name": "PRESA DIRECTA (DESCALCIFICADOR)",
+          "name": "TOMA DIRECTA (DESCALCIFICADOR)",
           "position": 5,
           "is_default": false,
           "created_at": null,
@@ -76,7 +76,7 @@
       "pk": 7,
       "fields": {
           "token": "presa_directa_sense_grup",
-          "name": "PRESA DIRECTA (SIN GRUPO DE PRESIÓN)",
+          "name": "TOMA DIRECTA (SIN GRUPO DE PRESIÓN)",
           "position": 6,
           "is_default": false,
           "created_at": null,
