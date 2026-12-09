@@ -180,7 +180,7 @@ def reading_batches(request):
     # Simple queryset - counts are calculated in the serializer to avoid expensive annotations
     reading_batches = open_reading_batches().select_related('status').prefetch_related(
         'routes', 'readings'
-    ).order_by('-created_at')[:20]
+    ).order_by('-created_at')[:30]
     
     serializer = ReadingBatchAppSerializer(reading_batches, many=True)
     data = serializer.data
