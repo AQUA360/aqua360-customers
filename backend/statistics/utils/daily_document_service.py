@@ -126,7 +126,74 @@ def _format_period_label(start, end):
     return f"{start.strftime('%Y/%m/%d')} - {end.strftime('%Y/%m/%d')}"
 
 
+def generate_integration_daily_documents(template, current_time, pending_status):
+    """
+    Plantilles amb integració (p. ex. Odoo): crea els lots d'enviament del període
+    (sense enviar) i 1 DailyDocument per cada SendBatch creat. Els elements que no
+    s'han pogut lotejar (error de mapatge, catàleg incomplet...) queden en un document
+    amb creation_error perquè algú ho revisi.
+    """
+    from integrations.utils.send_batch_providers import (
+        SendBatchProviderError,
+        get_provider_service_by_token,
+    )
+
+    document_day = _as_date(current_time)
+    if not should_generate_on_date(template, document_day):
+        return []
+
+    try:
+        service = get_provider_service_by_token(template.integration.token)
+        if not service.create_daily_batches:
+            raise SendBatchProviderError(
+                f"El provider {template.integration.token!r} no suporta documents diaris."
+            )
+        period_start, period_end = compute_period_range(template, document_day)
+        batches, problems = service.create_daily_batches(period_start, period_end)
+    except Exception as e:
+        print(f"Error while creating integration batches for {template.name}: {e}")
+        batches, problems = [], [str(e)]
+        period_start, period_end = compute_period_range(template, document_day)
+
+    period_label = _format_period_label(period_start, period_end)
+    due_date = compute_due_date(
+        document_day, template.days_to_complete, is_work_days=bool(template.is_work_days)
+    )
+    stamp = document_day.strftime('%Y%m%d')
+    common = dict(
+        document_date=document_day,
+        period_start_date=period_start,
+        period_end_date=period_end,
+        due_date=due_date,
+        status=pending_status,
+        template=template,
+    )
+
+    created = []
+    for batch in batches:
+        created.append(DailyDocument.objects.create(
+            token=f"{template.token}_{stamp}_{batch.token}",
+            name=f"{template.name} {batch.batch_type.name} {period_label}",
+            send_batch=batch,
+            **common,
+        ))
+    if problems:
+        created.append(DailyDocument.objects.create(
+            token=f"{template.token}_{stamp}_errors",
+            name=f"{template.name} {period_label}",
+            creation_error="\n".join(problems),
+            **common,
+        ))
+    return created
+
+
 def generate_daily_document(template, current_time, pending_status, cancelled_status=None):
+    if template.integration_id:
+        try:
+            return generate_integration_daily_documents(template, current_time, pending_status)
+        except Exception as e:
+            print(f"Error while generating daily documents {template.name}: {e}")
+            return None
     try:
         from statistics.tasks import ReportNoData
         from statistics.utils.submission_service import (

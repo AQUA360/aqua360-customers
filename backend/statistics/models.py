@@ -336,6 +336,16 @@ class DailyDocumentTemplate(models.Model):
     description = models.TextField(null=True, blank=True)
     
     available_report = models.ForeignKey(AvailableReport, on_delete=models.SET_NULL, null=True, blank=True, related_name='daily_document_templates')
+    # Alternativa a available_report: en comptes de generar un fitxer d'informe, cada
+    # execució diària crea els lots d'enviament de la integració (p. ex. Odoo) i genera
+    # 1 document diari per cada SendBatch creat. Una plantilla usa un o l'altre.
+    integration = models.ForeignKey(
+        'integrations.SendBatchProvider',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='daily_document_templates',
+    )
     create_without_data = models.BooleanField(default=False)
     days_to_complete = models.IntegerField(null=True, blank=True)
     is_work_days = models.BooleanField(default=False)
@@ -395,6 +405,14 @@ class DailyDocument(models.Model):
     cancelled_observation = models.TextField(null=True, blank=True)
     
     document = models.ForeignKey(Document, on_delete=models.CASCADE, null=True, blank=True)
+    # Lot d'enviament a revisar (documents diaris de plantilles amb integració).
+    send_batch = models.ForeignKey(
+        'integrations.SendBatch',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='daily_documents',
+    )
     creation_error = models.TextField(null=True, blank=True)
     no_data_found = models.BooleanField(default=False)
 
