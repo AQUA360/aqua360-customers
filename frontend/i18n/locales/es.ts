@@ -4568,6 +4568,7 @@ export default {
     info_return_invoice_rectified: 'La factura ya se ha anulado con una rectificativa y la deuda está en la factura rehecha: no se volverá a abrir ni se reclamará',
     info_paid_invoice_payment_method_locked: 'La factura ya está pagada: para cambiar su método de pago, primero hay que devolverla y volver a pagarla',
     info_negative_invoice_piggy_bank_only: 'Esta factura negativa solo se puede liquidar guardando el importe en el saldo',
+    info_balance_does_not_cover_invoice: 'El saldo disponible ({balance}) no cubre el importe de la factura ({amount}). Se puede crear un compromiso de pago para gestionarlo.',
     info_must_accept_first: 'Debes aceptar la solicitud primero para poder finalizarla',
     info_redo_leak: 'El consumo real se restará del consumo total, marcando el resto como fuga.\nSe trabaja con el consumo real del contador, NO con el consumo específico del contrato.',
     info_operation_var: 'El valor de la variable se multiplicará por la variable de cálculo seleccionada',
