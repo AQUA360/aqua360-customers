@@ -809,6 +809,14 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
 
+    // Estat d'abonament d'una factura (per token): { id, is_returned, is_paid, ... }
+    const getReturnStatus = async (token) => {
+      const apiUrl = `${apiHost}${entity}return-status/?token=${encodeURIComponent(token)}`;
+      const response = await $apiManager.fetch(apiUrl, 'GET');
+      if (!response) throw new Error('Error no trobat');
+      return response;
+    }
+
     const returnInvoice = async (data) => {
       const apiUrl = `${apiHost}${entity}${data.id}/return/`;
       try {
@@ -969,6 +977,7 @@ export default defineNuxtPlugin(nuxtApp => {
       generateInvoiceBudget,
       manageNewBudgetLine,
       returnInvoice,
+      getReturnStatus,
       getOpenClaims,
       passToPending,
       saveToPiggyBank,

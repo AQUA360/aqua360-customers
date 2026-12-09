@@ -565,6 +565,7 @@ watch(selectedPaymentDate, () => {
             <DropdownOption v-if="data.is_excluded" :name="t('billing_block.include')" @click="includePayment">
             </DropdownOption>
             <DropdownOption
+              v-if="data.payment_type_token === 'DIRECT_DEBIT' || data.is_marked_for_remittance"
               :disabled="!data.is_marked_for_remittance && inPendingRemittance"
               :title="!data.is_marked_for_remittance && inPendingRemittance ? t('informative_block.info_payment_in_pending_remittance') : undefined"
               :name="data.is_marked_for_remittance ? t('billing_block.unmark_for_remittance') : t('billing_block.mark_for_remittance')"

@@ -2472,6 +2472,13 @@ export default {
   },
 
   billing_block: {
+    return_before_redo_title: '¿Abonar la factura original?',
+    return_before_redo_question: 'La factura {serie} que se está rehaciendo todavía no está abonada ni anulada. ¿Quieres abonarla antes de generar la nueva factura?',
+    return_before_redo_warning: 'El abono es opcional, pero si no se abona la factura original seguirá vigente y el cliente tendrá dos facturas por el mismo período.',
+    return_before_redo_yes: 'Sí, abonarla',
+    return_before_redo_no: 'No, generar sin abonar',
+    return_before_redo_no_confirm: 'La factura original NO se abonará y seguirá vigente. ¿Seguro que quieres generar la nueva factura igualmente?',
+    return_before_redo_return_and_continue: 'Abonar y generar la factura',
     payment_method_alert_invalid_account_title: 'Aviso: método de pago cambiado por una devolución SEPA con cuenta inválida.',
     payment_method_alert_invalid_account_detail: 'La factura ya no se domicilia. Hay que revisar los datos bancarios.',
     payment_method_alert_blocked_title: 'Aviso: esta factura no se domicilia.',
