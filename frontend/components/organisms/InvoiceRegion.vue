@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
-import { invoiceHasPdf, openAuthenticatedFileUrl, openInvoicePdf } from '~/utils/open-authenticated-file';
+import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
 import H1Region from '~/components/atoms/H1Region.vue';
 import OptionsDropdown from '~/components/molecules/OptionsDropdown.vue';
 import DropdownOption from '~/components/atoms/DropdownOption.vue';
@@ -411,51 +411,16 @@ const deleteBudget = async () => {
   }
 }
 
-// Mentre es regenera la factura el document anterior pot haver desaparegut: no es
-// pot descarregar fins que les dades s'hagin tornat a carregar amb el document vigent.
-const regeneratingInvoice = ref(false);
-
-const invoicePdfFileName = () =>
-  `${String(data.value?.serie_final || data.value?.token || 'factura').replace(/\//g, '_')}.pdf`;
-
 const reGenerateInvoice = async () => {
-  regeneratingInvoice.value = true;
   try {
     // El nom es captura abans d'esperar la resposta: si es canvia de factura, no ha de canviar.
-    const fileName = invoicePdfFileName();
+    const fileName = `${String(data.value?.serie_final || data.value?.token || 'factura').replace(/\//g, '_')}.pdf`;
     const response = await $InvoiceApiService.downloadInvoice(invoiceId.value);
     downloadDocument(response.document_id, fileName)
     await getData(false)
     emit('pdf-generated', { id: invoiceId.value, invoice_file: data.value?.invoice_file });
   } catch (error) {
     console.error(error)
-  } finally {
-    regeneratingInvoice.value = false;
-  }
-}
-
-// Descarrega directament el PDF ja generat de la factura, sense tornar-lo a generar, amb el
-// nom de la sèrie i el número (el mateix nom que en «Generar factura»).
-const downloadInvoiceFile = async () => {
-  if (regeneratingInvoice.value) return;
-  if (!data.value?.invoice_file) {
-    toast.warning(t('billing_block.invoice_no_document'));
-    return;
-  }
-  await downloadDocument(data.value.invoice_file, invoicePdfFileName());
-}
-
-// Obre el PDF de la factura en una pestanya nova, sense descarregar-lo.
-const viewInvoiceFile = async () => {
-  if (regeneratingInvoice.value) return;
-  if (!invoiceHasPdf(data.value)) {
-    toast.warning(t('billing_block.invoice_no_document'));
-    return;
-  }
-  try {
-    await openInvoicePdf(data.value);
-  } catch (error) {
-    console.error(error);
   }
 }
 
@@ -704,18 +669,6 @@ const handleRefactor = async () => {
             {{ t("billing_block.error_verifying_invoice") }}
           </span>
         </H1Region>
-        <div v-if="data.status?.token != status_pending_token" class="flex items-start gap-2 ml-auto mr-2">
-          <button type="button" @click="downloadInvoiceFile" :disabled="regeneratingInvoice"
-            :title="`${t('common.download')} ${t('invoice').toLowerCase()}`"
-            class="h-8 px-3 rounded bg-white customers-shadow hover:bg-slate-100 flex items-center gap-2 text-sm disabled:opacity-60">
-            <Icon name="fa6-solid:download" /> {{ t('common.download') }}
-          </button>
-          <button type="button" @click="viewInvoiceFile" :disabled="regeneratingInvoice"
-            :title="`${t('common.view')} ${t('invoice').toLowerCase()}`"
-            class="h-8 w-8 rounded bg-white customers-shadow hover:bg-slate-100 flex items-center justify-center disabled:opacity-60">
-            <Icon name="fa6-solid:arrow-up-right-from-square" />
-          </button>
-        </div>
         <OptionsDropdown v-if="objectPermissions?.can_change && !(isSubRegion && SubRegion)"
           id="ConnectionRequestRegionOptions">
           <div v-if="allow_changes">

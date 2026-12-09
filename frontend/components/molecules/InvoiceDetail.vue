@@ -5,7 +5,7 @@ import FieldDetail from '~/components/atoms/FieldDetail.vue';
 import { formatDate } from '~/utils/date';
 import { hideIban } from '~/utils/iban';
 import IBAN from '~/components/atoms/IBAN.vue';
-import { invoiceHasPdf, openInvoicePdf } from '~/utils/open-authenticated-file';
+import { downloadInvoicePdf, invoiceHasPdf, openInvoicePdf } from '~/utils/open-authenticated-file';
 
 const { t } = useI18n();
 const props = defineProps({
@@ -96,6 +96,18 @@ watch(() => props.data, () => {
   localData.value = props.data;
 });
 
+// Descarrega directament el PDF amb el nom de la sèrie i el número.
+const downloadInvoiceFile = async () => {
+  if (!invoiceHasPdf(localData.value)) return;
+
+  try {
+    await downloadInvoicePdf(localData.value);
+  } catch (err) {
+    console.error(err);
+  }
+};
+
+// Obre el PDF en una pestanya nova, sense descarregar-lo.
 const openInvoiceFileTemplate = async () => {
   if (!invoiceHasPdf(localData.value)) return;
 
@@ -161,11 +173,18 @@ const openInvoiceFileTemplate = async () => {
       </FieldDetail>
 
       <FieldDetail :label='$t("common.doc")' v-if="invoiceHasPdf(localData) && !reducedDetail">
-        <button type="button" @click="openInvoiceFileTemplate"
-          class="text-sky-500 underline flex items-center gap-2">
-          <Icon name="fa6-solid:file-pdf" />
-          {{ $t('common.download') }}
-        </button>
+        <div class="flex items-center gap-3">
+          <button type="button" @click="downloadInvoiceFile"
+            class="text-sky-500 underline flex items-center gap-2">
+            <Icon name="fa6-solid:file-pdf" />
+            {{ $t('common.download') }}
+          </button>
+          <button type="button" @click="openInvoiceFileTemplate"
+            :title="`${$t('common.view')} ${$t('invoice').toLowerCase()}`"
+            class="text-sky-500 hover:text-sky-600">
+            <Icon name="fa6-solid:arrow-up-right-from-square" />
+          </button>
+        </div>
       </FieldDetail>
       
       <hr v-if="!reducedDetail" class="my-2 col-span-2" />
