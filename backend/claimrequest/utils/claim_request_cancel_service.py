@@ -6,7 +6,11 @@ from coredata.models import ConfigProject
 
 
 class ClaimRequestCancelError(Exception):
-    """La reclamació no es pot cancel·lar (missatge pensat per mostrar-lo a l'usuari)."""
+    """La reclamació no es pot cancel·lar; `code` diu per què (la vista en tradueix el missatge)."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
 
 
 def _config_value(token):
@@ -29,7 +33,7 @@ def cancel_claim_request(claim_request, user):
     finalized_token = _config_value('claim_request_status_finalized_token')
     cancelled_status = ClaimRequestStatus.objects.filter(token=cancelled_token).first() if cancelled_token else None
     if not cancelled_status:
-        raise ClaimRequestCancelError(_("No s'ha trobat l'estat «cancel·lada» de les reclamacions"))
+        raise ClaimRequestCancelError('missing_status')
 
     jp_cancelled_token = _config_value('joined_payment_status_cancelled_token')
     jp_cancelled = JoinedPaymentStatus.objects.filter(token=jp_cancelled_token).first() if jp_cancelled_token else None
@@ -44,9 +48,9 @@ def cancel_claim_request(claim_request, user):
         claim_request = ClaimRequest.objects.select_for_update(of=('self',)).select_related('status').get(pk=claim_request.pk)
         status_token = claim_request.status.token if claim_request.status else None
         if status_token == cancelled_token:
-            raise ClaimRequestCancelError(_("La reclamació ja està cancel·lada"))
+            raise ClaimRequestCancelError('already_cancelled')
         if status_token == finalized_token:
-            raise ClaimRequestCancelError(_("Una reclamació finalitzada no es pot cancel·lar"))
+            raise ClaimRequestCancelError('finalized')
 
         previous_status = claim_request.status
         claim_request.status = cancelled_status

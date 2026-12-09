@@ -202,7 +202,12 @@ class ClaimRequestViewSet(viewsets.ModelViewSet):
     try:
         result = cancel_claim_request(claim_request, request.user)
     except ClaimRequestCancelError as error:
-        return Response({"error": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        messages = {
+            'already_cancelled': _("La reclamació ja està cancel·lada"),
+            'finalized': _("Una reclamació finalitzada no es pot cancel·lar"),
+        }
+        message = messages.get(error.code, _("No s'ha pogut cancel·lar la reclamació"))
+        return Response({"error": message}, status=status.HTTP_400_BAD_REQUEST)
     return Response(result, status=status.HTTP_200_OK)
 
   def get_permissions(self):
