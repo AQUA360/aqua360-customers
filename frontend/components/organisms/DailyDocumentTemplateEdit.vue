@@ -26,6 +26,17 @@ const selectedSection = ref(null);
 const selectedAvailableReport = ref(null);
 const searchQuery = ref('');
 
+// Origen del document diari: fitxer d'un informe o lots d'una integració (p. ex. Odoo).
+const sourceType = ref('report');
+const integrations = ref([]);
+const selectedIntegrationId = ref(null);
+const sourceOptions = computed(() => [
+    { value: 'report', label: t('statistics_block.daily_source_report') },
+    { value: 'integration', label: t('statistics_block.daily_source_integration') },
+]);
+const isIntegration = computed(() => sourceType.value === 'integration');
+const missingIntegration = computed(() => attemptedSave.value && isIntegration.value && !selectedIntegrationId.value);
+
 const userOptions = ref([]);
 const groupOptions = ref([]);
 const selectedUsers = ref([]);
@@ -119,6 +130,10 @@ const sectionOptions = computed(() => {
     return normalizedSearch.value ? options.filter((section) => section.count > 0) : options;
 });
 
+const sectionSelectorOptions = computed(() =>
+    sectionOptions.value.map((section) => ({ value: section.value, label: `${section.label} (${section.count})` }))
+);
+
 const reportsInSection = computed(() => {
     if (!selectedSection.value) return [];
     return availableReports.value
@@ -127,7 +142,7 @@ const reportsInSection = computed(() => {
         .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
 });
 
-const missingReport = computed(() => attemptedSave.value && !selectedAvailableReport.value);
+const missingReport = computed(() => attemptedSave.value && !isIntegration.value && !selectedAvailableReport.value);
 
 const getData = async () => {
     if (!props.id) return;
@@ -152,6 +167,10 @@ const getData = async () => {
             code: group.id,
             label: group.name,
         }));
+        if (response.integration) {
+            sourceType.value = 'integration';
+            selectedIntegrationId.value = response.integration;
+        }
         const report = response.available_report;
         if (report) {
             const normalized = normalizeReport(report);
@@ -179,6 +198,14 @@ const getAvailableReports = async () => {
         console.error(err);
     } finally {
         loadingAvailableReports.value = false;
+    }
+};
+
+const getIntegrations = async () => {
+    try {
+        integrations.value = await $DailyDocumentTemplateApiService.getIntegrations();
+    } catch (err) {
+        console.error(err);
     }
 };
 
@@ -251,7 +278,8 @@ const save = async () => {
             month_day: periodicity.value === 'monthly' ? Number(monthDay.value) : null,
             interval_days: periodicity.value === 'every_x_days' ? Number(intervalDays.value) : null,
             period_anchor_date: periodicity.value === 'every_x_days' ? periodAnchorDate.value || null : null,
-            available_report_id: selectedAvailableReport.value?.id,
+            available_report_id: isIntegration.value ? null : selectedAvailableReport.value?.id,
+            integration: isIntegration.value ? selectedIntegrationId.value : null,
             user_ids: selectedUsers.value.map((user) => user.code),
             group_ids: selectedGroups.value.map((group) => group.code),
         }
@@ -272,7 +300,7 @@ const save = async () => {
 const isValid = () => {
     if (!name.value) return false;
     if (daysToComplete.value < 0) return false;
-    if (!selectedAvailableReport.value) return false;
+    if (isIntegration.value ? !selectedIntegrationId.value : !selectedAvailableReport.value) return false;
     if (periodicity.value === 'weekly' && (weekday.value === null || weekday.value === undefined || weekday.value === '')) {
         return false;
     }
@@ -288,7 +316,7 @@ const isValid = () => {
 }
 
 onMounted(async () => {
-    await Promise.all([getAvailableReports(), getNotifyOptions()]);
+    await Promise.all([getAvailableReports(), getIntegrations(), getNotifyOptions()]);
     await getData();
 });
 </script>
@@ -424,7 +452,43 @@ onMounted(async () => {
                 </div>
             </div>
 
-            <section class="overflow-hidden rounded-md border bg-white"
+            <div>
+                <SelectorType v-model="sourceType" :options="sourceOptions" />
+            </div>
+
+            <section v-if="isIntegration" class="overflow-hidden rounded-md border bg-white"
+                :class="missingIntegration ? 'border-red-300' : 'border-slate-200'">
+                <div class="flex items-start gap-3 border-b border-slate-100 px-3 py-3">
+                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-sky-700 text-white">
+                        <Icon name="fa6-solid:plug" class="text-sm" />
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-900">{{ t('statistics_block.choose_integration') }}</p>
+                        <p class="mt-0.5 text-xs text-slate-500">{{ t('statistics_block.choose_integration_help') }}</p>
+                    </div>
+                </div>
+                <div class="p-3">
+                    <p v-if="!integrations.length" class="text-sm text-slate-500">
+                        {{ t('statistics_block.no_integrations') }}
+                    </p>
+                    <div v-else class="space-y-2">
+                        <button v-for="integration in integrations" :key="integration.id" type="button"
+                            class="flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-all"
+                            :class="selectedIntegrationId === integration.id
+                                ? 'border-sky-700 bg-white ring-1 ring-sky-700'
+                                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'"
+                            @click="selectedIntegrationId = integration.id">
+                            <span class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
+                                {{ integration.name }}
+                            </span>
+                            <Icon v-if="selectedIntegrationId === integration.id" name="fa6-solid:circle-check"
+                                class="shrink-0 text-sky-700" />
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <section v-else class="overflow-hidden rounded-md border bg-white"
                 :class="missingReport ? 'border-red-300' : 'border-slate-200'">
                 <div class="flex items-start gap-3 border-b border-slate-100 px-3 py-3">
                     <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-sky-700 text-white">
@@ -458,22 +522,8 @@ onMounted(async () => {
                         </button>
                     </div>
 
-                    <div v-if="sectionOptions.length" class="flex flex-wrap gap-1.5">
-                        <button v-for="section in sectionOptions" :key="section.value" type="button"
-                            class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
-                            :class="selectedSection === section.value
-                                ? 'border-sky-700 bg-sky-700 text-white'
-                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'"
-                            @click="selectSection(section.value)">
-                            <Icon v-if="selectedAvailableReport?.section === section.value"
-                                name="fa6-solid:circle-check" class="text-[10px]" />
-                            <span>{{ section.label }}</span>
-                            <span class="rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums"
-                                :class="selectedSection === section.value ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500'">
-                                {{ section.count }}
-                            </span>
-                        </button>
-                    </div>
+                    <SelectorType v-if="sectionOptions.length" class="flex-wrap" :model-value="selectedSection"
+                        :options="sectionSelectorOptions" @select="selectSection" />
 
                     <div v-if="loadingAvailableReports" class="space-y-2">
                         <div v-for="n in 3" :key="n" class="h-16 animate-pulse rounded-md bg-slate-100" />

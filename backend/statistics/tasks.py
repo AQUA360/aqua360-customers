@@ -875,7 +875,7 @@ def calculate_consumption(contract):
 @shared_task(bind=True)
 def generate_daily_documents(self):
   try:
-    available_templates = DailyDocumentTemplate.objects.filter(is_active=True).select_related('available_report')
+    available_templates = DailyDocumentTemplate.objects.filter(is_active=True).select_related('available_report', 'integration')
     current_time = datetime.now()
     pending_status_token = ConfigProject.objects.get(token='daily_document_status_pending_token').value
     pending_status = DailyDocumentStatus.objects.get(token=pending_status_token)
@@ -896,6 +896,9 @@ def regenerate_daily_document(daily_document_id):
     current_time = daily_document.document_date
     if not daily_document.template:
       raise ValueError("Daily document has no template")
+    if daily_document.send_batch_id or daily_document.template.integration_id:
+      # Els documents d'integració no tenen fitxer: no es regeneren.
+      raise ValueError("Integration daily documents cannot be regenerated")
     document = None
     error_message = None
     no_data_found = False

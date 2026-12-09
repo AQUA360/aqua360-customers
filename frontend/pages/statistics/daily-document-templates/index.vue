@@ -243,7 +243,7 @@ const tableColumns = computed(() => [
       <template #cell-description="{ item }">
         <span class="truncate">{{ item.description || '-' }}</span>
       </template>
-      <template #cell-report="{ item }">{{ item.available_report_name || '-' }}</template>
+      <template #cell-report="{ item }">{{ item.available_report_name || item.integration_name || '-' }}</template>
       <template #cell-days_to_complete="{ item }">{{ item.days_to_complete > 0
         ? `${item.days_to_complete} ${t('common.days')} ${item.is_work_days ? t('common.work') : t('common.natural')}`
         : t('common.doe_not_expire') }}</template>

@@ -437,7 +437,7 @@ watch(() => props.id, () => {
                             {{ t('common.cancel') }}
                         </div>
                     </DropdownOption>
-                    <DropdownOption :name="`${t('common.regenerate')}`" @click="regenerateDocument()"
+                    <DropdownOption v-if="!data.send_batch" :name="`${t('common.regenerate')}`" @click="regenerateDocument()"
                         :disabled="regenerating_task_id">
                         <div class="flex items-center gap-x-2">
                             <Icon name="fa6-solid:rotate-right" class="display-inline" />
@@ -497,6 +497,21 @@ watch(() => props.id, () => {
                     <div class="min-w-0 flex-1">
                         <p class="text-slate-700 text-sm">{{ t('statistics_block.no_document_no_data') }}</p>
                     </div>
+                </div>
+
+                <div v-if="data.send_batch"
+                    class="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-3 py-2.5 mb-3">
+                    <div class="min-w-0">
+                        <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            {{ t('statistics_block.send_batch') }}
+                        </span>
+                        <p class="truncate text-sm font-semibold text-slate-900">
+                            {{ data.template?.integration_name || '-' }}
+                        </p>
+                    </div>
+                    <AtomsRedirectButton :id="data.send_batch" :path="'/integrations/batches/'">
+                        <template #text>{{ t('statistics_block.go_to_send_batch') }}</template>
+                    </AtomsRedirectButton>
                 </div>
 
                 <div v-if="documentId || regenerating_task_id"
