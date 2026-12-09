@@ -1,8 +1,10 @@
+from datetime import timezone as dt_timezone
+
 from rest_framework import viewsets, generics
 from rest_framework.decorators import action
 from rest_framework import status
 from rest_framework.authtoken.views import ObtainAuthToken
-from rest_framework.permissions import AllowAny, IsAuthenticated, DjangoModelPermissions
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -18,11 +20,11 @@ from django.db import transaction
 
 from auth.filters import UserFilter, GroupFilter
 from auth.roles import CANONICAL_SUPERUSER_USERNAME, get_user_role, is_canonical_superuser, is_customers_account
-from auth.serializers import GroupSerializer, OwnProfileSerializer, UserSerializer, PermissionSerializer
+from auth.serializers import GroupSelectorSerializer, GroupSerializer, OwnProfileSerializer, UserSelectorSerializer, UserSerializer, PermissionSerializer
 from auth.permissions import PermissionManager
 from auth.validators import validate_user_password
 from auth import password_reset_service
-from coredata.authentication import issue_token_key
+from coredata.authentication import issue_token
 from coredata.permissions import can_edit_config_project
 
 
@@ -81,10 +83,14 @@ class CustomAuthToken(ObtainAuthToken):
                 code='authorization',
             )
 
-        return Response({
+        key, expires_at = issue_token(user)
+        # Sempre present (ISO 8601, UTC); null només si el token no caduqués mai
+        data = {
             'username': user.username,
-            'token': issue_token_key(user)
-        })
+            'token': key,
+            'expires_at': expires_at.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if expires_at else None,
+        }
+        return Response(data)
 
 
 class LogoutView(APIView):
@@ -236,6 +242,12 @@ class UserViewSet(viewsets.ModelViewSet):
         check_user_management_permission(self.request, self.action, "users")
         return super().get_permissions()
 
+    def get_serializer_class(self):
+        # Llegir usuaris és obert (selectors), però sense `view_user` només amb les dades per triar-los
+        if self.action in ('list', 'retrieve') and not self.request.user.has_perm('auth.view_user'):
+            return UserSelectorSerializer
+        return super().get_serializer_class()
+
     def update(self, request, *args, **kwargs):
         # Abans de validar les dades: si no pot tocar el superusuari, 403 (no errors de contrasenya)
         check_superuser_target(request.user, self.get_object(), allow_self=True)
@@ -283,6 +295,12 @@ class GroupViewSet(viewsets.ModelViewSet):
             return [IsAuthenticated()]
         check_user_management_permission(self.request, self.action, "groups")
         return super().get_permissions()
+
+    def get_serializer_class(self):
+        # Llegir grups és obert (selectors), però sense `view_group` només amb l'id i el nom
+        if self.action in ('list', 'retrieve') and not self.request.user.has_perm('auth.view_group'):
+            return GroupSelectorSerializer
+        return super().get_serializer_class()
 
     def perform_destroy(self, instance):
         # Mateix criteri que create/update del GroupSerializer.

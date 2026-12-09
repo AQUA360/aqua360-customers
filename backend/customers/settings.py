@@ -548,6 +548,9 @@ AUTH_TOKEN_MAX_AGE_DAYS = config("AUTH_TOKEN_MAX_AGE_DAYS", default=7, cast=int)
 LECTURAPP_TOKEN_MAX_AGE_DAYS = config("LECTURAPP_TOKEN_MAX_AGE_DAYS", default=30, cast=int)
 # Caducitat del token de DRF dels usuaris d'integració: en caducar, cal tornar a fer login.
 AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS = config("AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS", default=15, cast=int)
+# Usuaris del grup `ov`: cada login genera una clau nova i l'anterior continua valent aquests minuts
+# (temps de gràcia, perquè les peticions en vol no es tallin).
+AUTH_INTEGRATION_TOKEN_GRACE_MINUTES = 30
 # Usuaris d'integració amb token de DRF: els de les variables que ja creen
 # aquests usuaris, els de AUTH_TOKEN_NON_EXPIRING_USERS i els dels grups indicats.
 AUTH_TOKEN_NON_EXPIRING_USERS = sorted({

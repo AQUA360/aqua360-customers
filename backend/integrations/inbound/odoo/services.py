@@ -39,6 +39,13 @@ def log_odoo_batch_callback(
     )
 
 
+def _finalized_token():
+    try:
+        return ConfigProject.objects.get(token="send_batch_status_finalized_token").value
+    except ConfigProject.DoesNotExist:
+        return None
+
+
 def _parse_dt(value):
     if not value:
         return None
@@ -108,6 +115,12 @@ def apply_odoo_batch_result(payload: dict) -> dict:
             "updated_at",
         ]
     )
+
+    finalized_token = _finalized_token()
+    if batch.status and finalized_token and batch.status.token == finalized_token:
+        from statistics.utils.submission_service import apply_send_batch_result
+
+        apply_send_batch_result(batch)
 
     return {
         "batch_id": batch.token,

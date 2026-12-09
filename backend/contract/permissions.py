@@ -1,6 +1,8 @@
 from rest_framework import permissions
 from rest_framework import exceptions
 
+from auth.permissions import DjangoModelViewPermissions
+
 class ContractPermission(permissions.BasePermission):
     
     def has_permission(self, request, view):
@@ -185,3 +187,13 @@ class ContractPdfPermission(permissions.BasePermission):
         # Si la sol·licitud ja té contracte, la vista en genera el del contracte:
         # la vista ho torna a comprovar amb `can_read(user, 'contract.view_contract')`.
         return can_read(request.user, perm)
+
+
+class ContractUseAcaPermission(DjangoModelViewPermissions):
+    """Ús ACA dels contractes: consultar-ne l'estat demana `view_contract`; tornar-lo a
+    omplir (POST) modifica contractes i demana `change_contract`."""
+
+    perms_map = {
+        **DjangoModelViewPermissions.perms_map,
+        'POST': ['%(app_label)s.change_%(model_name)s'],
+    }

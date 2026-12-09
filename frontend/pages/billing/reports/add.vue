@@ -4,6 +4,7 @@
   import ButtonOutline from '~/components/atoms/ButtonOutline.vue';
   import Tabs from '~/components/atoms/Tabs.vue';
   import { useToast } from 'vue-toastification';
+  import { reportDownloadFilename } from '~/utils/report-filename';
   import AddBillings from '~/components/molecules/AddBillings.vue';
   import AddPersons from '~/components/molecules/AddPersons.vue';
   import AddContracts from '~/components/molecules/AddContracts.vue';
@@ -171,7 +172,7 @@
               link.click();
               toast.success(t('reports_block.report_completed_success', { name: reportName || data.document_name }));
             } else if (data.status === 'completed' && data.document_id) {
-              await downloadQueueDocument(data.document_id, data.document_name || `report_${reportId}`);
+              await downloadQueueDocument(data.document_id, data.document_name);
               toast.success(t('reports_block.report_completed_success', { name: reportName || data.document_name }));
             } else if (data.status === 'warning') {
               toast.warning(data.error_message || t('reports_block.report_generation_failed', { name: reportName }));
@@ -364,7 +365,7 @@
       const link = document.createElement('a');
       const file_url = URL.createObjectURL(file);
       link.href = file_url;
-      link.download = documentName || `report_${documentId}.xlsx`;
+      link.download = reportDownloadFilename(documentName, documentId, file);
       link.click();
       setTimeout(() => {
         window.URL.revokeObjectURL(file_url);

@@ -1,4 +1,5 @@
 from django.utils.translation import gettext
+from decimal import Decimal
 from django.conf import settings
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
@@ -21,7 +22,7 @@ from billing.filter.payment_filter import PaymentFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
 
-from billing.utils.invoice_service import invoice_return_charge
+from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
 from billing.utils.payment_return_warnings import is_rectified_invoice
 from billing.utils.remittance_mark_service import payment_in_pending_remittance
 from billing.utils.sepa_invalid_account_service import get_invalid_account_reject_tokens, handle_invalid_account_return, invalid_account_return_has_changes, is_invalid_account_reject_token
@@ -36,6 +37,20 @@ import logging
 from billing.permissions import PaymentModelPermission
 
 logger = logging.getLogger(__name__)
+
+def get_available_balance(payment, contract):
+    """Saldo del moneder que cobreix el pagament: el del contracte i, sense
+    ell, el de la persona de la sol·licitud de la factura."""
+    if contract and contract.piggy_bank:
+        return Decimal(str(contract.piggy_bank.amount))
+    invoice = payment.invoice
+    if invoice and (invoice.connection_request or invoice.contract_request):
+        request_obj = invoice.connection_request or invoice.contract_request
+        person = request_obj.person
+        if person and person.piggy_bank:
+            return Decimal(str(person.piggy_bank.amount))
+    return Decimal('0')
+
 
 class PaymentOrderingFilter(OrderingFilter):
     def filter_queryset(self, request, queryset, view):
@@ -125,6 +140,14 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 and payment_in_pending_remittance(instance)):
             return Response(
                 {"error": _("The payment is already in a remittance pending to be sent.")},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # Només es poden marcar per remesar els pagaments amb domiciliació bancària (SEPA).
+        if (str(request.data.get('is_marked_for_remittance')).upper() == 'TRUE'
+                and not instance.is_marked_for_remittance
+                and instance.payment_type_token != 'DIRECT_DEBIT'):
+            return Response(
+                {"error": _("Only payments with direct debit (SEPA) as payment method can be marked for remittance.")},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
@@ -690,6 +713,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 elif payment.commitment_deposit:
                     contract = payment.commitment_deposit.contract
                 
+                # El saldo ha de cobrir tot l'import: si no, el pagament quedaria
+                # pagat sencer encara que el moneder es quedés a 0.
+                if pay_method.token == 'BALANCE' and Decimal(str(amount)) > get_available_balance(payment, contract):
+                    return Response({"error": "Insufficient balance."}, status=status.HTTP_400_BAD_REQUEST)
+
                 if contract and contract.piggy_bank and pay_method.token == 'BALANCE':
                     try:
                         piggy_bank = contract.piggy_bank
@@ -758,6 +786,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 payment.invoice.refresh_from_db()
                 if used_token == paid_status_token:
                     check_claim_payments_for_paid_invoice(payment.invoice, user)
+                    check_paid_invoice_cut_supply_point(payment.invoice, user)
             finally:
                 reconnect_payment_signals()
         if used_token == paid_status_token:

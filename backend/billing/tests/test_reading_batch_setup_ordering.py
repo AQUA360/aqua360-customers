@@ -188,3 +188,24 @@ class ReadingByBatchMinimalOrderingTests(TestCase):
         self.assertEqual(ids('-leak_value'), [old.id, new.id])
         self.assertEqual(ids('reading_date'), [old.id, new.id])
         self.assertEqual(ids('-reading_date'), [new.id, old.id])
+
+    def test_filtra_per_alerta_del_lector_i_ordena_per_consum(self):
+        batch = ReadingBatch.objects.create(name='Lot alertes')
+        user = get_user_model().objects.create_superuser('admin-ordre-3', 'c@example.com', 'x')
+        alert = ReaderAlert.objects.create(token='ALT-A', name='Alerta A')
+        other = ReaderAlert.objects.create(token='ALT-B', name='Alerta B')
+        low = Reading.objects.create(batch=batch, reading_date=date(2026, 9, 1), reading_value=1, calculated_value=5, reader_alert=alert)
+        high = Reading.objects.create(batch=batch, reading_date=date(2026, 9, 2), reading_value=2, calculated_value=20, reader_alert=alert)
+        # Lectures d'una altra alerta i sense alerta: no han d'aparèixer mai
+        Reading.objects.create(batch=batch, reading_date=date(2026, 9, 3), reading_value=3, calculated_value=1, reader_alert=other)
+        Reading.objects.create(batch=batch, reading_date=date(2026, 9, 4), reading_value=4, calculated_value=50)
+
+        def ids(ordering):
+            request = APIRequestFactory().get(f'/?batch={batch.id}&reader_alert=Alerta A&ordering={ordering}')
+            force_authenticate(request, user=user)
+            response = ReadingViewSet.as_view({'get': 'list_by_batch_minimal'})(request)
+            self.assertEqual(response.status_code, 200)
+            return [row['id'] for row in response.data['results']]
+
+        self.assertEqual(ids('calculated_value'), [low.id, high.id])
+        self.assertEqual(ids('-calculated_value'), [high.id, low.id])

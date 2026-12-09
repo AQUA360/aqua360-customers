@@ -149,6 +149,16 @@ paths:
       description: |
         Autentica un usuari Django i retorna el token per a les crides següents.
         L'usuari ha de pertànyer al grup `ov` i ha d'haver estat creat prèviament per l'administrador del PA.
+        A cada login es genera una clau nova. L'anterior no es talla: continua sent vàlida fins a 30 minuts més
+        (temps de gràcia, setting `AUTH_INTEGRATION_TOKEN_GRACE_MINUTES`), sense superar mai la seva caducitat original, perquè les peticions en curs no fallin.
+        El camp `expires_at` (ISO 8601, UTC) és el moment en què caduca la clau nova, 15 dies (valor per defecte) després de crear-la
+        (configurable amb el setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`); no s'allarga en usar-la. Es recomana tornar a fer login
+        uns dies abans d'aquesta data i fer servir la clau nova. Un cop caducada, la clau deixa de funcionar.
+        El canvi de contrasenya de l'usuari revoca totes les claus.
+        `expires_at` es retorna sempre. Per a les persones (token de sessió) és el moment en què
+        caducaria el token si no s'usa: el més proper entre la inactivitat (`AUTH_TOKEN_IDLE_HOURS`, 24 h
+        per defecte) i l'antiguitat (`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat
+        s'allarga usant el token (l'activitat es registra com a màxim una vegada cada cinc minuts, `LAST_USED_REFRESH`), fins al màxim d'antiguitat.
       operationId: login
       security: []
       requestBody:
@@ -170,6 +180,7 @@ paths:
               example:
                 username: ov_user
                 token: 7b21d0b21ac28cd8721688b5db7d484adc32101f
+                expires_at: "2026-12-22T10:00:00Z"
         "400":
           description: Dades de login invàlides
           content:
@@ -4023,6 +4034,16 @@ components:
           type: string
           description: Token per a la capçalera Authorization
           example: 7b21d0b21ac28cd8721688b5db7d484adc32101f
+        expires_at:
+          type: string
+          format: date-time
+          description: |
+            Moment en què caduca la clau retornada (ISO 8601, UTC): 15 dies per defecte després de crear-la
+            (configurable amb `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-la. La clau anterior continua
+            valent fins a 30 minuts després d'un nou login, sense superar la seva caducitat original.
+            Per a les persones (token de sessió) és la caducitat per inactivitat o antiguitat, i
+            s'allarga usant el token (l'activitat es registra com a màxim una vegada cada cinc minuts, `LAST_USED_REFRESH`), fins al màxim d'antiguitat.
+          example: "2026-12-22T10:00:00Z"
 
     ErrorDetail:
       type: object

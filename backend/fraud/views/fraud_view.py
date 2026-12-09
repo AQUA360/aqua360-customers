@@ -1,12 +1,13 @@
 from rest_framework import viewsets, status
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
+from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.decorators import action
 
 from auth.permissions import PermissionManager
 from fraud.filters.fraud_filter import FraudFilter
+from fraud.permissions import FraudModelPermission
 from fraud.models import Fraud
 from fraud.serializers.fraud_serializer import FraudSerializer, FraudListSerializer, FraudSaveSerializer
 
@@ -14,7 +15,7 @@ from fraud.serializers.fraud_serializer import FraudSerializer, FraudListSeriali
 class FraudViewSet(viewsets.ModelViewSet):
   queryset = Fraud.objects.all().order_by('status','-created_at')
   serializer_class = FraudSerializer
-  permission_classes = [IsAuthenticated, DjangoModelPermissions]
+  permission_classes = [IsAuthenticated, FraudModelPermission]
   filterset_class = FraudFilter
   filter_backends = [DjangoFilterBackend, OrderingFilter]
   search_fields = '__all__'

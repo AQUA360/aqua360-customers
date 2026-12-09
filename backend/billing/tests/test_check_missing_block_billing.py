@@ -12,8 +12,8 @@ from coredata.models import ConfigProject, Person
 from service.models import Company, Property, Route, RoutePosition, SupplyPoint
 
 
-class TestCheckMissingBlockBilling(TestCase):
-    """Els contractes no facturables no han de sortir a «Possibles contractes no facturats»."""
+class CheckMissingFixture(TestCase):
+    """Dades i helper comuns als tests de «Possibles contractes no facturats»."""
 
     @classmethod
     def setUpTestData(cls):
@@ -65,6 +65,11 @@ class TestCheckMissingBlockBilling(TestCase):
         response = view(request, pk=self.billing.id)
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
+
+
+
+class TestCheckMissingBlockBilling(CheckMissingFixture):
+    """Els contractes no facturables no han de sortir a «Possibles contractes no facturats»."""
 
     def test_block_billing_contracts_are_counted_apart(self):
         data = self._check_missing()
@@ -128,3 +133,68 @@ class TestCheckMissingBlockBilling(TestCase):
         # La lectura de gener és del període següent: no compta, així que el motiu és «sense lectura».
         self.assertIn('no_reading', entry['missing_reasons'])
         self.assertNotIn('no_batch', entry['missing_reasons'])
+
+
+class TestCheckMissingTolerance(CheckMissingFixture):
+    """Una factura de la mateixa facturació amb la lectura just fora del període compta."""
+
+    def setUp(self):
+        ConfigProject.objects.update_or_create(
+            token='invoice_status_cancelled_token', defaults={'value': 'CANCELLED'}
+        )
+        self.billing.period_start = datetime.date(2025, 10, 1)
+        self.billing.period_end = datetime.date(2025, 12, 31)
+        self.billing.save()
+        self.contract = self.contracts['billable']
+        Contract.objects.filter(id=self.contract.id).update(
+            created_at=datetime.datetime(2025, 1, 1, tzinfo=datetime.timezone.utc)
+        )
+
+    def _invoice_with_reading(self, reading_date, linked, reading_billing=None, invoice_billing=None):
+        from billing.models import Invoice
+
+        reading = Reading.objects.create(
+            contract=self.contract,
+            reading_date=reading_date,
+            is_initial=False,
+            is_control=False,
+            billing=reading_billing if reading_billing is not None else (self.billing if linked else None),
+        )
+        invoice = Invoice.objects.create(
+            contract=self.contract, token=f'INV-TOL-{reading_date}-{linked}', billing=invoice_billing
+        )
+        invoice.readings.add(reading)
+        return invoice
+
+    def _listed_ids(self):
+        data = self._check_missing()
+        return {c['contract_id'] for c in data['missing_contracts_with_reason']}
+
+    def test_linked_reading_inside_tolerance_is_invoiced(self):
+        self._invoice_with_reading(datetime.date(2026, 1, 1), linked=True)
+
+        self.assertNotIn(self.contract.id, self._listed_ids())
+
+    def test_linked_reading_outside_tolerance_is_still_missing(self):
+        # El període dura 92 dies: el marge del 33% són 30 dies.
+        self._invoice_with_reading(datetime.date(2026, 2, 15), linked=True)
+
+        self.assertIn(self.contract.id, self._listed_ids())
+
+    def test_reading_inside_tolerance_without_link_is_still_missing(self):
+        self._invoice_with_reading(datetime.date(2026, 1, 1), linked=False)
+
+        self.assertIn(self.contract.id, self._listed_ids())
+
+    def test_reading_of_another_billing_inside_tolerance_is_still_missing(self):
+        other = Billing.objects.create(token='FACT-ALTRA-TOL', biller=self.biller)
+        self._invoice_with_reading(
+            datetime.date(2026, 1, 1), linked=True, reading_billing=other, invoice_billing=self.billing
+        )
+
+        self.assertIn(self.contract.id, self._listed_ids())
+
+    def test_invoice_of_billing_with_unassigned_reading_inside_tolerance_is_invoiced(self):
+        self._invoice_with_reading(datetime.date(2026, 1, 1), linked=False, invoice_billing=self.billing)
+
+        self.assertNotIn(self.contract.id, self._listed_ids())

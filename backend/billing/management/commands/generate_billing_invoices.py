@@ -20,6 +20,7 @@ from django.db.models import Count, Exists, OuterRef, Q
 
 from billing.models import Billing, BillingStatus, Invoice, InvoiceStatus, Payment, Reading, ReadingBatch
 from billing.tasks import process_billing_batch, process_invoice_documents
+from billing.utils.invoice_service import check_paid_invoice_cut_supply_point
 from billing.utils.payment_service import (
     check_claim_payments_for_paid_invoice,
     disconnect_payment_signals,
@@ -331,6 +332,7 @@ class Command(BaseCommand):
                     log_invoice_status(invoice, paid_invoice_status, user)
                     marked += 1
                 check_claim_payments_for_paid_invoice(invoice, user)
+                check_paid_invoice_cut_supply_point(invoice, user)
         finally:
             reconnect_payment_signals()
 

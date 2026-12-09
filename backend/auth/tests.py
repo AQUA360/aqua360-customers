@@ -743,3 +743,56 @@ class ExtraSuperuserTest(TestCase):
             f"/coredata/main-permission/{main_permission.id}/", {"is_default": False}, format="json",
         )
         self.assertEqual(response.status_code, 200, response.content)
+
+
+class UserGroupSelectorDataTest(TestCase):
+    """Llistar usuaris i grups és obert per als selectors (#3116), però sense view_user /
+    view_group només surten les dades per triar-los: ni correu, ni rol, ni permisos."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.plain = User.objects.create_user("plain-3116", "plain-3116@example.com", "x")
+        self.viewer = User.objects.create_user("viewer-3116", "viewer-3116@example.com", "x")
+        self.viewer.user_permissions.add(
+            Permission.objects.get(codename="view_user"),
+            Permission.objects.get(codename="view_group"),
+        )
+        self.group = Group.objects.create(name="group-3116")
+        self.group.user_set.add(self.viewer)
+
+    def _rows(self, response):
+        data = response.json()
+        return data["results"] if isinstance(data, dict) else data
+
+    def test_users_without_view_user_get_selector_fields(self):
+        self.client.force_authenticate(self.plain)
+        response = self.client.get("/auth/user/")
+        self.assertEqual(response.status_code, 200)
+        for row in self._rows(response):
+            self.assertEqual(set(row), {"id", "username", "first_name", "last_name"})
+        detail = self.client.get(f"/auth/user/{self.viewer.id}/").json()
+        self.assertNotIn("email", detail)
+
+    def test_users_with_view_user_get_full_data(self):
+        self.client.force_authenticate(self.viewer)
+        rows = self._rows(self.client.get("/auth/user/"))
+        self.assertTrue(rows)
+        self.assertIn("email", rows[0])
+        self.assertIn("permissions", rows[0])
+
+    def test_search_by_email_needs_view_user(self):
+        self.client.force_authenticate(self.plain)
+        self.assertEqual(self._rows(self.client.get("/auth/user/?search=viewer-3116@example")), [])
+        self.client.force_authenticate(self.viewer)
+        rows = self._rows(self.client.get("/auth/user/?search=viewer-3116@example"))
+        self.assertEqual([row["id"] for row in rows], [self.viewer.id])
+
+    def test_groups_without_view_group_get_id_and_name(self):
+        self.client.force_authenticate(self.plain)
+        response = self.client.get("/auth/group/")
+        self.assertEqual(response.status_code, 200)
+        for row in self._rows(response):
+            self.assertEqual(set(row), {"id", "name"})
+        self.client.force_authenticate(self.viewer)
+        row = next(r for r in self._rows(self.client.get("/auth/group/")) if r["id"] == self.group.id)
+        self.assertIn("users", row)

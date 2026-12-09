@@ -5252,6 +5252,10 @@ msgstr "A ligazón non é válida ou caducou. Pide unha nova."
 msgid "Only the author can edit this observation."
 msgstr "Só o autor pode editar esta observación."
 
+#: billing/utils/invoice_service.py
+msgid "Supply restoration after payment of unpaid invoice."
+msgstr "Restablecemento da subministración tras o pagamento da factura pendente."
+
 #: claimrequest/utils/claim_invoice_exclusion_service.py
 #, python-format
 msgid "Invoice %(invoice)s cancelled"

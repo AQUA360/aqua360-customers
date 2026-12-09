@@ -91,7 +91,28 @@ def _product_company(product) -> dict:
     }
 
 
-def map_line_item(line: InvoiceLineItem) -> dict:
+def _abs_if(value, flag: bool):
+    return abs(value) if flag and value is not None else value
+
+
+def resolve_original_invoice(invoice: Invoice) -> Invoice | None:
+    """
+    Factura original retornada per un abonament (FR).
+
+    Un abonament és una factura amb is_suppressed=True i l'original és la que
+    té return_token == invoice.token.
+    """
+    if not invoice.is_suppressed or not invoice.token:
+        return None
+    return (
+        Invoice.objects.filter(return_token=invoice.token)
+        .exclude(pk=invoice.pk)
+        .order_by("id")
+        .first()
+    )
+
+
+def map_line_item(line: InvoiceLineItem, *, is_refund: bool = False) -> dict:
     product = line.product
     # if not product or not product.token:
     #     raise OdooMappingError(
@@ -111,13 +132,13 @@ def map_line_item(line: InvoiceLineItem) -> dict:
             "company": _product_company(product),
         },
         "name": line.name or line.description or line.product_name or product.name,
-        "quantity": _to_float(line.units),
+        "quantity": _abs_if(_to_float(line.units), is_refund),
         "price_unit": line.price_unit,
         "discount": 0.0,
         "tax_ids": [tax_token],
-        "price_subtotal": round_ceil(line.price),
-        "price_tax": round_ceil(line.tax_price),
-        "price_total": round_ceil(line.total),
+        "price_subtotal": _abs_if(round_ceil(line.price), is_refund),
+        "price_tax": _abs_if(round_ceil(line.tax_price), is_refund),
+        "price_total": _abs_if(round_ceil(line.total), is_refund),
     }
 
 
@@ -137,9 +158,11 @@ def map_invoice_to_odoo(invoice: Invoice) -> dict:
     if not lines.exists():
         raise OdooMappingError(f"La factura {invoice.token} no té línies actives.")
 
-    move_type = "out_refund" if invoice.parent_invoice_id else "out_invoice"
-    amount_untaxed = round_ceil(invoice.subtotal_final)
-    amount_total = round_ceil(invoice.total_final)
+    original_invoice = resolve_original_invoice(invoice)
+    is_refund = original_invoice is not None
+    move_type = "out_refund" if is_refund else "out_invoice"
+    amount_untaxed = _abs_if(round_ceil(invoice.subtotal_final), is_refund)
+    amount_total = _abs_if(round_ceil(invoice.total_final), is_refund)
     amount_tax = round_ceil(Decimal(str(amount_total)) - Decimal(str(amount_untaxed)))
 
     payload = {
@@ -153,7 +176,7 @@ def map_invoice_to_odoo(invoice: Invoice) -> dict:
             invoice.payment_type_token_final or "",
             invoice.payment_type_final or "",
         ),
-        "invoice_line_ids": [map_line_item(line) for line in lines],
+        "invoice_line_ids": [map_line_item(line, is_refund=is_refund) for line in lines],
         "amount_untaxed": amount_untaxed,
         "amount_tax": amount_tax,
         "amount_total": amount_total,
@@ -162,12 +185,12 @@ def map_invoice_to_odoo(invoice: Invoice) -> dict:
     if invoice.due_date:
         payload["invoice_date_due"] = invoice.due_date.isoformat()
 
-    if invoice.parent_invoice_id:
-        if not invoice.parent_invoice or not invoice.parent_invoice.token:
+    if is_refund:
+        if not original_invoice.token:
             raise OdooMappingError(
-                f"La rectificativa {invoice.token} no té parent_invoice.token."
+                f"L'original de l'abonament {invoice.token} no té token."
             )
-        payload["reversed_aqua_id"] = invoice.parent_invoice.token
+        payload["reversed_aqua_id"] = original_invoice.token
 
     return payload
 
@@ -296,6 +319,44 @@ def build_movement_memo(movement: PaymentMovement, invoice: Invoice | None) -> s
     return " - ".join(parts)
 
 
+def resolve_movement_payment_direction(
+    movement: PaymentMovement, invoice: Invoice | None, payment_type_token
+) -> str:
+    """
+    'inbound' per defecte. 'outbound' si el pagament (token '04...') no té
+    factura ni compromís però sí contracte o persona, el mètode no és BALANCE
+    i el moviment és positiu.
+    """
+    payment = movement.payment
+    if (
+        (payment.token or "").startswith("04")
+        and not invoice
+        and not payment.commitment_deposit_id
+        and (payment.contract_id or payment.person_id)
+        and payment_type_token != "BALANCE"
+        and movement.is_positive
+    ):
+        return "outbound"
+    return "inbound"
+
+
+def resolve_movement_reconcile_id(
+    movement: PaymentMovement, invoice: Invoice | None
+) -> str:
+    """
+    aqua_id per a reconcile.invoice_aqua_id: factura, si no compromís,
+    si no contracte, si no persona.
+    """
+    if invoice and invoice.token:
+        return invoice.token
+    payment = movement.payment
+    for related in (payment.commitment_deposit, payment.contract, payment.person):
+        token = getattr(related, "token", None) if related else None
+        if token:
+            return token
+    return ""
+
+
 def map_payment_movement_to_odoo(movement: PaymentMovement) -> dict:
     if not is_movement_pushable(movement):
         raise OdooMappingError(
@@ -319,15 +380,21 @@ def map_payment_movement_to_odoo(movement: PaymentMovement) -> dict:
 
     payload = {
         "aqua_id": movement.token,
-        "payment_type": "inbound",
+        "payment_type": resolve_movement_payment_direction(
+            movement, invoice, payment_type_token
+        ),
         "partner_id": resolve_movement_partner(movement, invoice),
         "amount": movement_signed_amount(movement),
         "date": movement.movement_date.isoformat(),
         "memo": build_movement_memo(movement, invoice),
-        "reconcile": {
-            "invoice_aqua_id": invoice.token if invoice and invoice.token else "",
-        },
     }
+
+    reconcile_id = resolve_movement_reconcile_id(movement, invoice)
+    # de moment ho comentem, si veiem que peta al pagar un compromís o pagament suelto, ho canviem
+    # if reconcile_id:
+    #     payload["reconcile"] = {"invoice_aqua_id": reconcile_id}
+    if invoice and invoice.token:
+        payload["reconcile"] = {"invoice_aqua_id": reconcile_id}
 
     if payment_type_token:
         payload["payment_mode_id"] = resolve_payment_mode(

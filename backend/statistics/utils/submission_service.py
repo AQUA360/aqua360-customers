@@ -18,6 +18,7 @@ from documentmanager.utils.main_utils import download_document
 logger = logging.getLogger(__name__)
 
 SUBMISSION_CHANNEL_SII_EMITIDAS = "sii_emitidas"
+SUBMISSION_CHANNEL_SEND_BATCH = "send_batch"
 
 
 @dataclass
@@ -185,3 +186,53 @@ def submit_daily_document(daily_document, user=None) -> SubmissionResult:
     result = handler(daily_document)
     _persist_result(daily_document, result, user=user)
     return result
+
+
+def _send_batch_outcome(batch):
+    """(submission_status token, ok, error_message) a partir de la resposta final del lot."""
+    summary = batch.summary if isinstance(batch.summary, dict) else {}
+    ok_count = int(summary.get("ok") or 0)
+    error_count = int(summary.get("error") or 0)
+    provider_status = ""
+    if isinstance(batch.final_response, dict):
+        provider_status = str(batch.final_response.get("status") or "").strip().lower()
+
+    if error_count and ok_count:
+        return "partially_correct", False, f"{error_count} of {ok_count + error_count} items failed"
+    if error_count or provider_status in ("error", "failed"):
+        detail = f"{error_count} items failed" if error_count else f"Provider status: {provider_status}"
+        return "incorrect", False, detail
+    return "correct", True, None
+
+
+def apply_send_batch_result(batch) -> int:
+    """
+    Quan un SendBatch arriba a «Finalitzat», actualitza els seus documents diaris:
+    submission_status/submitted_at/submission_response/submission_error i, si tots els
+    ítems han anat bé, els marca com a completats (is_completed, completed_at, estat).
+    Si hi ha errors d'ítems queden pendents i amb l'estat d'error perquè es revisin.
+    Retorna el nombre de documents actualitzats. Mai propaga errors.
+    (Reutilitza _persist_result, igual que els canals d'enviament dels informes.)
+    """
+    try:
+        import json
+
+        status_token, ok, error = _send_batch_outcome(batch)
+        result = SubmissionResult(
+            ok=ok,
+            channel=SUBMISSION_CHANNEL_SEND_BATCH,
+            submission_status=status_token,
+            reference=batch.token,
+            response_body=(
+                json.dumps(batch.final_response, ensure_ascii=False) if batch.final_response else None
+            ),
+            error_message=error,
+        )
+        count = 0
+        for daily_document in batch.daily_documents.all():
+            _persist_result(daily_document, result)
+            count += 1
+        return count
+    except Exception:
+        logger.exception("Could not update daily documents of send batch %s", getattr(batch, "token", None))
+        return 0

@@ -627,7 +627,7 @@ const handleRefactor = async () => {
           }}</button></p>
     </div>
     <div v-else-if="objectPermissions?.can_view" class="pr-2 relative pb-24 transition-all duration-500 ease"
-      :class="{ 'h-full overflow-y-auto': !isSubRegion, 'mr-[48vw]': SubRegion && showRegionDetailComponent != 'PersonBankSelect' }">
+      :class="{ 'h-full overflow-y-auto': !isSubRegion, 'mr-[48vw]': !isSubRegion && SubRegion && showRegionDetailComponent != 'PersonBankSelect' }">
       <!-- Modals Component -->
       <TypedConfirmationModal v-model:open="openDeleteConfirmation"
         :message="data.type.token != invoice_token ? t('confirmation_text_block.confirm_delete_budget') : t('confirmation_text_block.confirm_delete_pre_invoice')"
@@ -1049,13 +1049,16 @@ const handleRefactor = async () => {
     </div><!-- end if pending -->
 
     <Teleport to="body">
+      <Transition enter-active-class="transition-transform duration-500 ease-out"
+        leave-active-class="transition-transform duration-500 ease-in" enter-from-class="translate-x-full"
+        enter-to-class="translate-x-0" leave-from-class="translate-x-0" leave-to-class="translate-x-full">
       <div v-if="SubRegion == true && showRegionDetailComponent != 'PersonBankSelect'" role="region" id="subregion"
-        class="h-full border-l border-gray-100 transition-all duration-500 ease text-base bg-white flex flex-col overflow-hidden shadow-2xl fixed top-0 right-0 w-[48vw]"
+        class="h-full border-l border-gray-100 text-base bg-white flex flex-col overflow-hidden shadow-2xl fixed top-0 right-0 w-[48vw]"
         :class="{
-          'z-40': pinnedContractCoversPage,
-          'z-50': !pinnedContractCoversPage,
-          'translate-x-0': SubRegion,
-          'translate-x-full': !SubRegion,
+          'z-[105]': isSubRegion && !pinnedContractCoversPage,
+          'z-[44]': isSubRegion && pinnedContractCoversPage,
+          'z-40': !isSubRegion && pinnedContractCoversPage,
+          'z-50': !isSubRegion && !pinnedContractCoversPage,
         }">
         <div id="region_nav" class="mb-3 px-3">
           <button @click="closeSubRegion()" class="px-2 py-1 text-sky-500 hover:bg-slate-200 active:bg-slate-300">
@@ -1110,6 +1113,7 @@ const handleRefactor = async () => {
             :title="`${t('common.history_changes')} ${data?.serie_final || ''}`" />
         </div>
       </div>
+      </Transition>
     </Teleport>
   </div><!-- end region__content -->
 

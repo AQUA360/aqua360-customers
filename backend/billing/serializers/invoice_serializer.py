@@ -51,6 +51,22 @@ class PdfPageCountMixin:
         return validated_data
 
 
+class PiggyBankBalanceMixin:
+    """Saldo (guardiola) disponible del contracte o, sense contracte, de la persona de la sol·licitud."""
+
+    def get_contract_piggy_bank(self, obj):
+        if obj.contract and obj.contract.piggy_bank:
+            return obj.contract.piggy_bank.amount
+        return 0
+    
+    def get_person_piggy_bank(self, obj):
+        if not obj.contract and (obj.connection_request or obj.contract_request):
+            person = obj.connection_request.person if obj.connection_request else obj.contract_request.person if obj.contract_request else None
+            if person and person.piggy_bank:
+                return person.piggy_bank.amount
+        return 0
+
+
 class InvoiceSerializer(PdfPageCountMixin, serializers.ModelSerializer):
     line_items = InvoiceLineItemSerializer(many=True, read_only=True, required=False, allow_null=True)
     type = InvoiceTypeSerializer(read_only=True, required=False, allow_null=True)
@@ -170,7 +186,7 @@ class InvoiceMinimalBatchListSerializer(serializers.ListSerializer):
         return [self.child.to_representation(item) for item in iterable]
 
 
-class InvoiceMinimalSerializer(serializers.ModelSerializer):
+class InvoiceMinimalSerializer(PiggyBankBalanceMixin, serializers.ModelSerializer):
     
     contract_is_vulnerable = serializers.SerializerMethodField()
     contract_id = serializers.CharField(read_only=True, source='contract.id')
@@ -212,18 +228,6 @@ class InvoiceMinimalSerializer(serializers.ModelSerializer):
             payments = payments.select_related('status')
         return invoice_paid_date(obj, payments, self._tokens())
     
-    def get_contract_piggy_bank(self, obj):
-        if obj.contract and obj.contract.piggy_bank:
-            return obj.contract.piggy_bank.amount
-        return 0
-    
-    def get_person_piggy_bank(self, obj):
-        if not obj.contract and (obj.connection_request or obj.contract_request):
-            person = obj.connection_request.person if obj.connection_request else obj.contract_request.person if obj.contract_request else None
-            if person and person.piggy_bank:
-                return person.piggy_bank.amount
-        return 0
-
     def to_representation(self, instance):
         representation = super().to_representation(instance)
         
@@ -363,7 +367,9 @@ class InvoiceSaveSerializer(PdfPageCountMixin, serializers.ModelSerializer):
         model = Invoice
         fields = '__all__'
 
-class InvoiceFullSerializer(PdfPageCountMixin, serializers.ModelSerializer):
+class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializers.ModelSerializer):
+    contract_piggy_bank = serializers.SerializerMethodField()
+    person_piggy_bank = serializers.SerializerMethodField()
     line_items = InvoiceLineItemSerializer(many=True, read_only=True, required=False, allow_null=True)
     contract = ContractMinimalSerializer(read_only=True, required=False, allow_null=True)
     contract_request = ContractRequestMinimalSerializer(read_only=True, required=False, allow_null=True)

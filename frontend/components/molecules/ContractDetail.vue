@@ -665,7 +665,7 @@ watch(() => props.data, (newValue) => {
                     </button>
 
                     <Teleport to="body">
-                      <div v-if="openMandateHistoryDropdown" class="fixed inset-0 z-50">
+                      <div v-if="openMandateHistoryDropdown" class="fixed inset-0 z-[110]">
                         <button type="button" class="absolute inset-0 w-full h-full bg-transparent"
                           :aria-label="$t('common.close')" @click.stop="toggleMandateHistoryDropdown" />
 
@@ -862,7 +862,7 @@ watch(() => props.data, (newValue) => {
                 </button>
 
                 <Teleport to="body">
-                  <div v-if="invoiceDropdownOpen" class="fixed inset-0 z-50">
+                  <div v-if="invoiceDropdownOpen" class="fixed inset-0 z-[110]">
                     <button type="button" class="absolute inset-0 w-full h-full bg-transparent" aria-label="Close"
                       @click="closeInvoiceDropdown" />
 

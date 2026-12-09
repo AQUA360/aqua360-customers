@@ -30,6 +30,7 @@ const props = defineProps({
 
 const emit = defineEmits(['show-subregion', 'changed', 'close-subregion', 'close']);
 const router = useRouter();
+const pinnedContractCoversPage = usePinnedContractCoversPage();
 const { $PaymentApiService, $ConfigProjectApiService, $ConfiglistApiService, $CommitmentDepositApiService, $PaymentCommitmentApiService } = useNuxtApp();
 const pending = ref(true);
 const error = ref(null);
@@ -564,6 +565,7 @@ watch(selectedPaymentDate, () => {
             <DropdownOption v-if="data.is_excluded" :name="t('billing_block.include')" @click="includePayment">
             </DropdownOption>
             <DropdownOption
+              v-if="data.payment_type_token === 'DIRECT_DEBIT' || data.is_marked_for_remittance"
               :disabled="!data.is_marked_for_remittance && inPendingRemittance"
               :title="!data.is_marked_for_remittance && inPendingRemittance ? t('informative_block.info_payment_in_pending_remittance') : undefined"
               :name="data.is_marked_for_remittance ? t('billing_block.unmark_for_remittance') : t('billing_block.mark_for_remittance')"
@@ -724,8 +726,8 @@ watch(selectedPaymentDate, () => {
 
     <Teleport to="body">
       <div v-if="SubRegion == true" role="region" id="subregion"
-        class="h-full border-l border-gray-100 transition-all duration-500 ease text-base bg-white flex flex-col overflow-hidden fixed top-0 right-0 w-[47%] z-10"
-        :class="{ 'translate-x-0': SubRegion, 'translate-x-full': !SubRegion }">
+        class="h-full border-l border-gray-100 transition-all duration-500 ease text-base bg-white flex flex-col overflow-hidden fixed top-0 right-0 w-[47%]"
+        :class="{ 'translate-x-0': SubRegion, 'translate-x-full': !SubRegion, 'z-[100]': !pinnedContractCoversPage, 'z-[44]': pinnedContractCoversPage }">
         <div id="region_nav" class="mb-3 px-3">
           <button @click="closeSubRegion()" class="px-2 py-1 text-sky-500 hover:bg-slate-200 active:bg-slate-300">
             <Icon name="fa6-solid:angles-right" class="text-slate-500" />
