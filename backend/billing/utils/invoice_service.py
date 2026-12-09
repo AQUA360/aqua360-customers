@@ -584,6 +584,41 @@ def _group_recalculation_price_rates(contract, refactor_invoice, recalculation_s
         ).append(contract_price_rate.price_rate)
     return group_by_supply_point
 
+def resolve_invoice_billing_period(extra_payment_data, refactor_invoice, billing, latest_reading_date, issue_date):
+    """`(mes, any)` del període de facturació d'una factura de consum.
+
+    Ordre: el període indicat explícitament; el de la factura que es rectifica
+    (refacturació); el del consum (final de la facturació o, si no en té, data de
+    l'última lectura) en una facturació per lots; el mes d'emissió.
+    """
+    from billing.models import Invoice
+
+    data = extra_payment_data or {}
+    month, year = data.get("period_month"), data.get("period_year")
+    if month is not None and year is not None:
+        return month, year
+
+    if refactor_invoice:
+        original = Invoice.objects.filter(token=str(refactor_invoice)).first()
+        if not original:
+            try:
+                original = Invoice.objects.filter(id=int(refactor_invoice)).first()
+            except (TypeError, ValueError):
+                original = None
+        if original and original.billing_period_month and original.billing_period_year:
+            return (month if month is not None else original.billing_period_month,
+                    year if year is not None else original.billing_period_year)
+
+    if billing:
+        consumption_date = billing.period_end or latest_reading_date
+        if consumption_date:
+            return (month if month is not None else consumption_date.month,
+                    year if year is not None else consumption_date.year)
+
+    return (month if month is not None else issue_date.month,
+            year if year is not None else issue_date.year)
+
+
 def generate_consumption_invoice_multiple(
     contract,
     readings,
@@ -1092,6 +1127,10 @@ def generate_consumption_invoice_multiple(
                 final_readings.append(close_prev_prev)
 
         
+        billing_period_month, billing_period_year = resolve_invoice_billing_period(
+            extra_payment_data, refactor_invoice, billing, latest_reading_date, issue_date
+        )
+
         data = {
             'token': number,
             'number': number,
@@ -1104,8 +1143,8 @@ def generate_consumption_invoice_multiple(
             'batch': billing_batch if billing_batch else None,
             'billing': billing if billing else None,
             'billing_period_days': period_days,
-            'billing_period_month': extra_payment_data.get("period_month") if extra_payment_data and 'period_month' in extra_payment_data else issue_date.month,
-            'billing_period_year': extra_payment_data.get("period_year") if extra_payment_data and 'period_year' in extra_payment_data else issue_date.year,
+            'billing_period_month': billing_period_month,
+            'billing_period_year': billing_period_year,
             'exploitation': exploitation,
             'company': contract_base.company if contract_base.company else exploitation.company if exploitation else None,
             'customer_final': f"{person.name} {person.surname if person.surname else ''}",
