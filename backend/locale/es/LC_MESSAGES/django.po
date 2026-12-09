@@ -6694,3 +6694,516 @@ msgstr "Reposición del suministro tras el pago de una factura impagada."
 #, python-format
 msgid "Invoice %(invoice)s cancelled"
 msgstr "Factura %(invoice)s anulada"
+
+#: billing/templates/invoice_request_template.html
+msgid "DADES D'ESCOMESA"
+msgstr "DATOS DE ACOMETIDA"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "DADES DE CONTRACTE"
+msgstr "DATOS DE CONTRATO"
+
+#: billing/templates/invoice_request_template.html
+msgid "Núm. escomesa"
+msgstr "N.º acometida"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Núm. sol·licitud"
+msgstr "N.º solicitud"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Núm. contracte"
+msgstr "N.º contrato"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Pressupost"
+msgstr "Presupuesto"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Habitants"
+msgstr "Habitantes"
+
+#: billing/templates/invoice_request_template.html
+msgid "Adreça escomesa"
+msgstr "Dir. acometida"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Adreça submn."
+msgstr "Dir. suministro"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Consum total"
+msgstr "Consumo total"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Att:"
+msgstr "Att:"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Resum factura"
+msgstr "Resumen factura"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html billing/templates/simplified_invoice_template.html
+msgid "IVA. al"
+msgstr "IVA al"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html billing/templates/simplified_invoice_template.html
+msgid "BASE IMPOSABLE:"
+msgstr "BASE IMPONIBLE:"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html billing/templates/simplified_invoice_template.html
+msgid "TOTAL FACTURA"
+msgstr "TOTAL FACTURA"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html billing/templates/simplified_invoice_template.html
+msgid "TOTAL A PAGAR"
+msgstr "TOTAL A PAGAR"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Saldo liquidat"
+msgstr "Saldo liquidado"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Comentaris del pressupost"
+msgstr "Comentarios del presupuesto"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Teniu 1 factura pendent per un total de"
+msgstr "Tiene 1 factura pendiente por un total de"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Si us plau, contacti amb nosaltres per pagar-la"
+msgstr "Por favor, contacte con nosotros para pagarla"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Si us plau, contacti amb nosaltres per pagar-les"
+msgstr "Por favor, contacte con nosotros para pagarlas"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "DADES DE PAGAMENT"
+msgstr "DATOS DE PAGO"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Data límit pagament"
+msgstr "Fecha límite de pago"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Data prevista càrrec"
+msgstr "Fecha prevista de cargo"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "MOLT IMPORTANT: Si les dades bancàries són incorrectes, truqui al telèfon d'atenció al client."
+msgstr "MUY IMPORTANTE: Si los datos bancarios son incorrectos, llame al teléfono de atención al cliente."
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Només es mostren els 4 primers i últims dígits per seguretat. El pagament bancari acredita el pagament de la factura."
+msgstr "Solo se muestran los 4 primeros y últimos dígitos por seguridad. El pago bancario acredita el pago de la factura."
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "TRANSFERÈNCIA BANCÀRIA"
+msgstr "TRANSFERENCIA BANCARIA"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Realitzar transferència bancària al compte bancari que s'indica a continuació. Especificar el número de factura en el concepte. Conservar el comprovant de transferencia."
+msgstr "Realizar transferencia bancaria a la cuenta bancaria que se indica a continuación. Especificar el número de factura en el concepto. Conservar el comprobante de transferencia."
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "Opcions disponibles per a realitzar el pagament de la seva factura:"
+msgstr "Opciones disponibles para realizar el pago de su factura:"
+
+#: billing/templates/invoice_request_template.html
+msgid "Efectiu a la finestreta:"
+msgstr "Efectivo en la ventanilla:"
+
+#: billing/templates/invoice_request_template.html
+msgid "Targeta als caixers:"
+msgstr "Tarjeta en los cajeros:"
+
+#: billing/templates/invoice_request_template.html
+msgid "Oficina Virtual. Targeta o Bizzum"
+msgstr "Oficina Virtual. Tarjeta o Bizum"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+msgid "INFORMACIÓ AL CLIENT"
+msgstr "INFORMACIÓN AL CLIENTE"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+#, python-format
+msgid "Teniu %(n)s factures pendents per un total de"
+msgstr "Tiene %(n)s facturas pendientes por un total de"
+
+#: billing/templates/invoice_request_template.html billing/templates/invoice_template.html
+#, python-format
+msgid "Llei de Protecció de dades: 1.- Responsable: %(company_name)s - Finalitat: Gestió comercial i administrativa. 2.- Legitimació: Execució d'un contracte, comanda, o relació comercial. 3.- Destinataris: No es cediran dades a tercers, excepte en els supòsits d'impagament o existència d'obligació legal. 4.- Drets: Accés, rectificació i cancel·lació de les dades, així com els altres drets que consten explicats en la informació addicional. 5.- Informació addicional: Pot consultar la informació addicional i detallada sobre Protecció de Dades a la nostra web:"
+msgstr "Ley de Protección de Datos: 1.- Responsable: %(company_name)s - Finalidad: Gestión comercial y administrativa. 2.- Legitimación: Ejecución de un contrato, pedido o relación comercial. 3.- Destinatarios: No se cederán datos a terceros, salvo en los supuestos de impago o existencia de obligación legal. 4.- Derechos: Acceso, rectificación y cancelación de los datos, así como los demás derechos que constan explicados en la información adicional. 5.- Información adicional: Puede consultar la información adicional y detallada sobre Protección de Datos en nuestra web:"
+
+#: billing/templates/invoice_template.html
+msgid "Factura AIGUA"
+msgstr "Factura AGUA"
+
+#: billing/templates/invoice_template.html
+msgid "DADES DE CONSUM"
+msgstr "DATOS DE CONSUMO"
+
+#: billing/templates/invoice_template.html billing/templates/simplified_invoice_template.html
+msgid "Lectura actual"
+msgstr "Lectura actual"
+
+#: billing/templates/invoice_template.html
+msgid "Real"
+msgstr "Real"
+
+#: billing/templates/invoice_template.html
+msgid "Lectura anterior estimada"
+msgstr "Lectura anterior estimada"
+
+#: billing/templates/invoice_template.html
+msgid "Canvi de comptador"
+msgstr "Cambio de contador"
+
+#: billing/templates/invoice_template.html
+msgid "Qtat."
+msgstr "Cant."
+
+#: billing/templates/invoice_template.html
+msgid "Efectiu/Targeta als caixers:"
+msgstr "Efectivo/Tarjeta en los cajeros:"
+
+#: billing/templates/invoice_template.html
+#, python-format
+msgid "El seu consum mitjà en el període ha estat de %(consumption_day)s m3/dia."
+msgstr "Su consumo medio en el periodo ha sido de %(consumption_day)s m3/día."
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Ordre de domiciliació SEPA"
+msgstr "Orden de domiciliación SEPA"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Referència de l'ordre de domiciliació"
+msgstr "Referencia de la orden de domiciliación"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Identificador del creditor"
+msgstr "Identificador del acreedor"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Nom del creditor"
+msgstr "Nombre del acreedor"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Codi postal - Població - Província"
+msgstr "Código postal - Población - Provincia"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Mitjançant la signatura d’aquesta ordre de domiciliació, el deutor autoritza el creditor a enviar instruccions a l’entitat del deutor per fer el cobrament al seu compte i a l’entitat per efectuar el cobrament al seu compte seguint les instruccions del creditor. Com a part dels seus drets, el deutor està legitimat al reemborsament per la seva entitat en els termes i condicions del contracte que hi té subscrit. La sol·licitud de reemborsament haurà d’efectuar-se en les vuit setmanes que segueixen a la data de deute en compte. Podeu obtenir informació addicional sobre els vostres drets a la vostra entitat financera."
+msgstr "Mediante la firma de esta orden de domiciliación, el deudor autoriza al acreedor a enviar instrucciones a la entidad del deudor para realizar el cobro en su cuenta y a la entidad para efectuar el cobro en su cuenta siguiendo las instrucciones del acreedor. Como parte de sus derechos, el deudor está legitimado al reembolso por su entidad en los términos y condiciones del contrato que tiene suscrito con ella. La solicitud de reembolso deberá efectuarse en las ocho semanas que siguen a la fecha de adeudo en cuenta. Puede obtener información adicional sobre sus derechos en su entidad financiera."
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Nom del deutor"
+msgstr "Nombre del deudor"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "NIF-NIE del deutor"
+msgstr "NIF-NIE del deudor"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Adreça del deutor"
+msgstr "Dirección del deudor"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "País del deutor"
+msgstr "País del deudor"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Número de compte - IBAN"
+msgstr "Número de cuenta - IBAN"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Pagament recurrent"
+msgstr "Pago recurrente"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Pagament únic"
+msgstr "Pago único"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Localitat i data"
+msgstr "Localidad y fecha"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "Signatura del deutor"
+msgstr "Firma del deudor"
+
+#: billing/templates/sepa_template.html coredata/templates/sepa_template.html
+msgid "CAL EMPLENAR OBLIGATÒRIAMENT TOTS ELS CAMPS. UNA VEGADA SIGNADA, ENVIEU AQUESTA ORDRE DE DOMICILIACIÓ AL CREDITOR PERQUÈ LA CUSTODIÏ."
+msgstr "ES OBLIGATORIO RELLENAR TODOS LOS CAMPOS. UNA VEZ FIRMADA, ENVÍE ESTA ORDEN DE DOMICILIACIÓN AL ACREEDOR PARA QUE LA CUSTODIE."
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Factura d'aigua"
+msgstr "Factura de agua"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Dades de contracte"
+msgstr "Datos de contrato"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Núm. contracte:"
+msgstr "N.º contrato:"
+
+#: billing/templates/simplified_invoice_template.html contract/templates/contract_termination_template.html
+msgid "Titular:"
+msgstr "Titular:"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Adreça:"
+msgstr "Dirección:"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Municipi:"
+msgstr "Municipio:"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Persones a l'habitatge:"
+msgstr "Personas en la vivienda:"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Dades de facturació"
+msgstr "Datos de facturación"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Data:"
+msgstr "Fecha:"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Número:"
+msgstr "Número:"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Núm. Contracte"
+msgstr "N.º Contrato"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "LA VOSTRA DESPESA"
+msgstr "SU GASTO"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "CONSUM TOTAL"
+msgstr "CONSUMO TOTAL"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "SALDO LIQUIDAT"
+msgstr "SALDO LIQUIDADO"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "CONSUM LIQUIDAT"
+msgstr "CONSUMO LIQUIDADO"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Dies període"
+msgstr "Días periodo"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "L’import de la factura serà carregat pròximament al compte núm. IBAN"
+msgstr "El importe de la factura será cargado próximamente en la cuenta n.º IBAN"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "de BANC 222XXXXXXXX. Els dígits s’han ocultat per la vostra seguretat. El pagament d'aquesta factura s'acreditarà mitjançant el corresponent dèbit bancari o rebut de caixa"
+msgstr "de BANCO 222XXXXXXXX. Los dígitos se han ocultado por su seguridad. El pago de esta factura se acreditará mediante el correspondiente adeudo bancario o recibo de caja"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Emissora"
+msgstr "Emisora"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Identificació"
+msgstr "Identificación"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Data Límit"
+msgstr "Fecha límite"
+
+#: billing/templates/simplified_invoice_template.html
+msgid "Total a pagar"
+msgstr "Total a pagar"
+
+#: billing/templates/simplified_invoice_template.html contract/templates/contract_template.html contract/templates/contract_termination_template.html
+msgid "TELÈFON D'ATENCIÓ AL CLIENT"
+msgstr "TELÉFONO DE ATENCIÓN AL CLIENTE"
+
+#: billing/templates/simplified_invoice_template.html contract/templates/contract_template.html contract/templates/contract_termination_template.html
+msgid "TELÈFON D'AVERIES"
+msgstr "TELÉFONO DE AVERÍAS"
+
+#: billing/templates/simplified_invoice_template.html
+#, python-format
+msgid "La seva despesa mitjana en el període ha estat de %(consumption_day)s EUR/dia."
+msgstr "Su gasto medio en el periodo ha sido de %(consumption_day)s EUR/día."
+
+#: billing/templates/simplified_invoice_template.html
+#, python-format
+msgid "1.- Responsable: %(alias)s. 2.- Finalitat: Gestió comercial i administrativa. 3.- Legitimació: Execució d’un contracte, comanda o relació comercial. 4.- Destinataris: No es cediran dades a tercers, excepte en els supòsits d’impagament o existència d’obligació legal. 5.- Drets: Accés, rectificació i cancel·lació de les dades, així com els altres drets que consten explicats en la informació addicional. 6.- Informació addicional: Pot consultar la informació addicional i detallada sobre Protecció de Dades a la nostra web"
+msgstr "1.- Responsable: %(alias)s. 2.- Finalidad: Gestión comercial y administrativa. 3.- Legitimación: Ejecución de un contrato, pedido o relación comercial. 4.- Destinatarios: No se cederán datos a terceros, salvo en los supuestos de impago o existencia de obligación legal. 5.- Derechos: Acceso, rectificación y cancelación de los datos, así como los demás derechos que constan explicados en la información adicional. 6.- Información adicional: Puede consultar la información adicional y detallada sobre Protección de Datos en nuestra web"
+
+#: contract/templates/contract_template.html
+msgid "Contracte de Subministrament"
+msgstr "Contrato de Suministro"
+
+#: contract/templates/contract_template.html
+msgid "CONTRACTE DE SUBMINISTRAMENT"
+msgstr "CONTRATO DE SUMINISTRO"
+
+#: contract/templates/contract_template.html contract/templates/contract_termination_template.html
+msgid "Contracte:"
+msgstr "Contrato:"
+
+#: contract/templates/contract_template.html
+msgid "Entre els signants, d’una part el Client:"
+msgstr "Entre los firmantes, de una parte el Cliente:"
+
+#: contract/templates/contract_template.html
+msgid "NOM:"
+msgstr "NOMBRE:"
+
+#: contract/templates/contract_template.html
+msgid "Correu electrònic:"
+msgstr "Correo electrónico:"
+
+#: contract/templates/contract_template.html
+msgid "Telèfon:"
+msgstr "Teléfono:"
+
+#: contract/templates/contract_template.html
+msgid "I d'una altra part, l’Empresa:"
+msgstr "Y de otra parte, la Empresa:"
+
+#: contract/templates/contract_template.html
+msgid "gestora del Servei a"
+msgstr "gestora del Servicio en"
+
+#: contract/templates/contract_template.html
+msgid "amb NIF"
+msgstr "con NIF"
+
+#: contract/templates/contract_template.html
+msgid "Situada a"
+msgstr "Situada en"
+
+#: contract/templates/contract_template.html
+msgid "Manifesten que el Client convé a contractar amb l’Empresa el servei per l’immoble situat a:"
+msgstr "Manifiestan que el Cliente conviene en contratar con la Empresa el servicio para el inmueble situado en:"
+
+#: contract/templates/contract_template.html
+msgid "ANNEX AL CONTRACTE"
+msgstr "ANEXO AL CONTRATO"
+
+#: contract/templates/contract_template.html
+msgid "CLÀUSULES CONTRACTUALS"
+msgstr "CLÁUSULAS CONTRACTUALES"
+
+#: contract/templates/contract_template.html
+msgid "Pel client"
+msgstr "Por el cliente"
+
+#: contract/templates/contract_template.html
+#, python-format
+msgid "Per a l’ús %(use)s, i mitjançant un comptador de diàmetre %(cal)smm, obligant-se ambdues parts per temps indefinit, al compliment de les condicions annexades d’acord amb les prescripcions legals vigents."
+msgstr "Para el uso %(use)s, y mediante un contador de diámetro %(cal)smm, obligándose ambas partes por tiempo indefinido, al cumplimiento de las condiciones anexas de acuerdo con las prescripciones legales vigentes."
+
+#: contract/templates/contract_template.html
+msgid "L’entrada en vigor del contracte s’efectuarà un cop satisfets els drets econòmics que corresponguin, i la seva efectivitat quedarà supeditada a que les instal·lacions interiors s’ajustin a la informació facilitada, a les solucions tècniques de la connexió de servei i a les normes i prescripcions que siguin d’aplicació"
+msgstr "La entrada en vigor del contrato se efectuará una vez satisfechos los derechos económicos que correspondan, y su efectividad quedará supeditada a que las instalaciones interiores se ajusten a la información facilitada, a las soluciones técnicas de la conexión de servicio y a las normas y prescripciones que sean de aplicación"
+
+#: contract/templates/contract_template.html
+msgid "El contractant, que declara sota la seva responsabilitat que les dades indicades són certes i exactes, i l’Empresa/Servei Municipal se sotmeten al fur i jurisdicció dels Jutjats i Tribunals competents al IIoc on es troba la connexió de servei en tot el relacionat amb el compliment de qualsevol qüestió derivada dels serveis que es tracta. I per que consti, en prova de conformitat, se signa aquest contracte, en exemplar duplicat i a un sol efecte, un dels quals s’entrega al contractant al IIoc i data indicats."
+msgstr "El contratante, que declara bajo su responsabilidad que los datos indicados son ciertos y exactos, y la Empresa/Servicio Municipal se someten al fuero y jurisdicción de los Juzgados y Tribunales competentes en el lugar donde se encuentra la conexión de servicio en todo lo relacionado con el cumplimiento de cualquier cuestión derivada de los servicios de que se trata. Y para que conste, en prueba de conformidad, se firma este contrato, en ejemplar duplicado y a un solo efecto, uno de los cuales se entrega al contratante en el lugar y fecha indicados."
+
+#: contract/templates/contract_template.html
+msgid "pàgina <pdf:pagenumber> de <pdf:pagecount>"
+msgstr "página <pdf:pagenumber> de <pdf:pagecount>"
+
+#: contract/templates/contract_termination_template.html
+msgid "DOCUMENT DE BAIXA DE CONTRACTE"
+msgstr "DOCUMENTO DE BAJA DE CONTRATO"
+
+#: contract/templates/contract_termination_template.html
+msgid "Adreça de subministrament:"
+msgstr "Dirección de suministro:"
+
+#: contract/templates/contract_termination_template.html
+msgid "Aquesta baixa engloba els conceptes següents:"
+msgstr "Esta baja engloba los conceptos siguientes:"
+
+#: contract/templates/contract_termination_template.html
+msgid "Signatura"
+msgstr "Firma"
+
+#: contract/templates/contract_termination_template.html
+msgid "Nota: L'efectivitat d'aquesta baixa queda condicionada al fet que el client faciliti l'accés als nostres empleats per poder retirar el comptador i liquidar definitivament el consum que registri."
+msgstr "Nota: La efectividad de esta baja queda condicionada a que el cliente facilite el acceso a nuestros empleados para poder retirar el contador y liquidar definitivamente el consumo que registre."
+
+#: contract/templates/contract_termination_template.html
+msgid "Per a qualsevol assumpte relacionat amb aquesta baixa, cal que l'acompanyin d'aquest resguard."
+msgstr "Para cualquier asunto relacionado con esta baja, es necesario que lo acompañen de este resguardo."
+
+#: contract/templates/contract_termination_template.html
+#, python-format
+msgid "El Sr./la Sra. %(person_name)s amb NIF/NIE %(person_token)s, en representació del titular del subminitrament, sol·licita la rescissió del domicili indicat més amunt."
+msgstr "El Sr./la Sra. %(person_name)s con NIF/NIE %(person_token)s, en representación del titular del suministro, solicita la rescisión del domicilio indicado más arriba."
+
+#: contract/templates/contract_use_change_template.html
+msgid "Comunicat de Modificació de Contracte"
+msgstr "Comunicado de Modificación de Contrato"
+
+#: contract/templates/contract_use_change_template.html
+msgid "Referència:"
+msgstr "Referencia:"
+
+#: contract/templates/contract_use_change_template.html
+msgid "Tipus subministre:"
+msgstr "Tipo de suministro:"
+
+#: contract/templates/contract_use_change_template.html
+msgid "R. Cadastral:"
+msgstr "R. Catastral:"
+
+#: contract/templates/contract_use_change_template.html
+msgid "D'acord amb la vostra sol·licitud, i després d'analitzar la documentació aportada, hem procedit a modificar les condicions del contracte esmentat en el termes següents:"
+msgstr "De acuerdo con su solicitud, y tras analizar la documentación aportada, hemos procedido a modificar las condiciones del contrato mencionado en los términos siguientes:"
+
+#: contract/templates/contract_use_change_template.html
+msgid "Així com qualsevol altra dada no contractual que s'hagi comunicat adequadament en forma i temps a la companyia."
+msgstr "Así como cualquier otro dato no contractual que se haya comunicado adecuadamente en forma y tiempo a la compañía."
+
+#: contract/templates/contract_use_change_template.html
+msgid "El titular manifesta que coneix i accepta la situació del subministrament, tant pel que fa als seus aspectes tècnics com econòmics, comprometent-se a abonar el deute pendent en concepte de subministraments efectuats."
+msgstr "El titular manifiesta que conoce y acepta la situación del suministro, tanto en lo que se refiere a sus aspectos técnicos como económicos, comprometiéndose a abonar la deuda pendiente en concepto de suministros efectuados."
+
+#: contract/templates/contract_use_change_template.html
+msgid "Cal signar el present comunicat i retornar-lo, juntament amb la documentació pendent a la nostra oficina."
+msgstr "Es necesario firmar el presente comunicado y devolverlo, junto con la documentación pendiente, a nuestra oficina."
+
+#: contract/templates/contract_use_change_template.html
+msgid "L'Empresa"
+msgstr "La Empresa"
+
+#: contract/templates/contract_use_change_template.html
+msgid "El Titular"
+msgstr "El Titular"
+
+#: contract/templates/contract_use_change_template.html
+#, python-format
+msgid "Canvi de tipus d'ús de %(old_use)s a %(new_use)s"
+msgstr "Cambio de tipo de uso de %(old_use)s a %(new_use)s"
+
+#: contract/templates/contract_use_change_template.html
+#, python-format
+msgid "Aquestes condicions contractuals substitueixen les anteriors pel que fa als mateixos conceptes, i formen part del contracte subscrit amb la companyia, amb efectes des de %(date)s."
+msgstr "Estas condiciones contractuales sustituyen a las anteriores en cuanto a los mismos conceptos, y forman parte del contrato suscrito con la compañía, con efectos desde %(date)s."
+
+#: coredata/templates/sepa_template.html
+msgid "SENSE DOMICILIACIÓ BANCÀRIA"
+msgstr "SIN DOMICILIACIÓN BANCARIA"
+
+#: billing/templates/invoice_request_template.html
+msgid "Només es mostren els 4 primers i últims dígits per seguretat. El pagament bancàri acredita el pagament de la factura."
+msgstr "Solo se muestran los 4 primeros y últimos dígitos por seguridad. El pago bancario acredita el pago de la factura."

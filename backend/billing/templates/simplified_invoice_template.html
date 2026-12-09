@@ -1,10 +1,11 @@
+{% load i18n %}
 {% load billing_filters %}
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
-    <title>Factura d'aigua</title>
+    <title>{% trans "Factura d'aigua" %}</title>
     <style>
         @page {
             size: A4 portrait;
@@ -78,11 +79,11 @@
                             <td style="font-size: 9px; margin-x: 1px;"> {{ company.website|default_if_none:"" }}</td>
                         </tr>{% endif %}
                         {% if company.show_customer_service_block is not False %}<tr>
-                            <td style="font-size: 9px; margin-x: 1px;"> <br /> {{ company.customer_service_label|default:"TELÈFON D'ATENCIÓ AL CLIENT"|upper }}: {{
+                            <td style="font-size: 9px; margin-x: 1px;"> <br /> {{ company.customer_service_label|default:_("TELÈFON D'ATENCIÓ AL CLIENT")|upper }}: {{
                                 company.phone }} </td>
                         </tr>{% endif %}
                         {% if company.phone2 and company.show_breakdown_block is not False %}<tr>
-                            <td style="font-size: 9px; margin-x: 1px;"> {{ company.breakdown_label|default:"TELÈFON D'AVERIES"|upper }}: {{ company.phone2 }} </td>
+                            <td style="font-size: 9px; margin-x: 1px;"> {{ company.breakdown_label|default:_("TELÈFON D'AVERIES")|upper }}: {{ company.phone2 }} </td>
                         </tr> {% endif %}
                     </table>
                 </td>
@@ -97,7 +98,7 @@
                     <div style="margin-top:10px; ">
                         <p style="text-align:right;">
                             <span style="text-align:right;">
-                                <strong>Dades de contracte </strong>
+                                <strong>{% trans "Dades de contracte" %} </strong>
                             </span>
                         </p>
                         <table class="contract-data"
@@ -105,7 +106,7 @@
                             {% if contract %}
                             <tr>
                                 <td>
-                                    <span>Núm. contracte:</span>
+                                    <span>{% trans "Núm. contracte:" %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ contract.token }} </span>
@@ -114,7 +115,7 @@
                             {% endif %}
                             <tr style="padding-top:2px">
                                 <td>
-                                    <span>Titular:</span>
+                                    <span>{% trans "Titular:" %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.customer_final }} </span>
@@ -130,7 +131,7 @@
                             </tr>
                             <tr style="padding-top:2px">
                                 <td>
-                                    <span>Adreça:</span>
+                                    <span>{% trans "Adreça:" %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.address_final }} </span>
@@ -138,7 +139,7 @@
                             </tr>
                             <tr style="padding-top:2px">
                                 <td>
-                                    <span>Municipi:</span>
+                                    <span>{% trans "Municipi:" %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.location_final }} </span>
@@ -147,7 +148,7 @@
                             {% if invoice.persons_final %}
                             <tr style="padding-top:2px">
                                 <td>
-                                    <span>Persones a l'habitatge:</span>
+                                    <span>{% trans "Persones a l'habitatge:" %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.persons_final }} </span>
@@ -173,11 +174,11 @@
                         </div>
                     </div>
                     <div style="margin-top:5px; ">
-                        <span style="text-align:right;">Dades de facturació</span>
+                        <span style="text-align:right;">{% trans "Dades de facturació" %}</span>
                         <table class="contract-data" style="font-size: 10px;">
                             <tr>
                                 <td>
-                                    <span>Data:</span>
+                                    <span>{% trans "Data:" %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.issue_date|date:"d F Y" }} </span>
@@ -185,7 +186,7 @@
                             </tr>
                             <tr style="padding-top:2px">
                                 <td>
-                                    <span>Número:</span>
+                                    <span>{% trans "Número:" %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.serie_final }} </span>
@@ -193,7 +194,7 @@
                             </tr>
                             <tr style="padding-top:2px">
                                 <td>
-                                    <span>Núm. Contracte</span>
+                                    <span>{% trans "Núm. Contracte" %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ contract.token }} </span>
@@ -216,17 +217,17 @@
                                 <span style="font-weight: bold;">{{ invoice.title_final }}</span>
                             </td>
                             <td style="text-align: right; ">
-                                <span style="font-weight: bold;">Quantitat</span>
+                                <span style="font-weight: bold;">{% trans "Quantitat" %}</span>
                             </td>
                             <td style="text-align: right; ">
-                                <span style="font-weight: bold;">Preu</span>
+                                <span style="font-weight: bold;">{% trans "Preu" %}</span>
                             </td>
                             <td style="text-align: right; ">
-                                <span style="font-weight: bold;">Import</span>
+                                <span style="font-weight: bold;">{% trans "Import" %}</span>
                             </td>
                             <td style="text-align: right; ">
                                 <span style="font-weight: bold;">
-                                    <strong>IVA(%)</strong>
+                                    <strong>{% trans "IVA" %}(%)</strong>
                                 </span>
                             </td>
                         </tr>
@@ -296,7 +297,7 @@
                             <td colspan="3">
                                 <p style="font-weight: bold;">
                                     <span style="font-weight: bold;">
-                                        IVA. al {{ tax_rate | floatformat:0 }}% BASE IMPOSABLE: {{ tax_data.tax_base |
+                                        {% trans "IVA. al" %} {{ tax_rate | floatformat:0 }}% {% trans "BASE IMPOSABLE:" %} {{ tax_data.tax_base |
                                         floatformat:2 | remove_useless_zeros }}
                                     </span>
                                 </p>
@@ -356,12 +357,12 @@
                                 <p>
                                     <span>
                                         </br>
-                                        LA VOSTRA DESPESA
+                                        {% trans "LA VOSTRA DESPESA" %}
                                     </span>
                                 </p>
                                 <p style="text-align: justify;">
                                     <span style="text-align: justify;">
-                                        La seva despesa mitjana en el període ha estat de {{consumption_day}} EUR/dia.
+                                        {% blocktrans trimmed %}La seva despesa mitjana en el període ha estat de {{ consumption_day }} EUR/dia.{% endblocktrans %}
                                     </span>
                                 </p>
                             </td>
@@ -379,14 +380,14 @@
                 <td style="text-align: left; width: 40%; vertical-align: bottom;">
                     <p>
                         <span>
-                            CONSUM TOTAL {{ invoice.real_consumption | floatformat:2 }} m3
+                            {% trans "CONSUM TOTAL" %} {{ invoice.real_consumption | floatformat:2 }} m3
                         </span>
                     </p>
                 </td>
                 <td style="text-align: left; width: 40%; vertical-align: bottom; text-size: 15px; ">
                     <p>
                         <span>
-                            TOTAL FACTURA {{ invoice.total_final | floatformat:2 }}€
+                            {% trans "TOTAL FACTURA" %} {{ invoice.total_final | floatformat:2 }}€
                         </span>
                     </p>
                 </td>
@@ -400,7 +401,7 @@
                 <td style="text-align: left; width: 50%; vertical-align: bottom; text-size: 20px; ">
                     <p>
                         <span style="font-size: 18px; font-weight: bold;">
-                            TOTAL A PAGAR {{ invoice.left_to_pay | floatformat:2 }}€
+                            {% trans "TOTAL A PAGAR" %} {{ invoice.left_to_pay | floatformat:2 }}€
                         </span>
                     </p>
                 </td>
@@ -411,7 +412,7 @@
                 <td style="text-align: left; width: 40%; vertical-align: bottom;">
                     <p>
                         <span>
-                            SALDO LIQUIDAT {{ used_import | floatformat:2 }}€
+                            {% trans "SALDO LIQUIDAT" %} {{ used_import | floatformat:2 }}€
                         </span>
                     </p>
                 </td>
@@ -427,7 +428,7 @@
                 <td style="text-align: left; width: 40%; vertical-align: bottom;">
                     <p>
                         <span>
-                            CONSUM LIQUIDAT {{ reading.estimated_used | floatformat:2 | remove_useless_zeros }} m3
+                            {% trans "CONSUM LIQUIDAT" %} {{ reading.estimated_used | floatformat:2 | remove_useless_zeros }} m3
                         </span>
                     </p>
                 </td>
@@ -451,7 +452,7 @@
                                 <td>
                                     <p>
                                         <span>
-                                            Comptador
+                                            {% trans "Comptador" %}
                                         </span>
                                     </p>
                                 </td>
@@ -465,28 +466,28 @@
                                 <td>
                                     <p>
                                         <span>
-                                            Lectura anterior
+                                            {% trans "Lectura anterior" %}
                                         </span>
                                     </p>
                                 </td>
                                 <td>
                                     <p>
                                         <span>
-                                            Lectura actual
+                                            {% trans "Lectura actual" %}
                                         </span>
                                     </p>
                                 </td>
                                 <td style="width: 10%;">
                                     <p>
                                         <span>
-                                            Consum
+                                            {% trans "Consum" %}
                                         </span>
                                     </p>
                                 </td>
                                 <td>
                                     <p>
                                         <span>
-                                            Dies període
+                                            {% trans "Dies període" %}
                                         </span>
                                     </p>
                                 </td>
@@ -550,8 +551,7 @@
         </table>
     </div>
 
-    {% load i18n %}
-    {% language 'ca' %}
+    
     <div style="margin-top: 20px;">
         <p>
             <span>
@@ -560,7 +560,7 @@
             </span>
         </p>
     </div>
-    {% endlanguage %}
+    
     {% comment %} <div>
         <pdf:nextpage />
     </div> {% endcomment %}
@@ -573,9 +573,7 @@
         {% if iban and not invoice.payment_type_token_final == 'DIRECT_DEBIT' %}
         <p>
             <span>
-                L’import de la factura serà carregat pròximament al compte núm. IBAN
-                {{ iban }} de BANC 222XXXXXXXX. Els dígits s’han ocultat per la vostra seguretat. El pagament d'aquesta
-                factura s'acreditarà mitjançant el corresponent dèbit bancari o rebut de caixa
+                {% trans "L’import de la factura serà carregat pròximament al compte núm. IBAN" %} {{ iban }} {% trans "de BANC 222XXXXXXXX. Els dígits s’han ocultat per la vostra seguretat. El pagament d'aquesta factura s'acreditarà mitjançant el corresponent dèbit bancari o rebut de caixa" %}
             </span>
         </p>
         {% endif %}
@@ -594,19 +592,19 @@
                     <table style="width: 100%; border-collapse: collapse;">
                         <tr style="background-color: rgb(240, 240, 240); font-size: 10px; text-align: center;">
                             <td style="width: 25%; border: 1px solid #ccc; padding: 3px;">
-                                Emissora
+                                {% trans "Emissora" %}
                             </td>
                             <td style="width: 25%; border: 1px solid #ccc; padding: 3px;">
-                                Referència
+                                {% trans "Referència" %}
                             </td>
                             <td style="width: 20%; border: 1px solid #ccc; padding: 3px;">
-                                Identificació
+                                {% trans "Identificació" %}
                             </td>
                             <td style="width: 15%; border: 1px solid #ccc; padding: 3px;">
-                                Data Límit
+                                {% trans "Data Límit" %}
                             </td>
                             <td style="width: 15%; border: 1px solid #ccc; padding: 3px;">
-                                Total a pagar
+                                {% trans "Total a pagar" %}
                             </td>
                         </tr>
                         <tr style="text-align: center; font-size: 10px;">
@@ -644,12 +642,7 @@
 
         <p style="font-size: 6px;">
             <span style="font-size: 6px;">
-                1.- Responsable: {{ company.alias }}. 2.- Finalitat: Gestió comercial i administrativa. 3.- Legitimació:
-                Execució d’un contracte, comanda o relació comercial. 4.- Destinataris: No es cediran
-                dades a tercers, excepte en els supòsits d’impagament o existència d’obligació legal. 5.- Drets: Accés,
-                rectificació i cancel·lació de les dades, així com els altres drets que consten
-                explicats en la informació addicional. 6.- Informació addicional: Pot consultar la informació addicional
-                i detallada sobre Protecció de Dades a la nostra web
+                {% blocktrans trimmed with alias=company.alias %}1.- Responsable: {{ alias }}. 2.- Finalitat: Gestió comercial i administrativa. 3.- Legitimació: Execució d’un contracte, comanda o relació comercial. 4.- Destinataris: No es cediran dades a tercers, excepte en els supòsits d’impagament o existència d’obligació legal. 5.- Drets: Accés, rectificació i cancel·lació de les dades, així com els altres drets que consten explicats en la informació addicional. 6.- Informació addicional: Pot consultar la informació addicional i detallada sobre Protecció de Dades a la nostra web{% endblocktrans %}
             </span>
         </p>
     </div>

@@ -9,7 +9,7 @@ from xhtml2pdf import pisa
 
 from coredata.models import ConfigProject
 from coredata.serializers import AddressSerializer, PersonCardSerializer
-from coredata.utils.template_utils import build_template_candidates
+from coredata.utils.template_utils import build_template_candidates, document_language, pick_translated_text
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from contract.models import Contract, ContractRequestDocumentation, ContractRequestType, ContractUseType
 from contract.serializers.contract_price_rate_serializer import ContractPriceRateSerializer
@@ -91,8 +91,16 @@ def generate_contract_pdf_bytes(instance, *, include_requested_at=False, request
     """
     Genera el PDF del contracte en memòria (signatura digital de l'empresa inclosa).
 
-    `instance` pot ser un `Contract` o un `ContractRequest`.
+    `instance` pot ser un `Contract` o un `ContractRequest`. Tot el render
+    (context, serializers i plantilla) es fa en l'idioma de la instància.
     """
+    with document_language(getattr(instance, "language", None)):
+        return _generate_contract_pdf_bytes(
+            instance, include_requested_at=include_requested_at, request=request
+        )
+
+
+def _generate_contract_pdf_bytes(instance, *, include_requested_at=False, request=None):
     serializer_context = {"request": request} if request else {}
 
     company = None
@@ -352,13 +360,19 @@ def generate_contract_pdf_bytes(instance, *, include_requested_at=False, request
             "billing_address": billing_address_serialized
             if billing_address_serialized
             else supply_address,
-            "footer_text": company.get("invoice_footer_text")
-            if company and company.get("invoice_footer_text")
+            "footer_text": pick_translated_text(
+                company.get("invoice_footer_text"),
+                company.get("invoice_footer_text_translations"),
+            )
+            if company
             else None,
             "now_str_complete": now_str_complete,
             "data_now": data_now,
             "signed_image": signed_image,
-            "data_protection_law_text": company.get("data_protection_law_text")
+            "data_protection_law_text": pick_translated_text(
+                company.get("data_protection_law_text"),
+                company.get("data_protection_law_text_translations"),
+            )
             if company
             else None,
             "documentation_texts": documentation_texts,
@@ -382,6 +396,17 @@ def generate_contract_pdf_bytes(instance, *, include_requested_at=False, request
 
 
 def contract_change_use_type_communication_pdf(instance_id, use_type_id, contract_type_id, request=None):
+    # Tot el render es fa en l'idioma del contracte
+    contract_language = (
+        Contract.objects.filter(id=instance_id).values_list("language", flat=True).first()
+    )
+    with document_language(contract_language):
+        return _contract_change_use_type_communication_pdf(
+            instance_id, use_type_id, contract_type_id, request=request
+        )
+
+
+def _contract_change_use_type_communication_pdf(instance_id, use_type_id, contract_type_id, request=None):
     try:
         serializer_context = {"request": request} if request else {}
         print("instance_id: ", instance_id)
@@ -453,6 +478,13 @@ def contract_change_use_type_communication_pdf(instance_id, use_type_id, contrac
                 company = CompanySerializer(
                     first_exploitation.company, context=serializer_context
                 ).data
+
+        # Text legal en l'idioma del contracte (amb fallback al text base)
+        if company is not None:
+            company["data_protection_law_text"] = pick_translated_text(
+                company.get("data_protection_law_text"),
+                company.get("data_protection_law_text_translations"),
+            )
 
         logo_db = company["logo"] if company else None
         logo = None

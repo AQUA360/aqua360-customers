@@ -18,12 +18,19 @@ from service.serializers.company_serializer import CompanySerializer
 from documentmanager.utils.main_utils import upload_document
 from billing.views.contract_sepa_pdf_view import _company_from_contract, _contact_info, _debtor_address
 from billing.permissions import CanViewSepaDocuments
+from coredata.utils.template_utils import build_template_candidates, document_language, pick_translated_text, resolve_document_language
 
 class SepaPDFDownloadViewSet(APIView):
   permission_classes = [IsAuthenticated, CanViewSepaDocuments]
   queryset = Payment.objects.all().order_by('-created_at')
   def post(self, request, id, *args, **kwargs):
-    
+    # El mandat s'emet en l'idioma del contracte/sol·licitud; tot el render dins l'override
+    model = {'request': ContractRequest, 'contract': Contract}.get(request.data.get('value'))
+    document_instance = model.objects.filter(id=request.data.get('id')).first() if model else None
+    with document_language(getattr(document_instance, 'language', None)):
+      return self._post(request, id, *args, **kwargs)
+
+  def _post(self, request, id, *args, **kwargs):
     general_payment = GeneralPayment.objects.get(id=id)
     company = None
     city = None
@@ -111,7 +118,7 @@ class SepaPDFDownloadViewSet(APIView):
     contact_phone, contact_email = _contact_info(holder_person, contract_request)
 
     # Render HTML content
-    html_content = render_to_string('sepa_template.html', 
+    html_content = render_to_string(build_template_candidates('sepa_template.html', lang=resolve_document_language(getattr(contract_request, 'language', None))), 
                                     {'iban': iban or '', 'swift':swift or '',
                                      'now_date': now_date, 'company': company or '', 
                                      'city': city or '', 'holder': holder or '', 
@@ -126,7 +133,7 @@ class SepaPDFDownloadViewSet(APIView):
                                      'contract': contract_request or '',
                                      'holder_fullname': holder.get('full_name') if holder else '',
                                      'holder_token': holder.get('token') if holder else '',
-                                     'data_protection_law_text': company['data_protection_law_text'] if company and 'data_protection_law_text' in company else None})
+                                     'data_protection_law_text': pick_translated_text(company.get('data_protection_law_text'), company.get('data_protection_law_text_translations')) if company else None})
     pdf_buffer = BytesIO()
 
     # Generate PDF from HTML

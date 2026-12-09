@@ -17,6 +17,7 @@ from coredata.utils.iban_validator_utils import resolve_account_bic
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.serializers.company_serializer import CompanySerializer
 from billing.permissions import CanViewSepaDocuments
+from coredata.utils.template_utils import build_template_candidates, document_language, pick_translated_text, resolve_document_language
 
 
 def _resolve_person_bank(request_data, default_person_bank):
@@ -159,8 +160,14 @@ def render_contract_sepa_pdf(contract, data, request=None):
     certificat de l'empresa. Retorna els bytes, o None si falla la generació.
 
     `data` admet els mateixos camps que el cos de la vista: `direct_debit`,
-    `mandate_id`, `bank_id`/`person_bank_id` i `person_id`.
+    `mandate_id`, `bank_id`/`person_bank_id` i `person_id`. Es genera en
+    l'idioma del contracte/sol·licitud.
     """
+    with document_language(getattr(contract, "language", None)):
+        return _render_contract_sepa_pdf(contract, data, request=request)
+
+
+def _render_contract_sepa_pdf(contract, data, request=None):
     general_payment = contract.payment
     # Per defecte és el document «no domiciliat»; amb direct_debit és el mandat de
     # domiciliació (p. ex. l'alta, abans que el pagament de la sol·licitud estigui desat).
@@ -193,7 +200,10 @@ def render_contract_sepa_pdf(contract, data, request=None):
     )
 
     html_content = render_to_string(
-        "sepa_template.html",
+        build_template_candidates(
+            "sepa_template.html",
+            lang=resolve_document_language(getattr(contract, "language", None)),
+        ),
         {
             "iban": iban,
             "swift": swift,
@@ -216,7 +226,12 @@ def render_contract_sepa_pdf(contract, data, request=None):
             "contract": contract,
             "no_sepa": not direct_debit,
             "mandate_reference": mandate_reference,
-            "data_protection_law_text": company.get("data_protection_law_text") if company else None,
+            "data_protection_law_text": pick_translated_text(
+                company.get("data_protection_law_text"),
+                company.get("data_protection_law_text_translations"),
+            )
+            if company
+            else None,
         },
     )
 

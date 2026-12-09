@@ -1,8 +1,8 @@
-<!DOCTYPE html>
+{% load i18n %}<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Contracte de Subministrament</title>
+    <title>{% trans "Contracte de Subministrament" %}</title>
     <style>
         @page {
             size: A4 portrait;
@@ -88,69 +88,68 @@
                     <tr><td> {{ company.address.address_complete }} </td></tr>
                     <tr><td> {{ company.address.postal_code }} {{ company.address.city.name }} </td></tr>
                     <tr><td> {{ company.website|default_if_none:"" }}</td></tr>
-                    {% if company.show_customer_service_block is not False %}<tr><td> <br/> {{ company.customer_service_label|default:"TELÈFON D'ATENCIÓ AL CLIENT"|upper }}: {{ company.phone }} </td></tr>{% endif %}
-                    {% if company.phone2 and company.show_breakdown_block is not False %}<tr><td> {{ company.breakdown_label|default:"TELÈFON D'AVERIES"|upper }}: {{ company.phone2 }} </td></tr> {%endif%}
+                    {% if company.show_customer_service_block is not False %}<tr><td> <br/> {{ company.customer_service_label|default:_("TELÈFON D'ATENCIÓ AL CLIENT")|upper }}: {{ company.phone }} </td></tr>{% endif %}
+                    {% if company.phone2 and company.show_breakdown_block is not False %}<tr><td> {{ company.breakdown_label|default:_("TELÈFON D'AVERIES")|upper }}: {{ company.phone2 }} </td></tr> {%endif%}
                 </table>
             </td>
             <td width="50%">
                 <table class="info-table" >
-                    <tr style="padding-left:5px"><td> CONTRACTE DE SUBMINISTRAMENT </td></tr>
-                    <tr style="padding-left:5px"><td> Contracte: {{ request.token }} </td></tr>
+                    <tr style="padding-left:5px"><td> {% trans "CONTRACTE DE SUBMINISTRAMENT" %} </td></tr>
+                    <tr style="padding-left:5px"><td> {% trans "Contracte:" %} {{ request.token }} </td></tr>
                 </table>
             </td></tr>
         </table>
     </div>
 
     <!-- Agreement Section -->
-    <div style="margin-top: 25px">Entre els signants, d’una part el Client:</div>
-    <p>NOM: {{ holder.full_name }}<br>
+    <div style="margin-top: 25px">{% trans "Entre els signants, d’una part el Client:" %}</div>
+    <p>{% trans "NOM:" %} {{ holder.full_name }}<br>
        NIF/CIF/NIE: {{ holder.token }}</p>
        
     <table width="100%" style="margin-top: 10px;">
         <tr>
             <td width="50%">
-                Correu electrònic: {{ holder.email }}
+                {% trans "Correu electrònic:" %} {{ holder.email }}
             </td>
             <td width="50%">
-                Telèfon: {{ holder.phone }}
+                {% trans "Telèfon:" %} {{ holder.phone }}
             </td>
         </tr>
     </table>
 
-    <p>I d'una altra part, l’Empresa: {{ company.name }}, gestora del Servei a {{ city }} amb NIF {{ company.vat }}<br>
-       Situada a {{ company.address_complete }}, {{company.address.postal_code}} - {{company.address.city.name}} </p>
+    <p>{% trans "I d'una altra part, l’Empresa:" %} {{ company.name }}, {% trans "gestora del Servei a" %} {{ city }} {% trans "amb NIF" %} {{ company.vat }}<br>
+       {% trans "Situada a" %} {{ company.address_complete }}, {{company.address.postal_code}} - {{company.address.city.name}} </p>
 
-    <p>Manifesten que el Client convé a contractar amb l’Empresa el servei per l’immoble situat a: <br/>
+    <p>{% trans "Manifesten que el Client convé a contractar amb l’Empresa el servei per l’immoble situat a:" %} <br/>
         {{supply_address.address_complete}} <br/>
         {{supply_address.postal_code}} {{supply_address.city.name}} - {{supply_address.province.name}} <br/>
     </p>
 
     <div class="legal-text">
         <p>
-            Per a l’ús {{ use_type_name|default_if_none:""|upper }}, i mitjançant un comptador de diàmetre {{ caliber|default_if_none:"" }}mm, obligant-se ambdues parts per temps indefinit, al compliment de les condicions annexades d’acord amb les prescripcions legals vigents.
+            {% blocktrans trimmed with use=use_type_name|default_if_none:""|upper cal=caliber|default_if_none:"" %}Per a l’ús {{ use }}, i mitjançant un comptador de diàmetre {{ cal }}mm, obligant-se ambdues parts per temps indefinit, al compliment de les condicions annexades d’acord amb les prescripcions legals vigents.{% endblocktrans %}
         </p>
         <p>
-            L’entrada en vigor del contracte s’efectuarà un cop satisfets els drets econòmics que corresponguin, i la seva efectivitat quedarà supeditada a que les instal·lacions interiors s’ajustin a la informació facilitada, a les solucions tècniques de la connexió de servei i a les normes i prescripcions que siguin d’aplicació
+            {% blocktrans trimmed %}L’entrada en vigor del contracte s’efectuarà un cop satisfets els drets econòmics que corresponguin, i la seva efectivitat quedarà supeditada a que les instal·lacions interiors s’ajustin a la informació facilitada, a les solucions tècniques de la connexió de servei i a les normes i prescripcions que siguin d’aplicació{% endblocktrans %}
         </p>
         <p>
-            El contractant, que declara sota la seva responsabilitat que les dades indicades són certes i exactes, i l’Empresa/Servei Municipal se sotmeten al fur i jurisdicció dels Jutjats i Tribunals competents al IIoc on es troba la connexió de servei en tot el relacionat amb el compliment de qualsevol qüestió derivada dels serveis que es tracta. I per que consti, en prova de conformitat, se signa aquest contracte, en exemplar duplicat i a un sol efecte, un dels quals s’entrega al contractant al IIoc i data indicats.
+            {% blocktrans trimmed %}El contractant, que declara sota la seva responsabilitat que les dades indicades són certes i exactes, i l’Empresa/Servei Municipal se sotmeten al fur i jurisdicció dels Jutjats i Tribunals competents al IIoc on es troba la connexió de servei en tot el relacionat amb el compliment de qualsevol qüestió derivada dels serveis que es tracta. I per que consti, en prova de conformitat, se signa aquest contracte, en exemplar duplicat i a un sol efecte, un dels quals s’entrega al contractant al IIoc i data indicats.{% endblocktrans %}
         </p>
     </div>
 
-    {% load i18n clause_filters %}
-    {% language 'ca' %}
+    {% load clause_filters %}
     <div>
         <p>{{ company.address.province.name }}, {{ company.address.city.name }}, {{ request.created_at|date:"d F Y" }}</p>
     </div>
-    {% endlanguage %}
+    
     <div>
         <pdf:nextpage /> 
     </div> 
     
     <!-- Legal Clauses Section -->
     <div class="section-title">
-        ANNEX AL CONTRACTE {{ request.token }} <br>
-        CLÀUSULES CONTRACTUALS
+        {% trans "ANNEX AL CONTRACTE" %} {{ request.token }} <br>
+        {% trans "CLÀUSULES CONTRACTUALS" %}
     </div>
     {% comment %} <div class="legal-text">
         En compliment del Reglament (UE) 2016/679 del Parlament Europeu i del Consell de 27 d’abril de 2016 relatiu a la
@@ -172,7 +171,7 @@
         <table width="100%" style="table-layout: fixed;">
             <tr>
                 <td width="50%" style="margin-left:40px; text-align: left;">
-                    <span>Pel client</span>
+                    <span>{% trans "Pel client" %}</span>
                 </td>
                 <td width="50%" style="margin-right:40px; text-align: right;">
                     <span>{{ company.name }}</span>
@@ -188,7 +187,7 @@
                     Registre Mercantil Barcelona, 125, 10504, FullB 29265-, N.I.F. A-08076218
                 </td>
                 <td width="30%" style="text-align: right;font-size: 9px;">
-                    pàgina <pdf:pagenumber> de <pdf:pagecount>
+                    {% blocktrans trimmed %}pàgina <pdf:pagenumber> de <pdf:pagecount>{% endblocktrans %}
                 </td>
             </tr>
         </table>

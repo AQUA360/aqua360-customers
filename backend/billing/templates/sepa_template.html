@@ -1,3 +1,4 @@
+{% load i18n %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -115,7 +116,7 @@
     <!-- Header with Company Logo and Contact Information -->
     <div class="title">
         <div>
-            <h2 style="padding:0;margin:0;">Ordre de domiciliació SEPA</h2>
+            <h2 style="padding:0;margin:0;">{% trans "Ordre de domiciliació SEPA" %}</h2>
             <h3 style="padding:0;margin:0;">SEPA Direct Debit Mandate</h3>
         </div>
         <img src="{{ company.logo }}" alt="Company Logo">
@@ -127,7 +128,7 @@
     <table class="creditor-table" width="100%" style="margin-top: 10px;">
         <tr>
             <td  width="40%">
-                Referència de l'ordre de domiciliació <br> <span> Mandate reference </span>
+                {% trans "Referència de l'ordre de domiciliació" %} <br> <span> Mandate reference </span>
             </td>
             <td width="60%">
                 {{ mandate_reference|default:contract.token }}
@@ -135,7 +136,7 @@
         </tr>
         <tr>
             <td>
-                Identificador del creditor <br> <span> Creditor identifier </span>
+                {% trans "Identificador del creditor" %} <br> <span> Creditor identifier </span>
             </td>
             <td>
                {{ company.vat }}
@@ -143,7 +144,7 @@
         </tr>
         <tr>
             <td>
-                Nom del creditor <br> <span> Creditor name </span>
+                {% trans "Nom del creditor" %} <br> <span> Creditor name </span>
             </td>
             <td>
                 {{ company.name }}
@@ -151,7 +152,7 @@
         </tr>
         <tr>
             <td>
-                Adreça <br> <span> Address </span>
+                {% trans "Adreça" %} <br> <span> Address </span>
             </td>
             <td>
                 {{ company.address_complete }}
@@ -159,7 +160,7 @@
         </tr>
         <tr>
             <td>
-                Codi postal - Població - Província <br> <span> Postal code - Town/city - Province </span>
+                {% trans "Codi postal - Població - Província" %} <br> <span> Postal code - Town/city - Province </span>
             </td>
             <td>
                 {{company.address.postal_code}} - {{company.address.city.name}} - {{company.address.province.name}}
@@ -167,7 +168,7 @@
         </tr>
         <tr>
             <td>
-                País <br> <span> Country </span>
+                {% trans "País" %} <br> <span> Country </span>
             </td>
             <td>
                 {{company.address.country.name}}
@@ -175,13 +176,13 @@
         </tr>
     </table>
 
-    <p style="font-size: 10px; text-align: justify">Mitjançant la signatura d’aquesta ordre de domiciliació, el deutor autoritza el creditor a enviar instruccions a l’entitat del deutor per fer el cobrament al seu compte i a l’entitat per efectuar el cobrament al seu compte seguint les instruccions del creditor. Com a part dels seus drets, el deutor està legitimat al reemborsament per la seva entitat en els termes i condicions del contracte que hi té subscrit. La sol·licitud de reemborsament haurà d’efectuar-se en les vuit setmanes que segueixen a la data de deute en compte. Podeu obtenir informació addicional sobre els vostres drets a la vostra entitat financera. </p>
+    <p style="font-size: 10px; text-align: justify">{% trans "Mitjançant la signatura d’aquesta ordre de domiciliació, el deutor autoritza el creditor a enviar instruccions a l’entitat del deutor per fer el cobrament al seu compte i a l’entitat per efectuar el cobrament al seu compte seguint les instruccions del creditor. Com a part dels seus drets, el deutor està legitimat al reemborsament per la seva entitat en els termes i condicions del contracte que hi té subscrit. La sol·licitud de reemborsament haurà d’efectuar-se en les vuit setmanes que segueixen a la data de deute en compte. Podeu obtenir informació addicional sobre els vostres drets a la vostra entitat financera." %} </p>
     <p style="font-size: 8px; text-align: justify">By signing this mandate form, you authorise the Creditor to send instructions to your bank to debit your account and your bank to debit your account in accordance with the instructions from the Creditor. As pan of your rights, you are entitled to a refund from your bank under the terms and conditions of your agreement with your bank. A refund must be claimed within eight weeks starting from the date on which your account was debited. Your rights are explained in a statement that you can obtain from your bank. </p>
 
     <table class="debtor-table" width="100%" style="margin-top: 10px;">
         <tr>
             <td width="40%">
-                Nom del deutor <br> <span> Debtor name </span>
+                {% trans "Nom del deutor" %} <br> <span> Debtor name </span>
             </td>
             <td width="60%">
                 {{ holder.full_name}}
@@ -189,7 +190,7 @@
         </tr>
         <tr>
             <td>
-                NIF-NIE del deutor <br> <span> Debtor Tax ID/Foreigner ID </span>
+                {% trans "NIF-NIE del deutor" %} <br> <span> Debtor Tax ID/Foreigner ID </span>
             </td>
             <td>
                {{ holder.token }}
@@ -197,7 +198,7 @@
         </tr>
         <tr>
             <td>
-                Adreça del deutor <br> <span> Debtor address </span>
+                {% trans "Adreça del deutor" %} <br> <span> Debtor address </span>
             </td>
             <td>
                 {{ holder_address.address_complete }}
@@ -205,7 +206,7 @@
         </tr>
         <tr>
             <td>
-                Codi postal - Població - Província <br> <span> Postal code - Town/city - Province </span>
+                {% trans "Codi postal - Població - Província" %} <br> <span> Postal code - Town/city - Province </span>
             </td>
             <td>
                 {{ debtor_address.postal_code }} - {{ debtor_address.city.name }} - {{ debtor_address.province.name }}
@@ -213,7 +214,7 @@
         </tr>
         <tr>
             <td>
-                País del deutor <br> <span> Debtor country </span>
+                {% trans "País del deutor" %} <br> <span> Debtor country </span>
             </td>
             <td>
                 {{ debtor_address.country.name }}
@@ -229,7 +230,7 @@
         </tr>
         <tr>
             <td>
-                Número de compte - IBAN <br> <span> Account number - IBAN </span>
+                {% trans "Número de compte - IBAN" %} <br> <span> Account number - IBAN </span>
             </td>
             <td>
                 {{ iban }}
@@ -237,7 +238,7 @@
         </tr>
         <tr>
             <td>
-                Tipus de pagament<br> <span> Payment type </span>
+                {% trans "Tipus de pagament" %}<br> <span> Payment type </span>
             </td>
             <td>
                 <table style="border: none; width: 100%;">
@@ -251,7 +252,7 @@
                                     </td>
                                     <td  width="85%" style="padding-left: 5px; vertical-align: middle; font-size: 12px;">
                                         <!-- Main text -->
-                                        Pagament recurrent<br>
+                                        {% trans "Pagament recurrent" %}<br>
                                         <span style="font-size: 8px;">Recurring payment</span>
                                     </td>
                                     <td width="10%" style="padding: 0;">
@@ -270,7 +271,7 @@
                                     </td>
                                     <td  width="90%" style="padding-left: 5px; vertical-align: middle; font-size: 12px;">
                                         <!-- Main text -->
-                                        Pagament únic<br>
+                                        {% trans "Pagament únic" %}<br>
                                         <span style="font-size: 8px;">One-off payment</span>
                                     </td>
                                 </tr>
@@ -287,22 +288,21 @@
     <table class="signature-table" width="100%" style="margin-top: 30px;">
         <tr>
             <td>
-                Localitat i data<br> <span style="font-size: 8px;">Location and date</span> <br><br>
-                {% load i18n %}
-                {% language 'ca' %}
+                {% trans "Localitat i data" %}<br> <span style="font-size: 8px;">Location and date</span> <br><br>
+                
                 <div>
                     <p>{{ company.address.city.name }}, {{ now_date|date:"d F Y" }}</p>
                 </div>
-                {% endlanguage %}
+                
             </td>
             <td>
-                Signatura del deutor<br> <span style="font-size: 8px;">Debtor signature</span><br><br><br><br><br>
+                {% trans "Signatura del deutor" %}<br> <span style="font-size: 8px;">Debtor signature</span><br><br><br><br><br>
             </td>
         </tr>
     </table>
 
     <div class="legal-text">
-        CAL EMPLENAR OBLIGATÒRIAMENT TOTS ELS CAMPS. UNA VEGADA SIGNADA, ENVIEU AQUESTA ORDRE DE DOMICILIACIÓ AL CREDITOR PERQUÈ LA CUSTODIÏ. <br>
+        {% trans "CAL EMPLENAR OBLIGATÒRIAMENT TOTS ELS CAMPS. UNA VEGADA SIGNADA, ENVIEU AQUESTA ORDRE DE DOMICILIACIÓ AL CREDITOR PERQUÈ LA CUSTODIÏ." %} <br>
         <span style="font-size: 8px"> ALL FIELDS MANDATORY. AFTER SIGNING, SEND TO CREDITOR FOR SAFEKEEPING. </span>
     </div>
 

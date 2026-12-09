@@ -4156,7 +4156,8 @@ components:
           type: string
         invoice_language:
           type: string
-          description: Idioma de factura (configuración del despliegue)
+          description: >-
+            Valor informativo (configuración `INVOICE_LANGUAGE` del despliegue; si no está definida, `en`). No determina el idioma del PDF: la factura o el presupuesto se generan en el idioma (`language`) del contrato.
         phone1:
           type: string
         phone2:
@@ -5024,7 +5025,8 @@ components:
             - es
             - gl
             - en
-          description: Idioma de la solicitud (por defecto el del sistema)
+          description: >-
+            Idioma de la solicitud (por defecto el del sistema). Determina el idioma de los documentos que se generan: contrato, factura o presupuesto, baja y mandato SEPA. La baja y el mandato usan el idioma del contrato.
         observation:
           type: string
           nullable: true
@@ -5349,8 +5351,13 @@ components:
         language:
           type: string
           nullable: true
-          maxLength: 2
-          description: Idioma del nuevo contrato (por defecto el del sistema)
+          enum:
+            - ca
+            - es
+            - gl
+            - en
+          description: >-
+            Idioma del nuevo contrato (por defecto el del sistema). Determina el idioma de los documentos que se generan: contrato, factura o presupuesto, baja y mandato SEPA.
           example: es
         observation:
           type: string
@@ -5752,7 +5759,8 @@ components:
           type: string
         invoice_language:
           type: string
-          description: Idioma de factura (configuración del despliegue)
+          description: >-
+            Valor informativo (configuración `INVOICE_LANGUAGE` del despliegue; si no está definida, `en`). No determina el idioma del PDF: la factura o el presupuesto se generan en el idioma (`language`) del contrato.
         phone1:
           type: string
         phone2:

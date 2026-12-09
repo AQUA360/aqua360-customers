@@ -17,8 +17,17 @@ import uuid
 import threading
 
 from service.serializers.company_serializer import CompanySerializer
+from coredata.utils.template_utils import build_template_candidates, document_language, resolve_document_language
+
 
 def getTerminationDocument(instance, request=None):
+    # La baixa no té idioma propi: s'usa el del contracte. Tot el render es fa en aquest idioma.
+    contract = getattr(instance, 'contract', None)
+    with document_language(getattr(contract, 'language', None)):
+        return _getTerminationDocument(instance, request=request)
+
+
+def _getTerminationDocument(instance, request=None):
     print("getTerminationDocument")
     
     base_url = ''
@@ -91,7 +100,11 @@ def getTerminationDocument(instance, request=None):
         except:
             pass
         
-    html_content = render_to_string('contract_termination_template.html', {
+    termination_template = build_template_candidates(
+        'contract_termination_template.html',
+        lang=resolve_document_language(getattr(instance.contract, 'language', None)),
+    )
+    html_content = render_to_string(termination_template, {
       'main_color': main_color, 'company': company, 'request': instance,
       'city': city, 'holder': holder, 'person': person, 'logo': logo, 'signed_image': signed_image,
       'exploitation_logo': exploitation_logo,

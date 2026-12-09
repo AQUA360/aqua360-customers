@@ -1,5 +1,7 @@
 import os
+from contextlib import contextmanager
 from django.conf import settings
+from django.utils import translation
 from django.template.loaders.filesystem import Loader as FilesystemLoader
 from django.template.loaders.app_directories import Loader as AppDirectoriesLoader
 
@@ -70,3 +72,41 @@ def resolve_template_path(default_rel_path, lang=None):
     if os.path.isabs(default_rel_path):
         return default_rel_path
     return os.path.join(settings.BASE_DIR, default_rel_path)
+
+
+def resolve_document_language(lang=None):
+    """
+    Valida l'idioma d'un document contra settings.LANGUAGES. Si és buit o no és
+    vàlid, torna settings.LANGUAGE_CODE.
+    """
+    valid_languages = {code for code, _ in settings.LANGUAGES}
+    if lang and lang in valid_languages:
+        return lang
+    return settings.LANGUAGE_CODE
+
+
+@contextmanager
+def document_language(lang=None):
+    """
+    Context manager que activa l'idioma del document (translation.override) mentre
+    es renderitza. Cal envoltar-hi TOT el render (context, serializers i plantilla),
+    perquè es tradueixin també les cadenes que es calculen abans de la plantilla.
+    Funciona igual des de Celery, on no hi ha cap idioma activat per petició.
+    """
+    with translation.override(resolve_document_language(lang)):
+        yield
+
+
+def pick_translated_text(base_text, translations, lang=None):
+    """
+    Tria el text traduït d'un diccionari {idioma: text} (com el que serialitza
+    CompanySerializer a *_translations). Si no es passa l'idioma, usa l'activat
+    (el del document, dins de document_language). Si no hi ha traducció per a
+    l'idioma, o és buida, torna el text base.
+    """
+    lang = resolve_document_language(lang or translation.get_language())
+    if isinstance(translations, dict):
+        text = translations.get(lang)
+        if text:
+            return text
+    return base_text

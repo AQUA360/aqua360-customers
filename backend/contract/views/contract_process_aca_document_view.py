@@ -9,7 +9,7 @@ from xhtml2pdf import pisa
 from rest_framework.permissions import IsAuthenticated
 
 from coredata.serializers import AddressSerializer, PersonCardSerializer
-from coredata.utils.template_utils import build_template_candidates
+from coredata.utils.template_utils import build_template_candidates, document_language
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.serializers.company_serializer import CompanySerializer
 from ..models import ContractRequest
@@ -20,6 +20,11 @@ class ProcessACADocumentViewSet(APIView):
   queryset = ContractRequest.objects.all().order_by('-created_at')
   def get(self, request, id, *args, **kwargs):
     contract_request = get_object_or_404(ContractRequest, id=id)
+    # Tot el render es fa en l'idioma de la sol·licitud
+    with document_language(contract_request.language):
+      return self._get(request, id, contract_request)
+
+  def _get(self, request, id, contract_request):
 
     company = None
     city = None

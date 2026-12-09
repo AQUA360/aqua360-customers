@@ -1,3 +1,4 @@
+{% load i18n %}
 {% load svg_converter %}
 <!DOCTYPE html>
 <html lang="en">
@@ -51,8 +52,7 @@
 </head>
 <body>
 
-    {% load i18n %}
-    {% language 'ca' %}
+    
     <!-- Header with Company Logo and Contact Information -->
     <div class="header">
         <img src="{{ company.logo }}" alt="Company Logo">
@@ -63,8 +63,8 @@
                     <tr><td>{{ company.address.address_complete }}</td></tr>
                     <tr><td>{{ company.address.postal_code }} {{ company.address.city.name }}</td></tr>
                     <tr><td>{{ company.website|default_if_none:"" }}</td></tr>
-                    {% if company.show_customer_service_block is not False %}<tr><td><br/>{{ company.customer_service_label|default:"TELÈFON D'ATENCIÓ AL CLIENT"|upper }}: <span style="font-size: 15px;"> {{ company.phone }} </span></td></tr>{% endif %}
-                    {% if company.phone2 and company.show_breakdown_block is not False %}<tr><td>{{ company.breakdown_label|default:"TELÈFON D'AVERIES"|upper }}: <span style="font-size: 15px;">{{ company.phone2 }}</span></td></tr>{%endif%}
+                    {% if company.show_customer_service_block is not False %}<tr><td><br/>{{ company.customer_service_label|default:_("TELÈFON D'ATENCIÓ AL CLIENT")|upper }}: <span style="font-size: 15px;"> {{ company.phone }} </span></td></tr>{% endif %}
+                    {% if company.phone2 and company.show_breakdown_block is not False %}<tr><td>{{ company.breakdown_label|default:_("TELÈFON D'AVERIES")|upper }}: <span style="font-size: 15px;">{{ company.phone2 }}</span></td></tr>{%endif%}
                 </table>
             </td>
             <td width="50%">
@@ -92,21 +92,20 @@
     <div>
         <table style="">
             <tr>
-            <td><p style="font-weight: bold; font-size: 16px; font-family: 'OpenSansBold'; text-decoration: underline;">DOCUMENT DE BAIXA DE CONTRACTE</p></td>
+            <td><p style="font-weight: bold; font-size: 16px; font-family: 'OpenSansBold'; text-decoration: underline;">{% trans "DOCUMENT DE BAIXA DE CONTRACTE" %}</p></td>
             </tr>
             <tr style="padding-top: 4px;"><td>{{company.address.city.name}}, {{today|date:"d F Y"}}</td></tr>
             <tr style="padding-top: 4px;"><td>
-            Titular: {{holder.full_name}}<br />
+            {% trans "Titular:" %} {{holder.full_name}}<br />
             NIF/NIE: {{holder.token}}<br />
-            Adreça de subministrament: {{supply_address.address_complete}}<br />
-            Contracte: {{request.contract.token}}<br />
+            {% trans "Adreça de subministrament:" %} {{supply_address.address_complete}}<br />
+            {% trans "Contracte:" %} {{request.contract.token}}<br />
             </td></tr>
             <tr style="padding-top: 4px;"><td>
-            El Sr./la Sra. {{person.full_name}} amb NIF/NIE {{person.token}}, en representació del titular del subminitrament, 
-            sol·licita la rescissió del domicili indicat més amunt.<br /><br />
+            {% blocktrans trimmed with person_name=person.full_name person_token=person.token %}El Sr./la Sra. {{ person_name }} amb NIF/NIE {{ person_token }}, en representació del titular del subminitrament, sol·licita la rescissió del domicili indicat més amunt.{% endblocktrans %}<br /><br />
             
             {% if request.contract.price_rates.all %}
-            Aquesta baixa engloba els conceptes següents:
+            {% trans "Aquesta baixa engloba els conceptes següents:" %}
             </td></tr>
             <tr style="padding-top: 4px;"><td>
             {%for price_rate in request.contract.price_rates.all%}
@@ -124,14 +123,14 @@
             <tr>
                 <td></td>
                 <td style="text-align: center;"><p>
-                        Signatura
+                        {% trans "Signatura" %}
                     </p></td>
                 </tr>
         </table>
     </div>
     
 
-    {% endlanguage %}
+    
     {% comment %} <div>
         <pdf:nextpage /> 
     </div>  {% endcomment %}
@@ -139,9 +138,8 @@
     <!-- Signature Section -->
     <div id="footer_content">
         <p style="text-align: justify;">
-        Nota: L'efectivitat d'aquesta baixa queda condicionada al fet que el client faciliti l'accés als nostres empleats per poder retirar
-        el comptador i liquidar definitivament el consum que registri. <br />
-        Per a qualsevol assumpte relacionat amb aquesta baixa, cal que l'acompanyin d'aquest resguard.
+        {% trans "Nota: L'efectivitat d'aquesta baixa queda condicionada al fet que el client faciliti l'accés als nostres empleats per poder retirar el comptador i liquidar definitivament el consum que registri." %} <br />
+        {% trans "Per a qualsevol assumpte relacionat amb aquesta baixa, cal que l'acompanyin d'aquest resguard." %}
         </p>
     </div>
 </body>
