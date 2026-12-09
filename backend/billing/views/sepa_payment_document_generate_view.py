@@ -432,7 +432,10 @@ def get_sepa_payments_and_batches(request):
                 if payment.commitment_deposit:
                     ref_date = payment.due_date
                 else:
-                    if payment.invoice and payment.invoice.billing_period_year and payment.invoice.billing_period_month:
+                    if payment.invoice and payment.invoice.billing_id:
+                        # Facturació per lots: el període és el del consum, no el de l'emissió; la remesa va pel mes d'emissió.
+                        ref_date = payment.invoice.issue_date or payment.invoice.send_at or payment.invoice.due_date
+                    elif payment.invoice and payment.invoice.billing_period_year and payment.invoice.billing_period_month:
                         try:
                             ref_date = datetime(payment.invoice.billing_period_year, payment.invoice.billing_period_month, 1).date()
                         except:
