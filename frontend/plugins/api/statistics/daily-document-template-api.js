@@ -43,6 +43,11 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
   
+    const getIntegrations = async () => {
+      const response = await $apiManager.fetch(`${apiHost}${entity}integrations/`, 'GET');
+      return Array.isArray(response) ? response : (response?.results || []);
+    }
+
     const save = async (data) => {
       let apiUrl = `${apiHost}${entity}`;
       try {
@@ -75,6 +80,7 @@ export default defineNuxtPlugin(nuxtApp => {
     const apiService = {
       getAll,
       getDetail,
+      getIntegrations,
       save,
       doDelete
     };

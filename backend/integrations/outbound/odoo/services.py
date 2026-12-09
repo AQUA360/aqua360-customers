@@ -193,6 +193,12 @@ def _store_instant_response(batch: SendBatch, status_code: int, payload):
         ]
     )
 
+    # Resposta ja final al mateix POST: actualitza els documents diaris del lot.
+    if status_code in (200, 202) and payload_is_final_batch_result(payload):
+        from statistics.utils.submission_service import apply_send_batch_result
+
+        apply_send_batch_result(batch)
+
 
 def _batch_items_for_retry(batch: SendBatch) -> list:
     type_token = batch.batch_type.token if batch.batch_type else ""
