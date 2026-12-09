@@ -269,6 +269,56 @@ const excludedPaymentsSearchData = computed(() => (
 ))
 const totalToRemit = computed(() => Math.max(0, (Number(total_invoices.value) || 0) - (Number(total_excluded.value) || 0)))
 
+// Tot el que defineix què cerca l'usuari. Les assignacions de compte rebut a
+// rebut (`bankAssignments`) queden fora: es canvien des del llistat, que ja
+// refà la cerca pel seu compte (`@change`).
+const searchFiltersKey = computed(() => JSON.stringify([
+  selectedExploitation.value?.value ?? null,
+  selectedBilling.value?.value ?? null,
+  selectedOrigins.value?.value ?? null,
+  paymentsType.value,
+  selectedContracts.value.map(contract => contract.id),
+  selectedInvoices.value.map(invoice => invoice.id),
+  selectedCommitment.value?.id ?? null,
+  selectedInvoiceStatuses.value.map(status => status.value),
+  selectedPaymentStatuses.value.map(status => status.value),
+  filter_send_date_start.value, filter_send_date_end.value,
+  filter_issue_date_start.value, filter_issue_date_end.value,
+  filter_due_date_start.value, filter_due_date_end.value,
+  useRemittanceDate.value,
+  onlyMarkedForRemittance.value,
+  onlyDigitalCommunication.value,
+  include_excluded.value,
+  excludeContractsWithPendingInvoices.value,
+  props.onlySEPA ? [selectedRejectMotives.value.map(motive => motive.value), rejectMotivesMode.value] : null,
+  useManualBankRemittance.value ? selectedBank.value?.value ?? null : selectedCompanies.value.map(company => company.value),
+]))
+
+// Filtres amb què s'ha fet la cerca que es mostra. Si canvien, el resultat
+// (totals i llistat) ja no correspon al que es generaria amb "Finalitzar".
+const searchedFiltersKey = ref(null)
+
+const invalidateSearch = () => {
+  searchedFiltersKey.value = null
+  lastSearchData.value = null
+  payments.value = []
+  anomalies.value = []
+  sepa_files_preview.value = []
+  total_invoices.value = 0
+  total_amount.value = 0
+  total_anomalies.value = 0
+  total_excluded.value = 0
+  total_sepa_files.value = 0
+  routingWarnings.value = []
+  bankIssues.value = []
+  insolventHolders.value = []
+  totalInsolvent.value = 0
+}
+
+watch(searchFiltersKey, (key) => {
+  if (searchedFiltersKey.value !== null && key !== searchedFiltersKey.value) invalidateSearch()
+})
+
 const computedAllowSearch = computed(() => {
   const anyEspecificFilter = onlyMarkedForRemittance.value || onlyDigitalCommunication.value || selectedInvoices.value.length > 0 || selectedContracts.value.length > 0 || filter_send_date_start.value || (filter_send_date_start.value && filter_send_date_end.value);
   /* if (selectedBilling.value || (selectedExploitation.value && selectedOrigins.value) || anyEspecificFilter) return false; */
@@ -282,6 +332,7 @@ const computedAllowSearch = computed(() => {
 // el refresc posterior el tornaria a excloure.
 const search = async (applyPendingInvoicesExclusion = true) => {
   is_fetching.value = true;
+  const filtersKeyAtStart = searchFiltersKey.value;
   try {
     const searchData = {
       exploitation: selectedExploitation.value ? selectedExploitation.value.value : null,
@@ -342,6 +393,9 @@ const search = async (applyPendingInvoicesExclusion = true) => {
     totalInsolvent.value = result.total_insolvent || 0;
     
     lastSearchData.value = { ...searchData };
+    searchedFiltersKey.value = filtersKeyAtStart;
+    // Si s'ha tocat un filtre mentre es cercava, el resultat ja és vell.
+    if (searchFiltersKey.value !== filtersKeyAtStart) invalidateSearch();
 
   } catch (error) {
     console.error(error);
@@ -378,6 +432,7 @@ const loadDataFromPaymentQuery = async (payment_id) => {
 }
 
 const clickFinalize = async () => {
+  if (saving.value) return
   attemptedSave.value = true;
   if (!isValid()) return
   if (total_anomalies.value > 0){
@@ -847,6 +902,7 @@ const resetFilters = (reset_all = true) => {
   insolventHolders.value = [];
   totalInsolvent.value = 0;
   lastSearchData.value = null;
+  searchedFiltersKey.value = null;
 }
 
 onMounted(async () => {
@@ -1592,9 +1648,11 @@ watch(selectedContracts, () => {
           </button>
         </abbr>
         <abbr :title="bankIssues.length ? $t('billing_block.remittance_bank_issues') : ''">
-          <button v-if="!taskId" @click="clickFinalize" :disabled="!hasRemittanceTarget || !selectedSendDate || total_invoices === 0 || bankIssues.length > 0"
+          <button v-if="!taskId" @click="clickFinalize"
+            :disabled="saving || is_fetching || !lastSearchData || !hasRemittanceTarget || !selectedSendDate || total_invoices === 0 || bankIssues.length > 0"
             class="button-secondary">
-            <Icon name="fa6-solid:circle-check" />&nbsp; {{ $t('common.finish') }}
+            <Icon :name="saving ? 'fa6-solid:spinner' : 'fa6-solid:circle-check'" :class="{ 'animate-spin': saving }" />&nbsp;
+            {{ saving ? $t('common.processing') : $t('common.finish') }}
           </button>
           <AtomsProcessColorBadge v-else class="h-full items-center justify-center py-2" :value="$t('common.processing')" 
           color="blue" :taskId="taskId" @refresh="getFiles()"></AtomsProcessColorBadge>
