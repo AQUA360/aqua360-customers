@@ -213,7 +213,6 @@ def register_joined_payment_log(joined_payment, previous_status, current_status,
 
 
 def generate_joined_payment_id(used_token, count = 1, exploitation_token='0'):
-    from django.db.models import Max
     if get_use_exploitation_token_for_payment().lower() == 'true' and exploitation_token:
         try:
             if int(exploitation_token) > 0 and int(exploitation_token) < 10:
@@ -223,35 +222,38 @@ def generate_joined_payment_id(used_token, count = 1, exploitation_token='0'):
         except Exception:
             used_token = used_token
             
-    max_token = JoinedPayment.objects.filter(
-        token__startswith=used_token
-    ).aggregate(
-        max_token=Max('token')
-    )['max_token']
-    
-    if max_token:
-        try:
-            current_num = int(max_token[len(used_token):])
-            next_num = current_num + count
-        except (ValueError, IndexError):
-            next_num = 1
-    else:
-        next_num = 1
-    
-    ident = str(next_num).zfill(9)
-    new_token = used_token + ident
-    
-    max_attempts = 100
-    attempts = 0
-    while JoinedPayment.objects.filter(token=new_token).exists() and attempts < max_attempts:
-        next_num += 1
-        ident = str(next_num).zfill(9)
-        new_token = used_token + ident
-        attempts += 1
-    
-    if attempts >= max_attempts:
-        raise Exception(f"Unable to generate unique payment ID after {max_attempts} attempts")
-    
+    from django.db import transaction
+    from django.db.models import Max
+    from billing.models import JoinedPaymentNumber
+
+    # El número surt d'un comptador que només avança (mai del màxim dels agrupats que
+    # existeixen): si s'esborra un agrupat, el seu número no es torna a assignar.
+    with transaction.atomic():
+        counter, _created = JoinedPaymentNumber.objects.select_for_update().get_or_create(prefix=used_token)
+        if _created:
+            max_token = JoinedPayment.objects.filter(
+                token__startswith=used_token
+            ).aggregate(max_token=Max('token'))['max_token']
+            try:
+                counter.last_number = int(max_token[len(used_token):]) if max_token else 0
+            except (ValueError, IndexError):
+                counter.last_number = 0
+
+        next_num = counter.last_number + count
+        max_attempts = 100
+        attempts = 0
+        new_token = used_token + str(next_num).zfill(9)
+        while JoinedPayment.objects.filter(token=new_token).exists() and attempts < max_attempts:
+            next_num += 1
+            new_token = used_token + str(next_num).zfill(9)
+            attempts += 1
+
+        if attempts >= max_attempts:
+            raise Exception(f"Unable to generate unique payment ID after {max_attempts} attempts")
+
+        counter.last_number = next_num
+        counter.save(update_fields=['last_number', 'updated_at'])
+
     return new_token
 
 def mark_payments_as_paid(joined_payment, user, payment_origin = None):

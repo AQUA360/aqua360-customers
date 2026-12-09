@@ -1213,6 +1213,22 @@ class JoinedPayment(models.Model):
     def __str__(self):
         return f"Joined Payment {self.token} of {self.payments.count()} payments"
 
+class JoinedPaymentNumber(models.Model):
+    """
+    Últim número assignat a cada prefix de referència de pagament agrupat.
+
+    Els números no es calculen a partir dels agrupats que existeixen (si s'esborraven,
+    es tornaven a assignar i el cobrament d'una carta antiga es creuava amb un altre
+    contracte): aquest comptador només avança.
+    """
+    prefix = models.CharField(max_length=255, unique=True)
+    last_number = models.BigIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.prefix}: {self.last_number}"
+
+
 class JoinedPaymentObservation(models.Model):
     joined_payment = models.ForeignKey(JoinedPayment, on_delete=models.CASCADE, related_name='observations', null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
