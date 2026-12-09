@@ -12,6 +12,7 @@ from coredata.models import Bank, ConfigProject
 from coredata.utils.address_utils import get_address_complete_without_city
 from coredata.utils.iban_validator_utils import get_spanish_bic
 from billing.utils.remittance_bank_check import normalize_account_code
+from coredata.utils.test_environment import neutralize_sepa_tree
 from pricing.models import ProductOrigin
 from service.models import Exploitation
 from service.serializers.company_serializer import CompanySerializer
@@ -483,6 +484,7 @@ def generate_xml(self, document, document_data, bank_instance):
                 ET.SubElement(rmtInf, "Ustrd").text = f"FRA  {customer_token}"
                 
 
+        neutralize_sepa_tree(root)  # A test, sense comptes reals: la remesa no es pot cobrar.
         xml_string = ET.tostring(root, encoding='utf-8', xml_declaration=True).decode('utf-8')
         return xml_string
     
@@ -902,5 +904,6 @@ def generate_xml_payments(payments, bank_instance, send_date, is_return=False, c
             ET.SubElement(rmtInf, "Ustrd").text = title
                 
 
+        neutralize_sepa_tree(root)  # A test, sense comptes reals: la remesa no es pot cobrar.
         xml_string = ET.tostring(root, encoding='utf-8', xml_declaration=True).decode('utf-8')
         return xml_string, ident_msg

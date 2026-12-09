@@ -1,5 +1,6 @@
 
 
+from coredata.utils.test_environment import masked_account, masked_bank
 import base64
 from io import BytesIO
 import os
@@ -13,7 +14,7 @@ from django.db.models import Prefetch, Q, Sum
 from django.http import JsonResponse
 from django.utils.dateparse import parse_date
 from django.template.loader import render_to_string
-from coredata.utils.pdf_utils import add_watermark_to_pdf
+from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from xhtml2pdf import pisa
 from billing.models import JoinedPayment, Payment, PaymentRemittance, PaymentStatus
 from billing.serializers.payment_serializer import PaymentListSerializer
@@ -405,8 +406,8 @@ def generate_report_joined_payment_pdf(joined_payment, user, request = None):
         
         payment_type_token = payment_type.token
         
-        company_iban = company_bank.iban if company_bank else None
-        company_swift = company_bank.swift if company_bank else None
+        company_iban = masked_account(company_bank.iban) if company_bank else None
+        company_swift = masked_account(company_bank.swift) if company_bank else None
         
         # Les plantilles (també les personalitzades de cada client) amaguen el
         # venciment, l'IBAN i el SWIFT si no hi ha `object`. A la previsualització
@@ -470,6 +471,8 @@ def generate_report_joined_payment_pdf(joined_payment, user, request = None):
                 raise Exception(error_msg)
         
         #SIGNATURE
+        if joined_payment:
+            pdf_buffer = stamp_test_document(pdf_buffer)
         signed_pdf_buffer = sign_pdf(
             pdf_buffer, 
             company, 

@@ -1,3 +1,4 @@
+from coredata.utils.test_environment import masked_bank
 from datetime import timedelta, datetime
 from decouple import config
 from django.conf import settings
@@ -558,7 +559,7 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
         except Exception as e:
             print(f"Error en obtenir les lectures de canvi de metre: {str(e)}")
             meter_change_readings = []
-        company_bank = CompanyBankSerializer(company_bank_obj).data if company_bank_obj else None
+        company_bank = masked_bank(CompanyBankSerializer(company_bank_obj).data) if company_bank_obj else None
 
         num_habitatges = None
         if contract and hasattr(contract, 'variables'):

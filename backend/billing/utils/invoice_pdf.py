@@ -1,3 +1,4 @@
+from coredata.utils.test_environment import masked_bank
 import base64
 from datetime import timedelta, datetime
 from dateutil.relativedelta import relativedelta
@@ -610,7 +611,7 @@ def generate(context, invoice, exploitation, temporary=False):
         except:
             pass
 
-        company_bank = CompanyBankSerializer(company_bank_obj).data if company_bank_obj else None
+        company_bank = masked_bank(CompanyBankSerializer(company_bank_obj).data) if company_bank_obj else None
 
         print(f"[utils/invoice_pdf.py] logo: {logo}")
         print(f"[utils/invoice_pdf.py] exploitation_image: {exploitation_image}")
