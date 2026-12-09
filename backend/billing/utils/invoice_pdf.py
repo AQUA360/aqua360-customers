@@ -30,7 +30,7 @@ from coredata.models import ConfigProject
 from coredata.serializers import AddressSerializer
 from coredata.utils.address_utils import get_address_complete_without_city, get_address_extra
 from coredata.utils.pdf_utils import add_watermark_to_pdf
-from coredata.utils.template_utils import resolve_template_path
+from coredata.utils.template_utils import resolve_document_language, resolve_template_path
 from documentmanager.utils.sign_certificate_service import sign_pdf
 
 from documentmanager.utils.main_utils import upload_document
@@ -493,9 +493,7 @@ def generate(context, invoice, exploitation, temporary=False):
             except Exception as e:
                 print(f"Error en llegir el fitxer: {str(e)}")
         if not html_template:
-            invoice_lang = getattr(contract, 'language', None) if contract else None
-            if not invoice_lang:
-                invoice_lang = settings.LANGUAGE_CODE
+            invoice_lang = resolve_document_language(getattr(contract, 'language', None) if contract else None)
             if invoice.readings.exists():
                 file_name = resolve_template_path('billing/templates/invoice_template.html', lang=invoice_lang)
             else:

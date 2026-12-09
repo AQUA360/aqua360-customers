@@ -20,8 +20,16 @@ from contract.models import Contract, ContractRequest, Variable
 from coredata.models import City
 from coredata.serializers import AddressSerializer, PersonCardSerializer
 from coredata.utils.address_utils import get_address_complete_without_city, get_address_extra
-from coredata.utils.template_utils import build_template_candidates, document_language, pick_translated_text
-from coredata.utils.pdf_utils import add_watermark_to_pdf
+from coredata.utils.template_utils import (
+    build_template_candidates,
+    document_language,
+    forced_document_language,
+    get_requested_language,
+    language_code_differs,
+    pick_translated_text,
+    resolve_document_language,
+)
+from coredata.utils.pdf_utils import add_watermark_to_pdf, save_temporary_pdf
 from documentmanager.utils.main_utils import upload_document
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.models import Company, Exploitation
@@ -58,13 +66,25 @@ class InvoiceReportPDFDownloadViewSet(APIView):
   permission_classes = [IsAuthenticated, InvoiceModelPermission]
   queryset = Invoice.objects.all().order_by('-created_at')
   def get(self, request, id, *args, **kwargs):
+    requested_language = get_requested_language(request)
     invoice = get_invoice_for_pdf(invoice_id=id)
     context = {'request': request}
-    file_url, document_id, _ = generate_report_invoice_pdf(
-        invoice, request, context, is_digital=True
-    )
-        
-    return JsonResponse({"pdf_url": file_url, "document_id": document_id})
+    invoice_language = get_invoice_document_language(invoice)
+    if language_code_differs(requested_language, invoice_language):
+      # Idioma diferent del del contracte: es regenera però no es desa a invoice_file
+      with forced_document_language(requested_language):
+        _, _, pdf_buffer = generate_report_invoice_pdf(
+            invoice, request, context, save_pdf=False, is_digital=True
+        )
+      file_url = save_temporary_pdf(request, pdf_buffer.getvalue(), f"invoice_{invoice.id}.pdf")
+      response = JsonResponse({"pdf_url": file_url, "document_id": None})
+    else:
+      file_url, document_id, _ = generate_report_invoice_pdf(
+          invoice, request, context, is_digital=True
+      )
+      response = JsonResponse({"pdf_url": file_url, "document_id": document_id})
+    response["Content-Language"] = requested_language or resolve_document_language(invoice_language)
+    return response
 
 def resolve_invoice_template_name(base_name, lang):
     """Choose an existing personalized or localized invoice template name.
@@ -400,7 +420,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
         from billing.utils.invoice_pdf import get_contract_variables, get_publications_from_lines
         publications_by_product, publications_used = get_publications_from_lines(lines)
 
-        invoice_lang = contract.language if contract and getattr(contract, 'language', None) else settings.LANGUAGE_CODE
+        invoice_lang = resolve_document_language(getattr(contract, 'language', None) if contract else None)
         try:
             invoice_template = InvoiceTemplate.objects.filter(origin=invoice.origin).first()
             if invoice_template and invoice_template.file_template:

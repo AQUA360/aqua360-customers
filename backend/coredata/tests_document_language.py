@@ -48,3 +48,54 @@ class DocumentLanguageHelperTests(SimpleTestCase):
             self.assertEqual(pick_translated_text("Text", translations), "Texto")
         with document_language("ca"):
             self.assertEqual(pick_translated_text("Text", translations), "Text")
+
+
+class RequestedLanguageParamTests(SimpleTestCase):
+    """`?lang=`: llegit i validat per un helper compartit per totes les vistes de documents."""
+
+    def _request(self, **params):
+        from rest_framework.request import Request
+        from rest_framework.test import APIRequestFactory
+
+        return Request(APIRequestFactory().get("/", params))
+
+    def test_absent_returns_none(self):
+        from coredata.utils.template_utils import get_requested_language
+
+        self.assertIsNone(get_requested_language(self._request()))
+
+    def test_valid_and_normalized_values(self):
+        from coredata.utils.template_utils import get_requested_language
+
+        for raw, expected in (("gl", "gl"), ("ES", "es"), ("es-ES", "es"), ("es_ES", "es"), (" en ", "en")):
+            with self.subTest(raw=raw):
+                self.assertEqual(get_requested_language(self._request(lang=raw)), expected)
+
+    def test_invalid_values_raise_400(self):
+        from rest_framework.exceptions import ValidationError
+
+        from coredata.utils.template_utils import get_requested_language
+
+        for raw in ("xx", "", "  ", "fr-FR"):
+            with self.subTest(raw=raw):
+                with self.assertRaises(ValidationError) as raised:
+                    get_requested_language(self._request(lang=raw))
+                self.assertEqual(raised.exception.status_code, 400)
+                self.assertIn("Unsupported language.", str(raised.exception.detail))
+
+    def test_forced_language_wins_over_document_language(self):
+        from coredata.utils.template_utils import (
+            forced_document_language,
+            language_code_differs,
+            resolve_document_language,
+        )
+
+        self.assertEqual(resolve_document_language("es"), "es")
+        with forced_document_language("gl"):
+            self.assertEqual(resolve_document_language("es"), "gl")
+            with document_language("es"):
+                self.assertEqual(translation.get_language(), "gl")
+        self.assertEqual(resolve_document_language("es"), "es")
+        self.assertTrue(language_code_differs("gl", "es"))
+        self.assertFalse(language_code_differs("es", "es"))
+        self.assertFalse(language_code_differs(None, "es"))

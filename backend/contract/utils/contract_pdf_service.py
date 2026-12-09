@@ -9,7 +9,7 @@ from xhtml2pdf import pisa
 
 from coredata.models import ConfigProject
 from coredata.serializers import AddressSerializer, PersonCardSerializer
-from coredata.utils.template_utils import build_template_candidates, document_language, pick_translated_text
+from coredata.utils.template_utils import build_template_candidates, document_language, pick_translated_text, resolve_document_language
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from contract.models import Contract, ContractRequestDocumentation, ContractRequestType, ContractUseType
 from contract.serializers.contract_price_rate_serializer import ContractPriceRateSerializer
@@ -306,7 +306,7 @@ def _generate_contract_pdf_bytes(instance, *, include_requested_at=False, reques
     except ConfigProject.DoesNotExist:
         pass
 
-    contract_lang = getattr(instance, "language", None) or settings.LANGUAGE_CODE
+    contract_lang = resolve_document_language(getattr(instance, "language", None))
     contract_template = build_template_candidates(contract_template, lang=contract_lang)
 
     tarifa_bop = get_contract_tarifa_bop(instance)
@@ -479,13 +479,6 @@ def _contract_change_use_type_communication_pdf(instance_id, use_type_id, contra
                     first_exploitation.company, context=serializer_context
                 ).data
 
-        # Text legal en l'idioma del contracte (amb fallback al text base)
-        if company is not None:
-            company["data_protection_law_text"] = pick_translated_text(
-                company.get("data_protection_law_text"),
-                company.get("data_protection_law_text_translations"),
-            )
-
         logo_db = company["logo"] if company else None
         logo = None
         if not logo_db:
@@ -496,6 +489,12 @@ def _contract_change_use_type_communication_pdf(instance_id, use_type_id, contra
                 else None
             )
             logo_db = company["logo"] if company else None
+        # Text legal en l'idioma del contracte (amb fallback al text base)
+        if company is not None:
+            company["data_protection_law_text"] = pick_translated_text(
+                company.get("data_protection_law_text"),
+                company.get("data_protection_law_text_translations"),
+            )
         if logo_db:
             logo_db = f"uploads/{logo_db.split('uploads/')[1]}"
             if hasattr(settings, "DOMAIN_MEDIA") and settings.DOMAIN_MEDIA:
@@ -511,7 +510,7 @@ def _contract_change_use_type_communication_pdf(instance_id, use_type_id, contra
             pass
         
         contract_template = "contract_use_change_template.html"
-        contract_lang = getattr(contract, "language", None) or settings.LANGUAGE_CODE
+        contract_lang = resolve_document_language(getattr(contract, "language", None))
         contract_template = build_template_candidates(contract_template, lang=contract_lang)
         
         html_content = render_to_string(

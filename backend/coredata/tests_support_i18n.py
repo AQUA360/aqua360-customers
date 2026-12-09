@@ -63,3 +63,76 @@ def minimal_document_context(**extra):
     }
     context.update(extra)
     return context
+
+
+def extract_pdf_text(pdf_bytes):
+    """Text d'un PDF (espais normalitzats), per comprovar l'idioma d'un document real."""
+    import io
+
+    from pypdf import PdfReader
+
+    pages = (page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf_bytes)).pages)
+    return " ".join(" ".join(pages).split())
+
+
+def seed_document_data(language="es", suffix="1", company_name="Empresa Prova"):
+    """
+    Dades mínimes (fictícies) per generar els documents d'un contracte: empresa amb
+    textos legals traduïts, contracte, sol·licitud, sol·licitud de baixa i factura
+    sense lectures. Torna un diccionari amb els objectes.
+    """
+    from billing.models import CommitmentDepositStatus, Invoice
+    from contract.models import Contract, ContractRequest, ContractTerminationRequest
+    from coredata.models import ConfigProject, Person
+    from service.models import (
+        Company,
+        CompanyDataProtectionLawTextI18n,
+        CompanyInvoiceFooterTextI18n,
+        Connection,
+        Exploitation,
+        SupplyPoint,
+    )
+
+    # Configuracions que llegeixen els senyals i serialitzadors (la BD de proves no les porta totes)
+    for token, value in (
+        ("contract_terminated_status", "T-TERM"),
+        ("commitment_deposit_status_paid_token", "T-PAID"),
+        ("invoice_type_budget_token", "T-BUDGET"),
+        ("invoice_type_invoice_token", "T-INVOICE"),
+    ):
+        ConfigProject.objects.get_or_create(token=token, defaults={"value": value})
+    CommitmentDepositStatus.objects.get_or_create(token="T-PAID", defaults={"name": "paid"})
+
+    company = Company.objects.create(
+        name=company_name,
+        vat="X0000000X",
+        invoice_footer_text="PEU-BASE",
+        data_protection_law_text="LOPD-BASE",
+    )
+    CompanyInvoiceFooterTextI18n.objects.create(company=company, language="es", invoice_footer_text="PEU-ES")
+    CompanyDataProtectionLawTextI18n.objects.create(company=company, language="es", data_protection_law_text="LOPD-ES")
+    exploitation = Exploitation.objects.create(name=f"Expl {suffix}", token=f"EX{suffix}", company=company)
+    connection = Connection.objects.create(token=f"CN{suffix}", exploitation=exploitation)
+    supply_point = SupplyPoint.objects.create(token=f"SP{suffix}", connection=connection)
+    holder = Person.objects.create(token=f"P{suffix}", name="Titular", surname="Prova")
+    contract = Contract.objects.create(
+        token=f"C{suffix}", holder=holder, language=language, supply_point_default=supply_point
+    )
+    contract_request = ContractRequest.objects.create(
+        token=f"R{suffix}", holder=holder, person=holder, language=language, supply_point_default=supply_point
+    )
+    # bulk_create: els senyals de desat de baixa i factura necessiten configuracions que no hi són
+    termination = ContractTerminationRequest.objects.bulk_create(
+        [ContractTerminationRequest(token=f"B{suffix}", contract=contract, person=holder)]
+    )[0]
+    invoice = Invoice.objects.bulk_create(
+        [Invoice(token=f"3296{suffix.zfill(3)}", contract=contract, company=company, exploitation=exploitation, person=holder, type_final="T-INVOICE")]
+    )[0]
+    return {
+        "company": company,
+        "contract": contract,
+        "contract_request": contract_request,
+        "termination": termination,
+        "invoice": invoice,
+        "holder": holder,
+    }

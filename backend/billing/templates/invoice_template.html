@@ -882,6 +882,6 @@
 
     <!-- Signature Section -->
     <div id="footer_frame_cif">
-        <p style="text-align: center; line-height: 10px; font-size: 7px;">{{ footer_text|default:company.invoice_footer_text }}</p>
+        <p style="text-align: center; line-height: 10px; font-size: 7px;">{% if footer_text %}{{ footer_text }}{% else %}{{ company.invoice_footer_text }}{% endif %}</p>
     </div>
 </body>

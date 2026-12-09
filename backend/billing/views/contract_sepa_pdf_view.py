@@ -17,7 +17,16 @@ from coredata.utils.iban_validator_utils import resolve_account_bic
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.serializers.company_serializer import CompanySerializer
 from billing.permissions import CanViewSepaDocuments
-from coredata.utils.template_utils import build_template_candidates, document_language, pick_translated_text, resolve_document_language
+from coredata.utils.pdf_utils import save_temporary_pdf
+from coredata.utils.template_utils import (
+    build_template_candidates,
+    document_language,
+    forced_document_language,
+    get_requested_language,
+    language_differs,
+    pick_translated_text,
+    resolve_document_language,
+)
 
 
 def _resolve_person_bank(request_data, default_person_bank):
@@ -266,11 +275,22 @@ class ContractSepaPDFView(APIView):
         else:
             contract = get_object_or_404(Contract, id=contract_id)
         general_payment = contract.payment
-        pdf_bytes = render_contract_sepa_pdf(contract, request.data, request=request)
+        # `?lang=` imposa l'idioma del mandat (400 si no és vàlid)
+        requested_language = get_requested_language(request)
+        with forced_document_language(requested_language):
+            pdf_bytes = render_contract_sepa_pdf(contract, request.data, request=request)
         if pdf_bytes is None:
             return JsonResponse({"error": "PDF generation failed"}, status=500)
 
         pdf_filename = f"SEPA_{contract.token}.pdf"
+
+        if language_differs(requested_language, contract):
+            # Idioma diferent del del contracte: no es desa res al GeneralPayment
+            # (hi queda el mandat anterior); només es retorna un fitxer temporal.
+            file_url = save_temporary_pdf(request, pdf_bytes, pdf_filename)
+            response = JsonResponse({"pdf_url": file_url, "sepa_document_id": None})
+            response["Content-Language"] = requested_language
+            return response
 
         if general_payment:
             # Persist the document on the contract's GeneralPayment (reused per payment).

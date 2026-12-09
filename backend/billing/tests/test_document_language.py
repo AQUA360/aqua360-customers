@@ -153,12 +153,15 @@ class BillingDocumentLanguageActivationTests(SimpleTestCase):
                 self.assertEqual(seen, language)
 
     def test_sepa_download_view_uses_request_language(self):
-        request = SimpleNamespace(data={"value": "request", "id": 1})
+        request = SimpleNamespace(data={"value": "request", "id": 1}, query_params={})
         contract_request = SimpleNamespace(language="gl")
-        with mock.patch.object(sepa_pdf_view, "ContractRequest") as model:
-            model.objects.filter.return_value.first.return_value = contract_request
-            seen = self._capture(
-                "billing.views.sepa_pdf_view.SepaPDFDownloadViewSet._post",
-                lambda: sepa_pdf_view.SepaPDFDownloadViewSet().post(request, 1),
-            )
-        self.assertEqual(seen, "gl")
+        seen = {}
+
+        def fake_post(self_, request, id, contract_request):
+            seen["language"] = translation.get_language()
+
+        with mock.patch.object(sepa_pdf_view, "get_object_or_404", return_value=contract_request):
+            with translation.override("ca"):
+                with mock.patch.object(sepa_pdf_view.SepaPDFDownloadViewSet, "_post", fake_post):
+                    sepa_pdf_view.SepaPDFDownloadViewSet().post(request, 1)
+        self.assertEqual(seen["language"], "gl")

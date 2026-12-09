@@ -9,7 +9,7 @@ from xhtml2pdf import pisa
 from rest_framework.permissions import IsAuthenticated
 
 from coredata.serializers import AddressSerializer, PersonCardSerializer
-from coredata.utils.template_utils import build_template_candidates, document_language
+from coredata.utils.template_utils import build_template_candidates, document_language, resolve_document_language
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.serializers.company_serializer import CompanySerializer
 from ..models import ContractRequest
@@ -52,7 +52,7 @@ class ProcessACADocumentViewSet(APIView):
         clauses.append(clause)
 
     # Render HTML content
-    contract_lang = contract_request.language or settings.LANGUAGE_CODE
+    contract_lang = resolve_document_language(contract_request.language)
     contract_template = build_template_candidates("contract_template.html", lang=contract_lang)
     html_content = render_to_string(contract_template, {'clauses':clauses,'diameter': diameter, 'request': contract_request, 'company': company, 'city': city, 'holder': holder, 'supply_address': supply_address})
     pdf_buffer = BytesIO()

@@ -18,31 +18,41 @@ from service.serializers.company_serializer import CompanySerializer
 from documentmanager.utils.main_utils import upload_document
 from billing.views.contract_sepa_pdf_view import _company_from_contract, _contact_info, _debtor_address
 from billing.permissions import CanViewSepaDocuments
-from coredata.utils.template_utils import build_template_candidates, document_language, pick_translated_text, resolve_document_language
+from coredata.utils.pdf_utils import save_temporary_pdf
+from coredata.utils.template_utils import (
+  build_template_candidates,
+  document_language,
+  forced_document_language,
+  get_requested_language,
+  language_differs,
+  pick_translated_text,
+  resolve_document_language,
+)
 
 class SepaPDFDownloadViewSet(APIView):
   permission_classes = [IsAuthenticated, CanViewSepaDocuments]
   queryset = Payment.objects.all().order_by('-created_at')
   def post(self, request, id, *args, **kwargs):
-    # El mandat s'emet en l'idioma del contracte/sol·licitud; tot el render dins l'override
-    model = {'request': ContractRequest, 'contract': Contract}.get(request.data.get('value'))
-    document_instance = model.objects.filter(id=request.data.get('id')).first() if model else None
-    with document_language(getattr(document_instance, 'language', None)):
-      return self._post(request, id, *args, **kwargs)
-
-  def _post(self, request, id, *args, **kwargs):
-    general_payment = GeneralPayment.objects.get(id=id)
-    company = None
-    city = None
+    # `?lang=` imposa l'idioma del mandat (400 si no és vàlid)
+    requested_language = get_requested_language(request)
+    # El contracte/sol·licitud es carrega una sola vegada (404 si no existeix)
     request_id = request.data.get('id')
-    person_id = request.data.get('person_id')
     value = request.data.get('value')
     contract_request = None
-    person = None
     if value == 'request':
       contract_request = get_object_or_404(ContractRequest, id=request_id)
     elif value == 'contract':
       contract_request = get_object_or_404(Contract, id=request_id)
+    # El mandat s'emet en l'idioma del contracte/sol·licitud; tot el render dins l'override
+    with forced_document_language(requested_language), document_language(getattr(contract_request, 'language', None)):
+      return self._post(request, id, contract_request)
+
+  def _post(self, request, id, contract_request):
+    general_payment = GeneralPayment.objects.get(id=id)
+    company = None
+    city = None
+    person_id = request.data.get('person_id')
+    person = None
 
     # El compte bancari a mostrar ha de ser sempre el vinculat al payment del
     # contracte/sol·licitud (contract_request.payment), no el que arribi per URL
@@ -147,6 +157,13 @@ class SepaPDFDownloadViewSet(APIView):
     # Save PDF to `contract_file` field in ContractRequest instance
     pdf_filename = f"SEPA_{contract_request.token}.pdf"
     
+    if language_differs(get_requested_language(request), contract_request):
+      # Idioma diferent del del contracte: no es desa res (hi queda el mandat anterior)
+      file_url = save_temporary_pdf(request, signed_pdf_buffer.getvalue(), pdf_filename)
+      response = JsonResponse({"pdf_url": file_url, "sepa_document_id": None})
+      response["Content-Language"] = get_requested_language(request)
+      return response
+
     sepa, _ = GeneralPaymentSepaDocument.objects.get_or_create(general_payment=general_payment)
     
     sepa.template.save(pdf_filename, ContentFile(signed_pdf_buffer.getvalue()))

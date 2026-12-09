@@ -126,3 +126,29 @@ def merge_pdfs(*invoices):
     merged_pdf.save(temp_file.name)
     merged_pdf.close()
     return temp_file
+
+def save_temporary_pdf(request, pdf_bytes, filename, delay_seconds=20):
+    """
+    Desa un PDF a una carpeta aleatòria de tmp/ (el nom no s'ha de poder endevinar),
+    el programa per esborrar-lo i en torna l'URL absoluta. No toca cap camp de cap
+    model: serveix per als PDF regenerats amb `?lang=` sense sobreescriure l'oficial.
+    """
+    import threading
+    import uuid
+
+    from django.core.files.base import ContentFile
+
+    saved_path = default_storage.save(
+        f"tmp/lang_docs/{uuid.uuid4().hex}/{filename}", ContentFile(pdf_bytes)
+    )
+
+    def _delete():
+        try:
+            default_storage.delete(saved_path)
+        except Exception:
+            pass
+
+    timer = threading.Timer(delay_seconds, _delete)
+    timer.daemon = True
+    timer.start()
+    return request.build_absolute_uri(default_storage.url(saved_path))
