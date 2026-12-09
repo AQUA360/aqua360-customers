@@ -411,25 +411,38 @@ const deleteBudget = async () => {
   }
 }
 
+// Mentre es regenera la factura el document anterior pot haver desaparegut: no es
+// pot descarregar fins que les dades s'hagin tornat a carregar amb el document vigent.
+const regeneratingInvoice = ref(false);
+
+const invoicePdfFileName = () =>
+  `${String(data.value?.serie_final || data.value?.token || 'factura').replace(/\//g, '_')}.pdf`;
+
 const reGenerateInvoice = async () => {
+  regeneratingInvoice.value = true;
   try {
+    // El nom es captura abans d'esperar la resposta: si es canvia de factura, no ha de canviar.
+    const fileName = invoicePdfFileName();
     const response = await $InvoiceApiService.downloadInvoice(invoiceId.value);
-    downloadDocument(response.document_id)
+    downloadDocument(response.document_id, fileName)
     await getData(false)
     emit('pdf-generated', { id: invoiceId.value, invoice_file: data.value?.invoice_file });
   } catch (error) {
     console.error(error)
+  } finally {
+    regeneratingInvoice.value = false;
   }
 }
 
 // Descarrega el PDF ja generat de la factura, sense tornar-lo a generar, amb el nom de la
 // sèrie i el número (el mateix nom que en «Generar factura»).
 const downloadInvoiceFile = async () => {
+  if (regeneratingInvoice.value) return;
   if (!data.value?.invoice_file) {
     toast.warning(t('billing_block.invoice_no_document'));
     return;
   }
-  await downloadDocument(data.value.invoice_file);
+  await downloadDocument(data.value.invoice_file, invoicePdfFileName());
 }
 
 const sendModalOpen = ref(false);
@@ -451,14 +464,14 @@ const generateElectronicInvoice = async () => {
   }
 }
 
-const downloadDocument = async (invoice_file) => {
+const downloadDocument = async (invoice_file, fileName) => {
   try {
     const file = await $DocumentManagerApiService.viewDocument(invoice_file);
 
     const link = document.createElement('a');
     const file_url = URL.createObjectURL(file);
     link.href = file_url;
-    link.download = `${String(data.value.serie_final || data.value.token || 'factura').replace(/\//g, '_')}.pdf`;
+    link.download = fileName;
 
     link.click();
 
@@ -714,6 +727,7 @@ const handleRefactor = async () => {
             ${t('invoice').toLowerCase()}` }}
           </DropdownOption>
           <DropdownOption v-if="data.status?.token != status_pending_token"
+            :disabled="regeneratingInvoice"
             :name="`${t('common.download')} ${t('invoice').toLowerCase()}`" @click="downloadInvoiceFile">
             <Icon name="fa6-solid:download" class="display-inline mr-2" /> {{ `${t('common.download')}
             ${t('invoice').toLowerCase()}` }}
