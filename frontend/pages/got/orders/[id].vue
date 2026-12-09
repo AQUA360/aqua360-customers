@@ -26,6 +26,7 @@ const addingObservation = ref(false);
 const showAssignModal = ref(false);
 const assigningToMe = ref(false);
 const currentOperatorId = ref(null);
+const currentOperatorIsSupervisor = ref(false);
 
 const fetchOrder = async () => {
   loading.value = true;
@@ -63,6 +64,7 @@ const loadCurrentOperatorId = async () => {
       const currentUser = response.lecture_users.find(u => u.is_current_user);
       if (currentUser) {
         currentOperatorId.value = currentUser.operator_id;
+        currentOperatorIsSupervisor.value = !!currentUser.is_supervisor;
       }
     }
   } catch (error) {
@@ -154,7 +156,8 @@ const handleBack = () => {
 
 const handleAddReport = () => {
   // Check if current user is assigned to this order
-  if (!isCurrentUserAssigned.value) {
+  // Supervisors can add reports to any order
+  if (!isCurrentUserAssigned.value && !currentOperatorIsSupervisor.value) {
     toast.error(t('GOT.order_not_assigned_to_you'));
     return;
   }
