@@ -188,10 +188,8 @@ msgid "Last reading consumption"
 msgstr "Consumo última lectura"
 
 #: billing/utils/invoice_service.py:1861 billing/utils/invoice_service.py:1862
-#, fuzzy
-#| msgid "Resum de pagaments cobrats"
 msgid "Sense pagament configurat"
-msgstr "Resumen de pagos cobrados"
+msgstr "Sin pago configurado"
 
 #: billing/utils/invoice_service.py:2475
 #, python-format
@@ -281,7 +279,7 @@ msgstr "Ninguna"
 #: contract/serializers/contract_serializer.py:521
 #, python-format
 msgid "Old rate: %(old)s"
-msgstr "Tarifa vieja: %(old)s"
+msgstr "Tarifa anterior: %(old)s"
 
 #: contract/serializers/contract_serializer.py:522
 #, python-format
@@ -2029,8 +2027,6 @@ msgid "status_name"
 msgstr "estado"
 
 #: service/serializers/meter_serializer.py:22
-#, fuzzy
-#| msgid "Calibre"
 msgid "caliber_name"
 msgstr "Calibre"
 
@@ -2575,7 +2571,7 @@ msgstr "Ampliaciones de tramo"
 
 #: statistics/utils/report_advanced_billing_service.py:1241
 msgid "Sol·licitud tarifes social"
-msgstr "Solicitud tarifas social"
+msgstr "Solicitud de tarifa social"
 
 #: statistics/utils/report_advanced_billing_service.py:1246
 msgid "Consultes"
@@ -3863,10 +3859,9 @@ msgid "%(label)s M3"
 msgstr "%(label)s M3"
 
 #: statistics/utils/report_service.py:1294
-#, fuzzy, python-format
-#| msgid "%(label)s TOTAL €"
+#, python-format
 msgid "%(label)s QUOTES/UNITATS"
-msgstr "%(label)s TOTAL €"
+msgstr "%(label)s CUOTAS/UNIDADES"
 
 #: statistics/utils/report_service.py:1303
 #, python-format
@@ -3874,10 +3869,9 @@ msgid "%(label)s TOTAL €"
 msgstr "%(label)s TOTAL €"
 
 #: statistics/utils/report_service.py:1313
-#, fuzzy, python-format
-#| msgid "%(label)s M3"
+#, python-format
 msgid "%(label)s ESTIMAT RESTAT M3"
-msgstr "%(label)s M3"
+msgstr "%(label)s ESTIMADO RESTADO M3"
 
 #: statistics/utils/report_wallet_service.py:81
 msgid "Cartera"
@@ -4118,7 +4112,7 @@ msgstr "Fecha pago"
 
 #: statistics/views/update_statistics_view.py:21
 msgid "S'ha iniciat el procés de recàlcul de consums diaris en segon pla."
-msgstr ""
+msgstr "Se ha iniciado el proceso de recálculo de consumos diarios en segundo plano."
 
 #: statistics/views/update_statistics_view.py:38
 msgid ""
@@ -4216,7 +4210,7 @@ msgstr "Fecha de pago"
 
 #: billing/views/payment_remittance_view.py
 msgid "Due Date"
-msgstr "Fecha límite"
+msgstr "Fecha de vencimiento"
 
 #: contract/utils/contract_csv_export.py
 #: contract/utils/contract_invoice_reading_summary_export.py
@@ -4601,7 +4595,7 @@ msgstr "Acometida"
 
 #: importexport/utils/export_registry.py
 msgid "És despeses de devolució"
-msgstr "Es gastos de devolución"
+msgstr "Son gastos de devolución"
 
 #: importexport/utils/export_registry.py
 msgid "És devolució"
@@ -6564,7 +6558,7 @@ msgstr "La factura tiene lecturas anteriores a la lectura inicial de la nueva al
 
 #: billing/views/invoice_view.py
 msgid "Part of the consumption is prior to the new contract: review the readings."
-msgstr "Parte del consumo es anterior a la nueva alta: revisad las lecturas."
+msgstr "Parte del consumo es anterior a la nueva alta: revise las lecturas."
 
 #: billing/views/invoice_view.py
 msgid "The new contract already has this reading."
@@ -6648,7 +6642,7 @@ msgstr "Este campo debe ser un texto."
 
 #: auth/views.py
 msgid "The new password is required."
-msgstr "Hay que informar la contraseña nueva."
+msgstr "Es necesario indicar la nueva contraseña."
 
 #: auth/views.py
 msgid "The new password must be different from the current one."
