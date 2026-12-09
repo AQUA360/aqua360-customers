@@ -163,6 +163,9 @@ const period_month = ref(new Date().getMonth() + 1);
 const period_days = ref(props.in_invoice?.billing_period_days || 90)
 const periodDaysChanged = ref(false)
 const periodDaysPayload = () => (props.in_invoice && !periodDaysChanged.value) ? {} : { period_days: period_days.value }
+// Igual amb el període (mes i any): en refer una factura només s'envia si l'usuari el canvia; altrament el backend hereta el de la factura original.
+const periodChanged = ref(false)
+const periodPayload = () => (props.in_invoice && !periodChanged.value) ? {} : { period_year: period_year.value, period_month: period_month.value }
 const invoices = ref([])
 const companyBanks = ref([])
 const companies = ref([])
@@ -441,8 +444,7 @@ const getData = async (load = true) => {
           send_at: send_at.value,
           selected_exploitation: selectedExploitation.value,
           ...periodDaysPayload(),
-          period_year: period_year.value,
-          period_month: period_month.value
+          ...periodPayload()
         }
 
         if (props.use_default) {
@@ -463,8 +465,7 @@ const getData = async (load = true) => {
             send_at: send_at.value,
             selected_exploitation: selectedExploitation.value,
             ...periodDaysPayload(),
-            period_year: period_year.value,
-            period_month: period_month.value
+            ...periodPayload()
           }
         }
 
@@ -1123,7 +1124,7 @@ const generateBudget = async () => {
   }
 }
 
-watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electronicInvoiceData, due_date, issue_date, send_at, selectedExploitation, period_days, periodDaysChanged, period_year, period_month, paymentTypeOptionsById, selectedCompanyId, selectedCategoryId], () => {
+watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electronicInvoiceData, due_date, issue_date, send_at, selectedExploitation, period_days, periodDaysChanged, periodChanged, period_year, period_month, paymentTypeOptionsById, selectedCompanyId, selectedCategoryId], () => {
   paymentData.value = {
     type_id: selectedPaymentType.value,
     IBAN: paymentTypeOptionsById?.value[selectedPaymentType?.value]?.token == 'DIRECT_DEBIT' && selectedBankDebit.value ? selectedBankDebit.value?.id : null,
@@ -1134,8 +1135,7 @@ watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electro
     send_at: send_at.value,
     selected_exploitation: selectedExploitation.value,
     ...periodDaysPayload(),
-    period_year: period_year.value,
-    period_month: period_month.value,
+    ...periodPayload(),
     company_id: selectedCompanyId.value,
     category_id: selectedCategoryId.value
   }
@@ -1154,6 +1154,7 @@ watch([issue_date, period_days], () => {
   if (period_days.value == 0 || issue_date.value && (new Date(issue_date.value).getFullYear() != period_year.value || new Date(issue_date.value).getMonth() + 1 != period_month.value)) {
     period_year.value = new Date(issue_date.value).getFullYear();
     period_month.value = new Date(issue_date.value).getMonth() + 1;
+    periodChanged.value = true;
   }
 }, { deep: true })
 
@@ -1429,11 +1430,11 @@ watch(() => props.object_id, () => {
           </div>
           <div v-if="period_days != 0">
             <label for="period_days_select" class="block text-sm font-medium text-slate-600 mb-2">{{ $t('billing_block.period_year') }}</label>
-            <input type="number" v-model="period_year" class="input" :placeholder="t('billing_block.period_year')" />
+            <input type="number" v-model="period_year" @input="periodChanged = true" class="input" :placeholder="t('billing_block.period_year')" />
           </div>
           <div v-if="period_days != 0">
             <label for="period_days_select" class="block text-sm font-medium text-slate-600 mb-2">{{ $t('billing_block.period_month') }}</label>
-            <input type="number" v-model="period_month" class="input" :placeholder="t('billing_block.period_month')" />
+            <input type="number" v-model="period_month" @input="periodChanged = true" class="input" :placeholder="t('billing_block.period_month')" />
           </div>
         </div>
       </fieldset>
