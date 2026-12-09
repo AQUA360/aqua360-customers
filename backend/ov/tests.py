@@ -5973,6 +5973,74 @@ class ContractProcedureOVTests(TestCase):
         self.assertEqual(response.data["person"]["token"], NEW_HOLDER_DNI)
         self.assertEqual(response.data["person"]["name"], "Nova")
 
+    def test_new_holder_contact_is_linked_to_request_and_contract(self):
+        """The new holder's contact is bound to the request, so the contract
+        created from it exposes phone and email through the OV serializer."""
+
+        from ov.serializers import BillingDataOVSerializer
+
+        response = self._post(holder_dni=NEW_HOLDER_DNI, **NEW_HOLDER_FIELDS)
+
+        self.assertEqual(response.status_code, 201)
+        person = Person.objects.get(token=NEW_HOLDER_DNI)
+        contact = PersonContact.objects.get(person=person)
+        request_obj = self._created_request(response)
+        self.assertEqual(list(request_obj.contacts.all()), [contact])
+        self.assertEqual(request_obj.person_contact_email, contact)
+
+        # Same copy `contract_service` performs from the request.
+        contract = Contract.objects.create(
+            token="C-3389-NEW",
+            holder=person,
+            supply_point_default=self.supply_point,
+            contract_request=request_obj,
+            person_contact_email=request_obj.person_contact_email,
+        )
+        contract.contacts.set(request_obj.contacts.all())
+        data = BillingDataOVSerializer(contract).data
+        self.assertEqual(data["phone1"], "600000000")
+        self.assertEqual(data["email"], "titular.nou@example.com")
+
+    def test_existing_holder_reuses_its_contact_without_duplicating(self):
+        """An existing holder's default active contact is reused as is."""
+
+        other = PersonContact.objects.create(
+            token="EX-2", person=self.holder, phone="611111111",
+            email="altre@example.com", is_default=False, is_active=True,
+        )
+        default = PersonContact.objects.create(
+            token="EX-1", person=self.holder, phone="622222222",
+            email="titular@example.com", is_default=True, is_active=True,
+        )
+        contact_count = PersonContact.objects.count()
+
+        response = self._post(**NEW_HOLDER_FIELDS)
+
+        self.assertEqual(response.status_code, 201)
+        request_obj = self._created_request(response)
+        self.assertEqual(list(request_obj.contacts.all()), [default])
+        self.assertEqual(request_obj.person_contact_email, default)
+        self.assertEqual(PersonContact.objects.count(), contact_count)
+        default.refresh_from_db()
+        self.assertEqual(default.phone, "622222222")
+        self.assertNotIn(other, request_obj.contacts.all())
+
+    def test_existing_holder_default_contact_without_email_uses_other_email(self):
+        default = PersonContact.objects.create(
+            token="EX-1", person=self.holder, phone="622222222",
+            is_default=True, is_active=True,
+        )
+        with_email = PersonContact.objects.create(
+            token="EX-2", person=self.holder, email="altre@example.com",
+            is_default=False, is_active=True,
+        )
+
+        response = self._post()
+
+        request_obj = self._created_request(response)
+        self.assertEqual(list(request_obj.contacts.all()), [default])
+        self.assertEqual(request_obj.person_contact_email, with_email)
+
     def test_new_holder_dni_is_normalized(self):
         """The new holder is stored with the normalized DNI as token."""
 
@@ -8289,6 +8357,21 @@ class ContractChangeProcedureOVTests(TestCase):
         self.assertEqual(contract_request.holder, self.incoming_holder)
         self.incoming_holder.refresh_from_db()
         self.assertEqual(self.incoming_holder.name, "Entrant")
+
+    def test_incoming_holder_contact_is_linked_to_request(self):
+        """The incoming holder's contact is bound to the change-of-name request."""
+
+        response = self._post(
+            incoming=dict(NEW_HOLDER_FIELDS, holder_dni=NEW_HOLDER_DNI)
+        )
+
+        self.assertEqual(response.status_code, 201)
+        contact = PersonContact.objects.get(person__token=NEW_HOLDER_DNI)
+        contract_request = ContractRequest.objects.get(
+            token=response.data["contract_request_token"]
+        )
+        self.assertEqual(list(contract_request.contacts.all()), [contact])
+        self.assertEqual(contract_request.person_contact_email, contact)
 
     def test_unknown_incoming_holder_with_personal_data_creates_person(self):
         """An unknown incoming DNI with full data creates and links the Person."""
