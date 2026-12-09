@@ -4,7 +4,7 @@
       "pk": 1,
       "fields": {
           "token": "1",
-          "name": "Active",
+          "name": "Activo",
           "color": "green",
           "position": null,
           "is_default": true,

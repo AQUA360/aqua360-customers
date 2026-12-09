@@ -13,7 +13,7 @@
         "pk": 2,
         "fields": {
             "token": "70500001",
-            "name": "FINANCIAMIENTO OBRAS AGUA",
+            "name": "FINANCIACIÓN DE OBRAS AGUA",
             "position":2
         }
     },
@@ -22,7 +22,7 @@
         "pk": 3,
         "fields": {
             "token": "70500004",
-            "name": "FINANCIAMIENTO OBRAS ALCANTARILLADO",
+            "name": "FINANCIACIÓN DE OBRAS ALCANTARILLADO",
             "position":3
         }
     },

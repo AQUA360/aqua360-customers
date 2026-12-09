@@ -282,7 +282,7 @@
             "created_at": "2025-01-15T11:53:09.142Z",
             "updated_at": "2025-01-15T12:23:42.775Z",
             "token": "NY",
-            "name": "NO LLAVE",
+            "name": "SIN LLAVE",
             "position": 24,
             "is_default": false
         }
@@ -342,7 +342,7 @@
             "created_at": "2025-01-15T11:53:09.142Z",
             "updated_at": "2025-01-15T12:23:42.775Z",
             "token": "RE",
-            "name": "REVISIÓ",
+            "name": "REVISIÓN",
             "position": 29,
             "is_default": false
         }
