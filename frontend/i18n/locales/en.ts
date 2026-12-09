@@ -4424,6 +4424,7 @@ export default {
     info_return_invoice_rectified: 'The invoice has already been cancelled with a corrective invoice and the debt is on the reissued invoice: it will not be reopened or claimed',
     info_paid_invoice_payment_method_locked: 'The invoice is already paid: to change its payment method, it must first be returned and paid again',
     info_negative_invoice_piggy_bank_only: 'This negative invoice can only be settled by saving the amount to the piggy bank',
+    info_balance_does_not_cover_invoice: 'The available balance ({balance}) does not cover the invoice amount ({amount}). A payment commitment can be created to handle it.',
     info_must_accept_first: 'You must accept the request first in order to finalize it',
     info_redo_leak: 'The actual consumption will be subtracted from the total consumption, marking the rest as a leak.\nThis works with the actual meter consumption, NOT with the contract\'s specific consumption.',
     info_operation_var: 'The variable value will be multiplied by the selected calculation variable',
