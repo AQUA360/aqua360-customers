@@ -29,6 +29,29 @@ def get_order_type_initials(token: str) -> str:
     
     return initials
 
+# El frontend de la gestió d'impagats parla amb noms fixos ("cut_supply", "remove_meter");
+# el token real del tipus d'ordre depèn de la instal·lació i és a ConfigProject.
+CLAIM_ORDER_TYPE_CONFIG_TOKENS = {
+    'cut_supply': 'order_type_supply_cut_token',
+    'remove_meter': 'order_type_remove_meter_token',
+}
+
+
+def resolve_claim_order_type_token(token: str) -> str:
+    """
+    Token real del tipus d'ordre per a un nom fix de la gestió d'impagats.
+
+    Si el nom és un dels coneguts i la instal·lació té el tipus configurat, es
+    retorna el token configurat; en qualsevol altre cas es torna el que ha arribat.
+    """
+    config_token = CLAIM_ORDER_TYPE_CONFIG_TOKENS.get(token)
+    if not config_token:
+        return token
+    from coredata.models import ConfigProject
+    configured = ConfigProject.objects.filter(token=config_token).values_list('value', flat=True).first()
+    return configured or token
+
+
 def create_orders_from_claim_request(
     claim_request_id: int,
     order_type_token: str,
@@ -55,7 +78,7 @@ def create_orders_from_claim_request(
         ValueError: Si el format de la data és invàlid
     """
     # Validar i obtenir el tipus d'ordre
-    order_type = OrderType.objects.get(token=order_type_token)
+    order_type = OrderType.objects.get(token=resolve_claim_order_type_token(order_type_token))
     
     # Validar el claim request
     claim_request = ClaimRequest.objects.get(id=claim_request_id)

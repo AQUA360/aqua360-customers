@@ -10,7 +10,7 @@ class OrderFilter(filters.FilterSet):
     connection = filters.CharFilter(method='filter_connection')
     connection_request = filters.CharFilter(field_name='connection_request__id', lookup_expr='exact')
     claim_request = filters.CharFilter(field_name='claim_request__id', lookup_expr='exact')
-    type_token = filters.CharFilter(field_name='type__token', lookup_expr='exact')
+    type_token = filters.CharFilter(method='filter_type_token')
     incident = filters.CharFilter(field_name='incident__id', lookup_expr='exact')
     contract = filters.CharFilter(method='filter_contract')
     contract_request = filters.CharFilter(field_name='contract_request__id', lookup_expr='exact')
@@ -70,6 +70,12 @@ class OrderFilter(filters.FilterSet):
     def filter_contract_termination_request(self, queryset, name, value):
         return queryset.filter(contract_termination_request__id=value)
     
+    def filter_type_token(self, queryset, name, value):
+        if not value:
+            return queryset
+        from order.utils.claim_request_order_service import resolve_claim_order_type_token
+        return queryset.filter(type__token=resolve_claim_order_type_token(value))
+
     def filter_type(self, queryset, name, value):
         print(value)
         if value:
