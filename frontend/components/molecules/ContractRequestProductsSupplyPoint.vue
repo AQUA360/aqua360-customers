@@ -85,8 +85,8 @@ const emitChange = () => {
 
 const checkIfAllMandatoriesAreChecked = () => {
   documentationTypeMandatoryAllChecked.value = documentationTypeMandatoryTokens.value.every(token => {
-    const doc = documents.value.find(doc => doc.type.token === token);
-    return doc.checked;
+    const doc = documents.value.find(doc => doc.type?.token === token);
+    return doc?.checked;
   });
 }
 
@@ -106,7 +106,7 @@ const loadDocuments = async () => {
         documentationTypeMandatoryTokens.value.push(docType.token);
       }
 
-      const doc = documents.value.find(doc => doc.type.token === docType.token);
+      const doc = documents.value.find(doc => doc.type?.token === docType.token);
 
       if (!doc) {
         const newDoc = {

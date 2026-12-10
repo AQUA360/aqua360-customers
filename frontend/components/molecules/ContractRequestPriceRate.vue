@@ -179,8 +179,8 @@ const emitChange = () => {
 
 const checkIfAllMandatoriesAreChecked = () => {
   documentationTypeMandatoryAllChecked.value = documentationTypeMandatoryTokens.value.every(token => {
-    const doc = documents.value.find(doc => doc.type.token === token);
-    return doc.checked;
+    const doc = documents.value.find(doc => doc.type?.token === token);
+    return doc?.checked;
   });
 }
 
@@ -200,7 +200,7 @@ const loadDocuments = async () => {
         documentationTypeMandatoryTokens.value.push(docType.token);
       }
 
-      const doc = documents.value.find(doc => doc.type.token === docType.token);
+      const doc = documents.value.find(doc => doc.type?.token === docType.token);
 
       if (!doc) {
         const newDoc = {
@@ -385,7 +385,7 @@ const onVariableSaved = (item) => {
 }
 
 const onDocumentChecked = async (data) => {
-  const doc = documents.value.find(doc => doc.type.token === data.type);
+  const doc = documents.value.find(doc => doc.type?.token === data.type);
   doc.checked = data.checked;
   if (doc.checked == true) {
     const docResponse = await $ContractRequestDocumentationApiService.save({
@@ -479,7 +479,7 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
         <div v-for="docType in request.type?.documentation_types" :key="docType.id" class="flex items-center gap-3">
           <InputDocument :doc_type="docType" @document-checked="onDocumentChecked" @document-update="onDocumentUpdate"
             @document-delete="onDocumentDelete"
-            :is_checked="documents.find(doc => doc.type.token === docType.token)?.checked || false" />
+            :is_checked="documents.find(doc => doc.type?.token === docType.token)?.checked || false" />
 
         </div>
       </div>

@@ -639,4 +639,20 @@ def contract_request_validate_data(contract_request):
                 if not iban_obj.name:
                     errors.append("Falta el nom del titular de la compta bancària.")
 
+    # 7. Documents obligatoris del tipus de sol·licitud (configurats a Configuració).
+    # Un document compta com a lliurat si és d'aquell tipus o, al catàleg general de documents,
+    # d'un tipus amb el mateix token (sense distingir majúscules).
+    if contract_request.type:
+        delivered_type_ids = set()
+        delivered_tokens = set()
+        for doc in contract_request.documentation_files.select_related('type', 'contract_type'):
+            if doc.type_id:
+                delivered_type_ids.add(doc.type_id)
+            if doc.contract_type and doc.contract_type.token:
+                delivered_tokens.add(doc.contract_type.token.strip().lower())
+        for doc_type in contract_request.type.documentation_types.filter(is_mandatory=True, is_active=True):
+            token = (doc_type.token or '').strip().lower()
+            if doc_type.id not in delivered_type_ids and token not in delivered_tokens:
+                errors.append(_("Falta el document obligatori: %(name)s.") % {'name': doc_type.name or doc_type.token})
+
     return errors

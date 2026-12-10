@@ -166,11 +166,19 @@ const handleDocumentationChanged = (updatedRequest) => {
     request.value = updatedRequest;
     loadData();
     emit('refresh', false);
+    // Els documents obligatoris compten a la validació: s'ha de refrescar l'avís
+    runValidation();
 }
 
 const handleDocBarUpdate = (updatedRequest) => {
     request.value = updatedRequest;
     emit('refresh', false);
+    runValidation();
+}
+
+const handleDocBarRefresh = () => {
+    emit('refresh', false);
+    runValidation();
 }
 
 const setupData = ref(null);
@@ -1397,7 +1405,7 @@ const save = async () => {
           <Icon :name="showDocBar ? 'fa6-solid:chevron-down' : 'fa6-solid:chevron-up'" class="text-slate-400 text-xs" />
         </button>
         <div v-if="showDocBar" class="h-[calc(100%-3rem)] overflow-y-auto px-6 py-4">
-          <ContractDocumentsData :contract="request" :is_request="true" @update-item="handleDocBarUpdate" @refresh="() => emit('refresh', false)" />
+          <ContractDocumentsData :contract="request" :is_request="true" @update-item="handleDocBarUpdate" @refresh="handleDocBarRefresh" />
         </div>
       </div>
 
