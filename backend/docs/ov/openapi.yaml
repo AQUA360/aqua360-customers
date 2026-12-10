@@ -4453,6 +4453,11 @@ components:
           type: string
           nullable: true
           description: Dirección del punto de suministro por defecto del contrato
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipo del punto de suministro por defecto del contrato `{token, name}`; `null` si el contrato no tiene punto o este no tiene tipo
         invoices:
           type: array
           items:
@@ -4516,6 +4521,11 @@ components:
           type: string
           nullable: true
           description: Dirección del punto de suministro por defecto del contrato
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipo del punto de suministro por defecto del contrato `{token, name}`; `null` si el contrato no tiene punto o este no tiene tipo
         roles:
           type: array
           description: Papeles de la persona en el contrato, hoy o en sus facturas
@@ -5593,6 +5603,11 @@ components:
             - $ref: "#/components/schemas/ContractDebitHolder"
           nullable: true
           description: Titular de la domiciliación; `null` si el contrato no tiene IBAN asociado
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipo del punto de suministro por defecto del contrato `{token, name}`; `null` si el contrato no tiene punto o este no tiene tipo
         allowed_actions:
           type: array
           description: |
@@ -5703,6 +5718,11 @@ components:
           type: string
           nullable: true
           description: Dirección del punto de suministro por defecto
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipo del punto de suministro por defecto del contrato `{token, name}`; `null` si el contrato no tiene punto o este no tiene tipo
         meter_serial_number:
           type: string
           nullable: true
@@ -6499,6 +6519,17 @@ components:
           items:
             $ref: "#/components/schemas/PropertyItem"
 
+    SupplyPointType:
+      type: object
+      description: Tipo del punto de suministro `{token, name}` (`SupplyPointType`)
+      properties:
+        token:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+
     SupplyPointAddressItem:
       type: object
       required:
@@ -6588,6 +6619,11 @@ components:
                 nullable: true
                 description: Token de la finca del punto (`Property.token`)
                 example: PR-001
+              type:
+                allOf:
+                  - $ref: "#/components/schemas/SupplyPointType"
+                nullable: true
+                description: Tipo del punto `{token, name}`; `null` si no tiene
 
     SupplyPointAddressListResponse:
       type: object

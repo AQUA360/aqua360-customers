@@ -4455,6 +4455,11 @@ components:
           type: string
           nullable: true
           description: Adreça del punt de subministrament per defecte del contracte
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipus del punt de subministrament per defecte del contracte `{token, name}`; `null` si el contracte no té punt o aquest no té tipus
         invoices:
           type: array
           items:
@@ -4518,6 +4523,11 @@ components:
           type: string
           nullable: true
           description: Adreça del punt de subministrament per defecte del contracte
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipus del punt de subministrament per defecte del contracte `{token, name}`; `null` si el contracte no té punt o aquest no té tipus
         roles:
           type: array
           description: Papers de la persona al contracte, avui o a les seves factures
@@ -5595,6 +5605,11 @@ components:
             - $ref: "#/components/schemas/ContractDebitHolder"
           nullable: true
           description: Titular de la domiciliació; `null` si el contracte no té IBAN associat
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipus del punt de subministrament per defecte del contracte `{token, name}`; `null` si el contracte no té punt o aquest no té tipus
         allowed_actions:
           type: array
           description: |
@@ -5705,6 +5720,11 @@ components:
           type: string
           nullable: true
           description: Adreça del punt de subministrament per defecte
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipus del punt de subministrament per defecte del contracte `{token, name}`; `null` si el contracte no té punt o aquest no té tipus
         meter_serial_number:
           type: string
           nullable: true
@@ -6501,6 +6521,17 @@ components:
           items:
             $ref: "#/components/schemas/PropertyItem"
 
+    SupplyPointType:
+      type: object
+      description: Tipus del punt de subministrament `{token, name}` (`SupplyPointType`)
+      properties:
+        token:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+
     SupplyPointAddressItem:
       type: object
       required:
@@ -6590,6 +6621,11 @@ components:
                 nullable: true
                 description: Token de la finca del punt (`Property.token`)
                 example: PR-001
+              type:
+                allOf:
+                  - $ref: "#/components/schemas/SupplyPointType"
+                nullable: true
+                description: Tipus del punt `{token, name}`; `null` si no en té
 
     SupplyPointAddressListResponse:
       type: object
