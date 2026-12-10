@@ -768,7 +768,8 @@ class BillingContractInvoicesOVSerializer(
     invoice_number = serializers.CharField(source="serie_final", read_only=True)
     invoice_token = serializers.CharField(source="token", read_only=True)
     invoice_date = serializers.DateField(source="issue_date", read_only=True)
-    invoice_amount = serializers.FloatField(source="left_to_pay", read_only=True)
+    invoice_amount = serializers.FloatField(source="total_final", read_only=True)
+    # invoice_amount = serializers.FloatField(source="left_to_pay", read_only=True)
     # only using invoice_amount in ov, no need for total_final (currently)
     # invoice_left_to_pay = serializers.FloatField(source="left_to_pay", read_only=True)
 
