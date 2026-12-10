@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 from datetime import datetime
 from io import BytesIO
 
@@ -225,7 +226,7 @@ def render_contract_sepa_pdf(contract, data, request=None):
     if pisa_status.err:
         return None
 
-    return sign_pdf(pdf_buffer, company, "SEPA DIRECT DEBIT", "SEPA").getvalue()
+    return sign_pdf(stamp_test_document(pdf_buffer), company, "SEPA DIRECT DEBIT", "SEPA").getvalue()
 
 
 class ContractSepaPDFView(APIView):

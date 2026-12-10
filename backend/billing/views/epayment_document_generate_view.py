@@ -26,6 +26,7 @@ import xml.etree.ElementTree as ET
 from django.core.files.base import ContentFile
 from billing.views.invoice_pdf_view import InvoiceReportPDFDownloadViewSet, generate_report_invoice_pdf
 from contract.models import ContractRequest
+from coredata.utils.test_environment import neutralize_sepa_tree
 from coredata.models import Bank, ConfigProject, Country, Person, PersonContact
 from coredata.utils.other_utils import round_ceil
 from documentmanager.utils.main_utils import upload_document
@@ -646,6 +647,7 @@ def generate_xml(payment, invoice_inst=None):
         else:
             additional_information += f" {invoice.consumption} M3. COMPTADOR {reading.meter.code}. REF.: {contract.token if contract else invoice.customer_token_final}"
     ET.SubElement(additionalData, "InvoiceAdditionalInformation").text = additional_information
+    neutralize_sepa_tree(root)  # A test, sense comptes reals.
     xml_string = ET.tostring(root, encoding='utf-8', xml_declaration=False).decode('utf-8')
     xml_string = '<?xml version="1.0" encoding="utf-8"?>\n' + xml_string
     

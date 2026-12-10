@@ -1,5 +1,6 @@
 
 
+from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
 import base64
 from io import BytesIO
 import os
@@ -13,7 +14,7 @@ from django.db.models import Prefetch, Q, Sum
 from django.http import JsonResponse
 from django.utils.dateparse import parse_date
 from django.template.loader import render_to_string
-from coredata.utils.pdf_utils import add_watermark_to_pdf
+from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from xhtml2pdf import pisa
 from billing.models import JoinedPayment, Payment, PaymentRemittance, PaymentStatus
 from billing.serializers.payment_serializer import PaymentListSerializer
@@ -405,8 +406,8 @@ def generate_report_joined_payment_pdf(joined_payment, user, request = None):
         
         payment_type_token = payment_type.token
         
-        company_iban = company_bank.iban if company_bank else None
-        company_swift = company_bank.swift if company_bank else None
+        company_iban = masked_account(company_bank.iban) if company_bank else None
+        company_swift = masked_swift(company_bank.swift) if company_bank else None
         
         # Les plantilles (també les personalitzades de cada client) amaguen el
         # venciment, l'IBAN i el SWIFT si no hi ha `object`. A la previsualització
@@ -449,27 +450,17 @@ def generate_report_joined_payment_pdf(joined_payment, user, request = None):
         if pisa_status.err:
             raise Exception("PDF generation failed")
         
-        test_watermark_path = None
-        
-        if config('ENV', default='-').upper() == 'TEST' or config('ENV', default='-').upper() == 'LOCAL':
-            try:
-                test_watermark_path = os.path.join("config", "assets", "test-watermark.png")
-            except Exception as e:
-                print(f"Error en afegir el fons: {str(e)}")
-        
         if not joined_payment:
             watermark_path = os.path.join("config", "assets", "watermark.png")  # Path to watermark
             try:
-                if test_watermark_path:
-                    pdf_buffer = add_watermark_to_pdf(pdf_buffer, test_watermark_path, opacity=0.1)
-                else:
-                    pdf_buffer = add_watermark_to_pdf(pdf_buffer, watermark_path)
+                pdf_buffer = add_watermark_to_pdf(pdf_buffer, watermark_path)
             except Exception as e:
                 error_msg = f"Error en afegir watermark o guardar PDF temporal: {str(e)}"
                 print(error_msg)
                 raise Exception(error_msg)
         
         #SIGNATURE
+        pdf_buffer = stamp_test_document(pdf_buffer)
         signed_pdf_buffer = sign_pdf(
             pdf_buffer, 
             company, 

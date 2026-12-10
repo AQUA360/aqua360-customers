@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.http import FileResponse, JsonResponse
@@ -135,7 +136,7 @@ class SepaPDFDownloadViewSet(APIView):
         return JsonResponse({"error": "PDF generation failed"}, status=500)
 
     #SIGNATURE
-    signed_pdf_buffer = sign_pdf(pdf_buffer, company, 'SEPA DIRECT DEBIT', 'SEPA')
+    signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), company, 'SEPA DIRECT DEBIT', 'SEPA')
 
     # Save PDF to `contract_file` field in ContractRequest instance
     pdf_filename = f"SEPA_{contract_request.token}.pdf"

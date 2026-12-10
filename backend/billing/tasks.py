@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 import csv
 from documentmanager.utils.csv_safety import SafeCsvWriter
 import re
@@ -3426,7 +3427,7 @@ def generate_claim_document_pdf(self, claim_request_id, contract_id, joined_paym
     pdf_buffer.seek(0)
     
     #SIGNATURE
-    signed_pdf_buffer = sign_pdf(pdf_buffer, company, document_type.name, document_type.token)
+    signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), company, document_type.name, document_type.token)
     
     return {"status": "success", "pdf_content": signed_pdf_buffer.getvalue()}
   

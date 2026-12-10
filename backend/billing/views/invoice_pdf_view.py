@@ -1,3 +1,4 @@
+from coredata.utils.test_environment import masked_bank
 from datetime import timedelta, datetime
 from decouple import config
 from django.conf import settings
@@ -21,7 +22,7 @@ from coredata.models import City
 from coredata.serializers import AddressSerializer, PersonCardSerializer
 from coredata.utils.address_utils import get_address_complete_without_city, get_address_extra
 from coredata.utils.template_utils import build_template_candidates
-from coredata.utils.pdf_utils import add_watermark_to_pdf
+from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from documentmanager.utils.main_utils import upload_document
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.models import Company, Exploitation
@@ -558,7 +559,7 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
         except Exception as e:
             print(f"Error en obtenir les lectures de canvi de metre: {str(e)}")
             meter_change_readings = []
-        company_bank = CompanyBankSerializer(company_bank_obj).data if company_bank_obj else None
+        company_bank = masked_bank(CompanyBankSerializer(company_bank_obj).data) if company_bank_obj else None
 
         num_habitatges = None
         if contract and hasattr(contract, 'variables'):
@@ -708,13 +709,8 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
             if pisa_status.err:
                 return JsonResponse({"error": "PDF generation failed"}, status=500)
         
-        # Add watermark if in test environment (after PDF is generated)
-        if config('ENV', default='-').upper() == 'TEST' or config('ENV', default='-').upper() == 'LOCAL':
-            try:
-                test_watermark_path = os.path.join("config", "assets", "test-watermark.png")
-                pdf_buffer = add_watermark_to_pdf(pdf_buffer, test_watermark_path, opacity=0.1)
-            except Exception as e:
-                print(f"Error en afegir el fons: {str(e)}")
+        # A l'entorn de test, marca de text «DOCUMENT DE PROVA» (fora de test no fa res).
+        pdf_buffer = stamp_test_document(pdf_buffer)
         
         #SIGNATURE
         signed_pdf_buffer = sign_pdf(

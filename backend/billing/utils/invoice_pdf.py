@@ -1,3 +1,4 @@
+from coredata.utils.test_environment import masked_bank
 import base64
 from datetime import timedelta, datetime
 from dateutil.relativedelta import relativedelta
@@ -29,7 +30,7 @@ from django.conf import settings
 from coredata.models import ConfigProject
 from coredata.serializers import AddressSerializer
 from coredata.utils.address_utils import get_address_complete_without_city, get_address_extra
-from coredata.utils.pdf_utils import add_watermark_to_pdf
+from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from coredata.utils.template_utils import resolve_template_path
 from documentmanager.utils.sign_certificate_service import sign_pdf
 
@@ -610,7 +611,7 @@ def generate(context, invoice, exploitation, temporary=False):
         except:
             pass
 
-        company_bank = CompanyBankSerializer(company_bank_obj).data if company_bank_obj else None
+        company_bank = masked_bank(CompanyBankSerializer(company_bank_obj).data) if company_bank_obj else None
 
         print(f"[utils/invoice_pdf.py] logo: {logo}")
         print(f"[utils/invoice_pdf.py] exploitation_image: {exploitation_image}")
@@ -700,25 +701,15 @@ def generate(context, invoice, exploitation, temporary=False):
         except Exception as e:
             print(f"Error en afegir el fons: {str(e)}")
         
-        test_watermark_path = None
-        
-        if config('ENV', default='-').upper() == 'TEST' or config('ENV', default='-').upper() == 'LOCAL':
-            try:
-                test_watermark_path = os.path.join("config", "assets", "test-watermark.png")
-            except Exception as e:
-                print(f"Error en afegir el fons: {str(e)}")
-        
-        
-        
+        # A l'entorn de test, marca de text «DOCUMENT DE PROVA» (fora de test no fa res).
+        pdf_buffer = stamp_test_document(pdf_buffer)
+
         old_document = None
         if temporary and allow_watermark:
             # Apply watermark
             watermark_path = os.path.join("config", "assets", "watermark.png")  # Path to watermark
             try:
-                if test_watermark_path:
-                    watermarked_pdf_buffer = add_watermark_to_pdf(pdf_buffer, test_watermark_path, opacity=0.1)
-                else:
-                    watermarked_pdf_buffer = add_watermark_to_pdf(pdf_buffer, watermark_path)
+                watermarked_pdf_buffer = add_watermark_to_pdf(pdf_buffer, watermark_path)
                 # Save the new watermarked PDF
                 invoice.invoice_file_template.save(pdf_filename, ContentFile(watermarked_pdf_buffer.getvalue()))
             except Exception as e:
@@ -726,9 +717,6 @@ def generate(context, invoice, exploitation, temporary=False):
                 print(error_msg)
                 raise Exception(error_msg)
         else:
-            if test_watermark_path:
-                pdf_buffer = add_watermark_to_pdf(pdf_buffer, test_watermark_path)
-
             # El PDF definitiu només es desa al gestor documental (invoice_file).
             signed_pdf_buffer = sign_pdf(
                 pdf_buffer, 
