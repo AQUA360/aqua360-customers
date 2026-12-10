@@ -7,7 +7,12 @@ from billing.models import Reading
 from rest_framework import serializers
 
 from billing.serializers.reading_serializer import ReadingSaveSerializer
-from billing.utils.reading_service import find_same_date_reading, get_estimated_reading
+from billing.utils.reading_service import (
+    find_overlapping_modified_readings,
+    find_same_date_reading,
+    get_estimated_reading,
+    modify_existing_readings,
+)
 from contract.models import Contract, ContractStatus
 from coredata.models import ConfigProject, Person
 from service.models import Company, Meter, MeterStatus, SupplyPoint, SupplyPointStatus
@@ -127,4 +132,71 @@ class TestReadingOverlapControl(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         with self.assertRaises(serializers.ValidationError):
             serializer.save()
+        self.assertEqual(Reading.objects.count(), before)
+
+    def _payload(self, *items):
+        return [{
+            'supply_point_id': self.supply_point.id,
+            'contract_id': self.contract.id,
+            'readings': list(items),
+        }]
+
+    def _item(self, days_ago, value, **kwargs):
+        return {
+            'meter_id': self.new_meter.id,
+            'reading_date': str(self.today - timedelta(days=days_ago)),
+            'reading_value': value,
+            **kwargs,
+        }
+
+    def test_modify_detects_new_reading_on_existing_date(self):
+        """Una lectura nova de 'modificar lectures' amb la data d'una de la base es detecta."""
+        self._reading(10, 100)
+        data = self._payload(self._item(10, 110, id=-1))
+        self.assertEqual(
+            find_overlapping_modified_readings(data, []),
+            [str(self.today - timedelta(days=10))],
+        )
+
+    def test_modify_detects_date_changed_onto_another_reading(self):
+        """Canviar la data d'una lectura del bloc a la d'una altra també es detecta."""
+        self._reading(10, 100)
+        moved = self._reading(30, 90)
+        data = self._payload(self._item(10, 90, id=moved.id))
+        self.assertEqual(
+            find_overlapping_modified_readings(data, [moved.id]),
+            [str(self.today - timedelta(days=10))],
+        )
+
+    def test_modify_detects_duplicates_in_same_save(self):
+        """Dues lectures noves amb la mateixa data al mateix desat es detecten."""
+        data = self._payload(self._item(5, 100, id=-1), self._item(5, 105, id=-2))
+        self.assertEqual(
+            find_overlapping_modified_readings(data, []),
+            [str(self.today - timedelta(days=5))],
+        )
+
+    def test_modify_allows_replaced_deleted_and_unchanged_readings(self):
+        """Substituir o esborrar la lectura d'aquella data, o deixar-la igual, no és un trepitjament."""
+        existing = self._reading(10, 100)
+        replaced = self._payload(self._item(10, 120, id=-1))
+        self.assertEqual(find_overlapping_modified_readings(replaced, [existing.id]), [])
+        self.assertEqual(find_overlapping_modified_readings(replaced, [], [existing.id]), [])
+        unchanged = self._payload(self._item(10, 100, id=existing.id))
+        self.assertEqual(find_overlapping_modified_readings(unchanged, []), [])
+
+    def test_modify_allows_meter_change_close_and_initial(self):
+        """El tancament del comptador vell i la inicial del nou comparteixen data."""
+        data = self._payload(
+            self._item(5, 100, id=-1, is_close=True, meter_id=self.old_meter.id),
+            self._item(5, 0, id=-2, is_initial=True),
+        )
+        self.assertEqual(find_overlapping_modified_readings(data, []), [])
+
+    def test_modify_endpoint_function_rejects_overlap_without_changes(self):
+        """modify_existing_readings retorna 400 i no crea res si hi ha trepitjament."""
+        self._reading(10, 100)
+        before = Reading.objects.count()
+        response = modify_existing_readings(self._payload(self._item(10, 110, id=-1)), [])
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(Reading.objects.count(), before)

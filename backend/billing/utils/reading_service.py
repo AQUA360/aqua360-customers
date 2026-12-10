@@ -2411,8 +2411,60 @@ def _pending_batch_for_manual_reading(meter, reading_date, is_estimated=False, i
   return pending_manual_batch_for_reading(meter, reading_date)
 
 
+def find_overlapping_modified_readings(readings_data, readings_to_update, readings_to_delete=None):
+  """
+  Dates de les lectures noves o amb la data canviada de "modificar lectures" que
+  trepitgen una altra lectura (mateix punt, contracte i comptador i mateixa data), ja
+  sigui una del mateix desat o una de la base de dades que no se substitueix ni s'esborra.
+  Les lectures de control, inicials i de tancament no compten, i una lectura que ja
+  tenia aquesta data no es considera nova (no es bloqueja l'edició de dades antigues).
+  """
+  replaced_ids = {str(i) for i in (readings_to_update or [])} | {str(i) for i in (readings_to_delete or [])}
+  payload_ids = {str(item.get('id')) for data in readings_data for item in data.get('readings', []) if item.get('id')}
+  existing = {str(r.id): r for r in Reading.objects.filter(id__in=[i for i in payload_ids if i.lstrip('-').isdigit() and int(i) > 0])}
+  conflicts = set()
+
+  def counts(item):
+    return (
+      not item.get('is_control') and not item.get('is_initial') and not item.get('is_close')
+      and item.get('reading_date') and item.get('reading_value') not in (None, '')
+    )
+
+  for data in readings_data:
+    items = [item for item in data.get('readings', []) if counts(item)]
+    for item in items:
+      current = existing.get(str(item.get('id')))
+      if current and str(current.reading_date) == str(item['reading_date']):
+        continue
+      key = (str(item.get('meter_id')), str(item['reading_date']))
+      same_payload = [
+        other for other in items
+        if other is not item and (str(other.get('meter_id')), str(other['reading_date'])) == key
+      ]
+      in_db = Reading.objects.filter(
+        supply_point_id=data.get('supply_point_id'),
+        contract_id=data.get('contract_id'),
+        meter_id=item.get('meter_id') or None,
+        reading_date=item['reading_date'],
+        is_control=False, is_initial=False, is_close=False, is_active=True,
+        reading_value__isnull=False,
+      ).exclude(id__in=[int(i) for i in replaced_ids | payload_ids if str(i).isdigit()])
+      if same_payload or in_db.exists():
+        conflicts.add(str(item['reading_date']))
+  return sorted(conflicts)
+
+
 def modify_existing_readings(readings_data, readings_to_update, readings_to_delete=None, user=None):
-  
+
+  # El servidor imposa que cap lectura en trepitgi una altra, encara que el frontend
+  # no ho hagi detectat (p. ex. en canviar la data d'una lectura ja afegida al bloc).
+  overlaps = find_overlapping_modified_readings(readings_data or [], readings_to_update, readings_to_delete)
+  if overlaps:
+    return Response(
+      {'error': _('Hi ha lectures que trepitgen una altra lectura amb la mateixa data: %(dates)s.') % {'dates': ', '.join(overlaps)}, 'status': 'error'},
+      status=status.HTTP_400_BAD_REQUEST,
+    )
+
   if readings_to_delete:
     Reading.objects.filter(id__in=readings_to_delete).update(is_active=False, is_control=True, batch=None, billing=None)
     
