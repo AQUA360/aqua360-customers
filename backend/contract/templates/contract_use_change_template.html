@@ -1,4 +1,3 @@
-{% load i18n %}
 {% load svg_converter %}
 <!DOCTYPE html>
 <html lang="en">
@@ -97,7 +96,8 @@
 
 <body>
 
-    
+    {% load i18n %}
+    {% language 'ca' %}
     <!-- Header with Company Logo and Contact Information -->
     <div class="header">
         <table width="100%" style="margin-top: 10px;">
@@ -122,7 +122,7 @@
             <table style="width: 100%; margin-bottom: 10px; border-bottom: 1px solid #282828;">
                 <tr style="vertical-align: bottom;">
                     <td class="title">
-                        {% trans "Comunicat de Modificació de Contracte" %}
+                        Comunicat de Modificació de Contracte
                     </td>
                     <td
                         style="line-height: 14px; text-align: left; font-weight: bold;  width: 30%; font-size: 14px; color: #444444; font-family: 'Times New Roman', serif; padding: 0;">
@@ -137,9 +137,9 @@
         </div>
         <table style="width: 100%; margin-top: 2px;">
             <tr style="padding-top: 4px;">
-                <td style="width:20%; color: rgb(107, 107, 109);">{% trans "Referència:" %}</td>
+                <td style="width:20%; color: rgb(107, 107, 109);">Referència: </td>
                 <td style="width:auto"> {{ contract.token }} </td>
-                <td style="width:20%; color: rgb(107, 107, 109);">{% trans "Tipus subministre:" %}</td>
+                <td style="width:20%; color: rgb(107, 107, 109);">Tipus subministre:</td>
                 {% if contract.supply_point_default.type %}
                 <td style="width:auto">{{ contract.supply_point_default.type.name }} </td>
                 {% else %}
@@ -147,7 +147,7 @@
                 {% endif %}
             </tr>
             <tr>
-                <td style="color: rgb(107, 107, 109);">{% trans "R. Cadastral:" %}</td>
+                <td style="color: rgb(107, 107, 109);">R. Cadastral:</td>
                 {% if request.supply_point_default.cadastral %}
                 <td> {{request.supply_point_default.cadastral}}</td>
                 {% else %}
@@ -198,21 +198,21 @@
     <hr style="line-height: 1px; border-top: 1px solid #282828; margin: 0px;" />
     <div class="text">
         <p style="padding-top: 5px;">
-            {% trans "D'acord amb la vostra sol·licitud, i després d'analitzar la documentació aportada, hem procedit a modificar les condicions del contracte esmentat en el termes següents:" %}
+            D'acord amb la vostra sol·licitud, i després d'analitzar la documentació aportada, hem procedit a modificar les condicions del contracte esmentat en el termes següents:
         </p>
         <p style="padding-left: 30px;">
-            {% blocktrans trimmed with old_use=contract.use_type.name new_use=use_type.name %}Canvi de tipus d'ús de {{ old_use }} a {{ new_use }}{% endblocktrans %}
+            Canvi de tipus d'ús de {{contract.use_type.name}} a {{use_type.name}}
         </p>
         <p style="padding-top: 5px;">
-            {% trans "Així com qualsevol altra dada no contractual que s'hagi comunicat adequadament en forma i temps a la companyia." %}
+            Així com qualsevol altra dada no contractual que s'hagi comunicat adequadament en forma i temps a la companyia.
             <br/>
-            {% blocktrans trimmed with date=today|date:"j F Y" %}Aquestes condicions contractuals substitueixen les anteriors pel que fa als mateixos conceptes, i formen part del contracte subscrit amb la companyia, amb efectes des de {{ date }}.{% endblocktrans %}
+            Aquestes condicions contractuals substitueixen les anteriors pel que fa als mateixos conceptes, i formen part del contracte subscrit amb la companyia, amb efectes des de {{ today|date:"j F Y" }}.
             <br/>
-            {% trans "El titular manifesta que coneix i accepta la situació del subministrament, tant pel que fa als seus aspectes tècnics com econòmics, comprometent-se a abonar el deute pendent en concepte de subministraments efectuats." %}
+            El titular manifesta que coneix i accepta la situació del subministrament, tant pel que fa als seus aspectes tècnics com econòmics, comprometent-se a abonar el deute pendent en concepte de subministraments efectuats.
         </p>
 
         <p style="text-decoration: underline;">
-        {% trans "Cal signar el present comunicat i retornar-lo, juntament amb la documentació pendent a la nostra oficina." %}
+        Cal signar el present comunicat i retornar-lo, juntament amb la documentació pendent a la nostra oficina.
         </p>
 
     </div>
@@ -221,13 +221,11 @@
         <table style="border-top: 1px solid #282828; padding-top: 5px; line-height: 15px;">
             <tr>
                 <td class="title" style="font-size: 14px; line-height: 15px; padding-top: 5px;">
-                                        {% trans "L'Empresa" %}
-
+                    L'Empresa
 
                 </td>
                 <td class="title" style="font-size: 14px; line-height: 15px; padding-top: 5px;">
-                                        {% trans "El Titular" %}
-
+                    El Titular
                 </td>
             </tr>
             <tr>
@@ -242,7 +240,7 @@
         <p style="text-align: left; font-size: 14px; line-height: 15px;">{{ today|date:"l, j F Y" }}</p>
     </div>
 
-    
+    {% endlanguage %}
     {% comment %} <div>
         <pdf:nextpage />
     </div> {% endcomment %}

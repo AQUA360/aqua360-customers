@@ -1,11 +1,10 @@
-{% load i18n %}
 {% load billing_filters %}
 {% load svg_converter %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>{% trans "Factura" %}</title>
+    <title>Factura</title>
     <style>
         @page {
             size: A4 portrait;
@@ -62,7 +61,8 @@
     </style>
 </head>
 <body>
-    
+    {% load i18n %}
+    {% language 'ca' %}
     <div class="header">
        
         <table width="100%">
@@ -93,14 +93,14 @@
                             {% get_phone_call_icon_base64 secondary_color as phone_icon %}
                             <img src="{{ phone_icon }}" alt="Phone" style="width: 15px; height: 15px; vertical-align: middle;">
                             <div style="line-height: 12px;">
-                            {{ company.customer_service_label|default:_("Atenció al client") }}
+                            {{ company.customer_service_label|default:"Atenció al client" }}
                             </div>
                             <div style="color: {{ secondary_color }}; font-size: 15px; line-height: 12px;">
                             {{ company.phone }}
                             </div>
                             {% if company.show_customer_service_schedule is not False %}
                             <div style="font-size: 8px; line-height: 12px;">
-                            {{ company.customer_service_schedule|default:_("dilluns a divendres de 8 a 15 hores") }}
+                            {{ company.customer_service_schedule|default:"dilluns a divendres de 8 a 15 hores" }}
                             </div>
                             {% endif %}
                             </td>
@@ -110,14 +110,14 @@
                             {% get_wrench_icon_base64 secondary_color as wrench_icon %}
                             <img src="{{ wrench_icon }}" alt="Phone" style="width: 15px; height: 15px; vertical-align: middle;">
                             <div style="line-height: 12px;">
-                            {{ company.breakdown_label|default:_("Avaries") }}
+                            {{ company.breakdown_label|default:"Avaries" }}
                             </div>
                             <div style="color: {{ secondary_color }}; font-size: 15px; ">
                             {{ company.phone2|default:company.phone }}
                             </div>
                             {% if company.show_breakdown_schedule is not False %}
                             <div style="font-size: 8px; font-style: italic; line-height: 12px;">
-                            {{ company.breakdown_schedule|default:_("24 hores") }}
+                            {{ company.breakdown_schedule|default:"24 hores" }}
                             </div>
                             {% endif %}
                             </td>
@@ -148,13 +148,13 @@
                         <table style="font-size: 10px; ">
                             <tr style="font-weight: bold; font-family: 'OpenSansBold';">
                                 <td colspan="2">
-                                    <span>{% if is_connection_request %}{% trans "DADES D'ESCOMESA" %}{% else %}{% trans "DADES DE CONTRACTE" %}{% endif %}</span>
+                                    <span>{% if is_connection_request %}DADES D'ESCOMESA{% else %}DADES DE CONTRACTE{% endif %}</span>
                                 </td>
                             </tr>
                             {% if reference_number %}
                             <tr style="border-bottom: 0.01em solid rgba(0, 0, 0, 0.5);">
                                 <td style="color: rgb(107, 107, 109); width: 30%;">
-                                    <span>{% if reference_type == 'connection' %}{% trans "Núm. escomesa" %}{% elif reference_type == 'connection_request' %}{% trans "Núm. sol·licitud" %}{% else %}{% trans "Núm. contracte" %}{% endif %}</span>
+                                    <span>{% if reference_type == 'connection' %}Núm. escomesa{% elif reference_type == 'connection_request' %}Núm. sol·licitud{% else %}Núm. contracte{% endif %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ reference_number }} </span>
@@ -163,7 +163,7 @@
                             {% endif %}
                             <tr style="border-bottom: 0.01em solid rgba(0, 0, 0, 0.5);">
                                 <td style="color: rgb(107, 107, 109); width: 30%;">
-                                    <span>{% trans "Client" %}</span>
+                                    <span>Client</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.customer_final }} </span>
@@ -179,7 +179,7 @@
                             </tr>
                             <tr style="border-bottom: 0.01em solid rgba(0, 0, 0, 0.5);">
                                 <td style="color: rgb(107, 107, 109); width: 30%;">
-                                    <span>{% trans "Adreça fiscal" %}</span>
+                                    <span>Adreça fiscal</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.address_final }} {{ invoice.location_final|clean_address_suffix }} </span>
@@ -187,7 +187,7 @@
                             </tr>
                             {% comment %} <tr style="border-bottom: 0.01em solid rgba(0, 0, 0, 0.5);">
                                 <td style="color: rgb(107, 107, 109); width: 30%;">
-                                    <span>{% trans "Adreça" %}</span>
+                                    <span>Adreça</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.address_final }} </span>
@@ -195,7 +195,7 @@
                             </tr>
                             <tr style="">
                                 <td style="color: rgb(107, 107, 109); width: 30%;">
-                                    <span>{% trans "Municipi" %}</span>
+                                    <span>Municipi</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.location_final }} </span>
@@ -204,9 +204,9 @@
                             <tr style="border-bottom: 0.01em solid rgba(0, 0, 0, 0.5);">
                                 <td style="color: rgb(107, 107, 109); width: 30%;">
                                     {% if is_invoice %}
-                                        <span>{% trans "Factura" %}</span>
+                                        <span>Factura</span>
                                     {% else %}
-                                        <span>{% trans "Pressupost" %}</span>
+                                        <span>Pressupost</span>
                                     {% endif %}
                                 </td>
                                 <td style="text-align: right;">
@@ -215,7 +215,7 @@
                             </tr>
                             <tr style="border-bottom: 0.01em solid rgba(0, 0, 0, 0.5);">
                                 <td style="color: rgb(107, 107, 109);">
-                                    <span>{% trans "Data emissió" %}</span>
+                                    <span>Data emissió</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.issue_date|date:"j F Y" }} </span>
@@ -224,7 +224,7 @@
                             {% if invoice.persons_final > 3 %}
                             <tr style="border-bottom: 0.01em solid rgba(0, 0, 0, 0.5);">
                                 <td style="color: rgb(107, 107, 109);">
-                                    <span>{% trans "Habitants" %}</span>
+                                    <span>Habitants</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.persons_final }} </span>
@@ -233,7 +233,7 @@
                             {% endif %}
                             <tr>
                                 <td style="color: rgb(107, 107, 109); vertical-align: top;">
-                                    <span>{% if is_connection_request %}{% trans "Adreça escomesa" %}{% else %}{% trans "Adreça submn." %}{% endif %}</span>
+                                    <span>{% if is_connection_request %}Adreça escomesa{% else %}Adreça submn.{% endif %}</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ supply_address.address_complete }} </span>
@@ -242,7 +242,7 @@
                             {% comment %} {% if invoice.real_consumption %}
                             <tr>
                                 <td style="color: {{secondary_color}}; font-weight: bold;">
-                                    <span>{% trans "Consum total" %}</span>
+                                    <span>Consum total</span>
                                 </td>
                                 <td style="text-align: right;">
                                     <span> {{ invoice.real_consumption | format_eu:4 }} m3 </span>
@@ -282,7 +282,7 @@
                             {% if att_to %}
                             <tr>
                                 <td colspan="2">
-                                    <span> {% trans "Att:" %} {{ att_to }} </span>
+                                    <span> Att: {{ att_to }} </span>
                                 </td>
                             </tr>
                             {% endif %}
@@ -300,21 +300,21 @@
                     <table>
                         <tr style="background-color: {{secondary_color}}; color: {{ main_color }};">
                             <td style="text-align: left; width: 40%;padding-left: 2px; ">
-                                <span style="font-weight: bold; font-family: 'OpenSansBold';">{% trans "Resum factura" %}</span>
+                                <span style="font-weight: bold; font-family: 'OpenSansBold';">Resum factura</span>
                                 {% comment %} <span style="font-weight: bold; font-family: 'OpenSansBold';">{{ invoice.title_final }}</span> {% endcomment %}
                             </td>
                             <td style="text-align: right; ">
-                                <span style="font-weight: bold; font-family: 'OpenSansBold';">{% trans "Quantitat" %}</span>
+                                <span style="font-weight: bold; font-family: 'OpenSansBold';">Quantitat</span>
                             </td>
                             <td style="text-align: right; ">
-                                <span style="font-weight: bold; font-family: 'OpenSansBold';">{% trans "Preu" %}</span>
+                                <span style="font-weight: bold; font-family: 'OpenSansBold';">Preu</span>
                             </td>
                             <td style="text-align: right; ">
-                                <span style="font-weight: bold; font-family: 'OpenSansBold';">{% trans "Import" %}</span>
+                                <span style="font-weight: bold; font-family: 'OpenSansBold';">Import</span>
                             </td>
                             <td style="text-align: right; padding-right: 1px; width: 8%;">
                                 <span style="font-weight: bold; font-family: 'OpenSansBold';">
-                                    <strong>{% trans "IVA" %}</strong>
+                                    <strong>IVA</strong>
                                 </span>
                             </td>
                             <td style="text-align: right; ">
@@ -431,7 +431,7 @@
                             <td colspan="5" style="padding-left: 2px;">
                                 <p style="font-weight: bold; color: rgb(80, 80, 80);">
                                     <span style="font-weight: bold;">
-                                    {% trans "IVA. al" %} {{ tax_rate | format_eu:0 }}% {% trans "BASE IMPOSABLE:" %} {{ tax_data.tax_base | format_eu:2 }} 
+                                    IVA. al {{ tax_rate | format_eu:0 }}% BASE IMPOSABLE: {{ tax_data.tax_base | format_eu:2 }} 
                                     </span>
                                 </p>
                             </td>
@@ -465,7 +465,7 @@
                             <td colspan="5" style="padding-left: 2px;">
                                 <p style="font-weight: bold; color: rgb(80, 80, 80);">
                                     <span style="font-weight: bold;">
-                                    {% trans "TOTAL FACTURA" %} 
+                                    TOTAL FACTURA 
                                     </span>
                                 </p>
                             </td>
@@ -489,7 +489,7 @@
             <tr style="">
                 <td style="text-align: right; font-size: 15px; background-color: {{secondary_color}}; color: {{main_color}};">
                     <span style="font-weight: bold; margin-right: 10px; margin-top: 5px; padding:10px">
-                    {% trans "TOTAL A PAGAR" %}
+                    TOTAL A PAGAR
                     </span>
                     <span style="font-weight: bold; margin-top: 5px;">
                     {{ invoice.left_to_pay | format_eu:2 }}€
@@ -501,7 +501,7 @@
                 <td style="text-align: left; font-size: 10px;">
                     <p>
                         <span>
-                        {% trans "Saldo liquidat" %}
+                        Saldo liquidat
                         </span>
                         <span style="font-weight: bold; font-family: 'OpenSansBold';">
                         {{ used_import | format_eu:2 }}€
@@ -516,7 +516,7 @@
             </tr>
             <tr style="background-color: rgb(240, 240, 240); padding-top: 5px; padding-bottom: 5px;">
                 <td style="text-align: justify; font-size:9px; padding:2px">
-                <span style="font-weight: bold; font-size: 10px;">{% trans "Comentaris del pressupost" %}</span>
+                <span style="font-weight: bold; font-size: 10px;">Comentaris del pressupost</span>
                 </br>
                 <span style="color: rgb(80, 80, 80);">{{ invoice.budget_comment }}</span>
                 </td>
@@ -528,9 +528,9 @@
                     <p style="margin: 0;">
                         <span>
                             {% if other_pending_invoices_count == 1 %}
-                            {% trans "Teniu 1 factura pendent per un total de" %} <span style="font-weight: bold; font-family: 'OpenSansBold';">{{ other_pending_invoices_total | format_eu:2 }} €</span>. {% trans "Si us plau, contacti amb nosaltres per pagar-la" %}
+                            Teniu 1 factura pendent per un total de <span style="font-weight: bold; font-family: 'OpenSansBold';">{{ other_pending_invoices_total | format_eu:2 }} €</span>. Si us plau, contacti amb nosaltres per pagar-la
                             {% else %}
-                            {% blocktrans trimmed with n=other_pending_invoices_count %}Teniu {{ n }} factures pendents per un total de{% endblocktrans %} <span style="font-weight: bold; font-family: 'OpenSansBold';">{{ other_pending_invoices_total | format_eu:2 }} €</span>. {% trans "Si us plau, contacti amb nosaltres per pagar-les" %}
+                            Teniu {{ other_pending_invoices_count }} factures pendents per un total de <span style="font-weight: bold; font-family: 'OpenSansBold';">{{ other_pending_invoices_total | format_eu:2 }} €</span>. Si us plau, contacti amb nosaltres per pagar-les
                             {% endif %}
                         </span>
                     </p>
@@ -549,7 +549,7 @@
                 <td colspan="2" style="width: 33%; padding-left: 2px;">
                     <p>
                         <span style="font-weight: bold; font-family: 'OpenSansBold';">
-                        {% trans "DADES DE PAGAMENT" %}
+                        DADES DE PAGAMENT
                         </span>
                     </p>
                 </td>
@@ -565,9 +565,11 @@
                     <p>
                         <span style="font-weight: bold;">
                         {% if barcode %}
-                            {% trans "Data límit pagament" %} {{ invoice.due_date|date:"j F Y" }}
+                            Data límit pagament
+                            {{ invoice.due_date|date:"j F Y" }}
                         {% else %}
-                            {% trans "Data prevista càrrec" %} {% if invoice.send_at %}
+                            Data prevista càrrec 
+                            {% if invoice.send_at %}
                             {{ invoice.send_at|date:"j F Y" }}
                             {% else %}
                             {{ invoice.due_date|date:"j F Y" }}
@@ -580,7 +582,7 @@
             </tr>
             <tr style="">
                 <td colspan="6" style="width: 70%; color: {{secondary_color}}; padding-top: 1px; padding-bottom: 1px;"> <p> <span style="">
-                    {% trans "MOLT IMPORTANT: Si les dades bancàries són incorrectes, truqui al telèfon d'atenció al client." %}
+                    MOLT IMPORTANT: Si les dades bancàries són incorrectes, truqui al telèfon d'atenció al client.
                 </span> </p> </td>
             </tr>
             
@@ -596,7 +598,7 @@
                 </td>
             </tr>
             <tr>
-                <td colspan="6" style="width: 70%;"><p><span style="font-style: italic;">{% trans "Només es mostren els 4 primers i últims dígits per seguretat. El pagament bancàri acredita el pagament de la factura." %}</span></p></td>
+                <td colspan="6" style="width: 70%;"><p><span style="font-style: italic;">Només es mostren els 4 primers i últims dígits per seguretat. El pagament bancàri acredita el pagament de la factura.</span></p></td>
             </tr>
             {% endif %}
             {% if invoice.payment_type_token_final == 'BANK_TRANSFER' %}
@@ -604,11 +606,13 @@
                 <td colspan="6" style="width: 70%;">
                     <table style="">
                         <tr>
-                            <td colspan="2" style="font-weight: bold;"><p><span style="">{% trans "TRANSFERÈNCIA BANCÀRIA" %}</span></p></td>
+                            <td colspan="2" style="font-weight: bold;"><p><span style="">TRANSFERÈNCIA BANCÀRIA</span></p></td>
                         </tr>
                         <tr>
                             <td colspan="2"><p><span style="text-align: justify;">
-                            {% trans "Realitzar transferència bancària al compte bancari que s'indica a continuació. Especificar el número de factura en el concepte. Conservar el comprovant de transferencia." %}
+                            Realitzar transferència bancària al compte bancari que s'indica a continuació. 
+                            Especificar el número de factura en el concepte. 
+                            Conservar el comprovant de transferencia.
                             </span></p></td>
                         </tr>
                         <tr>
@@ -635,17 +639,17 @@
             <tr>
                 <td colspan="3" style="padding: 0; vertical-align: top; margin-left: 2px;">
                     <p style="font-size: 10px; margin-left: 2px;">
-                        <span style="font-weight: bold; color:{{ secondary_color }}; margin-left: 2px;">{% trans "Opcions disponibles per a realitzar el pagament de la seva factura:" %}
+                        <span style="font-weight: bold; color:{{ secondary_color }}; margin-left: 2px;">Opcions disponibles per a realitzar el pagament de la seva factura:
                         </span>
                         <br/>
-                        <span style="margin-left: 2px;">{% trans "Efectiu a la finestreta:" %}</span>
+                        <span style="margin-left: 2px;">Efectiu a la finestreta:</span>
                         &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;
                         <span >CORREOS</span>
                         <br/>
-                        <span style="margin-left: 2px;">{% trans "Targeta als caixers:" %}</span>
+                        <span style="margin-left: 2px;">Targeta als caixers:</span>
                         &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; 
                         <span >CAIXABANK</span><br />
-                        <span style="margin-left: 2px;">{% trans "Oficina Virtual. Targeta o Bizzum" %}</span>
+                        <span style="margin-left: 2px;">Oficina Virtual. Targeta o Bizzum</span>
                         &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; 
                     </span>
                     </p>
@@ -664,13 +668,18 @@
     <div>
         <div id="client_info_block"
             style="font-weight: bold; color:{{ main_color }}; font-family: 'OpenSansBold'; background-color: {{secondary_color}}; padding-left: 2px">
-                <span>{% trans "INFORMACIÓ AL CLIENT" %}</span>
+                <span>INFORMACIÓ AL CLIENT</span>
         </div>
         <div style="text-align: justify; font-size:9px; padding: 2px 0px;">
                 {% if data_protection_law_text %}
                     {{ data_protection_law_text|linebreaksbr }}
                 {% else %}
-                    {% blocktrans trimmed with company_name=company.name %}Llei de Protecció de dades: 1.- Responsable: {{ company_name }} - Finalitat: Gestió comercial i administrativa. 2.- Legitimació: Execució d'un contracte, comanda, o relació comercial. 3.- Destinataris: No es cediran dades a tercers, excepte en els supòsits d'impagament o existència d'obligació legal. 4.- Drets: Accés, rectificació i cancel·lació de les dades, així com els altres drets que consten explicats en la informació addicional. 5.- Informació addicional: Pot consultar la informació addicional i detallada sobre Protecció de Dades a la nostra web:{% endblocktrans %} <a href="{{ company.website|default_if_none:"" }}"
+                    Llei de Protecció de dades: 1.- Responsable: {{ company.name }} - Finalitat: Gestió comercial i administrativa. 2.- Legitimació: Execució d'un contracte,
+                    comanda, o relació comercial. 3.- Destinataris: No es cediran dades a tercers, excepte en
+                    els supòsits d'impagament o existència d'obligació legal. 4.- Drets: Accés, rectificació i
+                    cancel·lació de les dades, així com els altres drets que consten explicats en la informació
+                    addicional. 5.- Informació addicional: Pot consultar la informació addicional i detallada
+                    sobre Protecció de Dades a la nostra web: <a href="{{ company.website|default_if_none:"" }}"
                         target="_blank">{{ company.website|default_if_none:"" }}</a>
                 {% endif %}
                 {%if not invoice.customer_email_final%}
@@ -679,5 +688,5 @@
     </div>
     
     
-    
+    {% endlanguage %}
 </body>

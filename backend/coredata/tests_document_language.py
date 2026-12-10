@@ -1,11 +1,18 @@
+import os
+import tempfile
+from pathlib import Path
+
 from django.conf import settings
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from django.utils import translation
 
+from coredata.tests_support_i18n import chosen_template_origin, render_document, temporary_templates
 from coredata.utils.template_utils import (
+    build_template_candidates,
     document_language,
     pick_translated_text,
     resolve_document_language,
+    resolve_template_path,
 )
 
 
@@ -99,3 +106,97 @@ class RequestedLanguageParamTests(SimpleTestCase):
         self.assertTrue(language_code_differs("gl", "es"))
         self.assertFalse(language_code_differs("es", "es"))
         self.assertFalse(language_code_differs(None, "es"))
+
+
+class DocumentTemplateVariantMechanismTests(SimpleTestCase):
+    """
+    Mecanisme de variants per idioma, amb plantilles de prova temporals. Les
+    plantilles d'estoc no tenen variants: l'idioma es personalitza amb fitxers
+    `<base>_personalized_<idioma>.html` fora del repositori.
+    """
+
+    BASE = "doc_prova.html"
+
+    def test_candidates_order(self):
+        self.assertEqual(
+            build_template_candidates(self.BASE, lang="es"),
+            [
+                "doc_prova_personalized_es.html",
+                "doc_prova_es.html",
+                "doc_prova_personalized.html",
+                "doc_prova.html",
+            ],
+        )
+
+    def test_candidates_without_language(self):
+        self.assertEqual(
+            build_template_candidates(self.BASE),
+            ["doc_prova_personalized.html", "doc_prova.html"],
+        )
+
+    def test_language_variant_is_selected(self):
+        files = {"doc_prova.html": "BASE", "doc_prova_es.html": "ES"}
+        with temporary_templates(files):
+            self.assertEqual(render_document(self.BASE, "es", {}), "ES")
+            self.assertEqual(chosen_template_origin(self.BASE, "es"), "doc_prova_es.html")
+
+    def test_language_without_variant_falls_back_to_base(self):
+        files = {"doc_prova.html": "BASE", "doc_prova_es.html": "ES"}
+        with temporary_templates(files):
+            for language in ("gl", "en", "zz"):
+                with self.subTest(language=language):
+                    self.assertEqual(render_document(self.BASE, language, {}), "BASE")
+                    self.assertEqual(chosen_template_origin(self.BASE, language), self.BASE)
+
+    def test_personalized_language_variant_wins_over_the_rest(self):
+        files = {
+            "doc_prova.html": "BASE",
+            "doc_prova_es.html": "ES",
+            "doc_prova_personalized.html": "PERS",
+            "doc_prova_personalized_es.html": "PERS-ES",
+        }
+        with temporary_templates(files):
+            self.assertEqual(render_document(self.BASE, "es", {}), "PERS-ES")
+            # Altre idioma: la personalitzada sense idioma guanya a la base
+            self.assertEqual(render_document(self.BASE, "gl", {}), "PERS")
+
+    def test_variant_wins_over_personalized_without_language(self):
+        files = {
+            "doc_prova.html": "BASE",
+            "doc_prova_es.html": "ES",
+            "doc_prova_personalized.html": "PERS",
+        }
+        with temporary_templates(files):
+            self.assertEqual(render_document(self.BASE, "es", {}), "ES")
+
+    def test_resolve_template_path_picks_language_variant_on_disk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("doc.html", "doc_gl.html", "doc_personalized_en.html"):
+                (Path(tmp) / name).write_text("x", encoding="utf-8")
+            with override_settings(BASE_DIR=tmp):
+                real = os.path.realpath(tmp)
+                self.assertEqual(resolve_template_path("doc.html", lang="gl"), os.path.join(real, "doc_gl.html"))
+                self.assertEqual(
+                    resolve_template_path("doc.html", lang="en"), os.path.join(real, "doc_personalized_en.html")
+                )
+                # Sense variant per a l'idioma: plantilla base
+                self.assertEqual(resolve_template_path("doc.html", lang="es"), os.path.join(real, "doc.html"))
+                self.assertEqual(resolve_template_path("doc.html"), os.path.join(real, "doc.html"))
+
+    def test_resolve_template_path_ignores_language_variants_outside_the_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "doc.html").write_text("x", encoding="utf-8")
+            with override_settings(BASE_DIR=tmp):
+                self.assertEqual(
+                    resolve_template_path("doc.html", lang="../../etc/x"),
+                    os.path.join(tmp, "doc.html"),
+                )
+
+    def test_stock_templates_have_no_language_variants(self):
+        # L'idioma per client va a fitxers `_personalized_<idioma>` fora del repositori
+        codes = {code for code, _ in settings.LANGUAGES}
+        for app in ("billing", "contract", "coredata"):
+            for path in (Path(settings.BASE_DIR) / app / "templates").glob("*.html"):
+                stem, _, code = path.name[: -len(".html")].rpartition("_")
+                with self.subTest(file=f"{app}/{path.name}"):
+                    self.assertFalse(code in codes and stem and not stem.endswith("_personalized"))

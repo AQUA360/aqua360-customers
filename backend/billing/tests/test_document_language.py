@@ -1,97 +1,12 @@
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from django.conf import settings
-from django.template.loader import get_template, render_to_string
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from django.utils import translation
 
 from billing.views import contract_sepa_pdf_view, invoice_pdf_view, sepa_pdf_view
-from coredata.tests_support_i18n import (
-    compile_locale_catalogs,
-    minimal_document_context,
-)
-
-EXPECTED = {
-    "invoice_template.html": {
-        "ca": "Resum factura",
-        "es": "Resumen factura",
-        "gl": "Resumo factura",
-        "en": "Invoice summary",
-    },
-    "invoice_request_template.html": {
-        "ca": "Quantitat",
-        "es": "Cantidad",
-        "gl": "Cantidade",
-        "en": "Quantity",
-    },
-    "simplified_invoice_template.html": {
-        "ca": "<title>Factura d'aigua</title>",
-        "es": "<title>Factura de agua</title>",
-        "gl": "<title>Factura de auga</title>",
-        "en": "<title>Water invoice</title>",
-    },
-    "sepa_template.html": {
-        "ca": "Ordre de domiciliació SEPA",
-        "es": "Orden de domiciliación SEPA",
-        "gl": "Orde de domiciliación SEPA",
-        "en": "SEPA Direct Debit Mandate",
-    },
-}
-
-
-class BillingDocumentTemplatesLanguageTests(SimpleTestCase):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        compile_locale_catalogs()
-
-    def _render(self, template, language):
-        with translation.override(language):
-            return render_to_string(template, minimal_document_context())
-
-    def test_each_template_renders_in_the_document_language(self):
-        for template, texts in EXPECTED.items():
-            for language, text in texts.items():
-                with self.subTest(template=template, language=language):
-                    self.assertIn(text, self._render(template, language))
-
-    def test_catalan_is_not_translated_into_other_languages(self):
-        for template, texts in EXPECTED.items():
-            with self.subTest(template=template):
-                catalan = self._render(template, "ca")
-                for language in ("es", "gl"):
-                    self.assertNotIn(texts[language], catalan)
-
-    def test_invoice_footer_labels_are_translated(self):
-        spanish = self._render("invoice_template.html", "es")
-        self.assertIn("DATOS DE PAGO", spanish)
-        self.assertIn("INFORMACIÓN AL CLIENTE", spanish)
-        galician = self._render("invoice_template.html", "gl")
-        self.assertIn("DATOS DE PAGAMENTO", galician)
-        catalan = self._render("invoice_template.html", "ca")
-        self.assertIn("DADES DE PAGAMENT", catalan)
-        self.assertIn("INFORMACIÓ AL CLIENT", catalan)
-
-    def test_sepa_template_in_use_is_the_translated_one(self):
-        # `sepa_template.html` existeix a coredata/templates i a billing/templates;
-        # guanya la de coredata (ordre d'INSTALLED_APPS). Les dues estan traduïdes.
-        origin = Path(get_template("sepa_template.html").origin.name)
-        self.assertEqual(origin.parts[-3:], ("coredata", "templates", "sepa_template.html"))
-        for app in ("coredata", "billing"):
-            content = (Path(settings.BASE_DIR) / app / "templates" / "sepa_template.html").read_text(
-                encoding="utf-8"
-            )
-            self.assertIn('{% trans "Ordre de domiciliació SEPA" %}', content)
-            self.assertNotIn("{% language 'ca' %}", content)
-
-    def test_sepa_english_part_is_kept_in_every_language(self):
-        for language in ("ca", "es", "gl", "en"):
-            with self.subTest(language=language):
-                rendered = self._render("sepa_template.html", language)
-                self.assertIn("Creditor identifier", rendered)
-                self.assertIn("Debtor signature", rendered)
 
 
 class BillingDocumentLanguageActivationTests(SimpleTestCase):
@@ -165,3 +80,38 @@ class BillingDocumentLanguageActivationTests(SimpleTestCase):
                 with mock.patch.object(sepa_pdf_view.SepaPDFDownloadViewSet, "_post", fake_post):
                     sepa_pdf_view.SepaPDFDownloadViewSet().post(request, 1)
         self.assertEqual(seen["language"], "gl")
+
+
+class InvoiceTemplateNameResolutionTests(SimpleTestCase):
+    """`resolve_invoice_template_name` tria la variant per idioma i cau al base si no n'hi ha."""
+
+    def _project(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        templates = Path(tmp.name) / "billing" / "templates"
+        templates.mkdir(parents=True)
+        for name in files:
+            (templates / name).write_text("x", encoding="utf-8")
+        return override_settings(BASE_DIR=tmp.name)
+
+    def test_language_variant_is_chosen_with_temporary_templates(self):
+        base = "invoice_template.html"
+        with self._project([base, "invoice_template_es.html", "invoice_template_personalized_gl.html"]):
+            self.assertEqual(invoice_pdf_view.resolve_invoice_template_name(base, "es"), "invoice_template_es.html")
+            self.assertEqual(
+                invoice_pdf_view.resolve_invoice_template_name(base, "gl"), "invoice_template_personalized_gl.html"
+            )
+
+    def test_language_without_variant_falls_back_to_the_base(self):
+        base = "simplified_invoice_template.html"
+        with self._project([base, "simplified_invoice_template_es.html"]):
+            for language in ("ca", "en", "zz"):
+                with self.subTest(language=language):
+                    self.assertEqual(invoice_pdf_view.resolve_invoice_template_name(base, language), base)
+
+    def test_stock_templates_resolve_to_the_base_in_every_language(self):
+        # Les plantilles d'estoc no tenen variants per idioma
+        for base in ("invoice_template.html", "invoice_request_template.html", "simplified_invoice_template.html"):
+            for language in ("ca", "es", "gl", "en"):
+                with self.subTest(base=base, language=language):
+                    self.assertEqual(invoice_pdf_view.resolve_invoice_template_name(base, language), base)

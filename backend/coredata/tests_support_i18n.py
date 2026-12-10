@@ -1,27 +1,69 @@
 """Suport per als tests de documents traduïts (sense base de dades)."""
+import copy
 import datetime
-import subprocess
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from django.conf import settings
-from django.utils.translation import trans_real
+from django.utils import translation
 
 
-def compile_locale_catalogs():
+@contextmanager
+def temporary_templates(files):
     """
-    Compila els .po de backend/locale a .mo (que no són al repositori), perquè
-    els tests no depenguin d'haver executat `compilemessages` abans, i buida la
-    memòria cau de catàlegs de Django per recollir-los.
+    Plantilles de prova temporals ({nom: contingut}) en un directori temporal que
+    passa al davant de TEMPLATES["DIRS"]. No depèn de cap plantilla ni dada real.
     """
-    for lang, _ in settings.LANGUAGES:
-        po_file = Path(settings.BASE_DIR) / "locale" / lang / "LC_MESSAGES" / "django.po"
-        subprocess.run(
-            ["msgfmt", "-o", str(po_file.with_suffix(".mo")), str(po_file)],
-            check=True,
-            capture_output=True,
+    from django.test import override_settings
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, content in files.items():
+            (Path(tmp) / name).write_text(content, encoding="utf-8")
+        templates = copy.deepcopy(settings.TEMPLATES)
+        templates[0]["DIRS"] = [tmp] + list(templates[0].get("DIRS", []))
+        with override_settings(TEMPLATES=templates):
+            yield tmp
+
+
+def render_document(template, language, context=None):
+    """
+    Renderitza una plantilla com ho fan les vistes i els serveis: amb la llista de
+    candidates per idioma (build_template_candidates) i amb l'idioma del document
+    activat. Si falta la variant, cau a la plantilla base.
+    """
+    from django.template.loader import render_to_string
+
+    from coredata.utils.template_utils import build_template_candidates
+
+    with translation.override(language):
+        return render_to_string(
+            build_template_candidates(template, lang=language),
+            minimal_document_context() if context is None else context,
         )
-    trans_real._translations = {}
-    trans_real._default = None
+
+
+def chosen_template_origin(template, language):
+    """Nom del fitxer de plantilla que se seleccionaria per a `template` en `language`."""
+    from django.template.loader import select_template
+
+    from coredata.utils.template_utils import build_template_candidates
+
+    return Path(select_template(build_template_candidates(template, lang=language)).origin.name).name
+
+
+def language_marker_templates(*bases):
+    """Variants de prova `<base>_<idioma>.html` amb una marca per idioma (sense plantilles d'estoc)."""
+    files = {}
+    for base in bases:
+        stem = base[: -len(".html")]
+        for code in ("es", "gl"):
+            files[f"{stem}_{code}.html"] = f"<html><body>MARCA-{code.upper()}-{stem}</body></html>"
+    return files
+
+
+def marker(base, code):
+    return f"MARCA-{code.upper()}-{base[: -len('.html')]}"
 
 
 class LenientDict(dict):

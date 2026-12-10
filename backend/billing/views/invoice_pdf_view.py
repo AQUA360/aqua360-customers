@@ -435,7 +435,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
             other_template = True
         
         if invoice.serie and invoice.serie.token == simplified_invoice_token or invoice.simplified:
-            file_template = 'simplified_invoice_template.html'
+            file_template = resolve_invoice_template_name('simplified_invoice_template.html', invoice_lang)
             other_template = True
 
         total_final = invoice.total_final or 0
