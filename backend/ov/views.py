@@ -3387,6 +3387,31 @@ def _create_procedure_holder(dni, data):
     return holder
 
 
+def _link_procedure_holder_contacts(contract_request, holder):
+    """Lliga a la sol·licitud d'alta el contacte del titular, perquè el
+    contracte que se'n crea (que només copia els contactes de la sol·licitud)
+    mostri telèfon i correu a l'OV.
+
+    Usa el contacte per defecte actiu del titular (el que `_create_procedure_holder`
+    acaba de crear, o l'existent) sense crear-ne ni modificar-ne cap. El correu
+    és el d'aquest contacte si en té; si no, el d'un altre contacte actiu amb
+    correu. S'ha de cridar dins la transacció del tràmit.
+    """
+    active = holder.contacts.filter(is_active=True).order_by("-is_default", "id")
+    contact = active.first()
+    if contact is None:
+        return
+    contract_request.contacts.set([contact])
+    email_contact = (
+        contact
+        if (contact.email or "").strip()
+        else active.exclude(email__isnull=True).exclude(email__exact="").first()
+    )
+    if email_contact is not None:
+        contract_request.person_contact_email = email_contact
+        contract_request.save(update_fields=["person_contact_email"])
+
+
 def _create_procedure_payment(holder, payment_type, bank_fields):
     """Crea la forma de pagament d'un tràmit d'alta: `PersonBank` (només si
     s'han informat dades bancàries) i `GeneralPayment`. S'ha de cridar dins la
@@ -3711,6 +3736,7 @@ class ContractProcedureOVView(APIView):
                 is_active=True,
             )
             contract_request.supply_points.set([supply_point])
+            _link_procedure_holder_contacts(contract_request, holder)
 
             contract_price_rates = []
             for tariff in tariffs:
@@ -4378,6 +4404,7 @@ class ContractChangeProcedureOVView(APIView):
             contract_request.supply_points.set(
                 list(contract.supply_points.all()) or [supply_point]
             )
+            _link_procedure_holder_contacts(contract_request, incoming_holder)
             # Tarifes periòdiques actives heretades del contracte actual; les
             # d'alta i els tipus d'ordre, els de canvi de nom del tipus de tràmit.
             # Còpies pròpies (no les mateixes files) de les tarifes actives del
