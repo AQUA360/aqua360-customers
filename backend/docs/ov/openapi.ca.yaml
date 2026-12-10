@@ -2182,8 +2182,10 @@ paths:
         **Tarifes i paquets del punt.** Cada punt porta `current_tariffs`
         (les tarifes periòdiques actives del seu contracte de referència, amb el
         format de les `water_tariffs` de
-        `/ov/dictionary/contract-request-types/`; són les que el nou contracte
-        hereta automàticament), `change_of_name_procedure_types` (paquets de
+        `/ov/dictionary/contract-request-types/`; són les que hereta el nou
+        contracte en un canvi de titular; l'alta
+        (`POST /ov/procedures/contract/`) fa servir les tarifes periòdiques del
+        paquet, no aquestes), `change_of_name_procedure_types` (paquets de
         canvi de titular), `reconnection_procedure_type` i
         `registration_procedure_type`, perquè el client no
         n'hagi de triar un del diccionari. Els paquets tenen el format de
@@ -6764,7 +6766,8 @@ components:
                   Tarifes periòdiques actives del contracte de referència del punt
                   (l'actiu més recent o, si és de baixa, el darrer), amb el format de les `water_tariffs` del
                   diccionari de tipus de sol·licitud (`token` i `name`). Són
-                  les que el nou contracte hereta automàticament. `[]` sense
+                  les que hereta el nou contracte en un canvi de titular; l'alta
+                  fa servir les tarifes periòdiques del paquet. `[]` sense
                   contracte o sense tarifes actives. Es retornen encara que
                   els paquets surtin buits.
                 items:
@@ -6807,6 +6810,7 @@ components:
 
     ProcedurePackageItem:
       type: object
+      nullable: true
       description: |
         Paquet de reenganxament d'un punt a `/ov/addresses/`: només `token`, `name`,
         `has_persons`, `registration_tariffs` i `registration_price`; sense

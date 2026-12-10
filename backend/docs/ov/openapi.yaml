@@ -2181,7 +2181,9 @@ paths:
         **Tarifas y paquetes del punto.** Cada punto lleva `current_tariffs`
         (las tarifas periódicas activas de su contrato de referencia, con el formato
         de las `water_tariffs` de `/ov/dictionary/contract-request-types/`; son
-        las que el nuevo contrato hereda automáticamente),
+        las que hereda el nuevo contrato en un cambio de titular; el alta
+        (`POST /ov/procedures/contract/`) usa las tarifas periódicas del paquete,
+        no estas),
         `change_of_name_procedure_types` (paquetes de cambio de titular),
         `reconnection_procedure_type` y `registration_procedure_type`, para que el cliente no tenga que
         elegir uno del diccionario. Los paquetes tienen el formato de
@@ -6762,7 +6764,8 @@ components:
                   Tarifas periódicas activas del contrato de referencia del punto
                   (activo más reciente o, si es de baja, el último), con el formato de las `water_tariffs`
                   del diccionario de tipos de solicitud (`token` y `name`).
-                  Son las que el nuevo contrato hereda automáticamente. `[]`
+                  Son las que hereda el nuevo contrato en un cambio de titular;
+                  el alta usa las tarifas periódicas del paquete. `[]`
                   sin contrato o sin tarifas activas. Se devuelven aunque
                   los paquetes salgan vacíos.
                 items:
@@ -6806,6 +6809,7 @@ components:
 
     ProcedurePackageItem:
       type: object
+      nullable: true
       description: |
         Paquete de reenganche de un punto en `/ov/addresses/`: solo `token`, `name`,
         `has_persons`, `registration_tariffs` y `registration_price`; sin

@@ -29,6 +29,18 @@ class ContractRequestTypeSupplyPointTypesTest(TestCase):
         data = ContractRequestTypeSerializer(request_type).data
         self.assertEqual({item["id"] for item in data["supply_point_types"]}, {self.type_a.id, self.type_b.id})
 
+    def test_unknown_relation_ids_are_a_validation_error(self):
+        serializer = ContractRequestTypeSerializer(data={
+            "token": "nou",
+            "name": "Nou",
+            "supply_point_types_ids": [self.type_a.id, 999999],
+            "meter_calibers_ids": [999998],
+        })
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("supply_point_types_ids", serializer.errors)
+        self.assertIn("meter_calibers_ids", serializer.errors)
+
     def test_update_replaces_and_clears_the_types(self):
         request_type = ContractRequestType.objects.create(token="paquet", name="Paquet")
         request_type.supply_point_types.set([self.type_a])

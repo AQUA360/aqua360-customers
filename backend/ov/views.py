@@ -2379,6 +2379,10 @@ def _reference_contract_by_supply_point(supply_point_ids):
 
     result = {}
     for supply_point_id, contract_ids in candidates.items():
+        # Un contracte esborrat entre les dues consultes no compta
+        contract_ids = {cid for cid in contract_ids if cid in contracts}
+        if not contract_ids:
+            continue
         active_ids = [
             cid
             for cid in contract_ids
@@ -2542,6 +2546,9 @@ def _procedure_types_by_supply_point(supply_points):
         calibers_by_request_type[request_type_id].add(caliber_id)
     packages = []
     for request_type in request_types:
+        # Sense token utilitzable el client no el pot enviar com a `procedure_type_token`
+        if not (request_type.token or "").strip():
+            continue
         is_change_of_name = request_type.id in change_of_name_type_ids
         serializer_class = (
             ProcedureChangeOfNamePackageSerializer
@@ -2612,7 +2619,11 @@ def _procedure_types_by_supply_point(supply_points):
                     item["reconnection_procedure_type"] = reconnection[0]["data"]
             continue
 
-        # Punt de baixa: alta segons l'edat i el calibre del comptador
+        # Punt de baixa: alta segons l'edat i el calibre del comptador. Un punt
+        # inactiu es manté a la cerca però no s'hi ofereix l'alta (el POST el
+        # rebutjaria amb un 404)
+        if not supply_point.is_active:
+            continue
         meter = supply_point.meter
         is_recent = _meter_is_recent(meter, today)
         if is_recent is None:

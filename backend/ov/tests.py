@@ -4016,6 +4016,8 @@ class AddressesOVTests(TestCase):
     def test_contract_without_active_periodic_rates_has_nothing(self):
         self._setup_packages()
         self._contract("CT-PT-13", self._point(), [self.rate_off])
+        # Amb un tipus elegible, l'absència de tarifes actives és l'únic motiu
+        self._set_type(self.type_1)
 
         info = self._info()
         self.assertEqual(
@@ -4306,6 +4308,22 @@ class AddressesOVTests(TestCase):
             caliber=self.caliber_big,
             installation_at=date.today() - timedelta(days=365 * 13),
         )
+        self.assertIsNone(self._registration())
+
+    def test_package_without_usable_token_is_not_offered(self):
+        self._registration_setup()
+        self.reg_new.token = ""
+        self.reg_new.save()
+        self._meter(installation_at=date.today())
+
+        self.assertIsNone(self._registration())
+
+    def test_inactive_supply_point_gets_no_registration_package(self):
+        self._registration_setup()
+        self._meter(installation_at=date.today())
+        self.assertEqual(self._registration(), "PK-REG-NEW")
+        SupplyPoint.objects.filter(token="SP-ADDR-1").update(is_active=False)
+
         self.assertIsNone(self._registration())
 
     def test_no_candidate_gives_nothing(self):

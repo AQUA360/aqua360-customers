@@ -66,6 +66,22 @@ class ContractRequestTypeSerializer(serializers.ModelSerializer):
         'change_of_name_registration_price_rates_ids': 'change_of_name_registration_price_rates',
     }
 
+    def validate(self, attrs):
+        # Un id que no existeix a la relació ha de ser un 400, no un IntegrityError (500) en desar
+        errors = {}
+        for field, relation in self.RELATION_IDS_FIELDS.items():
+            ids = attrs.get(field)
+            if not ids:
+                continue
+            related_model = ContractRequestType._meta.get_field(relation).related_model
+            existing = set(related_model.objects.filter(pk__in=ids).values_list('pk', flat=True))
+            missing = sorted(set(ids) - existing)
+            if missing:
+                errors[field] = [f"Els ids {missing} no existeixen."]
+        if errors:
+            raise serializers.ValidationError(errors)
+        return super().validate(attrs)
+
     def _pop_relation_ids(self, validated_data):
         return {relation: validated_data.pop(field, None) for field, relation in self.RELATION_IDS_FIELDS.items()}
 
