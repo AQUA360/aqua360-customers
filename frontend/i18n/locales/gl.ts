@@ -2310,6 +2310,8 @@ export default {
     person_no_contract: 'A persoa non está relacionada con ningún contrato',
     total_persons: 'Persoas na vivenda',
     total_persons_min: 'O número de persoas na vivenda debe ser como mínimo 1. Se cómpre reflectir un caso especial, engádeo como variable do contrato.',
+    supply_point_types: 'Tipos de punto de subministración',
+    supply_point_types_help: 'Os paquetes só se ofrecen na Oficina Virtual aos puntos dos tipos marcados aquí. Un paquete sen ningún tipo marcado non se ofrece nunca, e un punto sen tipo non recibe ningún paquete.',
     aca_tram_deactivation_warning: 'Con este número de persoas na vivenda desactivaranse a bonificación de ampliación de tramos da ACA e as súas variables (mínimo: {min} persoas).',
     no_tlf: 'Contrato sen teléfono',
     no_comms: 'Contrato sen comunicación definida',

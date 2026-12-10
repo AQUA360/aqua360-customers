@@ -2177,6 +2177,71 @@ paths:
         y `S` son equivalentes); sus tokens (y el de la
         finca de cada uno) se devuelven en `supply_points`. Orden: calle,
         número, sufijo, escalera, piso y puerta.
+
+        **Tarifas y paquetes del punto.** Cada punto lleva `current_tariffs`
+        (las tarifas periódicas activas de su contrato de referencia, con el formato
+        de las `water_tariffs` de `/ov/dictionary/contract-request-types/`; son
+        las que hereda el nuevo contrato en un cambio de titular; el alta
+        (`POST /ov/procedures/contract/`) usa las tarifas periódicas del paquete,
+        no estas),
+        `change_of_name_procedure_types` (paquetes de cambio de titular),
+        `reconnection_procedure_type` y `registration_procedure_type`, para que el cliente no tenga que
+        elegir uno del diccionario. Los paquetes tienen el formato de
+        `/ov/dictionary/contract-request-types/` (solo los activos, mismo
+        orden por `name`) pero sin `water_tariffs`: el agua se hereda del
+        contrato anterior y se consulta en `current_tariffs`. En los paquetes de
+        este endpoint, el `name` de cada tarifa de cambio de titular es el
+        nombre completo que muestra la pantalla de paquetes: producto,
+        " - " y nombre de la tarifa (p. ej. `CONTADOR - ALTA PUNTO SUMINISTRO - 30 mm`).
+
+        Se tienen en cuenta los contratos del punto. Si tiene alguno activo, es
+        el activo más reciente; si no (punto de baja), el más reciente
+        (`registration_date` más reciente, los que no tienen fecha al final, y
+        a igualdad el `id` más alto). `current_tariffs` son sus tarifas
+        periódicas activas para ese punto (las de otros puntos del mismo
+        contrato y las inactivas no cuentan). Un punto que nunca ha tenido
+        contrato no recibe ningún paquete (el alta y la primera contratación se
+        tramitan en la oficina), igual que uno con alguna solicitud de contrato
+        abierta (activa y ni finalizada ni cancelada):
+        `change_of_name_procedure_types: []`, `reconnection_procedure_type: null`
+        y `registration_procedure_type: null` (trámite manual).
+        `current_tariffs` se devuelve igualmente. Un punto activo sin tarifas
+        activas tampoco recibe paquetes.
+
+        _Tipo de punto de suministro:_ un paquete solo se ofrece a los puntos
+        de los tipos que tiene marcados (`SupplyPoint.type`). Un paquete sin
+        ningún tipo no se ofrece nunca, y un punto sin tipo no recibe ningún
+        paquete. Así se dejan fuera, por configuración, los paquetes que la
+        Oficina Virtual no debe ofrecer (herencias...); los tipos distinguen
+        también el paquete doméstico del no doméstico.
+
+        _Punto de baja_ (tiene contratos pero ninguno activo): no recibe cambio
+        de titular ni reenganche. `registration_procedure_type` es el paquete
+        de alta, según la edad del contador actual del punto (12 años; manda
+        la fecha de instalación y, si no hay, el año de fabricación): con un
+        contador de menos de 12 años, el paquete marcado con el tipo del
+        punto que no es de cambio de titular ni de reenganche y no tiene ningún
+        calibre marcado (alta sin contador); con 12 años o más, el que tiene
+        marcado el calibre del contador. Solo se devuelve si el candidato es
+        exactamente uno; con ninguno o varios, sin contador o sin ninguna fecha,
+        `null` (lo resuelve la oficina). En los puntos activos es siempre
+        `null`.
+
+        _Cambio de titular:_ todos los paquetes activos de cambio de nombre
+        que pasan la restricción de tipo. Cada elemento solo lleva `token`,
+        `name`, `has_persons`, `change_of_name_tariffs` y
+        `change_of_name_price`.
+
+        _Reenganche:_ un paquete es «de reenganche» si alguna de sus tarifas
+        de alta es `is_supply_reopen_fee`. Estos paquetes nunca son candidatos
+        de cuota ni de cambio de titular. `reconnection_procedure_type` (con
+        la forma del paquete de alta) se devuelve cuando el punto tiene un
+        corte abierto (corte activo, indefinido —motivo no temporal— y no en
+        revisión) y hay exactamente un paquete de reenganche activo que pasa
+        la restricción de tipo; si no, `null`. Es solo informativo: el alta
+        (`POST /ov/procedures/contract/`) rechaza con 400 los paquetes de
+        reenganche, porque no cierra el corte ni genera la orden de
+        restablecimiento; el reenganche se tramita en la oficina.
       operationId: listSupplyPointAddresses
       security:
         - tokenAuth: []
@@ -2219,6 +2284,44 @@ paths:
                     supply_points:
                       - token: SP-001
                         property_token: PR-001
+                        current_tariffs:
+                          - token: water-domestic
+                            name: Agua doméstica
+                        change_of_name_procedure_types:
+                          - token: change-of-name-domestic
+                            name: Cambio de titularidad - Compraventa
+                            has_persons: true
+                            change_of_name_tariffs:
+                              - token: change-of-name-fee
+                                name: CONTADOR - PRECINTADO
+                                type_price: fixed
+                                price: 4.77
+                            change_of_name_price: 4.77
+                        reconnection_procedure_type: null
+                        registration_procedure_type: null
+                      - token: SP-002
+                        property_token: PR-002
+                        current_tariffs: []
+                        change_of_name_procedure_types: []
+                        reconnection_procedure_type: null
+                        registration_procedure_type: null
+                      - token: SP-003
+                        property_token: PR-003
+                        current_tariffs:
+                          - token: water-domestic
+                            name: Agua doméstica
+                        change_of_name_procedure_types: []
+                        reconnection_procedure_type:
+                          token: reconnection
+                          name: Reenganche
+                          has_persons: false
+                          registration_tariffs:
+                            - token: reopen-fee
+                              name: SERVICIOS - REENGANCHE
+                              type_price: fixed
+                              price: 30
+                          registration_price: 30
+                        registration_procedure_type: null
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6635,6 +6738,10 @@ components:
             type: object
             required:
               - token
+              - current_tariffs
+              - change_of_name_procedure_types
+              - reconnection_procedure_type
+              - registration_procedure_type
             properties:
               token:
                 type: string
@@ -6651,6 +6758,112 @@ components:
                   - $ref: "#/components/schemas/SupplyPointType"
                 nullable: true
                 description: Tipo del punto `{token, name}`; `null` si no tiene
+              current_tariffs:
+                type: array
+                description: |
+                  Tarifas periódicas activas del contrato de referencia del punto
+                  (activo más reciente o, si es de baja, el último), con el formato de las `water_tariffs`
+                  del diccionario de tipos de solicitud (`token` y `name`).
+                  Son las que hereda el nuevo contrato en un cambio de titular;
+                  el alta usa las tarifas periódicas del paquete. `[]`
+                  sin contrato o sin tarifas activas. Se devuelven aunque
+                  los paquetes salgan vacíos.
+                items:
+                  $ref: "#/components/schemas/DictionaryItem"
+              change_of_name_procedure_types:
+                type: array
+                description: |
+                  Paquetes de cambio de titular que tienen marcado el tipo
+                  del punto de suministro, solo con tarifas e importe de
+                  cambio de nombre. `[]` si no hay, si el punto no ha tenido
+                  nunca contrato o si no tiene tipo.
+                items:
+                  $ref: "#/components/schemas/ProcedureChangeOfNamePackageItem"
+              reconnection_procedure_type:
+                type: object
+                nullable: true
+                description: |
+                  Paquete de reenganche del punto, con `token`, `name`,
+                  `has_persons`, `registration_tariffs` y `registration_price`.
+                  Solo con un corte abierto (activo, indefinido y no en
+                  revisión) y exactamente un paquete de reenganche activo
+                  (alguna tarifa de alta `is_supply_reopen_fee`) que tenga
+                  marcado el tipo del punto; si no, `null`.
+                allOf:
+                  - $ref: "#/components/schemas/ProcedurePackageItem"
+              registration_procedure_type:
+                type: object
+                nullable: true
+                description: |
+                  Paquete de alta de un punto de baja, con `token`, `name`,
+                  `has_persons`, `registration_tariffs` y `registration_price`.
+                  Según la edad y el calibre del contador actual del punto
+                  (menos de 12 años: paquete sin calibre marcado; 12 años o
+                  más: paquete que tiene marcado el calibre del contador), con
+                  el tipo del punto marcado y sin ser de cambio de titular ni
+                  de reenganche. `null` si los candidatos no son exactamente
+                  uno, si no hay contador o fecha, y siempre en los puntos
+                  activos.
+                allOf:
+                  - $ref: "#/components/schemas/ProcedurePackageItem"
+
+    ProcedurePackageItem:
+      type: object
+      nullable: true
+      description: |
+        Paquete de reenganche de un punto en `/ov/addresses/`: solo `token`, `name`,
+        `has_persons`, `registration_tariffs` y `registration_price`; sin
+        `change_of_name_*` ni `water_tariffs`.
+      required:
+        - token
+        - name
+        - has_persons
+        - registration_tariffs
+        - registration_price
+      properties:
+        token:
+          type: string
+          example: domestic
+        name:
+          type: string
+          example: Doméstico
+        has_persons:
+          type: boolean
+        registration_tariffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContractRequestTypeTariff"
+        registration_price:
+          type: number
+          format: float
+          nullable: true
+
+    ProcedureChangeOfNamePackageItem:
+      type: object
+      description: |
+        Paquete de cambio de titular de un punto en `/ov/addresses/`: sin
+        `registration_tariffs`, `registration_price` ni `water_tariffs`.
+      required:
+        - token
+        - name
+        - has_persons
+        - change_of_name_tariffs
+        - change_of_name_price
+      properties:
+        token:
+          type: string
+        name:
+          type: string
+        has_persons:
+          type: boolean
+        change_of_name_tariffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContractRequestTypeTariff"
+        change_of_name_price:
+          type: number
+          format: float
+          nullable: true
 
     SupplyPointAddressListResponse:
       type: object
