@@ -14,6 +14,8 @@ const props = defineProps({
   heightClass: { type: String, default: 'h-96' },
   // Lot de lectura: rutes i estat de cada posició (substitueix `routes`)
   batchId: { type: Number, default: null },
+  // Diversos lots alhora ([{ id, name }]): el mateix mapa de progrés amb les rutes de tots
+  batches: { type: Array, default: null },
   // Canvia-ho per tornar a carregar (p. ex. quan entren lectures noves)
   refreshKey: { type: Number, default: 0 },
   // Text que acompanya el títol del mapa ampliat (p. ex. el nom del lot)
@@ -31,7 +33,8 @@ const { $RouteApiService, $ReadingBatchApiService } = useNuxtApp();
 // Estat de lectura de la posició (mode lot): verd, groc, gris
 const STATUS_COLORS = { done: '#15803d', partial: '#f59e0b', pending: '#9ca3af' };
 const STATUS_KEYS = { done: 'routes_map_status_done', partial: 'routes_map_status_partial', pending: 'routes_map_status_pending' };
-const progressMode = computed(() => props.batchId != null);
+const batchList = computed(() => props.batches ?? (props.batchId != null ? [{ id: props.batchId }] : null));
+const progressMode = computed(() => batchList.value !== null);
 
 // Sense verds, grocs/ambres ni grisos: són els colors d'estat del mapa del lot
 const PALETTE = ['#2563eb', '#dc2626', '#9333ea', '#0891b2', '#db2777', '#7c2d12', '#4f46e5', '#be123c', '#0e7490', '#a21caf'];
@@ -77,7 +80,7 @@ const rebuildMap = async () => {
 const { expanded, toggle: toggleExpanded } = useMapExpand(rebuildMap);
 const mapTitle = computed(() => t(progressMode.value ? 'service_block.batch_progress_map' : 'service_block.routes_map'));
 
-const routeIds = computed(() => (progressMode.value ? `batch:${props.batchId}` : props.routes.map(r => r.id).join(',')));
+const routeIds = computed(() => (progressMode.value ? `batch:${batchList.value.map(b => b.id).join(',')}` : props.routes.map(r => r.id).join(',')));
 const drawnLayers = computed(() => layers.value.filter(l => l.positions.length));
 
 // Filtres de la llegenda: rutes i estats amagats (clicar-los els amaga o els torna a mostrar)
@@ -227,7 +230,7 @@ watch([hiddenRoutes, hiddenStatuses], () => draw());
 let loadToken = 0;
 const load = async () => {
   const requestId = ++loadToken;
-  if (!progressMode.value && !props.routes.length) {
+  if (progressMode.value ? !batchList.value.length : !props.routes.length) {
     layers.value = [];
     return;
   }
@@ -236,8 +239,14 @@ const load = async () => {
   try {
     let routes, results;
     if (progressMode.value) {
-      const data = await $ReadingBatchApiService.getPositionsProgress(props.batchId);
-      routes = data?.routes || [];
+      const batches = batchList.value;
+      const all = await Promise.all(batches.map(b => $ReadingBatchApiService.getPositionsProgress(b.id)));
+      // Una ruta pot ser a diversos lots: l'id inclou el lot; amb diversos lots, el nom també
+      routes = all.flatMap((data, i) => (data?.routes || []).map(r => ({
+        ...r,
+        id: batches.length > 1 ? `${batches[i].id}-${r.id}` : r.id,
+        name: batches.length > 1 ? `${batches[i].name} · ${r.name || r.token}` : r.name,
+      })));
       results = routes;
     } else {
       routes = props.routes;

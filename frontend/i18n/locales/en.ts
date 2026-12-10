@@ -5199,6 +5199,17 @@ export default {
     orders: 'orders',
     vs_previous: 'vs previous period',
     previous_period: 'Previous period: {count}',
+    reading_view: {
+      view: 'View',
+      layout: 'Layout',
+      map: 'Map',
+      list: 'List',
+      both: 'Both',
+      side: 'Side by side',
+      stacked: "Stacked",
+      swap: "Swap map and list",
+      map_empty: 'No pending batches from the last 3 months to show on the map.'
+    },
     see_all: 'See all ({count})',
     readings_read: '{read} of {total} readings',
     readings_alerts: '{count} alerts',

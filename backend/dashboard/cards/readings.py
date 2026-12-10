@@ -1,4 +1,7 @@
+import datetime
+
 from django.db.models import Count, Q
+from django.utils import timezone
 
 from billing.models import Reading, ReadingBatch
 from billing.utils.reading_batch_progress_service import reading_batch_meter_counts
@@ -6,11 +9,13 @@ from billing.utils.reading_batch_progress_service import reading_batch_meter_cou
 from .base import DashboardCard, config_value, register
 
 ITEMS_LIMIT = 5
+# El mapa mostra els lots pendents o pendents de processar dels últims 3 mesos
+MAP_BATCHES_MAX_AGE_DAYS = 90
 
 
 @register
 class ReadingBatchesInProgressCard(DashboardCard):
-    """Lots de lectures no facturats ni cancel·lats, amb l'estat de les seves lectures."""
+    """Lots de lectures no facturats ni cancel·lats, amb l'estat de les seves lectures i el mapa dels pendents."""
     key = 'reading_batches_in_progress'
     permission = 'view_reading'
     default_size = 'lg'
@@ -59,4 +64,17 @@ class ReadingBatchesInProgressCard(DashboardCard):
                 'readings_alerts': row.get('alerts', 0),
                 'progress': round(100 * read / total) if total else 0,
             })
-        return {'count': qs.count(), 'items': items}
+
+        map_tokens = [
+            config_value('reading_batch_pending_token', '1'),
+            config_value('reading_batch_pending_processing_token', '4'),
+        ]
+        since = timezone.now() - datetime.timedelta(days=MAP_BATCHES_MAX_AGE_DAYS)
+        map_batches = ReadingBatch.objects.filter(
+            is_active=True, is_excluded=False, status__token__in=map_tokens, created_at__gte=since,
+        ).order_by('-created_at')
+        return {
+            'count': qs.count(),
+            'items': items,
+            'map_batches': [{'id': batch.id, 'name': batch.name or batch.token} for batch in map_batches],
+        }

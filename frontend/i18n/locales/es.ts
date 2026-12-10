@@ -5375,6 +5375,17 @@ supply_cut_actions:   {
     orders: 'órdenes',
     vs_previous: 'respecto al período anterior',
     previous_period: 'Período anterior: {count}',
+    reading_view: {
+      view: 'Vista',
+      layout: 'Disposición',
+      map: 'Mapa',
+      list: 'Lista',
+      both: 'Ambos',
+      side: 'Al lado',
+      stacked: "Uno sobre otro",
+      swap: "Intercambiar mapa y lista",
+      map_empty: 'No hay ningún lote pendiente de los últimos 3 meses para mostrar en el mapa.'
+    },
     see_all: 'Verlas todas ({count})',
     readings_read: '{read} de {total} lecturas',
     readings_alerts: '{count} alertas',

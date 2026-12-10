@@ -5199,6 +5199,17 @@ export default {
     orders: 'ordes',
     vs_previous: 'respecto ao período anterior',
     previous_period: 'Período anterior: {count}',
+    reading_view: {
+      view: 'Vista',
+      layout: 'Disposición',
+      map: 'Mapa',
+      list: 'Lista',
+      both: 'Ambos',
+      side: 'Ao lado',
+      stacked: "Un sobre o outro",
+      swap: "Intercambiar mapa e lista",
+      map_empty: 'Non hai ningún lote pendente dos últimos 3 meses para mostrar no mapa.'
+    },
     see_all: 'Velas todas ({count})',
     readings_read: '{read} de {total} lecturas',
     readings_alerts: '{count} alertas',
