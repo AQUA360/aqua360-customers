@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n';
 
 import { formatDate } from '~/utils/date';
+import TableHeader from '~/components/atoms/TableHeader.vue';
 const { t } = useI18n();
 
 const props = defineProps({
@@ -48,24 +49,52 @@ const showDetail = function (component, id) {
   emit('show-detail', component, id);
 }
 
-const getData = async () => {
-  loading.value = true
+// Default order: identifier, newest first. The user can change it from the column headers.
+// sortBy/sortDesc always match the order of the rows shown: they only change when a request succeeds.
+const sortBy = ref('id');
+const sortDesc = ref(true);
+let requestCounter = 0;
+
+const getData = async (by = sortBy.value, desc = sortDesc.value) => {
+  const requestId = ++requestCounter;
+  // Only show the full loading state on the first load, so the headers stay while re-sorting.
+  if (!localData.value) loading.value = true
   try {
     const result = await $PaymentApiService.getAll(
       '', [], 1,
-      null, null, null,
+      by, desc, null,
       null, null, null,
       [], null, null,
       null, [], null,
       props.id);
+    if (requestId !== requestCounter) return;
     localData.value = result.results;
+    sortBy.value = by;
+    sortDesc.value = desc;
     emit('update:count', localData.value.length);
   } catch (err) {
     console.error(err)
   } finally {
-    loading.value = false;
+    if (requestId === requestCounter) loading.value = false;
   }
 }
+
+const handleSort = (key) => {
+  if (sortBy.value === key) {
+    getData(key, !sortDesc.value);
+  } else {
+    getData(key, false);
+  }
+}
+
+const headerColumns = computed(() => [
+  { label: t('common.identification'), sortKey: 'id' },
+  { label: t('common.status'), sortKey: 'status' },
+  { label: t('common.payment_method'), sortKey: 'payment_type' },
+  { label: t('common.total'), sortKey: 'amount' },
+  { label: t('billing_block.payment'), sortKey: 'payment_date' },
+  { label: t('common.limit'), sortKey: 'due_date' },
+]);
 
 const gridTemplateColumns = computed(() => {
   return '125px 1fr 1fr 1fr 80px 80px 100px';
@@ -149,12 +178,8 @@ watch(() => props.allowChanges, (newVal) => {
     <div v-if="localData && localData.length > 0" class="min-w-full text-sm text-slate-800">
 
       <div class="group grid bg-gray-100 border-b text-left " :style="{ gridTemplateColumns: gridTemplateColumns }">
-        <span class="p-2 pl-2 text-slate-900 font-bold flex items-center"> {{ t('common.identification') }} </span>
-        <span class="p-2 pl-2 text-slate-900 font-bold flex items-center"> {{ t('common.status') }} </span>
-        <span class="p-2 pl-2 text-slate-900 font-bold flex items-center"> {{ t('common.payment_method') }} </span>
-        <span class="p-2 pl-2 text-slate-900 font-bold flex items-center"> {{ t('common.total') }} </span>
-        <span class="p-2 pl-2 text-slate-900 font-bold flex items-center"> {{ t('billing_block.payment') }} </span>
-        <span class="p-2 pl-2 text-slate-900 font-bold flex items-center"> {{ t('common.limit') }} </span>
+        <TableHeader v-for="col in headerColumns" :key="col.sortKey" :label="col.label" :sortKey="col.sortKey"
+          :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
         <span></span>
       </div>
       <div v-for="item in localData" class="border-b group grid text-sm leading-4 transition-all duration-100"
