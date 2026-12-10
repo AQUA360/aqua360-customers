@@ -57,6 +57,8 @@ const rebuildMap = async () => {
   if (!map || rebuilding) return;
   rebuilding = true;
   try {
+    // Es conserva el centre i el zoom de l'usuari
+    const view = map._loaded ? { center: map.getCenter(), zoom: map.getZoom() } : null;
     map.remove();
     map = null;
     tiles = null;
@@ -65,13 +67,13 @@ const rebuildMap = async () => {
     mapKey.value += 1; // element nou per al mapa
     await nextTick();
     await initMap();
-    draw();
+    if (view && map) map.setView(view.center, view.zoom, { animate: false });
+    draw(!view);
   } finally {
     rebuilding = false;
   }
 };
 
-// Ampliar el mapa a pantalla completa (Esc per tancar)
 const { expanded, toggle: toggleExpanded } = useMapExpand(rebuildMap);
 const mapTitle = computed(() => t(progressMode.value ? 'service_block.batch_progress_map' : 'service_block.routes_map'));
 
@@ -144,7 +146,7 @@ const initMap = async () => {
 const STATUS_ORDER = { pending: 0, partial: 1, done: 2 };
 const STATUS_RADIUS = { done: 6, partial: 7, pending: 4 };
 
-const draw = () => {
+const draw = (fit = true) => {
   if (!map || !L) return;
   group.clearLayers();
   const all = [];
@@ -181,7 +183,7 @@ const draw = () => {
   });
   // S'encaixa als punts visibles (si n'hi ha) i, si no, a les línies
   const focus = points.length ? points.map(({ p }) => [p.latitude, p.longitude]) : all;
-  if (focus.length) map.fitBounds(L.latLngBounds(focus), { padding: [20, 20], maxZoom: 18 });
+  if (fit && focus.length) map.fitBounds(L.latLngBounds(focus), { padding: [20, 20], maxZoom: 18 });
   drawHighlights();
 };
 
@@ -189,9 +191,12 @@ const draw = () => {
 // mateix radi i gruix que la vora blanca del punt, que queda pintada del color de l'anell
 const findPosition = (id) => {
   if (id == null) return null;
+  // Només els punts que es veuen: si la ruta o l'estat estan amagats a la llegenda no hi ha res a ressaltar
+  // (la selecció del pare es conserva i l'anell reapareix en tornar-los a mostrar)
   for (const route of drawnLayers.value) {
+    if (hiddenRoutes.value.has(route.id)) continue;
     const p = route.positions.find(item => item.id === id);
-    if (p) return p;
+    if (p) return hiddenStatuses.value.has(statusOf(p)) ? null : p;
   }
   return null;
 };
@@ -217,7 +222,7 @@ const drawHighlights = () => {
   if (hovered) ring(hovered, '#ea580c');
 };
 watch(() => [props.selectedPositionId, props.highlightedPositionId], drawHighlights);
-watch([hiddenRoutes, hiddenStatuses], draw);
+watch([hiddenRoutes, hiddenStatuses], () => draw());
 
 let loadToken = 0;
 const load = async () => {
@@ -286,6 +291,12 @@ onBeforeUnmount(() => {
   <div :class="expanded ? 'fixed inset-0 z-[3000] flex flex-col gap-1 overflow-hidden bg-white p-3' : ''">
     <!-- Títol del mapa ampliat, a l'espai buit de baix a la dreta -->
     <span v-if="expanded" class="pointer-events-none absolute bottom-3 right-3 text-sm font-semibold text-slate-600">{{ mapTitle }}<template v-if="subtitle"> · {{ subtitle }}</template></span>
+    <!-- Si el mapa no es veu (p. ex. ha fallat la càrrega amb la superposició oberta), es pot tancar igualment -->
+    <button v-if="expanded && !drawnLayers.length" type="button" @click="toggleExpanded"
+      :title="t('service_block.map_collapse')" :aria-label="t('service_block.map_collapse')"
+      class="absolute right-3 top-3 z-[1001] flex h-8 w-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 shadow hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
+      <Icon name="fa6-solid:compress" aria-hidden="true" />
+    </button>
     <div v-if="pending && !drawnLayers.length" :class="heightClass" role="status"
       class="flex items-center justify-center gap-2 rounded bg-slate-100 text-sm text-slate-500">
       <Icon name="fa6-solid:spinner" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{{ t('service_block.route_map_loading') }}
@@ -320,7 +331,7 @@ onBeforeUnmount(() => {
         </button>
       </li>
     </ul>
-    <ul v-if="layers.length" class="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-slate-600">
+    <ul v-if="drawnLayers.length" class="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-slate-600">
       <li v-for="route in layers" :key="route.id">
         <button type="button" :disabled="!route.positions.length" :aria-pressed="!hiddenRoutes.has(route.id)" @click="toggleRoute(route.id)"
           class="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-slate-100 disabled:hover:bg-transparent disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"

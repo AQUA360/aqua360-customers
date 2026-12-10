@@ -61,6 +61,8 @@ const rebuildMap = async () => {
   if (!map || rebuilding) return;
   rebuilding = true;
   try {
+    // Es conserva el centre i el zoom de l'usuari
+    const view = map._loaded ? { center: map.getCenter(), zoom: map.getZoom() } : null;
     map.remove();
     map = null;
     tiles = null;
@@ -70,13 +72,13 @@ const rebuildMap = async () => {
     mapKey.value += 1; // element nou per al mapa
     await nextTick();
     await initMap();
-    draw();
+    if (view && map) map.setView(view.center, view.zoom, { animate: false });
+    draw(!view);
   } finally {
     rebuilding = false;
   }
 };
 
-// Ampliar el mapa a pantalla completa (Esc per tancar); en tornar, es manté la vista
 const { expanded, toggle: toggleExpanded } = useMapExpand(rebuildMap);
 const mapTitle = computed(() => t(neighbourMode.value ? 'service_block.route_map_around' : 'service_block.route_map'));
 
@@ -333,6 +335,12 @@ onBeforeUnmount(() => {
   <div :class="expanded ? 'fixed inset-0 z-[3000] flex flex-col gap-1 overflow-hidden bg-white p-3' : ''">
     <!-- Títol del mapa ampliat, a l'espai buit de baix a la dreta -->
     <span v-if="expanded" class="pointer-events-none absolute bottom-3 right-3 text-sm font-semibold text-slate-600">{{ mapTitle }}<template v-if="subtitle"> · <span v-format-route-code>{{ subtitle }}</span></template></span>
+    <!-- Si el mapa no es veu (p. ex. ha fallat la càrrega amb la superposició oberta), es pot tancar igualment -->
+    <button v-if="expanded && !showMap" type="button" @click="toggleExpanded"
+      :title="t('service_block.map_collapse')" :aria-label="t('service_block.map_collapse')"
+      class="absolute right-3 top-3 z-[1001] flex h-8 w-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 shadow hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
+      <Icon name="fa6-solid:compress" aria-hidden="true" />
+    </button>
     <div v-if="pending && !positions.length && !currentPoint" :class="mapHeight" role="status"
       class="flex items-center justify-center gap-2 rounded bg-slate-100 text-sm text-slate-500">
       <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('service_block.route_map_loading') }}

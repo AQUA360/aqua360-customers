@@ -198,15 +198,23 @@ const fetchOriginBatch = async (excludedFromId) => {
   }
 }
 
+// Cada càrrega té una generació: si en comença una de nova (p. ex. en triar una altra
+// posició al mapa), la resposta d'una anterior que arribi tard es descarta
+let getDataGeneration = 0;
+
 const getData = async (page = 1) => {
   if (!objectPermissions.value?.can_view) {
     emit('close-subregion');
     return
   }
 
+  const generation = ++getDataGeneration;
+  const isStale = () => generation !== getDataGeneration;
+
   try {
     error.value = null;
     const batchResult = await $ReadingBatchApiService.getDetail(props.id);
+    if (isStale()) return;
     batchData.value = batchResult;
 
     if (batchResult?.is_excluded && batchResult?.excluded_from) {
@@ -214,8 +222,10 @@ const getData = async (page = 1) => {
     } else {
       originBatchData.value = null;
     }
+    if (isStale()) return;
 
     await fetchConfigData('billing/reading-batch-status', readingBatchStatuses);
+    if (isStale()) return;
 
     if (batchData.value?.status) {
       readingBatchStatus.value = batchData.value.status;
@@ -226,13 +236,14 @@ const getData = async (page = 1) => {
       }
     }
   } catch (err) {
+    if (isStale()) return;
     console.error(err);
     error.value = err;
     pending.value = false;
     pendingReadings.value = false;
     return;
   } finally {
-    pending.value = false;
+    if (!isStale()) pending.value = false;
   }
 
   pendingReadings.value = true;
@@ -246,6 +257,7 @@ const getData = async (page = 1) => {
       sortBy.value,
       sortDesc.value
     );
+    if (isStale()) return;
     data.value = result?.results || [];
 
     Object.assign(pagination.value, {
@@ -256,6 +268,7 @@ const getData = async (page = 1) => {
       isFiltered: false
     });
   } catch (err) {
+    if (isStale()) return;
     console.error(err);
     data.value = [];
     Object.assign(pagination.value, {
@@ -266,7 +279,7 @@ const getData = async (page = 1) => {
       isFiltered: false
     });
   } finally {
-    pendingReadings.value = false;
+    if (!isStale()) pendingReadings.value = false;
   }
 }
 
