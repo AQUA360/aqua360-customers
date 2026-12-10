@@ -134,6 +134,7 @@ from ov.serializers import (
     ProcedureTariffDictionarySerializer,
     PropertyItemSerializer,
     SupplyPointAddressItemSerializer,
+    supply_point_type_data,
     PersonDataSerializer,
     PersonInvoiceOVSerializer,
     QuickPayRequestSerializer,
@@ -195,6 +196,7 @@ class ContractOVView(OVBlockedDniQueryMixin, APIView):
         "payment__IBAN__person",
         "supply_point_default",
         "supply_point_default__address",
+        "supply_point_default__type",
         "use_type",
     )
 
@@ -801,7 +803,13 @@ class ContractsListOVView(OVBlockedDniQueryMixin, APIView):
                 | Q(payment__IBAN__person__token=dni)
                 | Q(payment__IBAN__dni=dni)
             )
-            .select_related("status", "holder", "payment__type", "payment__IBAN")
+            .select_related(
+                "status",
+                "holder",
+                "payment__type",
+                "payment__IBAN",
+                "supply_point_default__type",
+            )
             .order_by("token")
             .distinct()
         )
@@ -833,6 +841,7 @@ class ContractDetailByTokenOVView(OVBlockedDniQueryMixin, RetrieveAPIView):
         "payment__IBAN__person",
         "supply_point_default",
         "supply_point_default__address",
+        "supply_point_default__type",
         "use_type",
     )
     permission_classes = [IsAuthenticated, IsOVUser]
@@ -880,6 +889,7 @@ class ContractByNicView(RetrieveAPIView):
         "payment__IBAN__person",
         "supply_point_default",
         "supply_point_default__address",
+        "supply_point_default__type",
         "use_type",
     )
 
@@ -2347,7 +2357,7 @@ class AddressesOVView(APIView):
                     for address_id in group["address_ids"]
                 ]
             )
-            .select_related("property")
+            .select_related("property", "type")
             .order_by("token", "id")
         ):
             supply_points_by_address.setdefault(
@@ -2536,6 +2546,7 @@ class PersonInvoicesOVView(OVBlockedDniQueryMixin, APIView):
                 "contract__supply_point_default__address__street_number__number_type",
                 "contract__supply_point_default__address__city",
                 "contract__supply_point_default__address__country",
+                "contract__supply_point_default__type",
             )
             .order_by(F("issue_date").desc(nulls_last=True), "-id")
         )
@@ -2566,6 +2577,7 @@ class PersonInvoicesOVView(OVBlockedDniQueryMixin, APIView):
                 "contract_number": None,
                 "contract_status": None,
                 "supply_address": None,
+                "supply_point_type": None,
                 "invoices": [],
             }
         supply_point = contract.supply_point_default
@@ -2578,6 +2590,7 @@ class PersonInvoicesOVView(OVBlockedDniQueryMixin, APIView):
                 else None
             ),
             "supply_address": str(address) if address else None,
+            "supply_point_type": supply_point_type_data(contract),
             "invoices": [],
         }
 
@@ -2748,6 +2761,7 @@ class PersonContractsOVView(OVBlockedDniQueryMixin, APIView):
                 "supply_point_default__address__street_number__number_type",
                 "supply_point_default__address__city",
                 "supply_point_default__address__country",
+                "supply_point_default__type",
             )
             .order_by("-related_now", "token", "pk")
         )
@@ -2773,6 +2787,7 @@ class PersonContractsOVView(OVBlockedDniQueryMixin, APIView):
             ),
             "supply_point": supply_point.token if supply_point else None,
             "address": str(address) if address else None,
+            "supply_point_type": supply_point_type_data(contract),
             "roles": roles,
             "related_now": contract.related_now,
         }

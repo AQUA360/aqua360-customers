@@ -94,6 +94,7 @@ from service.models import (
     Route,
     RoutePosition,
     SupplyPoint,
+    SupplyPointType,
 )
 from ov.parsers import LimitedJSONParser, RequestBodyTooLarge
 from ov.throttles import (
@@ -3450,7 +3451,11 @@ class AddressesOVTests(TestCase):
                     "postal_code": "08800",
                     "city": "Vilanova",
                     "supply_points": [
-                        {"token": "SP-ADDR-1", "property_token": "PR-ADDR-1"}
+                        {
+                            "token": "SP-ADDR-1",
+                            "property_token": "PR-ADDR-1",
+                            "type": None,
+                        }
                     ],
                 }
             ],
@@ -3464,9 +3469,17 @@ class AddressesOVTests(TestCase):
         self.assertEqual(
             response.data["results"][0]["supply_points"],
             [
-                {"token": "SP-ADDR-2", "property_token": "PR-ADDR-1"},
-                {"token": "SP-ADDR-3", "property_token": None},
-                {"token": "SP-ADDR-5", "property_token": "PR-ADDR-2"},
+                {
+                    "token": "SP-ADDR-2",
+                    "property_token": "PR-ADDR-1",
+                    "type": None,
+                },
+                {"token": "SP-ADDR-3", "property_token": None, "type": None},
+                {
+                    "token": "SP-ADDR-5",
+                    "property_token": "PR-ADDR-2",
+                    "type": None,
+                },
             ],
         )
 
@@ -10600,3 +10613,184 @@ class OVEndpointThrottleRatesTests(SimpleTestCase):
         from ov.throttles import OVGeneralThrottle
 
         self.assertEqual(OVGeneralThrottle().rate, settings.OV_GENERAL_THROTTLE_RATE)
+
+
+class SupplyPointTypeOVTests(TestCase):
+    """El tipus del punt de subministrament (`{token, name}` o `null`) a
+    `/ov/addresses/` i, com a `supply_point_type`, a les respostes de
+    contracte i de factures de persona."""
+
+    DNI = "11111111H"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="ov-sp-type-test", password="not-used"
+        )
+        cls.user.groups.add(Group.objects.get_or_create(name="ov")[0])
+        for token, value in (
+            ("contract_termination_completed_token", "3"),
+            ("contract_terminated_status", "-1"),
+            ("invoice_status_paid_token", "0"),
+            ("invoice_status_cancelled_token", "-1"),
+        ):
+            if not ConfigProject.objects.filter(token=token).exists():
+                ConfigProject.objects.create(token=token, value=value)
+        ConfigProject.objects.update_or_create(
+            token="contract_active_token", defaults={"value": "1"}
+        )
+        cls.status = ContractStatus.objects.create(token="1", name="Alta")
+        invoice_status = InvoiceStatus.objects.create(token="3", name="Enviada")
+        cls.person = Person.objects.create(token=cls.DNI, name="Persona")
+
+        street_type = StreetType.objects.create(abbreviation="C", name="Carrer")
+        city = City.objects.create(token="CITY-SPT", name="Ciutat")
+        street = Street.objects.create(name="Major", type=street_type, city=city)
+        country = Country.objects.create(name="Espanya", iso_code="ES")
+
+        def address(token, number):
+            return Address.objects.create(
+                token=token,
+                street=street,
+                street_number=StreetNumber.objects.create(
+                    street=street, number=number
+                ),
+                city=city,
+                country=country,
+            )
+
+        cls.sp_type = SupplyPointType.objects.create(
+            token="TYPE-DOM", name="Domestic"
+        )
+        cls.typed_sp = SupplyPoint.objects.create(
+            token="SP-SPT-1", address=address("ADDR-SPT-1", 1), type=cls.sp_type
+        )
+        cls.untyped_sp = SupplyPoint.objects.create(
+            token="SP-SPT-2", address=address("ADDR-SPT-2", 2)
+        )
+
+        def contract(token, supply_point, mandate):
+            return Contract.objects.create(
+                token=token,
+                status=cls.status,
+                holder=cls.person,
+                supply_point_default=supply_point,
+                payment=GeneralPayment.objects.create(mandate_id=mandate),
+            )
+
+        cls.typed_contract = contract("CTR-SPT-1", cls.typed_sp, "111111000001")
+        cls.untyped_contract = contract("CTR-SPT-2", cls.untyped_sp, "111111000002")
+        cls.no_sp_contract = Contract.objects.create(
+            token="CTR-SPT-3", status=cls.status, holder=cls.person
+        )
+        for number, current in (
+            ("1", cls.typed_contract),
+            ("2", cls.untyped_contract),
+        ):
+            Invoice.objects.create(
+                token=f"INV-SPT-{number}",
+                serie_final=f"F-SPT-{number}",
+                contract=current,
+                status=invoice_status,
+                issue_date=date(2025, 1, 15),
+                customer_token_final=cls.DNI,
+                total_final=Decimal("10.00"),
+                left_to_pay=Decimal("0.00"),
+            )
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.client.force_authenticate(_ov_user(self.user))
+
+    EXPECTED = {"token": "TYPE-DOM", "name": "Domestic"}
+
+    def test_helper_returns_type_or_none(self):
+        from ov.serializers import supply_point_type_data
+
+        self.assertEqual(supply_point_type_data(self.typed_contract), self.EXPECTED)
+        self.assertIsNone(supply_point_type_data(self.untyped_contract))
+        self.assertIsNone(supply_point_type_data(self.no_sp_contract))
+
+    def test_addresses_include_type_or_null(self):
+        response = self.client.get(reverse("addresses-ov"), {"search": "Major"})
+
+        self.assertEqual(response.status_code, 200)
+        types = {
+            sp["token"]: sp["type"]
+            for item in response.data["results"]
+            for sp in item["supply_points"]
+        }
+        self.assertEqual(
+            types, {"SP-SPT-1": self.EXPECTED, "SP-SPT-2": None}
+        )
+
+    def test_contract_detail_includes_type(self):
+        for contract, expected in (
+            (self.typed_contract, self.EXPECTED),
+            (self.untyped_contract, None),
+            (self.no_sp_contract, None),
+        ):
+            response = self.client.get(
+                reverse("contract-ov"), {"contract_token": contract.token}
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data["supply_point_type"], expected)
+
+    def test_contract_by_token_includes_type(self):
+        for contract, expected in (
+            (self.typed_contract, self.EXPECTED),
+            (self.untyped_contract, None),
+        ):
+            response = self.client.get(
+                reverse("contract-detail-by-token-ov", kwargs={"token": contract.token})
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data["supply_point_type"], expected)
+
+    def test_contract_by_nic_includes_type(self):
+        for nic, expected in (
+            ("111111000001", self.EXPECTED),
+            ("111111000002", None),
+        ):
+            response = self.client.get(
+                reverse("contract-by-nic-ov", kwargs={"nic": nic})
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data["supply_point_type"], expected)
+
+    def test_contracts_list_includes_type(self):
+        response = self.client.get(reverse("contracts-ov"), {"dni": self.DNI})
+
+        self.assertEqual(response.status_code, 200)
+        types = {
+            item["token"]: item["supply_point_type"]
+            for item in response.data["results"]
+        }
+        self.assertEqual(
+            types,
+            {"CTR-SPT-1": self.EXPECTED, "CTR-SPT-2": None, "CTR-SPT-3": None},
+        )
+
+    def test_person_contracts_includes_type(self):
+        response = self.client.get(reverse("person-contracts-ov"), {"dni": self.DNI})
+
+        self.assertEqual(response.status_code, 200)
+        types = {
+            item["contract_token"]: item["supply_point_type"]
+            for item in response.data["results"]
+        }
+        self.assertEqual(
+            types,
+            {"CTR-SPT-1": self.EXPECTED, "CTR-SPT-2": None, "CTR-SPT-3": None},
+        )
+
+    def test_person_invoices_includes_type_per_contract(self):
+        response = self.client.get(reverse("person-invoices-ov"), {"dni": self.DNI})
+
+        self.assertEqual(response.status_code, 200)
+        types = {
+            group["contract_number"]: group["supply_point_type"]
+            for group in response.data["results"]
+        }
+        self.assertEqual(types, {"CTR-SPT-1": self.EXPECTED, "CTR-SPT-2": None})
