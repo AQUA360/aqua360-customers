@@ -5276,3 +5276,28 @@ msgstr "Restablecemento da subministración tras o pagamento da factura pendente
 #, python-format
 msgid "Invoice %(invoice)s cancelled"
 msgstr "Factura %(invoice)s anulada"
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The selected payment is not a pending requested payment of this commitment."
+msgstr "O pagamento seleccionado non é un pagamento solicitado pendente deste compromiso."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "All the installments of the commitment are already requested. Link the payment to a pending one or cancel one first."
+msgstr "Todas as cotas do compromiso xa están solicitadas. Vincula o pagamento a un dos pendentes ou anula un antes."
+
+#: billing/serializers/payment_commitment_serializer.py
+#, python-format
+msgid "The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first."
+msgstr "O importe supera as cotas aínda non solicitadas (%(amount)s). Vincula o pagamento a un dos pendentes ou anula un antes."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The commitment is not consistent."
+msgstr "A información do compromiso non é coherente."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The balance does not cover the whole requested payment."
+msgstr "O saldo non cobre todo o pagamento solicitado."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The installment of the selected payment cannot be identified."
+msgstr "Non se pode identificar a cota do pagamento seleccionado."

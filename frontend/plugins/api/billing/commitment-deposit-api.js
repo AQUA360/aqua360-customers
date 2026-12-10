@@ -53,6 +53,11 @@ export default defineNuxtPlugin(nuxtApp => {
     return $apiManager.exportTable(entity, { searchQuery, filters, sort, desc, columns, extraParams: { contract: contract_id, exploitation: exploitation_id || null } });
   }
 
+  const getPayableInfo = async (id) => {
+    const apiUrl = `${apiHost}${entity}${id}/payable-info/`;
+    return await $apiManager.fetch(apiUrl, 'GET');
+  }
+
   const getDetail = async (id) => {
     const apiUrl = `${apiHost}${entity}${id}/`;
 
@@ -184,6 +189,7 @@ export default defineNuxtPlugin(nuxtApp => {
     getAll,
     exportData,
     getDetail,
+    getPayableInfo,
     getData,
     save,
     deleteItem,
