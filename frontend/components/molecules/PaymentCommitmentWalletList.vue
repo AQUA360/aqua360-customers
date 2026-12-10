@@ -50,24 +50,27 @@ const showDetail = function (component, id) {
 }
 
 // Default order: identifier, newest first. The user can change it from the column headers.
+// sortBy/sortDesc always match the order of the rows shown: they only change when a request succeeds.
 const sortBy = ref('id');
 const sortDesc = ref(true);
 let requestCounter = 0;
 
-const getData = async () => {
+const getData = async (by = sortBy.value, desc = sortDesc.value) => {
   const requestId = ++requestCounter;
   // Only show the full loading state on the first load, so the headers stay while re-sorting.
   if (!localData.value) loading.value = true
   try {
     const result = await $PaymentApiService.getAll(
       '', [], 1,
-      sortBy.value, sortDesc.value, null,
+      by, desc, null,
       null, null, null,
       [], null, null,
       null, [], null,
       props.id);
     if (requestId !== requestCounter) return;
     localData.value = result.results;
+    sortBy.value = by;
+    sortDesc.value = desc;
     emit('update:count', localData.value.length);
   } catch (err) {
     console.error(err)
@@ -78,12 +81,10 @@ const getData = async () => {
 
 const handleSort = (key) => {
   if (sortBy.value === key) {
-    sortDesc.value = !sortDesc.value;
+    getData(key, !sortDesc.value);
   } else {
-    sortBy.value = key;
-    sortDesc.value = false;
+    getData(key, false);
   }
-  getData();
 }
 
 const headerColumns = computed(() => [
