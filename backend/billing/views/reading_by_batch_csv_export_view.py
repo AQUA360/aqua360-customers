@@ -25,7 +25,10 @@ class ReadingByBatchCSVExportView(APIView):
         
         try:
             # Iniciar la tasca de Celery de manera asíncrona
-            task = export_readings_by_batch_csv_task.delay(batch_id)
+            # Opcional: només les lectures d'una posició de ruta (posició directa del punt)
+            route_position = request.query_params.get('route_position')
+            route_position_id = int(route_position) if route_position and route_position.isdigit() else None
+            task = export_readings_by_batch_csv_task.delay(batch_id, route_position_id)
             
             return Response(
                 {"task_id": task.id}, 

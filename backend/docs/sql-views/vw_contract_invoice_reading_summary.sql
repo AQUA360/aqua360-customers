@@ -4,7 +4,7 @@
 -- Només contractes actius (ContractStatus.token = '1').
 -- Factures definitives: billing_invoice.type_final = 'F' i exclou estat esborrany (status_id != 1).
 -- Lectures: exclou lectures de control (billing_reading.is_control = false).
--- Relacions: Contract -> SupplyPoint (default) -> Property -> RoutePosition -> Route -> RouteZone
+-- Relacions: Contract -> SupplyPoint (default) -> RoutePosition -> Route -> RouteZone
 --            Exploitation: SupplyPoint (supply_point_default) -> Connection -> Exploitation
 --            Contract -> Invoice (última per issue_date)
 --            Contract -> Reading (última per reading_date), Reading.previous_reading_id -> cadena de lectures previes

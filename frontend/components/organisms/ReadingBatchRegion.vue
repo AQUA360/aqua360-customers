@@ -66,6 +66,9 @@ const data = ref([]);
 const activeTab = ref('readings');
 // Per tornar a carregar el mapa de progrés (p. ex. després de canviar l'estat del lot)
 const progressRefreshKey = ref(0);
+// Posició seleccionada al mapa de progrés (filtra les lectures) i posició sobre la qual hi ha el hover
+const selectedPosition = ref(null);
+const hoveredPositionId = ref(null);
 const SubRegion = ref(props.isSubRegionOpen);
 
 const readingBatchStatuses = ref([]);
@@ -155,6 +158,19 @@ const handleSort = (key) => {
   getData(1);
 }
 
+// Clic a una posició del mapa: el llistat només mostra les seves lectures (un altre clic al mateix punt treu el filtre)
+const selectMapPosition = (position) => {
+  selectedPosition.value = selectedPosition.value?.id === position.id ? null : position;
+  setActiveTab('readings');
+  pagination.value.page = 1;
+  getData(1);
+};
+const clearPositionFilter = () => {
+  selectedPosition.value = null;
+  pagination.value.page = 1;
+  getData(1);
+};
+
 const getPermissions = async () => {
   error.value = null;
   try {
@@ -224,7 +240,7 @@ const getData = async (page = 1) => {
     const result = await $ReadingApiService.getReadingsByBatchMinimal(
       props.id,
       page,
-      null,
+      selectedPosition.value ? `route_position=${selectedPosition.value.id}` : null,
       false,
       false,
       sortBy.value,
@@ -433,7 +449,7 @@ const startAsyncCsvExport = async ({
 
 const exportCsv = async () => {
   await startAsyncCsvExport({
-    startRequest: () => $ReadingBatchApiService.exportCsv(props.id),
+    startRequest: () => $ReadingBatchApiService.exportCsv(props.id, selectedPosition.value?.id ?? null),
     downloadingRef: downloadingCsv,
     progressRef: csvExportProgress,
     taskIdRef: csvExportTaskId,
@@ -657,6 +673,17 @@ const formatDate = (date) => {
                 </button>
               </div>
 
+              <!-- Filtre per la posició triada al mapa -->
+              <div v-if="selectedPosition" class="mb-2 flex items-center gap-2 text-sm">
+                <span class="inline-flex items-center gap-2 rounded bg-sky-50 px-2 py-1 text-sky-800">
+                  {{ t('service_block.batch_map_filter_position', { position: selectedPosition.token }) }}
+                  <button type="button" class="text-sky-600 hover:text-sky-800" :title="t('service_block.batch_map_filter_clear')"
+                    :aria-label="t('service_block.batch_map_filter_clear')" @click="clearPositionFilter">
+                    <Icon name="fa6-solid:xmark" aria-hidden="true" />
+                  </button>
+                </span>
+              </div>
+
               <!-- Llista d'alçada fixa: el mapa del lot queda a sota -->
               <div class="h-[30vh] overflow-y-auto relative">
                 <div class="grid gap-2 text-sm border-b items-center font-semibold text-gray-700 py-2 sticky top-0 bg-white z-[1]"
@@ -683,6 +710,7 @@ const formatDate = (date) => {
                 </div>
                 <template v-else-if="data.length > 0">
                   <div v-for="item in data" :key="item.id"
+                    @mouseenter="hoveredPositionId = item.routeposition_id ?? null" @mouseleave="hoveredPositionId = null"
                     class="grid gap-2 text-sm p-1 border-b hover:bg-gray-50 transition-colors duration-200 items-center"
                     :style="{ gridTemplateColumns: readingsGridCols }">
                     <span class="truncate" :title="item.routeposition_code || ''">{{ item.routeposition_code || '—' }}</span>
@@ -718,7 +746,10 @@ const formatDate = (date) => {
           <!-- Mapa del lot: rutes i progrés de lectura de cada posició -->
           <div v-if="!isExcludedBatch && displayRoutes.length" class="mt-2 pb-6">
             <label class="block text-xs font-medium text-slate-500 mb-0.5">{{ t('service_block.batch_progress_map') }}</label>
-            <MoleculesRoutesMap :batchId="Number(props.id)" :refreshKey="progressRefreshKey" heightClass="h-64" />
+            <MoleculesRoutesMap :batchId="Number(props.id)" :refreshKey="progressRefreshKey" heightClass="h-64"
+              :subtitle="batchData.name || batchData.token || ''"
+              :selectedPositionId="selectedPosition?.id ?? null" :highlightedPositionId="hoveredPositionId"
+              @select-position="selectMapPosition" />
           </div>
         </div><!-- end if batchData -->
       </div><!-- end if objectPermissions -->

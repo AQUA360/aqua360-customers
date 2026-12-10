@@ -8,7 +8,6 @@ quants comptadors té i quants ja tenen lectura en aquest lot.
 from django.db.models import F
 
 from billing.models import Reading
-from coredata.models import ConfigProject
 from service.models import RoutePosition, SupplyPoint
 from service.serializers.route_serializer import position_address
 from service.utils.route_scope import routes_supply_points_q
@@ -42,25 +41,6 @@ def _readable_meters_by_position(reading_batch, routes):
     return meters_by_position
 
 
-def _grouped_meters_by_position(reading_batch, routes):
-    """{posició: {comptadors per llegir}} tal com es descarrega a l'app (v2):
-    les bateries repartides es compten a la posició on s'agrupen."""
-    # Import tardà: lecturapp importa billing
-    from lecturapp.serializers_v2 import batch_positions_by_route, readable_meter_ids
-
-    context = {
-        'include_telecontrol': reading_batch.include_telecontrol,
-        'include_manual': reading_batch.include_manual,
-        'token_meter_status_no_meter': ConfigProject.objects.filter(
-            token='token_meter_status_no_meter').values_list('value', flat=True).first(),
-        '_config_cache': {},
-    }
-    return {
-        position.id: readable_meter_ids(position, context)
-        for positions in batch_positions_by_route(routes, context).values() for position in positions
-    }
-
-
 def _read_meter_ids(reading_batch, meter_ids):
     """Comptadors amb lectura en aquest lot (només les lectures originals: les
     còpies són la mateixa lectura per a altres contractes). Compta com a
@@ -91,7 +71,7 @@ def reading_batch_positions_progress(reading_batch):
     """Rutes del lot, en ordre, amb les seves posicions (només les que tenen
     coordenades es poden dibuixar) i l'estat de lectura de cadascuna."""
     routes = list(reading_batch.routes.order_by('name', 'id'))
-    meters_by_position = _grouped_meters_by_position(reading_batch, routes)
+    meters_by_position = _readable_meters_by_position(reading_batch, routes)
     all_meter_ids = set().union(*meters_by_position.values()) if meters_by_position else set()
     read_meter_ids = _read_meter_ids(reading_batch, all_meter_ids)
 
