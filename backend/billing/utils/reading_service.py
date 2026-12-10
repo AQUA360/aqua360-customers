@@ -440,6 +440,11 @@ def get_estimated_reading_minimal_object(
   if is_gauge:
     calc_val = int(last_reading.calculated_value) if last_reading and last_reading.calculated_value is not None else 0
   
+  # Mai una estimada que trepitgi una lectura ja existent a la mateixa data.
+  if find_same_date_reading(supply_point, supply_point.meter, contract, final_date,
+                            exclude_id=None if is_new else existing_reading.id):
+    return None
+
   if not create_reading:
     
     return {
@@ -1967,6 +1972,11 @@ def get_estimated_reading(
 
   origin_label = f"{_('Estimada')} ({source})" if not is_gauge else supply_point.meter.status.name
 
+  # Mai una estimada que trepitgi una lectura ja existent a la mateixa data.
+  if find_same_date_reading(supply_point, supply_point.meter, contract, final_date,
+                            exclude_id=None if is_new else existing_reading.id):
+    return None
+
   if not create_reading:
     return {
       'reading_date': final_date,
@@ -2696,6 +2706,28 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
     except Exception as e:
       raise e
   return Response({'status': 'ok'}, status=status.HTTP_200_OK)
+
+def find_same_date_reading(supply_point, meter, contract, reading_date, exclude_id=None):
+  """
+  Lectura real ja existent amb la mateixa data per al mateix punt, comptador i contracte.
+  Una lectura nova mai pot trepitjar-la (check_billing_period només mira les anteriors i
+  les posteriors, no la mateixa data). Els controls i les lectures esborrades no compten.
+  """
+  if not reading_date or not supply_point:
+    return None
+  readings = Reading.objects.filter(
+    supply_point=supply_point,
+    meter=meter,
+    contract=contract,
+    reading_date=reading_date,
+    is_control=False,
+    is_active=True,
+    reading_value__isnull=False,
+  )
+  if exclude_id:
+    readings = readings.exclude(id=exclude_id)
+  return readings.first()
+
 
 def check_billing_period(reading_date, supply_point, meter, contract, previous_reading, is_termination=False):
   """ 
