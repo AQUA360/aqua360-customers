@@ -16,7 +16,13 @@ const props = defineProps({
   batchId: { type: Number, default: null },
   // Canvia-ho per tornar a carregar (p. ex. quan entren lectures noves)
   refreshKey: { type: Number, default: 0 },
+  // Text que acompanya el títol del mapa ampliat (p. ex. el nom del lot)
+  subtitle: { type: String, default: '' },
+  // Mode lot: posició seleccionada (filtra el llistat) i posició sobre la qual s'està fent hover
+  selectedPositionId: { type: Number, default: null },
+  highlightedPositionId: { type: Number, default: null },
 });
+const emit = defineEmits(['select-position']);
 
 const { t } = useI18n();
 const { $RouteApiService, $ReadingBatchApiService } = useNuxtApp();
@@ -38,7 +44,38 @@ const layers = ref([]);
 
 let L = null;
 let map = null;
+let resizeObserver = null;
+let tiles = null;
 let group = null;
+let highlightGroup = null;
+
+// En ampliar/reduir, el mapa es reconstrueix de zero amb la mida nova: amb la
+// mida canviada, Leaflet rebia les tessel·les però no les pintava
+const mapKey = ref(0);
+let rebuilding = false;
+const rebuildMap = async () => {
+  if (!map || rebuilding) return;
+  rebuilding = true;
+  try {
+    // Es conserva el centre i el zoom de l'usuari
+    const view = map._loaded ? { center: map.getCenter(), zoom: map.getZoom() } : null;
+    map.remove();
+    map = null;
+    tiles = null;
+    group = null;
+    highlightGroup = null;
+    mapKey.value += 1; // element nou per al mapa
+    await nextTick();
+    await initMap();
+    if (view && map) map.setView(view.center, view.zoom, { animate: false });
+    draw(!view);
+  } finally {
+    rebuilding = false;
+  }
+};
+
+const { expanded, toggle: toggleExpanded } = useMapExpand(rebuildMap);
+const mapTitle = computed(() => t(progressMode.value ? 'service_block.batch_progress_map' : 'service_block.routes_map'));
 
 const routeIds = computed(() => (progressMode.value ? `batch:${props.batchId}` : props.routes.map(r => r.id).join(',')));
 const drawnLayers = computed(() => layers.value.filter(l => l.positions.length));
@@ -78,18 +115,29 @@ const tooltipHtml = (route, p) => `<strong>${escapeHtml(route.name)}</strong> ·
   + (p.address ? `<br><span>${escapeHtml(p.address)}</span>` : '')
   + (p.status ? `<br><span>${escapeHtml(t('service_block.routes_map_readings', { read: p.num_readings, total: p.num_meters }))}</span>` : '');
 
+// Si el contenidor canvia de mida (ampliar, finestra, layout), Leaflet ha de tornar a carregar tessel·les
+const watchSize = () => {
+  if (typeof ResizeObserver === 'undefined' || !mapEl.value) return;
+  resizeObserver?.disconnect();
+  resizeObserver = new ResizeObserver(() => map?.invalidateSize());
+  resizeObserver.observe(mapEl.value);
+};
+
 const initMap = async () => {
   if (map || !mapEl.value || typeof window === 'undefined') return;
   L = await import('leaflet');
   // Mentre s'importava, una altra càrrega pot haver creat el mapa o el component s'ha desmuntat
   if (map || !mapEl.value) return;
   map = L.map(mapEl.value, { preferCanvas: true });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  watchSize();
+  tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     // Crèdit obligatori de les dades i les tessel·les d'OpenStreetMap
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   }).addTo(map);
   group = L.layerGroup().addTo(map);
+  // Per sobre dels punts: anells de la posició seleccionada i de la que té el hover
+  highlightGroup = L.layerGroup().addTo(map);
 };
 
 // Mode lot: l'estat ha de destacar per sobre de la ruta. Línies primes i
@@ -98,7 +146,7 @@ const initMap = async () => {
 const STATUS_ORDER = { pending: 0, partial: 1, done: 2 };
 const STATUS_RADIUS = { done: 6, partial: 7, pending: 4 };
 
-const draw = () => {
+const draw = (fit = true) => {
   if (!map || !L) return;
   group.clearLayers();
   const all = [];
@@ -128,13 +176,53 @@ const draw = () => {
         fillColor: STATUS_COLORS[status], fillOpacity: status === 'pending' ? 0.8 : 1,
       }
       : { radius: isEnd ? 6 : 4, color: '#ffffff', weight: isEnd ? 2 : 1, fillColor: route.color, fillOpacity: 1 };
-    L.circleMarker([p.latitude, p.longitude], style).bindTooltip(tooltipHtml(route, p), { direction: 'top', offset: [0, -6] }).addTo(group);
+    const marker = L.circleMarker([p.latitude, p.longitude], style)
+      .bindTooltip(tooltipHtml(route, p), { direction: 'top', offset: [0, -6] })
+      .addTo(group);
+    if (progressMode.value) marker.on('click', () => emit('select-position', p));
   });
   // S'encaixa als punts visibles (si n'hi ha) i, si no, a les línies
   const focus = points.length ? points.map(({ p }) => [p.latitude, p.longitude]) : all;
-  if (focus.length) map.fitBounds(L.latLngBounds(focus), { padding: [20, 20], maxZoom: 18 });
+  if (fit && focus.length) map.fitBounds(L.latLngBounds(focus), { padding: [20, 20], maxZoom: 18 });
+  drawHighlights();
 };
-watch([hiddenRoutes, hiddenStatuses], draw);
+
+// Anells sobre la posició seleccionada (blau fosc) i la que té el hover (taronja):
+// mateix radi i gruix que la vora blanca del punt, que queda pintada del color de l'anell
+const findPosition = (id) => {
+  if (id == null) return null;
+  // Només els punts que es veuen: si la ruta o l'estat estan amagats a la llegenda no hi ha res a ressaltar
+  // (la selecció del pare es conserva i l'anell reapareix en tornar-los a mostrar)
+  for (const route of drawnLayers.value) {
+    if (hiddenRoutes.value.has(route.id)) continue;
+    const p = route.positions.find(item => item.id === id);
+    if (p) return hiddenStatuses.value.has(statusOf(p)) ? null : p;
+  }
+  return null;
+};
+const drawHighlights = () => {
+  if (!map || !L || !highlightGroup) return;
+  highlightGroup.clearLayers();
+  if (!progressMode.value) return;
+  const ring = (p, color) => {
+    const status = statusOf(p);
+    const latlng = [p.latitude, p.longitude];
+    const radius = STATUS_RADIUS[status];
+    const weight = status === 'pending' ? 1 : 2;
+    // Còpia del punt per sobre dels altres (si n'hi ha de solapats) i, a sobre, l'anell
+    L.circleMarker(latlng, {
+      radius, color: '#ffffff', weight, fillColor: STATUS_COLORS[status], fillOpacity: 1, interactive: false,
+    }).addTo(highlightGroup);
+    L.circleMarker(latlng, { radius, color, weight, fill: false, interactive: false }).addTo(highlightGroup);
+  };
+  const selected = findPosition(props.selectedPositionId);
+  if (selected) ring(selected, '#1e3a8a');
+  // El hover va al final: queda per sobre de la seleccionada si és el mateix punt
+  const hovered = findPosition(props.highlightedPositionId);
+  if (hovered) ring(hovered, '#ea580c');
+};
+watch(() => [props.selectedPositionId, props.highlightedPositionId], drawHighlights);
+watch([hiddenRoutes, hiddenStatuses], () => draw());
 
 let loadToken = 0;
 const load = async () => {
@@ -191,6 +279,7 @@ const load = async () => {
 watch(() => [routeIds.value, props.refreshKey], load);
 onMounted(load);
 onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
   map?.remove();
   map = null;
 });
@@ -198,6 +287,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
+  <Teleport to="body" :disabled="!expanded">
+  <div :class="expanded ? 'fixed inset-0 z-[3000] flex flex-col gap-1 overflow-hidden bg-white p-3' : ''">
+    <!-- Títol del mapa ampliat, a l'espai buit de baix a la dreta -->
+    <span v-if="expanded" class="pointer-events-none absolute bottom-3 right-3 text-sm font-semibold text-slate-600">{{ mapTitle }}<template v-if="subtitle"> · {{ subtitle }}</template></span>
+    <!-- Si el mapa no es veu (p. ex. ha fallat la càrrega amb la superposició oberta), es pot tancar igualment -->
+    <button v-if="expanded && !drawnLayers.length" type="button" @click="toggleExpanded"
+      :title="t('service_block.map_collapse')" :aria-label="t('service_block.map_collapse')"
+      class="absolute right-3 top-3 z-[1001] flex h-8 w-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 shadow hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
+      <Icon name="fa6-solid:compress" aria-hidden="true" />
+    </button>
     <div v-if="pending && !drawnLayers.length" :class="heightClass" role="status"
       class="flex items-center justify-center gap-2 rounded bg-slate-100 text-sm text-slate-500">
       <Icon name="fa6-solid:spinner" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{{ t('service_block.route_map_loading') }}
@@ -208,10 +307,16 @@ onBeforeUnmount(() => {
     </p>
     <p v-else-if="!drawnLayers.length" class="py-6 text-center text-sm text-slate-400">
       {{ t('service_block.routes_map_empty') }}</p>
-    <div v-show="drawnLayers.length" class="relative z-0">
-      <div ref="mapEl" :class="[heightClass, { 'map-muted': progressMode }]" class="rounded border border-slate-200" />
+    <div v-show="drawnLayers.length" class="relative z-0" :class="{ 'min-h-0 flex-1 basis-0': expanded }">
+      <div ref="mapEl" :key="mapKey" :class="[expanded ? 'absolute inset-0' : heightClass, { 'map-muted': progressMode }]" class="rounded border border-slate-200" />
+      <button type="button" @click="toggleExpanded" :aria-pressed="expanded"
+        :title="expanded ? t('service_block.map_collapse') : t('service_block.map_expand')"
+        :aria-label="expanded ? t('service_block.map_collapse') : t('service_block.map_expand')"
+        class="absolute right-2 top-2 z-[1000] flex h-8 w-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 shadow hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
+        <Icon :name="expanded ? 'fa6-solid:compress' : 'fa6-solid:expand'" aria-hidden="true" />
+      </button>
       <div v-if="pending && drawnLayers.length" role="status"
-        class="absolute right-2 top-2 z-[1000] flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-xs text-slate-600 shadow">
+        class="absolute right-12 top-2 z-[1000] flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-xs text-slate-600 shadow">
         <Icon name="fa6-solid:spinner" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{{ t('common.loading') }}…
       </div>
     </div>
@@ -226,7 +331,7 @@ onBeforeUnmount(() => {
         </button>
       </li>
     </ul>
-    <ul v-if="layers.length" class="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-slate-600">
+    <ul v-if="drawnLayers.length" class="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-slate-600">
       <li v-for="route in layers" :key="route.id">
         <button type="button" :disabled="!route.positions.length" :aria-pressed="!hiddenRoutes.has(route.id)" @click="toggleRoute(route.id)"
           class="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-slate-100 disabled:hover:bg-transparent disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
@@ -246,6 +351,8 @@ onBeforeUnmount(() => {
     <p v-if="withoutCoordinates > 0" class="mt-1 text-xs text-slate-500">
       {{ t('service_block.route_map_without_coordinates', { count: withoutCoordinates }) }}
     </p>
+  </div>
+  </Teleport>
   </div>
 </template>
 

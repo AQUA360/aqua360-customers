@@ -4086,7 +4086,7 @@ def regenerate_sepa_file(self, payment_remittance_id, payment_ids, send_date):
 
 
 @shared_task
-def export_readings_by_batch_csv_task(batch_id):
+def export_readings_by_batch_csv_task(batch_id, route_position_id=None):
     try:
         from billing.models import Reading
         
@@ -4104,7 +4104,10 @@ def export_readings_by_batch_csv_task(batch_id):
             'supply_point__address',
             *effective_route_select_related('supply_point__'),
         ).order_by('-reading_date')
-        
+
+        if route_position_id:
+            readings = readings.filter(supply_point__route_position_id=route_position_id)
+
         if not readings.exists():
             return {
                 "status": "error",

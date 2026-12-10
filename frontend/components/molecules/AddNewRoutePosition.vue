@@ -519,7 +519,7 @@ onMounted(async () => {
           <p v-if="picking" class="mb-1 text-xs text-sky-700">{{ t('service_block.route_map_pick_hint') }}</p>
           <MoleculesRoutePositionsMap :routeId="props.routeId" :around="Number(position)" :count="5"
             :excludeId="props.editingPosition?.id ?? null"
-            :current="{ latitude, longitude }" :clickable="false" :picking="picking" @pick="onMapPick" />
+            :current="{ latitude, longitude }" :clickable="false" :picking="picking" :subtitle="token || ''" @pick="onMapPick" />
         </template>
       </div>
       <!-- Adreça de la posició triada a mà (si no, la del primer punt) -->
