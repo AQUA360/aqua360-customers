@@ -5,13 +5,19 @@ from django.db.models import Q
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from billing.models import InvoiceStatus, ReadingBatchTemplate
+from billing.models import Invoice, InvoiceStatus, ReadingBatchTemplate
 from claimrequest.tasks import _build_claim_request_filters
 from claimrequest.utils.claim_request_service import (
+    change_of_name_contract_ids,
+    closed_termination_not_claimable_q,
     contract_from_finished_request,
+    is_claimable_contract,
     resolve_invoice_contract,
 )
-from contract.models import Contract, ContractRequest, ContractRequestStatus
+from contract.models import (
+    Contract, ContractRequest, ContractRequestStatus, ContractStatus, ContractTerminationRequest,
+    ContractTerminationStatus, ContractTerminationType,
+)
 from coredata.models import ConfigProject, Person
 from service.models import Route, RouteZone, SupplyPoint
 
@@ -144,11 +150,13 @@ class ResolveInvoiceContractTerminationTests(TestCase):
         )
         self.contract = SimpleNamespace(id=1)
 
-    def invoice(self, *, contract_id=1, termination_id=None, status_token=None, termination_active=True):
+    def invoice(self, *, contract_id=1, termination_id=None, status_token=None, termination_active=True,
+                change_of_name=False):
         termination = None
         if termination_id:
             termination = SimpleNamespace(
                 is_active=termination_active,
+                type=SimpleNamespace(is_change_of_name=change_of_name),
                 status=SimpleNamespace(token=status_token) if status_token else None,
                 contract=self.contract,
             )
@@ -175,6 +183,107 @@ class ResolveInvoiceContractTerminationTests(TestCase):
     def test_open_termination_without_contract_uses_the_termination_contract(self):
         invoice = self.invoice(contract_id=None, termination_id=5, status_token='pending')
         self.assertIs(resolve_invoice_contract(invoice), self.contract)
+
+
+    def test_completed_change_of_name_keeps_the_invoice_contract(self):
+        invoice = self.invoice(termination_id=5, status_token='completed', change_of_name=True)
+        self.assertIs(resolve_invoice_contract(invoice), self.contract)
+
+    def test_completed_change_of_name_without_contract_uses_the_termination_contract(self):
+        invoice = self.invoice(contract_id=None, termination_id=5, status_token='completed', change_of_name=True)
+        self.assertIs(resolve_invoice_contract(invoice), self.contract)
+
+    def test_cancelled_change_of_name_stays_hidden(self):
+        invoice = self.invoice(termination_id=5, status_token='cancelled', change_of_name=True)
+        self.assertIsNone(resolve_invoice_contract(invoice))
+
+    def test_inactive_change_of_name_termination_stays_hidden(self):
+        invoice = self.invoice(termination_id=5, status_token='completed', change_of_name=True,
+                               termination_active=False)
+        self.assertIsNone(resolve_invoice_contract(invoice))
+
+
+class ChangeOfNameClaimableContractTests(TestCase):
+    """Un contracte de baixa només es reclama si la baixa és un canvi de nom finalitzat."""
+
+    def setUp(self):
+        ConfigProject.objects.update_or_create(
+            token='contract_termination_cancelled_token', defaults={'value': 'cancelled'}
+        )
+        ConfigProject.objects.update_or_create(
+            token='contract_termination_completed_token', defaults={'value': 'completed'}
+        )
+        # El senyal de Contract exigeix aquesta configuració; un valor que no coincideix amb
+        # l'estat de baixa evita generar la devolució de fiances
+        ConfigProject.objects.update_or_create(
+            token='contract_terminated_status', defaults={'value': 'not-used'})
+        self.completed = ContractTerminationStatus.objects.create(token='completed', name='Finalitzada')
+        self.cancelled = ContractTerminationStatus.objects.create(token='cancelled', name='Cancel·lada')
+        self.name_change = ContractTerminationType.objects.create(
+            token='holder-change', name='Canvi de nom', is_change_of_name=True)
+        self.definitive = ContractTerminationType.objects.create(token='definitive', name='Baixa')
+        self.holder = Person.objects.create(token='P-OLD', name='Titular antic')
+        self.terminated_status = SimpleNamespace(token='terminated')
+        self.active_status = SimpleNamespace(token='active')
+
+    def termination(self, contract_token, *, type_, status, is_active=True):
+        contract = Contract.objects.create(token=contract_token, holder=self.holder, is_active=True)
+        termination = ContractTerminationRequest.objects.create(
+            contract=contract, type=type_, status=status, is_active=is_active)
+        return contract, termination
+
+    def test_ids_only_include_completed_change_of_name(self):
+        name_change, _ = self.termination('C-NC', type_=self.name_change, status=self.completed)
+        definitive, _ = self.termination('C-DEF', type_=self.definitive, status=self.completed)
+        cancelled, _ = self.termination('C-CAN', type_=self.name_change, status=self.cancelled)
+        inactive, _ = self.termination('C-OFF', type_=self.name_change, status=self.completed, is_active=False)
+        ids = change_of_name_contract_ids([name_change.id, definitive.id, cancelled.id, inactive.id, None])
+        self.assertEqual(ids, {name_change.id})
+
+    def test_ids_empty_without_contracts(self):
+        self.assertEqual(change_of_name_contract_ids([]), set())
+        self.assertEqual(change_of_name_contract_ids([None]), set())
+
+    def test_active_contract_is_claimable(self):
+        contract = SimpleNamespace(id=1, is_active=True, status=self.active_status)
+        self.assertTrue(is_claimable_contract(contract, 'active', set()))
+
+    def test_terminated_contract_needs_a_change_of_name(self):
+        contract = SimpleNamespace(id=1, is_active=True, status=self.terminated_status)
+        self.assertFalse(is_claimable_contract(contract, 'active', set()))
+        self.assertTrue(is_claimable_contract(contract, 'active', {1}))
+
+    def test_deleted_contract_is_never_claimable(self):
+        contract = SimpleNamespace(id=1, is_active=False, status=self.terminated_status)
+        self.assertFalse(is_claimable_contract(contract, 'active', {1}))
+
+    def test_missing_contract_is_not_claimable(self):
+        self.assertFalse(is_claimable_contract(None, 'active', {1}))
+
+    def test_claimable_contract_queries_when_ids_not_given(self):
+        name_change, _ = self.termination('C-NC', type_=self.name_change, status=self.completed)
+        definitive, _ = self.termination('C-DEF', type_=self.definitive, status=self.completed)
+        for contract in (name_change, definitive):
+            contract.status = ContractStatus.objects.create(token='terminated', name='Baixa')
+        self.assertTrue(is_claimable_contract(name_change, 'active'))
+        self.assertFalse(is_claimable_contract(definitive, 'active'))
+
+    def test_closed_termination_filter_keeps_completed_change_of_name_invoices(self):
+        _, name_change = self.termination('C-NC', type_=self.name_change, status=self.completed)
+        _, definitive = self.termination('C-DEF', type_=self.definitive, status=self.completed)
+        _, cancelled = self.termination('C-CAN', type_=self.name_change, status=self.cancelled)
+        # bulk_create: els senyals de factura exigeixen molta configuració que aquí no importa
+        created = Invoice.objects.bulk_create([
+            Invoice(contract_termination=termination)
+            for termination in (name_change, definitive, cancelled, None)
+        ])
+        invoices = dict(zip(('name_change', 'definitive', 'cancelled'), created))
+        loose = created[3]
+        eligible = set(Invoice.objects.exclude(closed_termination_not_claimable_q()).values_list('id', flat=True))
+        self.assertIn(invoices['name_change'].id, eligible)
+        self.assertIn(loose.id, eligible)
+        self.assertNotIn(invoices['definitive'].id, eligible)
+        self.assertNotIn(invoices['cancelled'].id, eligible)
 
 
 class ReadingBatchTemplateSelectorFilterTests(TestCase):

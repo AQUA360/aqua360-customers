@@ -28,6 +28,7 @@ from claimrequest.models import ClaimRequest, ClaimRequestPayment, ClaimRequestS
 from claimrequest.utils.claim_request_service import (
     claim_letter_address,
     claimable_invoice_status_q,
+    closed_termination_not_claimable_q,
     closed_termination_tokens,
     contract_from_finished_request,
     is_claimable_contract,
@@ -542,14 +543,14 @@ def _build_claim_request_filters(payload):
     
     annotation_filters &= ~Q(invoices__payments__claim_requests__claim_request__status__token__in=[claim_request_status_accepted_token,claim_request_status_pending_token])
 
-    # Factures d'una baixa tancada (cancel·lada o finalitzada): no es reclamen.
+    # Factures d'una baixa tancada (cancel·lada o finalitzada): no es reclamen, tret de les
+    # d'un canvi de nom finalitzat, que es reclamen al titular de la baixa.
     # Es restringeix per id de factura elegible. Negar `invoices__contract_termination`
     # faria desaparèixer el contracte sencer encara que tingui altres factures.
     closed_tokens = closed_termination_tokens()
     if len(closed_tokens) >= 2:
         eligible_invoice_ids = Invoice.objects.exclude(
-            contract_termination__status__isnull=False,
-            contract_termination__status__token__in=closed_tokens,
+            closed_termination_not_claimable_q()
         ).values('id')
         filters &= Q(invoices__id__in=eligible_invoice_ids)
         payment_filters &= Q(invoice_id__in=eligible_invoice_ids)
@@ -963,7 +964,7 @@ def _open_termination_debt(payment_filters, contract_filters):
         invoice__contract_termination__status__isnull=False,
         invoice__total_final__gt=0,
         invoice__is_active=True,
-    ).exclude(invoice__contract_termination__status__token__in=closed_tokens)
+    ).exclude(closed_termination_not_claimable_q('invoice__contract_termination__'))
 
     open_claim_tokens = _open_claim_status_tokens()
     if open_claim_tokens:

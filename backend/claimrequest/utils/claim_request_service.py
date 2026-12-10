@@ -23,6 +23,29 @@ def closed_termination_tokens():
     )
 
 
+def change_of_name_completed_q(prefix=''):
+    """Baixa finalitzada d'un canvi de nom. `prefix` és el camí fins a la baixa
+    (p. ex. 'contract_termination__' des d'Invoice). Sense el token configurat no
+    es pot afirmar que sigui finalitzada: la condició no es compleix mai."""
+    completed_token = ConfigProject.objects.filter(
+        token='contract_termination_completed_token'
+    ).values_list('value', flat=True).first()
+    if not completed_token:
+        return Q(pk__in=[])
+    return Q(**{f'{prefix}type__is_change_of_name': True, f'{prefix}status__token': completed_token})
+
+
+def closed_termination_not_claimable_q(prefix='contract_termination__'):
+    """Factures amb una baixa tancada de la qual no es reclama res: cancel·lada o
+    finalitzada. Les d'un canvi de nom finalitzat sí que es reclamen: el deute és
+    del titular de la baixa, que no és el titular actual del punt de subministrament."""
+    closed_tokens = closed_termination_tokens()
+    return (
+        Q(**{f'{prefix}status__isnull': False, f'{prefix}status__token__in': closed_tokens})
+        & ~change_of_name_completed_q(prefix)
+    )
+
+
 def claimable_invoice_status_q(prefix=''):
     """Factures amb deute reclamable: les vençudes i les confirmades amb el rebut
     retornat. En processar una devolució amb el venciment encara futur, la factura
@@ -71,6 +94,19 @@ def is_open_termination(termination):
     if len(closed) < 2:
         return False
     return bool(termination.status and termination.status.token not in closed)
+
+
+def is_completed_change_of_name_termination(termination):
+    """Baixa finalitzada d'un canvi de nom (el contracte anterior, amb el seu titular)."""
+    if termination is None or not termination.is_active:
+        return False
+    termination_type = getattr(termination, 'type', None)
+    if not (termination_type and termination_type.is_change_of_name):
+        return False
+    completed_token = ConfigProject.objects.filter(
+        token='contract_termination_completed_token'
+    ).values_list('value', flat=True).first()
+    return bool(completed_token and termination.status and termination.status.token == completed_token)
 
 
 def is_closed_termination(termination):
@@ -174,11 +210,15 @@ def resolve_invoice_contract(invoice):
     reclamen al contracte de la baixa mentre aquesta no estigui acabada, igual que
     les factures d'un contracte que ha entrat en baixa. Un cop la baixa és
     finalitzada o cancel·lada es queden sense contracte a propòsit: no hi ha ningú
-    a qui reclamar-les, encara que la factura conservi `contract`.
+    a qui reclamar-les, encara que la factura conservi `contract`. L'excepció és
+    el canvi de nom finalitzat: el contracte anterior conserva el titular que
+    deu el deute, i es reclama a ell.
     """
     if invoice is None:
         return None
-    if invoice.contract_termination_id and is_closed_termination(invoice.contract_termination):
+    termination = invoice.contract_termination if invoice.contract_termination_id else None
+    change_of_name = is_completed_change_of_name_termination(termination)
+    if termination is not None and is_closed_termination(termination) and not change_of_name:
         return None
     if invoice.contract_id:
         return invoice.contract
@@ -189,21 +229,40 @@ def resolve_invoice_contract(invoice):
         if contract:
             return contract
         return contract_from_finished_request(invoice.contract_request)
-    if invoice.contract_termination_id and is_open_termination(invoice.contract_termination):
-        return invoice.contract_termination.contract
+    if termination is not None and (is_open_termination(termination) or change_of_name):
+        return termination.contract
     return None
 
 
-def is_claimable_contract(contract, active_status_token):
-    """Un contracte de baixa (o esborrat logicament) no es pot reclamar: no se li
-    pot comunicar res, perquè el filtre de destinataris només accepta contractes
-    actius."""
-    return bool(
-        contract
-        and contract.is_active
-        and contract.status
-        and contract.status.token == active_status_token
+def change_of_name_contract_ids(contract_ids):
+    """Dels contractes indicats, els que es van donar de baixa per un canvi de nom
+    ja finalitzat. Una sola consulta, perquè es crida per a llistes de contractes."""
+    from contract.models import ContractTerminationRequest
+    contract_ids = [contract_id for contract_id in contract_ids if contract_id]
+    if not contract_ids:
+        return set()
+    return set(
+        ContractTerminationRequest.objects.filter(
+            change_of_name_completed_q(''),
+            contract_id__in=contract_ids,
+            is_active=True,
+        ).values_list('contract_id', flat=True)
     )
+
+
+def is_claimable_contract(contract, active_status_token, change_of_name_ids=None):
+    """Un contracte de baixa (o esborrat logicament) no es pot reclamar, tret que
+    la baixa sigui un canvi de nom ja finalitzat: llavors el contracte anterior
+    conserva el titular que deu el deute i se li pot comunicar. `change_of_name_ids`
+    és el resultat de `change_of_name_contract_ids` per a una llista de contractes;
+    si no es passa, es consulta per a aquest contracte."""
+    if not (contract and contract.is_active and contract.status):
+        return False
+    if contract.status.token == active_status_token:
+        return True
+    if change_of_name_ids is None:
+        change_of_name_ids = change_of_name_contract_ids([contract.id])
+    return contract.id in change_of_name_ids
 
 
 def process_claim_request_next_step(claim_request_id):
