@@ -21,6 +21,7 @@ import MeterRegion from './MeterRegion.vue';
 import PriceIntervalRegion from './PriceIntervalRegion.vue';
 import { mergeContractModifications } from '~/utils/contractDataChangeDisplay';
 import InvoiceRegion from './InvoiceRegion.vue';
+import PaymentRegion from './PaymentRegion.vue';
 import OrderRegion from './OrderRegion.vue';
 import VulnerabilityRequestIndividualEdit from './VulnerabilityRequestIndividualEdit.vue';
 import ProductRegion from './ProductRegion.vue';
@@ -785,6 +786,7 @@ const addWalletBalance = () => {
           :expired_bonifications="expired_bonifications"
           :invoices-by-period="invoicesByPeriod"
           :invoices_count="data ? data.invoices_count : 0"
+          :payments_count="data ? data.payments_count : 0"
           :general_invoices="general_invoices"
           :invoicesLoading="invoicesLoading"
           :person_ids="person_ids"
@@ -833,6 +835,8 @@ const addWalletBalance = () => {
           :id="parseInt(regionDetailId)" :isSubRegion="true" />
         <OrganismsClaimRequestRegion v-if="showRegionDetailComponent === 'ClaimRequestRegion'"
           :id="parseInt(regionDetailId)" :contractId="props.id" :isSubRegion="true" />
+        <PaymentRegion v-if="showRegionDetailComponent === 'PaymentRegion'" :id="parseInt(regionDetailId)"
+          :isSubRegion="true" @changed="handleChange(false)" @close="handleChange()" @close-subregion="closeSubRegion()" />
         <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'" :id="regionDetailId" :isSubRegion="true"
           @update-id="(newId) => regionDetailId = newId" @changed="handleChange(false)"
           @pdf-generated="onInvoicePdfGenerated" />

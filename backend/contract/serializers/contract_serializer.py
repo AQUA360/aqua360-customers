@@ -242,6 +242,7 @@ class ContractSerializer(serializers.ModelSerializer):
     communications_count = serializers.SerializerMethodField()
     invoices_count = serializers.SerializerMethodField()
     general_invoices_count = serializers.SerializerMethodField()
+    payments_count = serializers.SerializerMethodField()
     members_change_count = serializers.SerializerMethodField()
     orders_count = serializers.SerializerMethodField()
     debt_management_count = serializers.SerializerMethodField()
@@ -471,6 +472,11 @@ class ContractSerializer(serializers.ModelSerializer):
 
     def get_invoices_count(self, obj):
         return count_contract_invoices(obj)
+
+    def get_payments_count(self, obj):
+        # Import local: joined_payment_service importa aquest mòdul.
+        from billing.utils.joined_payment_service import get_contract_payments
+        return get_contract_payments(obj.id).distinct().count()
 
     def get_general_invoices_count(self, obj):
         return obj.general_invoices.filter(is_active=True).count()

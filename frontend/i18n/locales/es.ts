@@ -1958,6 +1958,12 @@ export default {
     cause_change_vulnerable_confirm: 'El cambio de motivo afecta a personas vulnerables ya incluidas en el corte. Escriba CONFIRMAR para confirmar.',
   },
   contract_block:   {
+    payments_tab: 'Pagos',
+    payments_grouped: 'Pagos agrupados',
+    payments_single: 'Pagos sueltos',
+    payments_no_grouped: 'Ningún pago agrupado',
+    payments_no_single: 'Ningún pago suelto',
+    payments_budget: 'Presupuesto',
     invalid_account_alert_title: 'Aviso: domiciliación anulada por devolución SEPA con cuenta inválida.',
     invalid_account_alert_detail: 'Método cambiado a Pago Bancario. Pendiente de revisar los datos bancarios.',
     invalid_account_alert_previous_iban: 'IBAN anterior',

@@ -45,6 +45,14 @@ class PaymentPermission(permissions.BasePermission):
         
         return request.user.has_perm(f'billing.{required_permission}')
 
+class PaymentViewPermission(permissions.BasePermission):
+    """Consulta de pagaments feta amb POST: només exigeix el permís de lectura."""
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            raise exceptions.MethodNotAllowed(request.method)
+        return request.user.has_perm('billing.view_payment')
+
 class BillingPermission(permissions.BasePermission):
     
     def has_permission(self, request, view):
