@@ -185,6 +185,31 @@ class ClaimRequestViewSet(viewsets.ModelViewSet):
     
     return Response({"task_id": task.id}, status=status.HTTP_200_OK)
     
+  def destroy(self, request, *args, **kwargs):
+    # Una reclamació no s'esborra: s'esborrarien els agrupats i els números de referència
+    # de les cartes ja enviades. Es cancel·la (acció «cancel»), i queda visible com a cancel·lada.
+    return Response(
+        {"error": _("Una reclamació no es pot esborrar: cancel·la-la.")},
+        status=status.HTTP_405_METHOD_NOT_ALLOWED,
+    )
+
+  @action(detail=True, methods=['post'], url_path='cancel')
+  def cancel(self, request, pk=None):
+    from claimrequest.utils.claim_request_cancel_service import ClaimRequestCancelError, cancel_claim_request
+    if not request.user.has_perm('claimrequest.change_claimrequest'):
+        return Response(status=status.HTTP_403_FORBIDDEN)
+    claim_request = self.get_object()
+    try:
+        result = cancel_claim_request(claim_request, request.user)
+    except ClaimRequestCancelError as error:
+        messages = {
+            'already_cancelled': _("La reclamació ja està cancel·lada"),
+            'finalized': _("Una reclamació finalitzada no es pot cancel·lar"),
+        }
+        message = messages.get(error.code, _("No s'ha pogut cancel·lar la reclamació"))
+        return Response({"error": message}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(result, status=status.HTTP_200_OK)
+
   def get_permissions(self):
       if self.action == 'permissions':
           return [IsAuthenticated()]
