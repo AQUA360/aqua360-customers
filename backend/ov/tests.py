@@ -5989,6 +5989,9 @@ class ContractProcedureOVTests(TestCase):
         self.assertEqual(request_obj.person_contact_email, contact)
 
         # Same copy `contract_service` performs from the request.
+        ConfigProject.objects.get_or_create(
+            token="contract_terminated_status", defaults={"value": "terminated"}
+        )
         contract = Contract.objects.create(
             token="C-3389-NEW",
             holder=person,
@@ -6004,13 +6007,13 @@ class ContractProcedureOVTests(TestCase):
     def test_existing_holder_reuses_its_contact_without_duplicating(self):
         """An existing holder's default active contact is reused as is."""
 
-        other = PersonContact.objects.create(
-            token="EX-2", person=self.holder, phone="611111111",
-            email="altre@example.com", is_default=False, is_active=True,
-        )
         default = PersonContact.objects.create(
             token="EX-1", person=self.holder, phone="622222222",
             email="titular@example.com", is_default=True, is_active=True,
+        )
+        other = PersonContact.objects.create(
+            token="EX-2", person=self.holder, phone="611111111",
+            email="altre@example.com", is_default=False, is_active=True,
         )
         contact_count = PersonContact.objects.count()
 
