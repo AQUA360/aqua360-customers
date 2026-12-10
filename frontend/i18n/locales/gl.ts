@@ -4712,6 +4712,10 @@ export default {
     delete_contract: 'ELIMINAR CONTRATO'
   },
   claim_block:   {
+    cancel_request: 'Cancelar a xestión',
+    confirm_cancel_request: 'Seguro que queres cancelar esta xestión? Os seus pagamentos agrupados abertos tamén se cancelarán e non se poderá desfacer.',
+    request_cancelled: 'Xestión cancelada',
+    error_cancel_request: 'Non se puido cancelar a xestión',
     include_contract: 'Volver incluír o contrato',
     included_again: 'Incluído de novo',
     confirm_include_contract: 'Seguro que queres volver incluír este contrato?',

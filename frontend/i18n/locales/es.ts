@@ -4847,6 +4847,10 @@ supply_cut_actions:   {
     delete_pre_invoice: 'ELIMINAR PRE-FACTURA',
   },
   claim_block:   {
+    cancel_request: 'Cancelar la gestión',
+    confirm_cancel_request: '¿Seguro que quieres cancelar esta gestión? Sus pagos agrupados abiertos también se cancelarán y no se podrá deshacer.',
+    request_cancelled: 'Gestión cancelada',
+    error_cancel_request: 'No se ha podido cancelar la gestión',
     include_contract: 'Volver a incluir el contrato',
     included_again: 'Vuelto a incluir',
     confirm_include_contract: '¿Seguro que quieres volver a incluir este contrato?',

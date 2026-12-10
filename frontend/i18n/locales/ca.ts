@@ -4847,6 +4847,10 @@ export default {
     delete_pre_invoice: 'ELIMINAR PRE-FACTURA',
   },
   claim_block:   {
+    cancel_request: 'Cancel·lar la gestió',
+    confirm_cancel_request: 'Segur que vols cancel·lar aquesta gestió? Els seus pagaments agrupats oberts també es cancel·laran i no es podrà desfer.',
+    request_cancelled: 'Gestió cancel·lada',
+    error_cancel_request: 'No s\'ha pogut cancel·lar la gestió',
     include_contract: 'Tornar a incloure el contracte',
     included_again: 'Tornat a incloure',
     confirm_include_contract: 'Segur que vols tornar a incloure aquest contracte?',
