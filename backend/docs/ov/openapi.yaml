@@ -6521,6 +6521,7 @@ components:
 
     SupplyPointType:
       type: object
+      nullable: true
       description: Tipo del punto de suministro `{token, name}` (`SupplyPointType`)
       properties:
         token:
