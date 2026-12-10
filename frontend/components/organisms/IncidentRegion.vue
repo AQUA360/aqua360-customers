@@ -434,7 +434,7 @@ onMounted(async () => {
           :status="data.status?.id" module="notification" @changed="refresh" entity="incident"
           :reasonToken="incidentStatusClosedToken" reasonLabel="incident_block.resolution" :reasonRequired="true"
           :reasonDefault="resolutionDefault" :allowedTokens="data.status?.allowed_next_tokens || []" />
-        <CalendarTaskEdit v-if="showRegionDetailComponent === 'CalendarTaskEdit'" :id="regionDetailId"
+        <CalendarTaskEdit v-if="showRegionDetailComponent === 'CalendarTaskEdit'" :id="regionDetailId" default_now
           :object_id="props.id" :object_service="$IncidentApiService" @change="refresh" />
         <IncidentReportEdit v-if="showRegionDetailComponent === 'IncidentReportEdit'" :id="regionDetailId"
           :incident_id="props.id" @changed="refresh" />
