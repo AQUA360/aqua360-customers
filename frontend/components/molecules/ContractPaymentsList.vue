@@ -18,15 +18,22 @@ const grouped = ref([]);
 const alone = ref([]);
 const groupedOpen = ref(true);
 const aloneOpen = ref(true);
+const loadError = ref(false);
 
 const load = async () => {
   loading.value = true;
+  loadError.value = false;
   try {
     const data = await $JoinedPaymentApiService.getContractPayments(props.contract_id);
     grouped.value = data?.grouped || [];
     alone.value = data?.alone || [];
     const groupedCount = grouped.value.reduce((acc, group) => acc + group.payments.length, 0);
     emit('update:count', groupedCount + alone.value.length);
+  } catch (err) {
+    console.error(err);
+    grouped.value = [];
+    alone.value = [];
+    loadError.value = true;
   } finally {
     loading.value = false;
   }
@@ -54,6 +61,12 @@ watch(() => props.contract_id, load);
 
 <template>
   <AppLoading v-if="loading" />
+  <div v-else-if="loadError" class="rounded-lg border border-dashed border-red-300 p-4 text-sm text-slate-600">
+    <p>{{ t('common.error') }}</p>
+    <button type="button" class="mt-1 text-sky-500 underline hover:no-underline" @click="load">
+      {{ t('common.load_again') }}
+    </button>
+  </div>
   <div v-else class="space-y-6">
     <!-- Agrupats -->
     <div>

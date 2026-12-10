@@ -746,7 +746,7 @@ const setActiveTab = (tab) => {
             <OrderRegion v-if="showRegionDetailComponent === 'OrderRegion'"
                 :id="parseInt(regionDetailId)" :isSubRegion="true" />
             <PaymentRegion v-if="showRegionDetailComponent === 'PaymentRegion'" :id="parseInt(regionDetailId)"
-                :isSubRegion="true" @changed="handleChange(false)" />
+                :isSubRegion="true" @changed="handleChange(false)" @close="handleChange()" @close-subregion="closeRegion()" />
             <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'"
                 :id="regionDetailId" :isSubRegion="true" @update-id="(newId) => regionDetailId = newId"
                 @changed="handleChange(false)" @pdf-generated="onInvoicePdfGenerated" />

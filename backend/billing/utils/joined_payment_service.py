@@ -9,7 +9,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from decimal import Decimal
-from django.db.models import Prefetch, Q, Sum
+from django.db.models import Count, Prefetch, Q, Sum
 from django.http import JsonResponse
 from django.utils.dateparse import parse_date
 from django.template.loader import render_to_string
@@ -198,6 +198,35 @@ def get_contract_payments_overview(contract_id):
     return {'grouped': list(grouped.values()), 'alone': alone}
 
 
+def get_contract_unpaid_joined_payments(contract_id):
+    """
+    Pagaments agrupats actius encara per pagar (no pagats) que tenen algun
+    pagament vinculat al contracte, siguin del deute o terminis de compromís,
+    per poder-los liquidar des del detall del deute. El recompte és el de tots
+    els membres de l'agrupat, no només els del contracte.
+    """
+    paid_status_token = ConfigProject.objects.filter(token='joined_payment_status_paid_token').values_list('value', flat=True).first()
+    unpaid_status_tokens = [token for token in get_active_joined_payment_status_tokens() if token != paid_status_token]
+    joined_payment_ids = set(JoinedPayment.objects.filter(
+        status__token__in=unpaid_status_tokens,
+        payments__in=get_contract_payments(contract_id),
+    ).values_list('id', flat=True))
+    joined_payments = JoinedPayment.objects.filter(id__in=joined_payment_ids).select_related(
+        'status', 'payment_type'
+    ).annotate(payments_total=Count('payments')).order_by('due_date', 'id')
+    return [{
+        'id': joined_payment.id,
+        'token': joined_payment.token,
+        'status': joined_payment.status.name if joined_payment.status else None,
+        'status_color': joined_payment.status.color if joined_payment.status else None,
+        'created_at': joined_payment.created_at,
+        'due_date': joined_payment.due_date,
+        'total_final': joined_payment.total_final,
+        'payment_type': joined_payment.payment_type.name if joined_payment.payment_type else None,
+        'payments_count': joined_payment.payments_total,
+    } for joined_payment in joined_payments]
+
+
 def get_contract_debt_detail(contract_id):
     """
     Pagaments que formen el deute del contracte (els mateixos que suma
@@ -229,8 +258,6 @@ def get_contract_debt_detail(contract_id):
     total_settleable = Decimal('0')
     total_in_pending_remittance = Decimal('0')
     total_in_joined_payment = Decimal('0')
-    joined_payments_by_id = {}
-    paid_status_token = ConfigProject.objects.filter(token='joined_payment_status_paid_token').values_list('value', flat=True).first()
     for payment in payments:
         item = PaymentListSerializer(payment).data
         remittance = payment.ordered_remittances[0] if payment.ordered_remittances else None
@@ -260,19 +287,6 @@ def get_contract_debt_detail(contract_id):
             total_in_pending_remittance += payment.amount
         if joined_payment:
             total_in_joined_payment += payment.amount
-            # Pagaments agrupats actius encara per pagar (no pagats), per poder-los liquidar des del deute
-            for active_joined_payment in payment.active_joined_payments:
-                if active_joined_payment.status and active_joined_payment.status.token != paid_status_token:
-                    joined_payments_by_id.setdefault(active_joined_payment.id, {
-                        'id': active_joined_payment.id,
-                        'token': active_joined_payment.token,
-                        'status': active_joined_payment.status.name,
-                        'status_color': active_joined_payment.status.color,
-                        'due_date': active_joined_payment.due_date,
-                        'total_final': active_joined_payment.total_final,
-                        'payment_type': active_joined_payment.payment_type.name if active_joined_payment.payment_type else None,
-                        'payments_count': active_joined_payment.payments.count(),
-                    })
     
     return {
         'contract': ContractMinimalListSerializer(contract).data,
@@ -281,7 +295,7 @@ def get_contract_debt_detail(contract_id):
         'total_settleable': total_settleable,
         'total_in_pending_remittance': total_in_pending_remittance,
         'total_in_joined_payment': total_in_joined_payment,
-        'joined_payments': list(joined_payments_by_id.values()),
+        'joined_payments': get_contract_unpaid_joined_payments(contract.id),
     }
 
 def register_joined_payment_log(joined_payment, previous_status, current_status, observation, user):

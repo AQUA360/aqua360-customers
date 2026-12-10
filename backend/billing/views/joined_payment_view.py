@@ -11,7 +11,7 @@ from django.db.models.functions import Concat
 
 from billing.filter.joined_payment_filter import JoinedPaymentFilter, JoinedPaymentOrderingFilter
 from billing.models import JoinedPayment
-from billing.permissions import PaymentPermission
+from billing.permissions import PaymentPermission, PaymentViewPermission
 from billing.serializers.joined_payment_serializer import JoinedPaymentListSerializer, JoinedPaymentSerializer, JoinedPaymentSaveSerializer
 from billing.utils.joined_payment_service import get_contract_debt_detail, get_contract_payments_overview, get_pending_client_data, generate_report_joined_payment_pdf
 from billing.utils.payment_proof_service import get_payments_from_request_data, render_payment_proof_pdf
@@ -56,7 +56,7 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
       client_data = get_pending_client_data(data)
       return Response({"client_data": client_data}, status=status.HTTP_200_OK)
   
-  @action(detail=False, methods=['post'], url_path='contract-debt')
+  @action(detail=False, methods=['post'], url_path='contract-debt', permission_classes=[IsAuthenticated, PaymentViewPermission])
   def obtain_contract_debt(self, request):
       """Retorna pagaments i totals del deute; exigeix ``contract`` al cos del POST."""
       contract_id = request.data.get('contract', None)
@@ -65,7 +65,7 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
       return Response(get_contract_debt_detail(contract_id), status=status.HTTP_200_OK)
   
   
-  @action(detail=False, methods=['post'], url_path='contract-payments')
+  @action(detail=False, methods=['post'], url_path='contract-payments', permission_classes=[IsAuthenticated, PaymentViewPermission])
   def obtain_contract_payments(self, request):
       """Retorna els pagaments del contracte separats en agrupats i sols; exigeix ``contract`` al cos del POST."""
       contract_id = request.data.get('contract', None)

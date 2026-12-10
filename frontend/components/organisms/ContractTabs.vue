@@ -82,6 +82,8 @@ const props = defineProps({
 // Comptador inicial del contracte; s'actualitza quan la pestanya carrega la llista.
 const loadedPaymentsCount = ref(null);
 const paymentsCount = computed(() => loadedPaymentsCount.value ?? props.payments_count ?? 0);
+// Si el contracte es recarrega, el recompte que arriba mana sobre el de la darrera càrrega de la llista
+watch(() => props.payments_count, () => { loadedPaymentsCount.value = null; });
 
 const emit = defineEmits([
   'show-detail',

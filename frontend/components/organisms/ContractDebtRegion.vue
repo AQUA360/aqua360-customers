@@ -4,6 +4,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
+import { format } from 'date-fns';
 import H1Region from '~/components/atoms/H1Region.vue';
 import SelectPaymentType from '~/components/molecules/SelectPaymentType.vue';
 import PaymentRegion from './PaymentRegion.vue';
@@ -59,7 +60,8 @@ const joinedPayMethod = ref(null);
 const joinedPayDueDate = ref(null);
 const joinedObservation = ref('');
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
+// Data local (no UTC): entre mitjanit i les 2 h «avui» en UTC encara és ahir
+const todayISO = () => format(new Date(), 'yyyy-MM-dd');
 
 const payJoinedPayment = (joinedPayment) => {
   joinedToPay.value = joinedPayment;
@@ -70,12 +72,24 @@ const payJoinedPayment = (joinedPayment) => {
 
 /** Marca l'agrupat com a pagat amb la data i el mètode triats, i recarrega el deute. */
 const confirmPayJoinedPayment = async (paymentDate = null) => {
-  if (!joinedToPay.value || !paymentDate) return;
+  // Es captura tot abans de cap await: el modal es pot tancar i reobrir per a un altre agrupat
+  const target = joinedToPay.value;
+  const paymentMethod = joinedPayMethod.value;
+  if (!target || !paymentDate) return;
+
+  if (target.created_at && paymentDate < format(new Date(target.created_at), 'yyyy-MM-dd')) {
+    toast.error(t('warning_block.warning_payment_date_before_invoice_issue_date'));
+    // El modal ja ha entrat en «desant»: es tanca i s'haurà de tornar a obrir amb Pagar
+    openLiquidateModal.value = false;
+    joinedToPay.value = null;
+    return;
+  }
+
   try {
     const statusPaidToken = await $ConfigProjectApiService.get('joined_payment_status_paid_token');
     const response = await $JoinedPaymentApiService.save({
-      id: joinedToPay.value.id,
-      payment_method_id: joinedPayMethod.value,
+      id: target.id,
+      payment_method_id: paymentMethod,
       payment_date: paymentDate,
       status_token: statusPaidToken,
     });
@@ -88,8 +102,11 @@ const confirmPayJoinedPayment = async (paymentDate = null) => {
     console.error(err);
     toast.error(t('common.error'));
   } finally {
-    openLiquidateModal.value = false;
-    joinedToPay.value = null;
+    // Només es tanca si encara és el mateix agrupat (no se'n ha obert un altre)
+    if (joinedToPay.value?.id === target.id) {
+      openLiquidateModal.value = false;
+      joinedToPay.value = null;
+    }
   }
 };
 const settleablePayments = computed(() => payments.value.filter(p => p.is_settleable));
@@ -211,10 +228,16 @@ const regionDetailId = ref(null);
 
 /** Tanca el detall del pagament, neteja la selecció de regió i ho comunica al pare. */
 const closeSubRegion = function () {
+  // Si s'ha pogut pagar l'agrupat des de la seva regió, el deute i el contracte s'han de refrescar
+  const wasJoinedPaymentOpen = showRegionDetailComponent.value === 'JoinedPaymentRegion';
   SubRegion.value = false;
   showRegionDetailComponent.value = null;
   regionDetailId.value = null;
   emit('show-subregion', false);
+  if (wasJoinedPaymentOpen) {
+    getData(false);
+    emit('changed');
+  }
 }
 
 /** Obre la subregió indicada per al pagament i ho comunica al pare. */
