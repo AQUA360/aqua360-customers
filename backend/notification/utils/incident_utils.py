@@ -354,26 +354,75 @@ def render_text(text, incident):
 
 RECEIPT_TEMPLATE = """
 <html><head><meta charset="utf-8"><style>
-body { font-family: Helvetica, Arial, sans-serif; font-size: 11pt; }
-h1 { font-size: 16pt; }
-td { padding: 4px 8px 4px 0; vertical-align: top; }
-.label { color: #555; }
+@page { size: a4 portrait; margin: 1.8cm 1.8cm 1.8cm 1.8cm; }
+body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #222; }
+h1 { font-size: 13pt; margin: 0; }
+h2 { font-size: 10pt; margin: 14px 0 4px 0; }
+p { margin: 4px 0; }
+table { width: 100%; }
+td, th { padding: 3px 6px 3px 0; vertical-align: top; }
+th { text-align: left; font-size: 8pt; color: #555; border-bottom: 1px solid #bbb; }
+.header { border-bottom: 2px solid {{ color }}; padding-bottom: 6px; margin-bottom: 8px; }
+.label { color: #555; width: 22%; }
+.muted { color: #555; }
+.small { font-size: 8pt; }
+.timeline td { border-bottom: 1px solid #e2e2e2; }
 </style></head><body>
-<h1>{{ title }}</h1>
+<table class="header"><tr>
+<td>{% if logo %}<img src="{{ logo }}" height="40">{% endif %}</td>
+<td align="right"><h1>{{ title }}</h1><p class="muted">{{ reference_label }}: <b>{{ reference }}</b></p></td>
+</tr></table>
 {% if intro %}<p>{{ intro|linebreaksbr }}</p>{% endif %}
 <table>
 {% for label, value in rows %}<tr><td class="label">{{ label }}</td><td>{{ value|linebreaksbr }}</td></tr>{% endfor %}
 </table>
-<p class="label">{{ footer }}</p>
+{% if resolution %}<h2>{{ resolution_label }}</h2><p>{{ resolution|linebreaksbr }}</p>{% endif %}
+{% if timeline %}
+<h2>{{ timeline_label }}</h2>
+<table class="timeline">
+<tr><th width="20%">{{ date_label }}</th><th width="25%">{{ event_label }}</th><th>{{ detail_label }}</th></tr>
+{% for event in timeline %}<tr><td>{{ event.date }}</td><td>{{ event.title }}</td><td>{{ event.detail|default:""|linebreaksbr }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+<p class="muted small">{{ footer }}</p>
 </body></html>
 """
 
+# Esdeveniments de la cronologia que són visibles per al ciutadà al justificant:
+# les interaccions i els canvis d'estat, no les notes internes ni els canvis de camp.
+RECEIPT_TIMELINE_KINDS = ('created', 'status', 'call', 'communication_sent', 'closed')
+
+
+def _receipt_logo(incident):
+    """Logo de l'empresa del contracte (amb diverses empreses) o, si no, el de l'empresa per defecte."""
+    from service.models import Company
+    from service.utils.contract_company import build_logo_path, contract_company_logo
+
+    logo = contract_company_logo(incident.contract)
+    if logo:
+        return logo
+    company = Company.objects.filter(is_default=True).first()
+    return build_logo_path(company.logo.name) if company and company.logo else None
+
+
+def _receipt_timeline(incident):
+    """Cronologia de la incidència per al justificant, de la més antiga a la més recent."""
+    from notification.utils.incident_timeline import build_timeline
+
+    events = [event for event in build_timeline(incident) if event['kind'] in RECEIPT_TIMELINE_KINDS]
+    return [{
+        'date': timezone.localtime(event['date']).strftime('%d/%m/%Y %H:%M'),
+        'title': event['title'],
+        'detail': event['detail'],
+    } for event in reversed(events)]
+
 
 def build_receipt_html(incident):
-    """Return the receipt HTML with the incident reference, date and time, channel and content."""
+    """Return the receipt HTML: header with logo and reference, the request data and its timeline."""
+    from service.utils.contract_company import company_colors, get_contract_company
+
     with translation.override(settings.LANGUAGE_CODE):
         rows = [
-            (_("Reference"), incident.token or ''),
             (_("Date and time"), timezone.localtime(incident.created_at).strftime('%d/%m/%Y %H:%M:%S')),
             (_("Channel"), incident.channel.name if incident.channel else '-'),
             (_("Type"), incident.type.name if incident.type else '-'),
@@ -385,9 +434,20 @@ def build_receipt_html(incident):
         if incident.due_at:
             rows.append((_("Maximum resolution date"), _format_due(incident)))
         context = Context({
+            'logo': _receipt_logo(incident),
+            'color': company_colors(get_contract_company(incident.contract))[1],
             'title': _("Registration receipt"),
+            'reference_label': _("Reference"),
+            'reference': incident.token or '',
             'intro': render_text(incident.type.receipt_text if incident.type else '', incident),
             'rows': rows,
+            'resolution_label': _("Resolution"),
+            'resolution': incident.resolution if incident.closed_at else '',
+            'timeline_label': _("Timeline"),
+            'date_label': _("Date and time"),
+            'event_label': _("Event"),
+            'detail_label': _("Detail"),
+            'timeline': _receipt_timeline(incident),
             'footer': _("Keep this reference to check the status of your request."),
         })
         return Template(RECEIPT_TEMPLATE).render(context)
