@@ -28,6 +28,7 @@ from claimrequest.models import ClaimRequest, ClaimRequestPayment, ClaimRequestS
 from claimrequest.utils.claim_request_service import (
     claim_letter_address,
     claimable_invoice_status_q,
+    claim_contract_invoices_q,
     closed_termination_not_claimable_q,
     closed_termination_tokens,
     contract_from_finished_request,
@@ -128,7 +129,10 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
         payments = claim_payments.values_list("payment", flat=True).distinct()
         
         invoices = Invoice.objects.filter(payments__id__in=payments).distinct()
-        contract_invoices = invoices.filter(contract=contract)
+        # Les factures que només pengen d'una baixa (sense contracte ni sol·licitud d'alta) es
+        # reclamen al contracte de la baixa i també compten al total de la carta.
+        contract_invoice_q = claim_contract_invoices_q(contract)
+        contract_invoices = invoices.filter(contract_invoice_q)
         invoice_total = sum(invoice.left_to_pay for invoice in contract_invoices)
         invoice_total += Decimal(holder.get("debt_amount", 0))
 
@@ -166,7 +170,9 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
                 else:
                     original_payments = joined_payment.payments.filter(claim_requests__claim_step__isnull=True).distinct()
                     expense_payments = joined_payment.payments.filter(claim_requests__claim_step__isnull=False).distinct()
-                    contract_invoices = Invoice.objects.filter(payments__in=original_payments, contract=contract).distinct()
+                    contract_invoices = Invoice.objects.filter(
+                        contract_invoice_q, payments__in=original_payments
+                    ).distinct()
                     invoice_total = original_payments.aggregate(total=Sum('amount'))['total'] or Decimal(0)
                     return_fee_amount = expense_payments.aggregate(total=Sum('amount'))['total'] or Decimal(0)  
                     invoice_total_with_fees = invoice_total + return_fee_amount

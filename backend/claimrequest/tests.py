@@ -9,6 +9,7 @@ from billing.models import Invoice, InvoiceStatus, ReadingBatchTemplate
 from claimrequest.tasks import _build_claim_request_filters
 from claimrequest.utils.claim_request_service import (
     change_of_name_contract_ids,
+    claim_contract_invoices_q,
     closed_termination_not_claimable_q,
     contract_from_finished_request,
     is_claimable_contract,
@@ -272,18 +273,30 @@ class ChangeOfNameClaimableContractTests(TestCase):
         _, name_change = self.termination('C-NC', type_=self.name_change, status=self.completed)
         _, definitive = self.termination('C-DEF', type_=self.definitive, status=self.completed)
         _, cancelled = self.termination('C-CAN', type_=self.name_change, status=self.cancelled)
+        _, inactive = self.termination('C-OFF', type_=self.name_change, status=self.completed, is_active=False)
         # bulk_create: els senyals de factura exigeixen molta configuració que aquí no importa
         created = Invoice.objects.bulk_create([
             Invoice(contract_termination=termination)
-            for termination in (name_change, definitive, cancelled, None)
+            for termination in (name_change, definitive, cancelled, inactive, None)
         ])
-        invoices = dict(zip(('name_change', 'definitive', 'cancelled'), created))
-        loose = created[3]
+        invoices = dict(zip(('name_change', 'definitive', 'cancelled', 'inactive'), created))
+        loose = created[4]
         eligible = set(Invoice.objects.exclude(closed_termination_not_claimable_q()).values_list('id', flat=True))
         self.assertIn(invoices['name_change'].id, eligible)
         self.assertIn(loose.id, eligible)
         self.assertNotIn(invoices['definitive'].id, eligible)
         self.assertNotIn(invoices['cancelled'].id, eligible)
+        self.assertNotIn(invoices['inactive'].id, eligible)
+
+    def test_contract_invoices_include_the_ones_hanging_only_from_its_termination(self):
+        contract, termination = self.termination('C-NC', type_=self.name_change, status=self.completed)
+        other, other_termination = self.termination('C-OTH', type_=self.name_change, status=self.completed)
+        own, from_termination, from_other = Invoice.objects.bulk_create([
+            Invoice(contract=contract), Invoice(contract_termination=termination),
+            Invoice(contract_termination=other_termination),
+        ])
+        found = set(Invoice.objects.filter(claim_contract_invoices_q(contract)).values_list('id', flat=True))
+        self.assertEqual(found, {own.id, from_termination.id})
 
 
 class ReadingBatchTemplateSelectorFilterTests(TestCase):

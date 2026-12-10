@@ -24,7 +24,7 @@ def closed_termination_tokens():
 
 
 def change_of_name_completed_q(prefix=''):
-    """Baixa finalitzada d'un canvi de nom. `prefix` és el camí fins a la baixa
+    """Baixa activa i finalitzada d'un canvi de nom. `prefix` és el camí fins a la baixa
     (p. ex. 'contract_termination__' des d'Invoice). Sense el token configurat no
     es pot afirmar que sigui finalitzada: la condició no es compleix mai."""
     completed_token = ConfigProject.objects.filter(
@@ -32,7 +32,11 @@ def change_of_name_completed_q(prefix=''):
     ).values_list('value', flat=True).first()
     if not completed_token:
         return Q(pk__in=[])
-    return Q(**{f'{prefix}type__is_change_of_name': True, f'{prefix}status__token': completed_token})
+    return Q(**{
+        f'{prefix}is_active': True,
+        f'{prefix}type__is_change_of_name': True,
+        f'{prefix}status__token': completed_token,
+    })
 
 
 def closed_termination_not_claimable_q(prefix='contract_termination__'):
@@ -43,6 +47,14 @@ def closed_termination_not_claimable_q(prefix='contract_termination__'):
     return (
         Q(**{f'{prefix}status__isnull': False, f'{prefix}status__token__in': closed_tokens})
         & ~change_of_name_completed_q(prefix)
+    )
+
+
+def claim_contract_invoices_q(contract):
+    """Factures que es reclamen a un contracte: les seves i les que només pengen
+    d'una baixa del contracte (sense contracte ni sol·licitud d'alta)."""
+    return Q(contract=contract) | Q(
+        contract__isnull=True, contract_request__isnull=True, contract_termination__contract=contract
     )
 
 
@@ -245,7 +257,6 @@ def change_of_name_contract_ids(contract_ids):
         ContractTerminationRequest.objects.filter(
             change_of_name_completed_q(''),
             contract_id__in=contract_ids,
-            is_active=True,
         ).values_list('contract_id', flat=True)
     )
 
