@@ -41,7 +41,7 @@ const props = defineProps({
 
 const emit = defineEmits(['show-subregion', 'changed', 'close']);
 const router = useRouter();
-const { $ContractRequestTypeApiService, $ConfigProjectApiService, $ContractRequestApiService } = useNuxtApp();
+const { $ContractRequestTypeApiService, $ConfigProjectApiService, $ContractRequestApiService, $ConfiglistApiService } = useNuxtApp();
 const pending = ref(true);
 const error = ref(null);
 const data = ref(null);
@@ -53,6 +53,12 @@ const priceRateSelectedItems = ref([]);
 const registrationPriceRateSelectedItems = ref([]);
 const changeOfNamePriceRateSelectedItems = ref([]);
 const hasPersons = ref(null);
+// Alta deduïble a l'OV: tipus de punt de subministrament als quals s'aplica el paquet
+const supplyPointTypeOptions = ref([]);
+const supplyPointTypeSelectedItems = ref([]);
+// Calibres de comptador als quals s'aplica el paquet (alta d'un punt de baixa amb comptador antic)
+const meterCaliberOptions = ref([]);
+const meterCaliberSelectedItems = ref([]);
 
 const priceRateFilter = ref(null)
 const activePriceRateList = ref(null);
@@ -118,6 +124,10 @@ const getData = async () => {
     const result = await $ContractRequestTypeApiService.getDetail(props.id);
     data.value = result;
     hasPersons.value = data.value.has_persons;
+    supplyPointTypeSelectedItems.value = (data.value.supply_point_types || []).map(v => v.id);
+    supplyPointTypesSaver.setSaved(supplyPointTypeSelectedItems.value);
+    meterCaliberSelectedItems.value = (data.value.meter_calibers || []).map(v => v.id);
+    meterCalibersSaver.setSaved(meterCaliberSelectedItems.value);
     initializeVariableTypeSelectedItems();
     initializeOrderTypeSelectedItems();
     initializeChangeOfNameOrderTypeSelectedItems();
@@ -162,6 +172,8 @@ onMounted(async () => {
   origin_contract_token.value = await $ConfigProjectApiService.get('origin_contract_token');
   origin_reading_token.value = await $ConfigProjectApiService.get('origin_reading_token');
   origin_supply_token.value = await $ConfigProjectApiService.get('origin_supply_token');
+  getSupplyPointTypes();
+  getMeterCalibers();
   getData();
 });
 
@@ -235,6 +247,57 @@ const openClauseTemplateSelectMultiple = () => {
   showRegionDetailComponent.value = 'ClauseTemplateSelectMultiple';
   showSubRegion();
 }
+
+const getSupplyPointTypes = async () => {
+  try {
+    const types = await $ConfiglistApiService.getAll('service/supply-point-type');
+    supplyPointTypeOptions.value = (types?.results || []).map(type => ({ id: type.id, name: type.name }));
+  } catch (err) {
+    console.error('Error al carregar els tipus de punt de subministrament:', err);
+  }
+}
+
+const getMeterCalibers = async () => {
+  try {
+    const calibers = await $ConfiglistApiService.getAll('service/meter-caliber');
+    meterCaliberOptions.value = (calibers?.results || []).map(caliber => ({ id: caliber.id, name: caliber.name }));
+  } catch (err) {
+    console.error('Error al carregar els calibres de comptador:', err);
+  }
+}
+
+// Desa només un camp: sense getData ni 'changed' (ni el region ni la llista l'han de recarregar).
+// Les peticions s'encadenen (una cua per camp) i sempre porten l'estat complet actual;
+// si falla, es torna a l'últim estat desat.
+const createFieldSaver = (field, source, logLabel) => {
+  const clone = v => (Array.isArray(v) ? [...v] : v);
+  let saved = clone(source.value);
+  let queue = Promise.resolve();
+  return {
+    setSaved: v => { saved = clone(v); },
+    save: () => {
+      const value = clone(source.value);
+      queue = queue.then(async () => {
+        try {
+          await $ContractRequestTypeApiService.save({ id: props.id, [field]: value });
+          saved = value;
+        } catch (err) {
+          console.error(`Error al guardar ${logLabel} del paquet:`, err);
+          toast.error(t('common.error_save'));
+          source.value = clone(saved);
+        }
+      });
+    },
+  };
+}
+
+const supplyPointTypesSaver = createFieldSaver('supply_point_types_ids', supplyPointTypeSelectedItems, 'els tipus de punt de subministrament');
+
+const handleSupplyPointTypeChange = () => supplyPointTypesSaver.save();
+
+const meterCalibersSaver = createFieldSaver('meter_calibers_ids', meterCaliberSelectedItems, 'els calibres de comptador');
+
+const handleMeterCaliberChange = () => meterCalibersSaver.save();
 
 const handlePersonChange = async () => {
   if (isSaving.value) return; // Evitar reaccions durant el guardat
@@ -523,6 +586,26 @@ watch(priceRateSelectedItems, async (newItems, oldItems) => {
         <div class="mb-3 gap-4 flex items-center">
           <input :disabled="!objectPermissions?.can_change" type="checkbox" v-model="hasPersons" :value="hasPersons" @change="handlePersonChange" /> {{
             t("contract_block.total_persons") }} ({{ t('common.mandatory') }})
+        </div>
+        <div v-if="supplyPointTypeOptions.length" class="mb-3">
+          <p class="mb-2 font-semibold">{{ t('contract_block.supply_point_types') }}</p>
+          <p class="mb-2 text-sm text-slate-500">{{ t('contract_block.supply_point_types_help') }}</p>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 pl-3">
+            <label v-for="type in supplyPointTypeOptions" :key="type.id" class="flex items-center gap-1">
+              <input :disabled="!objectPermissions?.can_change" type="checkbox" v-model="supplyPointTypeSelectedItems" :value="type.id" @change="handleSupplyPointTypeChange" />
+              {{ type.name }}
+            </label>
+          </div>
+        </div>
+        <div v-if="meterCaliberOptions.length" class="mb-3">
+          <p class="mb-2 font-semibold">{{ t('contract_block.meter_calibers') }}</p>
+          <p class="mb-2 text-sm text-slate-500">{{ t('contract_block.meter_calibers_help') }}</p>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 pl-3">
+            <label v-for="caliber in meterCaliberOptions" :key="caliber.id" class="flex items-center gap-1">
+              <input :disabled="!objectPermissions?.can_change" type="checkbox" v-model="meterCaliberSelectedItems" :value="caliber.id" @change="handleMeterCaliberChange" />
+              {{ caliber.name }}
+            </label>
+          </div>
         </div>
 
         <div id="documents" class="mb-3">

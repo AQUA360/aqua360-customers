@@ -2285,6 +2285,72 @@ class ContractRequestTypeDictionarySerializer(serializers.ModelSerializer):
         )
 
 
+class PackagePriceRateSerializer(PricedPriceRateDictionarySerializer):
+    """Tarifa d'un paquet de `/ov/addresses/`: com la del diccionari, però el
+    `name` és el que mostra la pantalla de paquets del frontend: producte,
+    " - " i nom de la tarifa tal com està desat (sense substituir "GENERAL").
+    Sense producte, només el nom de la tarifa. Usa el `select_related` del
+    producte que ja fa la precàrrega de la vista."""
+
+    def get_name(self, instance):
+        product_name = instance.product.name if instance.product else None
+        if product_name:
+            return f"{product_name} - {instance.name or ''}"
+        return instance.name or ""
+
+
+class ProcedurePackageSerializer(ContractRequestTypeDictionarySerializer):
+    """Paquet d'alta d'un punt a `/ov/addresses/`: només `token`, `name`,
+    `has_persons` i les tarifes i el preu d'alta; sense les de canvi de nom
+    (`change_of_name_*`) ni `water_tariffs`, que ja són a `current_tariffs`."""
+
+    registration_tariffs = PackagePriceRateSerializer(
+        source="active_registration_tariffs", many=True, read_only=True
+    )
+
+    class Meta(ContractRequestTypeDictionarySerializer.Meta):
+        fields = (
+            "token",
+            "name",
+            "has_persons",
+            "registration_tariffs",
+        )
+
+    def to_representation(self, instance):
+        # Sense `change_of_name_*`: es salta el càlcul del pare, que els espera
+        data = serializers.ModelSerializer.to_representation(self, instance)
+        data["registration_price"] = _tariffs_total_price(
+            data["registration_tariffs"]
+        )
+        return data
+
+
+class ProcedureChangeOfNamePackageSerializer(ContractRequestTypeDictionarySerializer):
+    """Paquet de canvi de titular d'un punt a `/ov/addresses/`: només
+    `token`, `name`, `has_persons` i les tarifes i el preu de canvi de nom;
+    sense les d'alta (`registration_*`) ni `water_tariffs`."""
+
+    change_of_name_tariffs = PackagePriceRateSerializer(
+        source="active_change_of_name_tariffs", many=True, read_only=True
+    )
+
+    class Meta(ContractRequestTypeDictionarySerializer.Meta):
+        fields = (
+            "token",
+            "name",
+            "has_persons",
+            "change_of_name_tariffs",
+        )
+
+    def to_representation(self, instance):
+        # Sense `registration_*`: es salta el càlcul del pare, que els espera
+        data = serializers.ModelSerializer.to_representation(self, instance)
+        data["change_of_name_price"] = _tariffs_total_price(
+            data["change_of_name_tariffs"]
+        )
+        return data
+
+
 class ProcedureTariffDictionarySerializer(serializers.Serializer):
     """Tarifa de tràmit amb el seu cost (fix o variable per calibre).
 
@@ -2507,6 +2573,14 @@ def _supply_point_address_text(address):
     return str(address_copy)
 
 
+_NO_PROCEDURE_INFO = {
+    "current_tariffs": [],
+    "change_of_name_procedure_types": [],
+    "reconnection_procedure_type": None,
+    "registration_procedure_type": None,
+}
+
+
 class SupplyPointAddressItemSerializer(serializers.Serializer):
     """Adreça d'un punt de subministrament per a l'autocompletat de l'OV.
 
@@ -2575,6 +2649,7 @@ class SupplyPointAddressItemSerializer(serializers.Serializer):
                     if supply_point.type
                     else None
                 ),
+                **getattr(supply_point, "procedure_info", _NO_PROCEDURE_INFO),
             }
             for supply_point in getattr(obj, "grouped_supply_points", [])
         ]

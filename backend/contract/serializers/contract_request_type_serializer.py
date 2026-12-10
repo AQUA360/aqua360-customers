@@ -7,6 +7,7 @@ from pricing.serializers.price_rate_serializer import PriceRateSerializer
 from ..models import ( ContractRequest, ContractRequestType )
 from .value_objects_serializer import ContractRequestDocumentationTypeSerializer, VariableTypeSerializer
 from order.serializers.value_objects_serializer import OrderTypeSerializer
+from service.serializers.value_objects_serializer import MeterCaliberSerializer, SupplyPointTypeSerializer
 
 class ContractRequestTypeSerializer(serializers.ModelSerializer):
     
@@ -15,6 +16,8 @@ class ContractRequestTypeSerializer(serializers.ModelSerializer):
     order_types = OrderTypeSerializer(many=True, read_only=True, required=False, allow_null=True)
     change_of_name_order_types = OrderTypeSerializer(many=True, read_only=True, required=False, allow_null=True)
     clause_templates = serializers.SerializerMethodField()
+    supply_point_types = SupplyPointTypeSerializer(many=True, read_only=True, required=False, allow_null=True)
+    meter_calibers = MeterCaliberSerializer(many=True, read_only=True, required=False, allow_null=True)
     
     registration_price_rates = serializers.SerializerMethodField()
     change_of_name_registration_price_rates = serializers.SerializerMethodField()
@@ -24,6 +27,8 @@ class ContractRequestTypeSerializer(serializers.ModelSerializer):
     order_types_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     change_of_name_order_types_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     clause_templates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
+    supply_point_types_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
+    meter_calibers_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     price_rates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     registration_price_rates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     change_of_name_registration_price_rates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
@@ -54,6 +59,8 @@ class ContractRequestTypeSerializer(serializers.ModelSerializer):
         'order_types_ids': 'order_types',
         'change_of_name_order_types_ids': 'change_of_name_order_types',
         'clause_templates_ids': 'clause_templates',
+        'supply_point_types_ids': 'supply_point_types',
+        'meter_calibers_ids': 'meter_calibers',
         'price_rates_ids': 'price_rates',
         'registration_price_rates_ids': 'registration_price_rates',
         'change_of_name_registration_price_rates_ids': 'change_of_name_registration_price_rates',

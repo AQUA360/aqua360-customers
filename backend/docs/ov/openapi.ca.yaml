@@ -2178,6 +2178,69 @@ paths:
         i `S` són equivalents); els seus tokens (i el de la
         finca de cadascun) es retornen a `supply_points`. Ordre: carrer,
         número, sufix, escala, pis i porta.
+
+        **Tarifes i paquets del punt.** Cada punt porta `current_tariffs`
+        (les tarifes periòdiques actives del seu contracte de referència, amb el
+        format de les `water_tariffs` de
+        `/ov/dictionary/contract-request-types/`; són les que el nou contracte
+        hereta automàticament), `change_of_name_procedure_types` (paquets de
+        canvi de titular), `reconnection_procedure_type` i
+        `registration_procedure_type`, perquè el client no
+        n'hagi de triar un del diccionari. Els paquets tenen el format de
+        `/ov/dictionary/contract-request-types/` (només els actius, mateix
+        ordre per `name`) però sense `water_tariffs`: l'aigua s'hereta del
+        contracte anterior i es consulta a `current_tariffs`. Als paquets
+        d'aquest endpoint, el `name` de cada tarifa de canvi de titular és el
+        nom complet que mostra la pantalla de paquets: producte, " - " i nom de
+        la tarifa (p. ex. `CONTADOR - ALTA PUNTO SUMINISTRO - 30 mm`).
+
+        Es tenen en compte els contractes del punt. Si en té algun d'actiu, és
+        l'actiu més recent; si no (punt de baixa), el més recent
+        (`registration_date` més recent, els sense data al final, i a igualtat
+        l'`id` més alt). `current_tariffs` són les seves tarifes periòdiques
+        actives per a aquest punt (les d'altres punts del mateix contracte i
+        les inactives no compten). Un punt que mai no ha tingut contracte no
+        rep cap paquet (l'alta i la primera contractació es tramiten a
+        l'oficina), igual que un amb alguna sol·licitud de contracte oberta
+        (activa i ni finalitzada ni cancel·lada):
+        `change_of_name_procedure_types: []`,
+        `reconnection_procedure_type: null` i
+        `registration_procedure_type: null` (tràmit manual).
+        `current_tariffs` es retorna igualment. Un punt actiu sense tarifes
+        actives tampoc rep paquets.
+
+        _Tipus de punt de subministrament:_ un paquet només s'ofereix als
+        punts dels tipus que té marcats (`SupplyPoint.type`). Un paquet sense
+        cap tipus no s'ofereix mai, i un punt sense tipus no rep cap paquet.
+        Així es deixen fora, per configuració, els paquets que l'Oficina
+        Virtual no ha d'oferir (herències...); els tipus distingeixen també el
+        paquet domèstic del no domèstic.
+
+        _Punt de baixa_ (té contractes però cap d'actiu): no rep canvi de
+        titular ni reenganxament. `registration_procedure_type` és el paquet
+        d'alta, segons l'edat del comptador actual del punt (12 anys; mana la
+        data d'instal·lació i, si no n'hi ha, l'any de fabricació): amb un
+        comptador de menys de 12 anys, el paquet marcat amb el tipus del punt
+        que no és de canvi de titular ni de reenganxament i no té cap calibre
+        marcat (alta sense comptador); amb 12 anys o més, el que té marcat el
+        calibre del comptador. Només es retorna si el candidat és exactament
+        un; amb cap o diversos, sense comptador o sense cap data, `null` (ho
+        resol l'oficina). Als punts actius és sempre `null`.
+
+        _Canvi de titular:_ tots els paquets actius de canvi de nom que passen
+        la restricció de tipus. Cada element només porta `token`, `name`,
+        `has_persons`, `change_of_name_tariffs` i `change_of_name_price`.
+
+        _Reenganxament:_ un paquet és «de reenganxament» si alguna de les seves
+        tarifes d'alta és `is_supply_reopen_fee`. Aquests paquets no són mai
+        candidats de quota ni de canvi de titular. `reconnection_procedure_type`
+        (amb la forma del paquet d'alta) es retorna quan el punt té un tall
+        obert (tall actiu, indefinit —motiu no temporal— i no en revisió) i hi
+        ha exactament un paquet de reenganxament actiu que passa la restricció
+        de tipus; si no, `null`. És només informatiu: l'alta
+        (`POST /ov/procedures/contract/`) rebutja amb 400 els paquets de
+        reenganxament, perquè no tanca el tall ni genera l'ordre de
+        restabliment; el reenganxament es tramita a l'oficina.
       operationId: listSupplyPointAddresses
       security:
         - tokenAuth: []
@@ -2220,6 +2283,44 @@ paths:
                     supply_points:
                       - token: SP-001
                         property_token: PR-001
+                        current_tariffs:
+                          - token: water-domestic
+                            name: Agua doméstica
+                        change_of_name_procedure_types:
+                          - token: change-of-name-domestic
+                            name: Canvi de titularitat - Compravenda
+                            has_persons: true
+                            change_of_name_tariffs:
+                              - token: change-of-name-fee
+                                name: CONTADOR - PRECINTAT
+                                type_price: fixed
+                                price: 4.77
+                            change_of_name_price: 4.77
+                        reconnection_procedure_type: null
+                        registration_procedure_type: null
+                      - token: SP-002
+                        property_token: PR-002
+                        current_tariffs: []
+                        change_of_name_procedure_types: []
+                        reconnection_procedure_type: null
+                        registration_procedure_type: null
+                      - token: SP-003
+                        property_token: PR-003
+                        current_tariffs:
+                          - token: water-domestic
+                            name: Agua doméstica
+                        change_of_name_procedure_types: []
+                        reconnection_procedure_type:
+                          token: reconnection
+                          name: Reenganche
+                          has_persons: false
+                          registration_tariffs:
+                            - token: reopen-fee
+                              name: SERVICIOS - REENGANCHE
+                              type_price: fixed
+                              price: 30
+                          registration_price: 30
+                        registration_procedure_type: null
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6637,6 +6738,10 @@ components:
             type: object
             required:
               - token
+              - current_tariffs
+              - change_of_name_procedure_types
+              - reconnection_procedure_type
+              - registration_procedure_type
             properties:
               token:
                 type: string
@@ -6653,6 +6758,109 @@ components:
                   - $ref: "#/components/schemas/SupplyPointType"
                 nullable: true
                 description: Tipus del punt `{token, name}`; `null` si no en té
+              current_tariffs:
+                type: array
+                description: |
+                  Tarifes periòdiques actives del contracte de referència del punt
+                  (l'actiu més recent o, si és de baixa, el darrer), amb el format de les `water_tariffs` del
+                  diccionari de tipus de sol·licitud (`token` i `name`). Són
+                  les que el nou contracte hereta automàticament. `[]` sense
+                  contracte o sense tarifes actives. Es retornen encara que
+                  els paquets surtin buits.
+                items:
+                  $ref: "#/components/schemas/DictionaryItem"
+              change_of_name_procedure_types:
+                type: array
+                description: |
+                  Paquets de canvi de titular que tenen marcat el tipus del
+                  punt de subministrament, només amb tarifes i import de
+                  canvi de nom. `[]` si no n'hi ha, si el punt no ha tingut
+                  mai contracte o si no té tipus.
+                items:
+                  $ref: "#/components/schemas/ProcedureChangeOfNamePackageItem"
+              reconnection_procedure_type:
+                type: object
+                nullable: true
+                description: |
+                  Paquet de reenganxament del punt, amb `token`, `name`,
+                  `has_persons`, `registration_tariffs` i `registration_price`.
+                  Només amb un tall obert (actiu, indefinit i no en revisió)
+                  i exactament un paquet de reenganxament actiu (alguna
+                  tarifa d'alta `is_supply_reopen_fee`) que tingui marcat el
+                  tipus del punt; si no, `null`.
+                allOf:
+                  - $ref: "#/components/schemas/ProcedurePackageItem"
+              registration_procedure_type:
+                type: object
+                nullable: true
+                description: |
+                  Paquet d'alta d'un punt de baixa, amb `token`, `name`,
+                  `has_persons`, `registration_tariffs` i `registration_price`.
+                  Segons l'edat i el calibre del comptador actual del punt
+                  (menys de 12 anys: paquet sense calibre marcat; 12 anys o
+                  més: paquet que té marcat el calibre del comptador), amb el
+                  tipus del punt marcat i sense ser de canvi de titular ni de
+                  reenganxament. `null` si els candidats no són exactament un,
+                  si no hi ha comptador o data, i sempre als punts actius.
+                allOf:
+                  - $ref: "#/components/schemas/ProcedurePackageItem"
+
+    ProcedurePackageItem:
+      type: object
+      description: |
+        Paquet de reenganxament d'un punt a `/ov/addresses/`: només `token`, `name`,
+        `has_persons`, `registration_tariffs` i `registration_price`; sense
+        `change_of_name_*` ni `water_tariffs`.
+      required:
+        - token
+        - name
+        - has_persons
+        - registration_tariffs
+        - registration_price
+      properties:
+        token:
+          type: string
+          example: domestic
+        name:
+          type: string
+          example: Doméstico
+        has_persons:
+          type: boolean
+        registration_tariffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContractRequestTypeTariff"
+        registration_price:
+          type: number
+          format: float
+          nullable: true
+
+    ProcedureChangeOfNamePackageItem:
+      type: object
+      description: |
+        Paquet de canvi de titular d'un punt a `/ov/addresses/`: sense
+        `registration_tariffs`, `registration_price` ni `water_tariffs`.
+      required:
+        - token
+        - name
+        - has_persons
+        - change_of_name_tariffs
+        - change_of_name_price
+      properties:
+        token:
+          type: string
+        name:
+          type: string
+        has_persons:
+          type: boolean
+        change_of_name_tariffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContractRequestTypeTariff"
+        change_of_name_price:
+          type: number
+          format: float
+          nullable: true
 
     SupplyPointAddressListResponse:
       type: object

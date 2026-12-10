@@ -315,6 +315,14 @@ class ContractRequestType(models.Model):
     registration_price_rates = models.ManyToManyField('pricing.PriceRate', blank=True, related_name="contract_request_type_registration_price_rates", verbose_name="Registration Price Rate")
     change_of_name_registration_price_rates = models.ManyToManyField('pricing.PriceRate', blank=True, related_name="contract_request_type_change_of_name_registration_price_rates", verbose_name="Change Of Name Registration Price Rate")
     has_persons = models.BooleanField(default=False)
+    # Tipus de punt de subministrament als quals s'aplica el paquet (canvi de
+    # titular i reenganxe deduïbles a l'OV). Un paquet sense cap tipus no
+    # s'ofereix mai.
+    supply_point_types = models.ManyToManyField('service.SupplyPointType', blank=True, related_name="contract_request_types")
+    # Calibres de comptador als quals s'aplica el paquet d'alta d'un punt de
+    # baixa amb comptador de 12 anys o més. Un paquet sense cap calibre és
+    # l'alta sense comptador (comptador de menys de 12 anys).
+    meter_calibers = models.ManyToManyField('service.MeterCaliber', blank=True, related_name="contract_request_types")
     is_active = models.BooleanField(default=True)
     is_default = models.BooleanField(default=False)
     def __str__(self):
