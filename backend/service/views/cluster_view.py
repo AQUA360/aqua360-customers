@@ -9,10 +9,11 @@ from django.db.models import Prefetch, F, CharField, Value
 from django.db.models.functions import Concat
 
 from django.conf import settings
+from django.db import transaction
 
 from auth.permissions import PermissionManager
 from service.filters.cluster_filter import ClusterFilter
-from service.models import ClusterObservation, Cluster, ClusterDocumentationType, ClusterDocumentationFile
+from service.models import ClusterObservation, Cluster, ClusterDocumentationType, ClusterDocumentationFile, SupplyPoint, SupplyPointPlacement
 from service.serializers.cluster_serializer import ClusterSaveSerializer, ClusterSerializer, ClusterListSerializer
 from documentmanager.utils.main_utils import upload_document
 from service.permissions import ServiceModelPermission
@@ -73,10 +74,26 @@ class ClusterViewSet(viewsets.ModelViewSet):
         read_serializer = ClusterSerializer(instance, context=self.get_serializer_context())
         return Response(read_serializer.data)
     
+    @staticmethod
+    def _detach_supply_points(supply_points):
+        """Treu els punts de la sortida i els posa a la ubicació per defecte
+        (`SupplyPointPlacement.is_default`); si no n'hi ha cap, conserven la seva."""
+        placement = SupplyPointPlacement.objects.filter(is_default=True).order_by('id').first()
+        for sp in supply_points:
+            sp.cluster_nozzle = None
+            if placement:
+                sp.placement = placement
+            sp.save()
+
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
-        instance.is_active = False
-        instance.save()
+        with transaction.atomic():
+            # En eliminar la bateria, els seus punts queden separats (individuals)
+            self._detach_supply_points(
+                SupplyPoint.objects.select_for_update().filter(cluster_nozzle__cluster=instance)
+            )
+            instance.is_active = False
+            instance.save()
         return Response(status=status.HTTP_204_NO_CONTENT)
     
     @action(detail=False, methods=['get'], url_path='permissions')
@@ -132,7 +149,34 @@ class ClusterViewSet(viewsets.ModelViewSet):
         serializer = ClusterSerializer(instance, context=self.get_serializer_context())
         return Response(serializer.data, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['put'], url_path='separate-supply-points')
+    def separate_supply_points(self, request, pk=None):
+        """Separa de la bateria els punts de subministrament indicats (`supply_point_ids`).
+
+        Els punts deixen de penjar de la sortida i passen a la ubicació per defecte
+        (`SupplyPointPlacement.is_default`); si no n'hi ha cap, conserven la que tenien.
+        La resta de dades del punt no es toquen.
+        """
+        from rest_framework.exceptions import ValidationError
+
+        cluster = self.get_object()
+        ids = request.data.get('supply_point_ids')
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+            raise ValidationError({'supply_point_ids': 'Cal una llista d\'identificadors de punts de subministrament.'})
+
+        with transaction.atomic():
+            supply_points = list(
+                SupplyPoint.objects.select_for_update()
+                .filter(id__in=set(ids), cluster_nozzle__cluster=cluster)
+            )
+            if len(supply_points) != len(set(ids)):
+                raise ValidationError({'supply_point_ids': 'Algun punt no pertany a aquesta bateria.'})
+
+            self._detach_supply_points(supply_points)
+
+        return Response({'separated': len(supply_points)}, status=status.HTTP_200_OK)
+
     def get_permissions(self):
         if self.action == 'permissions':
             return [IsAuthenticated()]
-        return super().get_permissions()
+        return super().get_permissions()

@@ -139,7 +139,7 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   
     const deleteCluster = async (id) => {
-      const apiUrl = `${apiHost}${entity}${id}`;
+      const apiUrl = `${apiHost}${entity}${id}/`;
   
       try {
         const response = await $apiManager.fetch(apiUrl,'DELETE');
@@ -167,6 +167,11 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
 
+    const separateSupplyPoints = async (cluster_id, supplyPointIds) => {
+      const apiUrl = `${apiHost}${entity}${cluster_id}/separate-supply-points/`;
+      return $apiManager.fetch(apiUrl, 'PUT', JSON.stringify({ supply_point_ids: supplyPointIds }), { 'Content-Type': 'application/json' });
+    }
+
     const getPermissions = async () => {
       const apiUrl = `${apiHost}${entity}permissions/`;
       try {
@@ -190,6 +195,7 @@ export default defineNuxtPlugin(nuxtApp => {
       save,
       saveFile,
       deleteCluster,
+      separateSupplyPoints,
       getPermissions
     };
   

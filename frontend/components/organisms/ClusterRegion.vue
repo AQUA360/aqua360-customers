@@ -15,6 +15,7 @@ import SupplyPointRegion from '~/components/organisms/SupplyPointRegion.vue';
 import MeterRegion from '~/components/organisms/MeterRegion.vue';
 import ClusterDetail from '../molecules/ClusterDetail.vue';
 import SupplyPointRouteModal from '~/components/molecules/SupplyPointRouteModal.vue';
+import ClusterSeparateModal from '~/components/molecules/ClusterSeparateModal.vue';
 import ClusterDocumentsData from '../molecules/ClusterDocumentsData.vue';
 import Pagination from '../molecules/Pagination.vue';
 
@@ -168,6 +169,11 @@ const showSubRegion = function () {
 
 // Posar tots els punts de la bateria a la mateixa posició de ruta
 const showAssignRouteModal = ref(false);
+const showSeparateModal = ref(false);
+const onClusterSeparated = async () => {
+  splitNozzles.value = [];
+  await Promise.all([getData(), getNozzles(props.id)]);
+}
 const onClusterRouteAssigned = async () => {
   await getData();
 }
@@ -232,6 +238,7 @@ const setActiveTab = (tab) => {
         <OptionsDropdown v-if="objectPermissions.can_change" id="ConnectionRequestRegionOptions">
           <DropdownOption :name="`${t('common.modify')} ${t('cluster')}`" @click="edit"></DropdownOption>
           <DropdownOption :name="t('service_block.route_assign_cluster')" @click="showAssignRouteModal = true"></DropdownOption>
+          <DropdownOption :name="t('service_block.cluster_separate')" @click="showSeparateModal = true"></DropdownOption>
         </OptionsDropdown>
       </div>
 
@@ -397,5 +404,7 @@ const setActiveTab = (tab) => {
 
     <SupplyPointRouteModal v-if="objectPermissions?.can_change" v-model:open="showAssignRouteModal"
       :cluster-id="props.id" @saved="onClusterRouteAssigned" />
+    <ClusterSeparateModal v-if="objectPermissions?.can_change" v-model:open="showSeparateModal"
+      :cluster-id="props.id" :nozzles="[...nozzles, ...splitNozzles]" @saved="onClusterSeparated" />
   </div><!-- end region__content -->
 </template>
