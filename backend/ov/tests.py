@@ -5574,6 +5574,22 @@ class ContractProcedureOVTests(TestCase):
             "ES912100********00051332",
         )
 
+    def test_language_is_stored_in_the_request(self):
+        # L'idioma de la sol·licitud és el dels documents que se'n generen
+        for language in ("gl", "es", "en", "ca"):
+            with self.subTest(language=language):
+                response = self._post(language=language)
+
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(self._created_request(response).language, language)
+                # Sense sol·licitud oberta, la següent alta de la mateixa finca no dona 409
+                self._created_request(response).delete()
+
+    def test_unsupported_language_returns_400(self):
+        response = self._post(language="xx")
+
+        self.assertEqual(response.status_code, 400)
+
     def test_assigns_every_active_periodic_tariff_of_the_type(self):
         response = self._post()
 
