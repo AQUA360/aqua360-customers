@@ -7,7 +7,8 @@ from rest_framework import serializers
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositSerializer
 from billing.serializers.value_objects_serializer import PaymentCommitmentStatusSerializer
 from billing.utils.commitment_deposit_service import (
-    add_new_payment_deposit, add_wallet_payment, get_requested_payments, get_unrequested_amount
+    add_new_payment_deposit, add_wallet_payment, get_requested_payment_quota, get_requested_payments,
+    get_unrequested_amount
 )
 from contract.models import PiggyBankMovement
 from coredata.models import ConfigProject
@@ -91,7 +92,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         payment_id = validated_data.pop('payment_id', None)
         # Només el signal d'un pagament sol·licitat ho envia: no ha de consumir quotes lliures.
         confirmed_only = validated_data.pop('confirmed_only', False)
-        confirmed_due_date = validated_data.pop('confirmed_due_date', None)
+        confirmed_quota_id = validated_data.pop('confirmed_quota_id', None)
         
         validated_data['token'] = generate_token(PaymentCommitment)
         
@@ -107,6 +108,8 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
                         raise serializers.ValidationError({'detail': _("The selected payment is not a pending requested payment of this commitment.")})
                     # L'import és el del pagament sol·licitat, no el que envia el client.
                     validated_data['currently_paid'] = linked_payment.amount
+                    if not get_requested_payment_quota(linked_payment):
+                        raise serializers.ValidationError({'detail': _("The installment of the selected payment cannot be identified.")})
                     self._check_balance_covers(linked_payment, payment_type_id, commitment_deposit)
                 else:
                     unrequested = get_unrequested_amount(commitment_deposit)
@@ -167,7 +170,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             user = self.context.get('user') or (request.user if request else None)
             add_new_payment_deposit(
                 payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif, confirmed_only=confirmed_only,
-                confirmed_due_date=confirmed_due_date)
+                confirmed_quota_id=confirmed_quota_id)
         
         return payment
     
@@ -204,6 +207,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             linked_payment.payer_token_final = new_payer_nif
         linked_payment.payment_date = validated_data.get('payment_date') or linked_payment.payment_date
         linked_payment._confirmed_only = True
+        linked_payment._confirmed_quota_id = get_requested_payment_quota(linked_payment).id
         linked_payment.status = PaymentStatus.objects.get(
             token=ConfigProject.objects.get(token='payment_status_paid_token').value)
         linked_payment.save()

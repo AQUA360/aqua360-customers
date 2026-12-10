@@ -17,6 +17,17 @@ def get_requested_payments(deposit):
     ).order_by('due_date', 'id')
 
 
+def get_requested_payment_quota(payment):
+    """Quota confirmada del compromís que correspon a un pagament sol·licitat (mateix venciment i import).
+
+    Torna None si no n'hi ha cap o n'hi ha més d'una: aleshores no es pot identificar sense ambigüitat."""
+    confirmed_token = ConfigProject.objects.get(token='payment_commitment_status_confirmed_token').value
+    quotas = list(PaymentCommitment.objects.filter(
+        commitment_deposit=payment.commitment_deposit, is_guide=True, status__token=confirmed_token,
+        due_date=payment.due_date, amount=payment.amount)[:2])
+    return quotas[0] if len(quotas) == 1 else None
+
+
 def get_unrequested_amount(deposit):
     """Import de les quotes del compromís que encara no s'han sol·licitat (pendents o parcials).
 
@@ -33,7 +44,7 @@ def get_unrequested_amount(deposit):
 
 
 def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None,
-                            confirmed_only=False, confirmed_due_date=None):
+                            confirmed_only=False, confirmed_quota_id=None):
     print("1 - adding new payment to commitment deposit")
     deposit = payment.commitment_deposit
     if not deposit:
@@ -108,11 +119,9 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
         
     deposit_guide_payments = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__in=valid_commitment_statuses).order_by('due_date').distinct()
     
-    if confirmed_only and confirmed_due_date:
-        # Es paga la quota que correspon al pagament cobrat (mateix venciment), no la confirmada més antiga.
-        same_due_date = deposit_guide_payments.filter(due_date=confirmed_due_date)
-        if same_due_date.exists():
-            deposit_guide_payments = same_due_date
+    if confirmed_only:
+        # Només es paga la quota identificada del pagament cobrat; si no n'hi ha, no es paga cap.
+        deposit_guide_payments = deposit_guide_payments.filter(id=confirmed_quota_id)
     
     for com_payment in deposit_guide_payments:
         left_to_pay = float(com_payment.amount) - float(com_payment.currently_paid)
@@ -270,7 +279,7 @@ def wallet_payment_deposit_update(payment, user):
         "is_guide": False,
         "is_wallet": True,
         "confirmed_only": getattr(payment, '_confirmed_only', False),
-        "confirmed_due_date": payment.due_date,
+        "confirmed_quota_id": getattr(payment, '_confirmed_quota_id', None),
     }
     
     PaymentCommitmentSaveSerializer(commitment_deposit, context={'user': user}).create(payment_data)

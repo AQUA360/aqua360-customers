@@ -5297,3 +5297,7 @@ msgstr "A información do compromiso non é coherente."
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The balance does not cover the whole requested payment."
 msgstr "O saldo non cobre todo o pagamento solicitado."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The installment of the selected payment cannot be identified."
+msgstr "Non se pode identificar a cota do pagamento seleccionado."

@@ -224,6 +224,26 @@ class CommitmentManualPaymentLinkTests(TestCase):
         self.assertEqual(older.status, self.pc_status['PC_CONFIRMED'])
         self.assertEqual(linked.status, self.pc_status['PC_PAID'])
 
+    def test_linking_is_rejected_when_the_installment_cannot_be_identified(self):
+        self.add_quota(0, 'PC_CONFIRMED')
+        requested = self.add_requested_payment(1)  # cap quota confirmada amb el seu venciment
+
+        with self.assertRaises(ValidationError):
+            self.enter_payment(payment_id=requested.id)
+
+        requested.refresh_from_db()
+        self.assertEqual(requested.status, self.payment_status['1'])
+
+    def test_linking_is_rejected_when_several_installments_match(self):
+        self.add_quota(1, 'PC_CONFIRMED')
+        PaymentCommitment.objects.create(
+            token='CP0001009', commitment_deposit=self.deposit, is_guide=True, amount=Decimal('100.00'),
+            currently_paid=Decimal('0.00'), due_date=date(2026, 7, 27), status=self.pc_status['PC_CONFIRMED'])
+        requested = self.add_requested_payment(1)
+
+        with self.assertRaises(ValidationError):
+            self.enter_payment(payment_id=requested.id)
+
     def give_balance(self, amount):
         piggy_bank = PiggyBank.objects.create(token='PB0001', amount=Decimal(amount))
         self.contract.piggy_bank = piggy_bank
