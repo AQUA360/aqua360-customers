@@ -2288,11 +2288,11 @@ paths:
                             name: Agua doméstica
                         change_of_name_procedure_types:
                           - token: change-of-name-domestic
-                            name: Canvi de titularitat - Compravenda
+                            name: Cambio de titularidad - Compraventa
                             has_persons: true
                             change_of_name_tariffs:
                               - token: change-of-name-fee
-                                name: CONTADOR - PRECINTAT
+                                name: CONTADOR - PRECINTADO
                                 type_price: fixed
                                 price: 4.77
                             change_of_name_price: 4.77
