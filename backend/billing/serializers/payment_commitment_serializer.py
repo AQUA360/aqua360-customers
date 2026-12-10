@@ -91,6 +91,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         payment_id = validated_data.pop('payment_id', None)
         # Només el signal d'un pagament sol·licitat ho envia: no ha de consumir quotes lliures.
         confirmed_only = validated_data.pop('confirmed_only', False)
+        confirmed_due_date = validated_data.pop('confirmed_due_date', None)
         
         validated_data['token'] = generate_token(PaymentCommitment)
         
@@ -165,7 +166,8 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             request = self.context.get('request')
             user = self.context.get('user') or (request.user if request else None)
             add_new_payment_deposit(
-                payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif, confirmed_only=confirmed_only)
+                payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif, confirmed_only=confirmed_only,
+                confirmed_due_date=confirmed_due_date)
         
         return payment
     

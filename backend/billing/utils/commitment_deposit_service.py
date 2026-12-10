@@ -33,7 +33,7 @@ def get_unrequested_amount(deposit):
 
 
 def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None,
-                            confirmed_only=False):
+                            confirmed_only=False, confirmed_due_date=None):
     print("1 - adding new payment to commitment deposit")
     deposit = payment.commitment_deposit
     if not deposit:
@@ -107,6 +107,12 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
             valid_commitment_statuses = [payment_commitment_confirmed]
         
     deposit_guide_payments = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__in=valid_commitment_statuses).order_by('due_date').distinct()
+    
+    if confirmed_only and confirmed_due_date:
+        # Es paga la quota que correspon al pagament cobrat (mateix venciment), no la confirmada més antiga.
+        same_due_date = deposit_guide_payments.filter(due_date=confirmed_due_date)
+        if same_due_date.exists():
+            deposit_guide_payments = same_due_date
     
     for com_payment in deposit_guide_payments:
         left_to_pay = float(com_payment.amount) - float(com_payment.currently_paid)
@@ -264,6 +270,7 @@ def wallet_payment_deposit_update(payment, user):
         "is_guide": False,
         "is_wallet": True,
         "confirmed_only": getattr(payment, '_confirmed_only', False),
+        "confirmed_due_date": payment.due_date,
     }
     
     PaymentCommitmentSaveSerializer(commitment_deposit, context={'user': user}).create(payment_data)

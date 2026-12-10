@@ -212,6 +212,18 @@ class CommitmentManualPaymentLinkTests(TestCase):
         self.assertEqual(free.currently_paid, Decimal('0.00'))
         self.assertEqual(confirmed.status, self.pc_status['PC_PAID'])
 
+    def test_linking_pays_the_installment_of_the_linked_payment(self):
+        older = self.add_quota(0, 'PC_CONFIRMED')
+        linked = self.add_quota(1, 'PC_CONFIRMED')
+        requested = self.add_requested_payment(1)
+
+        self.enter_payment(payment_id=requested.id)
+
+        older.refresh_from_db()
+        linked.refresh_from_db()
+        self.assertEqual(older.status, self.pc_status['PC_CONFIRMED'])
+        self.assertEqual(linked.status, self.pc_status['PC_PAID'])
+
     def give_balance(self, amount):
         piggy_bank = PiggyBank.objects.create(token='PB0001', amount=Decimal(amount))
         self.contract.piggy_bank = piggy_bank
