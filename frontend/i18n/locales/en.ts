@@ -4716,6 +4716,10 @@ export default {
     delete_contract: 'DELETE CONTRACT'
   },
   claim_block:   {
+    cancel_request: 'Cancel the management',
+    confirm_cancel_request: 'Are you sure you want to cancel this management? Its open grouped payments will also be cancelled and this cannot be undone.',
+    request_cancelled: 'Management cancelled',
+    error_cancel_request: 'The management could not be cancelled',
     include_contract: 'Include the contract again',
     included_again: 'Included again',
     confirm_include_contract: 'Are you sure you want to include this contract again?',

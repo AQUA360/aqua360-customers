@@ -26,7 +26,7 @@ const props = defineProps({
 
 const { t, te } = useI18n();
 const emit = defineEmits(['changed']);
-const { $ClaimRequestApiService, $ConfiglistApiService } = useNuxtApp();
+const { $ClaimRequestApiService, $ConfiglistApiService, $ConfigProjectApiService } = useNuxtApp();
 const toast = useToast();
 
 // Log inicial per veure les dades que rebem
@@ -106,6 +106,40 @@ const getClaimSteps = async () => {
   }
 };
 
+// Estats en què la gestió ja no es pot cancel·lar (cancel·lada o finalitzada)
+const closedStatusTokens = ref([]);
+const loadClosedStatusTokens = async () => {
+  try {
+    const tokens = await Promise.all([
+      $ConfigProjectApiService.get('claim_request_status_cancelled_token'),
+      $ConfigProjectApiService.get('claim_request_status_finalized_token'),
+    ]);
+    closedStatusTokens.value = tokens.filter(Boolean).map(String);
+  } catch (error) {
+    console.error('Error loading closed claim statuses:', error);
+  }
+};
+const canCancelRequest = computed(() =>
+  !!requestData.value?.status
+  && closedStatusTokens.value.length > 0
+  && !closedStatusTokens.value.includes(String(requestData.value.status.token))
+);
+
+const handleCancelRequest = async () => {
+  if (!confirm(t('claim_block.confirm_cancel_request'))) return;
+  loading.value = true;
+  try {
+    await $ClaimRequestApiService.cancelClaimRequest(requestData.value.id);
+    toast.success(t('claim_block.request_cancelled'));
+    emit('changed');
+  } catch (error) {
+    toast.error(t('claim_block.error_cancel_request'));
+    console.error(error);
+  } finally {
+    loading.value = false;
+  }
+};
+
 const getClaimStatuses = async () => {
   try {
     const response = await $ConfiglistApiService.getAll('claimrequest/claim-request-status');
@@ -146,6 +180,7 @@ const loadOrders = async () => {
 
 onMounted(async () => {
   await getClaimStatuses();
+  await loadClosedStatusTokens();
   await getClaimSteps();
   await loadData();
   await loadOrders(); // Carreguem les ordres inicialment
@@ -586,6 +621,11 @@ const handleFinishStep = async () => {
     <!-- Panell de resum -->
     <Teleport defer to="#claim-request-header-actions">
       <div class="flex items-center gap-2">
+        <button v-if="canCancelRequest" @click="handleCancelRequest" :disabled="loading"
+          :title="$t('claim_block.cancel_request')"
+          class="h-8 px-3 border border-red-200 rounded-full text-red-600 text-sm opacity-70 hover:opacity-100 hover:bg-red-50 transition-all duration-200">
+          {{ $t('claim_block.cancel_request') }}
+        </button>
         <button @click="handleStatusChange"
           class="h-8 w-8 border border-slate-200 rounded-full opacity-70 hover:opacity-100 hover:border-slate-300 hover:bg-slate-50 transition-all duration-200">
           <Icon name="fa6-solid:pencil" class="text-slate-500" />
