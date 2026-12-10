@@ -2695,7 +2695,7 @@ export default {
     control_reading_not_billed_help: 'Control readings are not billed: they are corrected, duplicated or discarded readings.',
     no_billable_readings: 'No billable readings',
     cut_reading: 'Cut-off reading',
-    cut_reading_info: 'Enter the meter reading at the time of termination. This is the reading the contract will be closed with.',
+    cut_reading_info: 'Enter the meter reading at the time of termination. This is the reading the contract will be closed with. The proposed date is today\'s, and you can change it.',
     save_cut_reading: 'Save cut-off reading',
     step_setup: 'Setup',
     step_calculation: 'Calculation',

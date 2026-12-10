@@ -188,7 +188,7 @@ const loadData = async () => {
       'supply_point': item.supply_point,
       'meter': item.meter,
       'value': item.reading_value || null,
-      'date': item.reading_date ? format(new Date(item.reading_date), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd'),
+      'date': format(new Date(), 'yyyy-MM-dd'), // la lectura de tall proposa la data del dia de la gestió
       'leak_value': item.leak_value || null,
     }));
     /* last_reading_values.value = supply_points.value.map(item => ({
@@ -608,7 +608,7 @@ onMounted(async () => {
       'supply_point': item.supply_point,
       'meter': item.meter,
       'value': item.reading_value || null,
-      'date': item.reading_date ? format(new Date(item.reading_date), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd'),
+      'date': format(new Date(), 'yyyy-MM-dd'), // la lectura de tall proposa la data del dia de la gestió
       'leak_value': item.leak_value || null,
     }));
     console.log('last_reading_values.value', last_reading_values.value);
@@ -639,7 +639,7 @@ const save = async () => {
           'supply_point': item.supply_point,
           'meter': item.meter,
           'value': item.reading_value || null,
-          'date': item.reading_date ? format(new Date(item.reading_date), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd'),
+          'date': format(new Date(), 'yyyy-MM-dd'), // la lectura de tall proposa la data del dia de la gestió
           'leak_value': item.leak_value || null,
         }));
         if (!save.id && item_saved.id) {

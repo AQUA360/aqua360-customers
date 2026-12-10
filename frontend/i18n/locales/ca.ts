@@ -2750,7 +2750,7 @@ export default {
     control_reading_not_billed_help: 'Les lectures de control no es facturen: són lectures corregides, duplicades o descartades.',
     no_billable_readings: 'Sense lectures facturables',
     cut_reading: 'Lectura de tall',
-    cut_reading_info: 'Introdueix la lectura del comptador en el moment de la baixa. És la lectura amb què es tancarà el contracte.',
+    cut_reading_info: 'Introdueix la lectura del comptador en el moment de la baixa. És la lectura amb què es tancarà el contracte. La data proposada és la d\'avui, i la pots modificar.',
     save_cut_reading: 'Desar lectura de tall',
     step_setup: 'Configuració',
     step_calculation: 'Càlcul',

@@ -2750,7 +2750,7 @@ export default {
     control_reading_not_billed_help: 'Las lecturas de control no se facturan: son lecturas corregidas, duplicadas o descartadas.',
     no_billable_readings: 'Sin lecturas facturables',
     cut_reading: 'Lectura de corte',
-    cut_reading_info: 'Introduce la lectura del contador en el momento de la baja. Es la lectura con la que se cerrará el contrato.',
+    cut_reading_info: 'Introduce la lectura del contador en el momento de la baja. Es la lectura con la que se cerrará el contrato. La fecha propuesta es la de hoy, y la puedes modificar.',
     save_cut_reading: 'Guardar lectura de corte',
     step_setup: 'Configuración',
     step_calculation: 'Cálculo',
