@@ -125,6 +125,11 @@ const previous_readings = ref({});
 // Lectures de control més recents que l'última lectura facturable, per punt de subministrament
 const newer_control_readings = ref({});
 
+// La lectura de tall proposa la data del dia de la gestió; si ja s'ha desat a la sol·licitud, es manté la data desada
+const cutReadingDate = (item) => (item.is_saved && item.reading_date)
+  ? format(new Date(item.reading_date), 'yyyy-MM-dd')
+  : format(new Date(), 'yyyy-MM-dd');
+
 const getDaysSinceLastReading = (dateString) => {
   if (!dateString) return null;
   const readingDate = new Date(dateString);
@@ -188,7 +193,7 @@ const loadData = async () => {
       'supply_point': item.supply_point,
       'meter': item.meter,
       'value': item.reading_value || null,
-      'date': format(new Date(), 'yyyy-MM-dd'), // la lectura de tall proposa la data del dia de la gestió
+      'date': cutReadingDate(item),
       'leak_value': item.leak_value || null,
     }));
     /* last_reading_values.value = supply_points.value.map(item => ({
@@ -608,7 +613,7 @@ onMounted(async () => {
       'supply_point': item.supply_point,
       'meter': item.meter,
       'value': item.reading_value || null,
-      'date': format(new Date(), 'yyyy-MM-dd'), // la lectura de tall proposa la data del dia de la gestió
+      'date': cutReadingDate(item),
       'leak_value': item.leak_value || null,
     }));
     console.log('last_reading_values.value', last_reading_values.value);
@@ -639,7 +644,7 @@ const save = async () => {
           'supply_point': item.supply_point,
           'meter': item.meter,
           'value': item.reading_value || null,
-          'date': format(new Date(), 'yyyy-MM-dd'), // la lectura de tall proposa la data del dia de la gestió
+          'date': cutReadingDate(item),
           'leak_value': item.leak_value || null,
         }));
         if (!save.id && item_saved.id) {
@@ -793,7 +798,7 @@ watch(() => props.request, async () => {
                   <Icon name="fa6-solid:scissors" class="text-orange-600" />
                   <span class="text-sm font-bold uppercase tracking-wide text-orange-700">{{ t('billing_block.cut_reading') }}</span>
                 </div>
-                <p class="text-xs text-slate-600 mb-2">{{ t('billing_block.cut_reading_info') }}</p>
+                <p class="text-xs text-slate-600 mb-2">{{ t('billing_block.cut_reading_info') }} {{ t('billing_block.cut_reading_date_info') }}</p>
                 <div class="grid grid-cols-[100px,100px,120px,1fr] gap-4">
                   <div class="mb-2">
                     <label class="block text-sm font-medium text-slate-600 mb-2">{{ t('common.value') }}</label>
