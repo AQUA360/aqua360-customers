@@ -21,8 +21,16 @@ from contract.models import Contract, ContractRequest, Variable
 from coredata.models import City
 from coredata.serializers import AddressSerializer, PersonCardSerializer
 from coredata.utils.address_utils import get_address_complete_without_city, get_address_extra
-from coredata.utils.template_utils import build_template_candidates
-from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
+from coredata.utils.template_utils import (
+    build_template_candidates,
+    document_language,
+    forced_document_language,
+    get_requested_language,
+    language_code_differs,
+    pick_translated_text,
+    resolve_document_language,
+)
+from coredata.utils.pdf_utils import add_watermark_to_pdf, save_temporary_pdf, stamp_test_document
 from documentmanager.utils.main_utils import upload_document
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.models import Company, Exploitation
@@ -59,13 +67,25 @@ class InvoiceReportPDFDownloadViewSet(APIView):
   permission_classes = [IsAuthenticated, InvoiceModelPermission]
   queryset = Invoice.objects.all().order_by('-created_at')
   def get(self, request, id, *args, **kwargs):
+    requested_language = get_requested_language(request)
     invoice = get_invoice_for_pdf(invoice_id=id)
     context = {'request': request}
-    file_url, document_id, _ = generate_report_invoice_pdf(
-        invoice, request, context, is_digital=True
-    )
-        
-    return JsonResponse({"pdf_url": file_url, "document_id": document_id})
+    invoice_language = get_invoice_document_language(invoice)
+    if language_code_differs(requested_language, invoice_language):
+      # Idioma diferent del del contracte: es regenera però no es desa a invoice_file
+      with forced_document_language(requested_language):
+        _, _, pdf_buffer = generate_report_invoice_pdf(
+            invoice, request, context, save_pdf=False, is_digital=True
+        )
+      file_url = save_temporary_pdf(request, pdf_buffer.getvalue(), f"invoice_{invoice.id}.pdf")
+      response = JsonResponse({"pdf_url": file_url, "document_id": None})
+    else:
+      file_url, document_id, _ = generate_report_invoice_pdf(
+          invoice, request, context, is_digital=True
+      )
+      response = JsonResponse({"pdf_url": file_url, "document_id": document_id})
+    response["Content-Language"] = requested_language or resolve_document_language(invoice_language)
+    return response
 
 def resolve_invoice_template_name(base_name, lang):
     """Choose an existing personalized or localized invoice template name.
@@ -195,7 +215,29 @@ def get_invoice_for_pdf(invoice_id=None, invoice=None):
         return qs.get(pk=invoice.pk)
     return get_object_or_404(qs, id=invoice_id)
 
+def get_invoice_document_language(invoice):
+    """
+    Idioma del document de la factura: el del contracte/sol·licitud/baixa a què
+    pertany (mateixa prioritat que usa generate_report_invoice_pdf per triar el
+    contracte). Si no n'hi ha, torna None (el helper aplicarà el per defecte).
+    """
+    contract = (
+        invoice.connection_request
+        or invoice.contract
+        or invoice.contract_request
+        or (invoice.contract_termination.contract if invoice.contract_termination else None)
+    )
+    return getattr(contract, 'language', None) if contract else None
+
+
 def generate_report_invoice_pdf(invoice, request = None, context = None, save_pdf = True, is_digital = False, config_cache = None):
+    # L'override d'idioma va aquí dins (no a la vista) perquè també funcioni
+    # quan es crida des de Celery (billing/tasks.py). Envolta tot el render.
+    with document_language(get_invoice_document_language(invoice)):
+        return _generate_report_invoice_pdf(invoice, request, context, save_pdf, is_digital, config_cache)
+
+
+def _generate_report_invoice_pdf(invoice, request = None, context = None, save_pdf = True, is_digital = False, config_cache = None):
     try:
         # `get_invoice_for_pdf()` retorna una INSTANCIA NOVA (refetch amb els
         # select_related/prefetch_related del PDF), no la que ens ha passat qui crida.
@@ -244,6 +286,18 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
         other_template = False
         
         company_serialized = CompanySerializer(company_obj, context={'request': request}).data if company_obj else None
+        # Textos legals en l'idioma del document, amb fallback al text base
+        invoice_footer_text = None
+        data_protection_law_text = None
+        if company_obj:
+            invoice_footer_text = pick_translated_text(
+                company_obj.invoice_footer_text,
+                company_serialized.get('invoice_footer_text_translations'),
+            ) or None
+            data_protection_law_text = pick_translated_text(
+                company_obj.data_protection_law_text,
+                company_serialized.get('data_protection_law_text_translations'),
+            ) or None
         logo_db = company_serialized['logo'] if company_serialized else None
         logo = None
         if not logo_db:
@@ -367,7 +421,7 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
         from billing.utils.invoice_pdf import get_contract_variables, get_publications_from_lines
         publications_by_product, publications_used = get_publications_from_lines(lines)
 
-        invoice_lang = contract.language if contract and getattr(contract, 'language', None) else settings.LANGUAGE_CODE
+        invoice_lang = resolve_document_language(getattr(contract, 'language', None) if contract else None)
         try:
             invoice_template = InvoiceTemplate.objects.filter(origin=invoice.origin).first()
             if invoice_template and invoice_template.file_template:
@@ -382,7 +436,7 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
             other_template = True
         
         if invoice.serie and invoice.serie.token == simplified_invoice_token or invoice.simplified:
-            file_template = 'simplified_invoice_template.html'
+            file_template = resolve_invoice_template_name('simplified_invoice_template.html', invoice_lang)
             other_template = True
 
         total_final = invoice.total_final or 0
@@ -616,12 +670,12 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
                 'publications_by_product': publications_by_product,
                 'publications_used': publications_used,
                 'att_to': att_to,
-                'footer_text': company_obj.invoice_footer_text if company_obj and company_obj.invoice_footer_text else None,
+                'footer_text': invoice_footer_text,
                 'background_image': background_image,
                 'hide_background_and_logos': hide_background_and_logos,
                 'is_digital': is_digital,
                 'tertiary_color': tertiary_color if is_digital else None,
-                'data_protection_law_text': company_obj.data_protection_law_text if company_obj and company_obj.data_protection_law_text else None,
+                'data_protection_law_text': data_protection_law_text,
                 'force_client_info_next_page': False
                 }
             html_rendered = render_to_string(file_template, render_context)
@@ -677,10 +731,10 @@ def generate_report_invoice_pdf(invoice, request = None, context = None, save_pd
                 'publications_by_product': publications_by_product,
                 'publications_used': publications_used,
                 'att_to': att_to,
-                'footer_text': company_obj.invoice_footer_text if company_obj and company_obj.invoice_footer_text else None,
+                'footer_text': invoice_footer_text,
                 'background_image': background_image,
                 'hide_background_and_logos': hide_background_and_logos,
-                'data_protection_law_text': company_obj.data_protection_law_text if company_obj and company_obj.data_protection_law_text else None,
+                'data_protection_law_text': data_protection_law_text,
                 'force_client_info_next_page': False
             })
             html_rendered = django_template.render(context)

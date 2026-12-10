@@ -928,6 +928,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/documentLang"
       requestBody:
         required: true
         content:
@@ -1908,6 +1909,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/contractToken"
         - $ref: "#/components/parameters/invoiceToken"
+        - $ref: "#/components/parameters/documentLang"
       responses:
         "200":
           description: PDF de la factura codificat en Base64
@@ -2730,6 +2732,7 @@ paths:
       security:
         - tokenAuth: []
       parameters:
+        - $ref: "#/components/parameters/documentLang"
         - name: contract_request_token
           in: path
           required: true
@@ -3732,6 +3735,21 @@ components:
         Format de la capçalera: `Authorization: Token <token>`
 
   parameters:
+    documentLang:
+      name: lang
+      in: query
+      required: false
+      description: |
+        Idioma del document generat. Té prioritat sobre l'idioma del contracte o
+        la sol·licitud (`language`). Admet `ca`, `es`, `gl` i `en` (també amb regió
+        o en majúscules, p. ex. `es-ES`). Un valor no suportat respon `400`
+        («Unsupported language.»). Si l'idioma difereix del del contracte, el PDF
+        es regenera en aquest idioma sense desar-lo ni reemplaçar el PDF ja
+        emmagatzemat; la resposta porta la capçalera `Content-Language`.
+      schema:
+        type: string
+        enum: [ca, es, gl, en]
+      example: es
     consumptionDni:
       name: dni
       in: query
@@ -4158,7 +4176,8 @@ components:
           type: string
         invoice_language:
           type: string
-          description: Idioma de factura (configuració del desplegament)
+          description: >-
+            Valor informatiu (configuració `INVOICE_LANGUAGE` del desplegament; si no està definida, `en`). No determina l'idioma del PDF: la factura o el pressupost es generen en l'idioma (`language`) del contracte.
         phone1:
           type: string
         phone2:
@@ -5036,7 +5055,8 @@ components:
             - es
             - gl
             - en
-          description: Idioma de la sol·licitud (per defecte el del sistema)
+          description: >-
+            Idioma de la sol·licitud (per defecte el del sistema). Determina l'idioma dels documents que es generen: contracte, factura o pressupost, baixa i mandat SEPA. La baixa i el mandat fan servir l'idioma del contracte.
         observation:
           type: string
           nullable: true
@@ -5361,8 +5381,13 @@ components:
         language:
           type: string
           nullable: true
-          maxLength: 2
-          description: Idioma del nou contracte (per defecte el del sistema)
+          enum:
+            - ca
+            - es
+            - gl
+            - en
+          description: >-
+            Idioma del nou contracte (per defecte el del sistema). Determina l'idioma dels documents que es generen: contracte, factura o pressupost, baixa i mandat SEPA.
           example: es
         observation:
           type: string
@@ -5774,7 +5799,8 @@ components:
           type: string
         invoice_language:
           type: string
-          description: Idioma de factura (configuració del desplegament)
+          description: >-
+            Valor informatiu (configuració `INVOICE_LANGUAGE` del desplegament; si no està definida, `en`). No determina l'idioma del PDF: la factura o el pressupost es generen en l'idioma (`language`) del contracte.
         phone1:
           type: string
         phone2:

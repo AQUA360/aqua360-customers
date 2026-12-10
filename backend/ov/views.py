@@ -33,7 +33,14 @@ from io import BytesIO, StringIO
 from billing.utils.biller_period_service import current_and_next_cycles
 from billing.utils.direct_debit_cancel_service import move_direct_debit_invoices
 from billing.utils.remittance_mark_service import in_pending_remittance
-from billing.views.invoice_pdf_view import generate_report_invoice_pdf
+from billing.views.invoice_pdf_view import generate_report_invoice_pdf, get_invoice_document_language
+from coredata.utils.template_utils import (
+    forced_document_language,
+    get_requested_language,
+    language_code_differs,
+    language_differs,
+    resolve_document_language,
+)
 from coredata.utils.iban_validator_utils import resolve_account_bic
 from coredata.utils.pdf_utils import merge_pdfs
 from coredata.models import (
@@ -631,6 +638,8 @@ class InvoicePDFView(APIView):
                 {"error": "Contract token and invoice token are required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # `?lang=` imposa l'idioma del PDF (400 si no és vàlid)
+        requested_language = get_requested_language(request)
 
         from coredata.models import ConfigProject
 
@@ -671,7 +680,10 @@ class InvoicePDFView(APIView):
             )
             pdf_bytes = None
             document_name = filename
-            if invoice.invoice_file:
+            # Amb un idioma diferent del del contracte no es reutilitza el PDF arxivat
+            invoice_language = get_invoice_document_language(invoice)
+            use_stored = not language_code_differs(requested_language, invoice_language)
+            if use_stored and invoice.invoice_file:
                 try:
                     pdf_bytes = download_document(invoice.invoice_file).content
                     document_name = invoice.invoice_file.document_name or filename
@@ -680,14 +692,15 @@ class InvoicePDFView(APIView):
                         "Could not retrieve stored PDF for invoice %s", invoice.id
                     )
             if pdf_bytes is None:
-                _, _, pdf_buffer = generate_report_invoice_pdf(
-                    invoice, request, context={"request": request}, save_pdf=False
-                )
+                with forced_document_language(requested_language):
+                    _, _, pdf_buffer = generate_report_invoice_pdf(
+                        invoice, request, context={"request": request}, save_pdf=False
+                    )
                 pdf_bytes = pdf_buffer.getvalue()
                 document_name = filename
             pdf_base64 = base64.b64encode(pdf_bytes).decode("utf-8")
 
-            return Response(
+            response = Response(
                 {
                     "pdf": pdf_base64,  # Base64-encoded PDF content
                     "filename": filename,  # Suggested filename for download
@@ -695,6 +708,10 @@ class InvoicePDFView(APIView):
                 },
                 status=status.HTTP_200_OK,
             )
+            response["Content-Language"] = requested_language or resolve_document_language(
+                invoice_language
+            )
+            return response
 
         except Exception as e:
             logger.exception("Error inesperat")
@@ -1774,6 +1791,9 @@ class BatchInvoiceDownloadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # `?lang=` s'aplica a totes les factures del ZIP (400 si no és vàlid)
+        requested_language = get_requested_language(request)
+
         contract = Contract.objects.filter(token=contract_token).first()
         if not contract:
             return Response(
@@ -1817,7 +1837,10 @@ class BatchInvoiceDownloadView(APIView):
                 used_names = set()
                 for invoice in ordered:
                     pdf_bytes = None
-                    if invoice.invoice_file:
+                    use_stored = not language_code_differs(
+                        requested_language, get_invoice_document_language(invoice)
+                    )
+                    if use_stored and invoice.invoice_file:
                         try:
                             response = download_document(invoice.invoice_file)
                             if response is not None:
@@ -1827,12 +1850,13 @@ class BatchInvoiceDownloadView(APIView):
                                 "Could not retrieve stored PDF for invoice %s", invoice.id
                             )
                     if pdf_bytes is None:
-                        _, _, pdf_buffer = generate_report_invoice_pdf(
-                            invoice,
-                            request,
-                            context={"request": request},
-                            save_pdf=False,
-                        )
+                        with forced_document_language(requested_language):
+                            _, _, pdf_buffer = generate_report_invoice_pdf(
+                                invoice,
+                                request,
+                                context={"request": request},
+                                save_pdf=False,
+                            )
                         pdf_bytes = pdf_buffer.getvalue()
                     raw_name = str(
                         invoice.serie_final or invoice.token or invoice.id
@@ -3845,13 +3869,20 @@ class ContractRequestPdfOVView(APIView):
         if contract_request is None:
             raise NotFound({"error": "Contract request not found"})
 
+        # `?lang=` imposa l'idioma del PDF (400 si no és vàlid). Amb un idioma
+        # diferent del de la sol·licitud no es reutilitza el PDF desat i el nou
+        # no es desa (no se n'ha de sobreescriure l'oficial).
+        requested_language = get_requested_language(request)
+        differs = language_differs(requested_language, contract_request)
+
         filename = get_contract_pdf_filename(contract_request)
-        pdf_bytes = _stored_contract_request_pdf(contract_request)
+        pdf_bytes = None if differs else _stored_contract_request_pdf(contract_request)
         if pdf_bytes is None:
             try:
-                pdf_bytes = generate_contract_pdf_bytes(
-                    contract_request, include_requested_at=True
-                )
+                with forced_document_language(requested_language):
+                    pdf_bytes = generate_contract_pdf_bytes(
+                        contract_request, include_requested_at=True
+                    )
             except Exception:
                 # No només ContractPdfGenerationError (falla de pisa): una
                 # plantilla inexistent o dades incompletes també peten abans i
@@ -3864,11 +3895,16 @@ class ContractRequestPdfOVView(APIView):
                     {"error": "Contract PDF could not be generated"},
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 )
-            contract_request.contract_file_template.save(
-                filename, ContentFile(pdf_bytes)
-            )
+            if not differs:
+                contract_request.contract_file_template.save(
+                    filename, ContentFile(pdf_bytes)
+                )
 
-        return _download_response(pdf_bytes, "application/pdf", filename)
+        response = _download_response(pdf_bytes, "application/pdf", filename)
+        response["Content-Language"] = requested_language or resolve_document_language(
+            contract_request.language
+        )
+        return response
 
 
 def _stored_contract_request_pdf(contract_request):
