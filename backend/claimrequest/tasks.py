@@ -1,3 +1,5 @@
+from coredata.utils.test_environment import masked_bank
+from coredata.utils.pdf_utils import stamp_test_document
 import base64
 import logging
 from datetime import datetime, timedelta
@@ -224,7 +226,7 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
                     "logo": logo,
                     "meter_code": meter_code,
                     "exploitation_image": exploitation_image,
-                    "company_bank": company_bank,
+                    "company_bank": masked_bank(company_bank),
                     "return_fee_amount": return_fee_amount,
                     "return_fees_total": return_fees_total,
                     "invoice_total_with_fees": invoice_total_with_fees,
@@ -241,7 +243,7 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
         
         #SIGNATURE
         sign_company = CompanySerializer(contract_company).data if contract_company else company
-        signed_pdf_buffer = sign_pdf(pdf_buffer, sign_company, document_type.name, document_type.token)
+        signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), sign_company, document_type.name, document_type.token)
         
         return {"status": "success", "pdf_content": signed_pdf_buffer.getvalue()}
     except Exception as e:

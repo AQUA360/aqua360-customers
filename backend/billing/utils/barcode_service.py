@@ -4,6 +4,7 @@ import re
 import barcode
 from barcode.writer import SVGWriter, ImageWriter
 from coredata.models import ConfigProject
+from coredata.utils.test_environment import is_test_env, TEST_BARCODE_TRANSMITTER
 from service.utils.company_bank_service import get_company_bank, get_payment_company_bank
 
 class BarcodeResponse(list):
@@ -62,6 +63,9 @@ def get_barcode_values(barcode_data):
     if not transmitter_numeric:
         raise Exception("Company VAT does not contain any digits")
     transmitter = str(int(transmitter_numeric)).zfill(8)
+    if is_test_env():
+        # A test, un emissor inexistent: el codi de barres no es pot pagar.
+        transmitter = TEST_BARCODE_TRANSMITTER
     
     reference = barcode_data.get('reference')
     if not reference:

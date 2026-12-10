@@ -3,7 +3,7 @@ from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from billing.utils.joined_payment_service import generate_report_joined_payment_pdf
 from billing.utils.payment_pdf_service import generate_report_payment_pdf
@@ -14,6 +14,7 @@ class StopRender(Exception):
     pass
 
 
+@override_settings(ENV="prod")
 class PaymentDocumentBankTests(SimpleTestCase):
     def setUp(self):
         self.bank = MagicMock(iban='ES-SELECTED', swift='SELECTED', barcode_suffix='503', barcode_cif=None)

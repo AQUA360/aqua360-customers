@@ -70,6 +70,16 @@ import os
 logger = logging.getLogger(__name__)
 
 
+def supply_point_type_data(contract):
+    """Tipus del punt de subministrament per defecte del contracte com a
+    `{token, name}`; `None` si no hi ha punt o no té tipus."""
+    supply_point = contract.supply_point_default if contract else None
+    supply_point_type = supply_point.type if supply_point else None
+    if not supply_point_type:
+        return None
+    return {"token": supply_point_type.token, "name": supply_point_type.name}
+
+
 class ContractSerializer(serializers.ModelSerializer):
     status_token = serializers.CharField(source="status.token", read_only=True)
     status_name = serializers.CharField(source="status.name", read_only=True)
@@ -1168,6 +1178,7 @@ class ContractListItemOVSerializer(serializers.Serializer):
     direct_debit_holder = serializers.SerializerMethodField()
     allowed_actions = serializers.SerializerMethodField()
     is_account_holder = serializers.SerializerMethodField()
+    supply_point_type = serializers.SerializerMethodField()
 
     def _request_dni(self):
         """DNI passat per query, normalitzat (`None` si no n'hi ha)."""
@@ -1217,6 +1228,9 @@ class ContractListItemOVSerializer(serializers.Serializer):
         if not person_bank:
             return None
         return ContractDebitHolderOVSerializer(person_bank).data
+
+    def get_supply_point_type(self, obj):
+        return supply_point_type_data(obj)
 
     def get_allowed_actions(self, obj):
         # TODO: the per-contract allow-list of actions is not defined yet, so no
@@ -1278,6 +1292,7 @@ class ContractFullDetailSerializer(serializers.ModelSerializer):
     phone1 = serializers.SerializerMethodField()
     phone2 = serializers.SerializerMethodField()
 
+    supply_point_type = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
     account_holder_dni = serializers.SerializerMethodField()
     is_account_holder = serializers.SerializerMethodField()
@@ -1321,7 +1336,11 @@ class ContractFullDetailSerializer(serializers.ModelSerializer):
             "is_holder",
             "is_payer",
             "has_sepa_document",
+            "supply_point_type",
         ]
+
+    def get_supply_point_type(self, obj):
+        return supply_point_type_data(obj)
 
     def _iban(self, obj):
         return obj.payment.IBAN if obj.payment and obj.payment.IBAN else None
@@ -2546,6 +2565,14 @@ class SupplyPointAddressItemSerializer(serializers.Serializer):
                 "property_token": (
                     supply_point.property.token
                     if supply_point.property
+                    else None
+                ),
+                "type": (
+                    {
+                        "token": supply_point.type.token,
+                        "name": supply_point.type.name,
+                    }
+                    if supply_point.type
                     else None
                 ),
             }

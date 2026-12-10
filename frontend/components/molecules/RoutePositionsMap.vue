@@ -17,6 +17,8 @@ const props = defineProps({
   count: { type: Number, default: 5 },
   // Posició que s'edita: no surt entre les veïnes (es dibuixa amb `current`)
   excludeId: { type: Number, default: null },
+  // Text que acompanya el títol del mapa ampliat (p. ex. el codi de la posició)
+  subtitle: { type: String, default: '' },
   // { latitude, longitude } de la posició que s'edita o es crea
   current: { type: Object, default: null },
   // false: només de consulta (els punts mostren el tooltip però no es poden clicar)
@@ -46,8 +48,45 @@ const beyond = ref({ before: null, after: null });
 
 let L = null;
 let map = null;
+let resizeObserver = null;
+let tiles = null;
 let layer = null;
 const markers = new Map();
+
+// En ampliar/reduir, el mapa es reconstrueix de zero amb la mida nova: amb la
+// mida canviada, Leaflet rebia les tessel·les però no les pintava
+const mapKey = ref(0);
+let rebuilding = false;
+const rebuildMap = async () => {
+  if (!map || rebuilding) return;
+  rebuilding = true;
+  try {
+    // Es conserva el centre i el zoom de l'usuari
+    const view = map._loaded ? { center: map.getCenter(), zoom: map.getZoom() } : null;
+    map.remove();
+    map = null;
+    tiles = null;
+    layer = null;
+    markers.clear();
+    drawn.value = false;
+    mapKey.value += 1; // element nou per al mapa
+    await nextTick();
+    await initMap();
+    if (view && map) map.setView(view.center, view.zoom, { animate: false });
+    draw(!view);
+  } finally {
+    rebuilding = false;
+  }
+};
+
+const { expanded, toggle: toggleExpanded } = useMapExpand(rebuildMap);
+const mapTitle = computed(() => t(neighbourMode.value ? 'service_block.route_map_around' : 'service_block.route_map'));
+
+// En clicar un punt es tanca l'ampliació perquè es vegi el detall que s'obre al costat
+const selectPoint = (id) => {
+  if (expanded.value) toggleExpanded();
+  emit('select', id);
+};
 
 const neighbourMode = computed(() => props.around !== null && props.around !== undefined);
 const mapHeight = computed(() => props.heightClass || (neighbourMode.value ? 'h-56' : 'h-80'));
@@ -110,7 +149,7 @@ const drawRoute = (points) => {
     const marker = L.circleMarker([p.latitude, p.longitude], markerStyle(index, points.length, p.id))
       .bindTooltip(tooltipHtml(p), { direction: 'top', offset: [0, -6] })
       .addTo(layer);
-    if (props.clickable) marker.on('click', () => emit('select', p.id));
+    if (props.clickable) marker.on('click', () => selectPoint(p.id));
     markers.set(p.id, { marker, index });
   });
   return latlngs;
@@ -152,7 +191,7 @@ const drawNeighbours = (points, current) => {
       marker.bindTooltip(escapeHtml(t('service_block.route_map_current')), { direction: 'top', offset: [0, -8] });
     } else {
       marker.bindTooltip(tooltipHtml(p), { direction: 'top', offset: [0, -6] });
-      if (props.clickable) marker.on('click', () => emit('select', p.id));
+      if (props.clickable) marker.on('click', () => selectPoint(p.id));
     }
     marker.addTo(layer);
   });
@@ -213,12 +252,21 @@ const load = async () => {
   draw();
 };
 
+// Si el contenidor canvia de mida (ampliar, finestra, layout), Leaflet ha de tornar a carregar tessel·les
+const watchSize = () => {
+  if (typeof ResizeObserver === 'undefined' || !mapEl.value) return;
+  resizeObserver?.disconnect();
+  resizeObserver = new ResizeObserver(() => map?.invalidateSize());
+  resizeObserver.observe(mapEl.value);
+};
+
 const initMap = async () => {
   if (map || !mapEl.value || typeof window === 'undefined') return;
   L = await import('leaflet');
   // Canvas per a tota la ruta (molts punts); SVG al mapa petit (pocs punts i trams discontinus)
   map = L.map(mapEl.value, { preferCanvas: !neighbourMode.value });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  watchSize();
+  tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     // Crèdit obligatori de les dades i les tessel·les d'OpenStreetMap
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
@@ -274,6 +322,7 @@ watch(() => props.picking, async (picking) => {
 onMounted(load);
 
 onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
   clearTimeout(aroundTimer);
   map?.remove();
   map = null;
@@ -282,6 +331,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
+  <Teleport to="body" :disabled="!expanded">
+  <div :class="expanded ? 'fixed inset-0 z-[3000] flex flex-col gap-1 overflow-hidden bg-white p-3' : ''">
+    <!-- Títol del mapa ampliat, a l'espai buit de baix a la dreta -->
+    <span v-if="expanded" class="pointer-events-none absolute bottom-3 right-3 text-sm font-semibold text-slate-600">{{ mapTitle }}<template v-if="subtitle"> · <span v-format-route-code>{{ subtitle }}</span></template></span>
+    <!-- Si el mapa no es veu (p. ex. ha fallat la càrrega amb la superposició oberta), es pot tancar igualment -->
+    <button v-if="expanded && !showMap" type="button" @click="toggleExpanded"
+      :title="t('service_block.map_collapse')" :aria-label="t('service_block.map_collapse')"
+      class="absolute right-3 top-3 z-[1001] flex h-8 w-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 shadow hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
+      <Icon name="fa6-solid:compress" aria-hidden="true" />
+    </button>
     <div v-if="pending && !positions.length && !currentPoint" :class="mapHeight" role="status"
       class="flex items-center justify-center gap-2 rounded bg-slate-100 text-sm text-slate-500">
       <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('service_block.route_map_loading') }}
@@ -293,11 +352,17 @@ onBeforeUnmount(() => {
     <p v-else-if="!showMap" class="py-6 text-center text-sm text-slate-400">
       {{ neighbourMode ? t('service_block.route_map_no_neighbours') : t('service_block.route_map_empty') }}</p>
     <div v-show="showMap" class="relative z-0"
-      :class="{ 'map-readonly': !clickable, 'map-picking': picking }">
-      <div ref="mapEl" :class="mapHeight" class="rounded border border-slate-200" />
+      :class="{ 'map-readonly': !clickable, 'map-picking': picking, 'min-h-0 flex-1 basis-0': expanded }">
+      <div ref="mapEl" :key="mapKey" :class="expanded ? 'absolute inset-0' : mapHeight" class="rounded border border-slate-200" />
+      <button type="button" @click="toggleExpanded" :aria-pressed="expanded"
+        :title="expanded ? t('service_block.map_collapse') : t('service_block.map_expand')"
+        :aria-label="expanded ? t('service_block.map_collapse') : t('service_block.map_expand')"
+        class="absolute right-2 top-2 z-[1000] flex h-8 w-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 shadow hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500">
+        <Icon :name="expanded ? 'fa6-solid:compress' : 'fa6-solid:expand'" aria-hidden="true" />
+      </button>
       <!-- Recarregant (després de desar, reordenar o canviar de posició): els punts d'abans es queden fins que arriben els nous -->
       <div v-if="(pending || !drawn) && hasContent" role="status"
-        class="absolute right-2 top-2 z-[1000] flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-xs text-slate-600 shadow">
+        class="absolute right-12 top-2 z-[1000] flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-xs text-slate-600 shadow">
         <Icon name="fa6-solid:spinner" class="animate-spin" aria-hidden="true" />{{ t('common.loading') }}…
       </div>
     </div>
@@ -313,6 +378,8 @@ onBeforeUnmount(() => {
     <p v-if="!neighbourMode && withoutCoordinates > 0" class="mt-1 text-xs text-slate-500">
       {{ t('service_block.route_map_without_coordinates', { count: withoutCoordinates }) }}
     </p>
+  </div>
+  </Teleport>
   </div>
 </template>
 

@@ -755,6 +755,19 @@ class TestIncidentCustomerCommunications(IncidentTestBase):
         self.assertIn('Telèfon', html)
         self.assertIn(f'Hem registrat {incident.token}.', html)
 
+    def test_receipt_html_has_timeline_without_internal_events(self):
+        """Check that the receipt lists the timeline but not internal observations or the resolution while open."""
+        from notification.models import IncidentObservation
+        from notification.utils.incident_utils import build_receipt_html
+        incident = self.incident(self.create_incident())
+        IncidentObservation.objects.create(incident=incident, observation='NOTA-INTERNA-XYZ')
+        incident.resolution = 'RESOLUCIO-XYZ'
+        incident.save()
+        html = build_receipt_html(incident)
+        self.assertIn('<table class="timeline">', html)
+        self.assertNotIn('NOTA-INTERNA-XYZ', html)
+        self.assertNotIn('RESOLUCIO-XYZ', html)
+
     def test_call_register_links_incident_and_creates_callback_task(self):
         """Check call filtering by incident, first response and the callback task."""
         from coredata.filters.call_register_filter import CallRegisterFilter

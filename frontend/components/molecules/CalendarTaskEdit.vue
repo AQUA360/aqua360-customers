@@ -34,6 +34,8 @@ const refreshNotifications = async (task) => {
 
 const props = defineProps({
   current_date: String,
+  // Tasca nova amb la data i l'hora d'ara ja omplertes (p. ex. des d'una incidència)
+  default_now: Boolean,
   id: {
     type: Number,
     required: false
@@ -80,6 +82,14 @@ const originalRule = ref(null);
 const originalNotifiedAt = ref(null);
 const originalDate = ref(null);
 const originalDone = ref(false);
+
+/** Fill the date and time with the current local ones for a new task. */
+const applyNowDefaults = () => {
+  if (!props.default_now || props.current_date) return;
+  const now = new Date();
+  selectedDate.value = now.toLocaleDateString('sv-SE'); // 'YYYY-MM-DD' en horari local
+  time.value = now.toTimeString().slice(0, 5); // 'HH:MM' en horari local
+};
 
 /** Clear series state and restore the default recurrence form values. */
 const resetRecurrenceForm = () => {
@@ -239,6 +249,7 @@ const isValid = () => {
 onMounted(() => {
   getUsers();
   if (props.id) fetchData();
+  else applyNowDefaults();
 });
 
 watch(() => props.id, (newId, oldId) => {
@@ -257,6 +268,7 @@ watch(() => props.id, (newId, oldId) => {
     originalDate.value = null;
     originalDone.value = false;
     resetRecurrenceForm();
+    applyNowDefaults();
   }
 });
 

@@ -355,6 +355,7 @@ class ReadingByBatchMinimalSerializer(serializers.ModelSerializer):
     # Posició de ruta efectiva del punt (pròpia o la de la finca)
     routeposition_code = serializers.SerializerMethodField()
     routeposition_position = serializers.SerializerMethodField()
+    routeposition_id = serializers.SerializerMethodField()
     
     remote_alert_name = serializers.CharField(read_only=True, source='remote_alert.name', required=False, allow_null=True)
     reader_alert_name = serializers.CharField(read_only=True, source='reader_alert.name', required=False, allow_null=True)
@@ -370,6 +371,10 @@ class ReadingByBatchMinimalSerializer(serializers.ModelSerializer):
     def get_routeposition_position(self, instance):
         route_position = effective_route_position(instance.supply_point)
         return route_position.position if route_position else None
+
+    def get_routeposition_id(self, instance):
+        route_position = effective_route_position(instance.supply_point)
+        return route_position.id if route_position else None
         
     def to_representation(self, instance):
         representation = super().to_representation(instance)

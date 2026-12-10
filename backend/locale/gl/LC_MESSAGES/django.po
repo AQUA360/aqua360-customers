@@ -2271,6 +2271,22 @@ msgid "Maximum resolution date"
 msgstr "Data máxima de resolución"
 
 #: notification/utils/incident_utils.py
+msgid "Resolution"
+msgstr "Resolución"
+
+#: notification/utils/incident_utils.py
+msgid "Timeline"
+msgstr "Cronoloxía"
+
+#: notification/utils/incident_utils.py
+msgid "Event"
+msgstr "Evento"
+
+#: notification/utils/incident_utils.py
+msgid "Detail"
+msgstr "Detalle"
+
+#: notification/utils/incident_utils.py
 msgid "Registration receipt"
 msgstr "Xustificante de rexistro"
 

@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 import csv
 from documentmanager.utils.csv_safety import SafeCsvWriter
 import re
@@ -3426,7 +3427,7 @@ def generate_claim_document_pdf(self, claim_request_id, contract_id, joined_paym
     pdf_buffer.seek(0)
     
     #SIGNATURE
-    signed_pdf_buffer = sign_pdf(pdf_buffer, company, document_type.name, document_type.token)
+    signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), company, document_type.name, document_type.token)
     
     return {"status": "success", "pdf_content": signed_pdf_buffer.getvalue()}
   
@@ -4085,7 +4086,7 @@ def regenerate_sepa_file(self, payment_remittance_id, payment_ids, send_date):
 
 
 @shared_task
-def export_readings_by_batch_csv_task(batch_id):
+def export_readings_by_batch_csv_task(batch_id, route_position_id=None):
     try:
         from billing.models import Reading
         
@@ -4103,7 +4104,10 @@ def export_readings_by_batch_csv_task(batch_id):
             'supply_point__address',
             *effective_route_select_related('supply_point__'),
         ).order_by('-reading_date')
-        
+
+        if route_position_id:
+            readings = readings.filter(supply_point__route_position_id=route_position_id)
+
         if not readings.exists():
             return {
                 "status": "error",

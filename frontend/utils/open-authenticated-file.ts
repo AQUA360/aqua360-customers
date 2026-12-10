@@ -80,7 +80,34 @@ export async function openInvoicePdf(invoice: any): Promise<void> {
   }
 }
 
-export async function openAuthenticatedFileUrl(url: string, is_pdf = true): Promise<void> {
+// Nom de fitxer d'una factura: la sèrie i el número (`serie_final`), sense barres.
+export function invoicePdfFileName(invoice: any): string {
+  return `${String(invoice?.serie_final || invoice?.token || 'factura').replace(/\//g, '_')}.pdf`;
+}
+
+// Descarrega directament el PDF de la factura amb el nom de la sèrie i el número.
+export async function downloadInvoicePdf(invoice: any): Promise<void> {
+  const fileName = invoicePdfFileName(invoice);
+  if (!invoice?.invoice_file) {
+    if (invoice?.invoice_file_template) {
+      await openAuthenticatedFileUrl(invoice.invoice_file_template, false, fileName);
+    }
+    return;
+  }
+
+  const toast = useToast();
+  const { $i18n, $DocumentManagerApiService } = useNuxtApp();
+  try {
+    const file = await $DocumentManagerApiService.viewDocument(invoice.invoice_file);
+    downloadBlob(file, fileName);
+  } catch (error) {
+    console.error(error);
+    toast.error($i18n.t('common.error'));
+    throw error;
+  }
+}
+
+export async function openAuthenticatedFileUrl(url: string, is_pdf = true, downloadName?: string): Promise<void> {
   const toast = useToast();
   const { $i18n } = useNuxtApp();
 
@@ -105,7 +132,7 @@ export async function openAuthenticatedFileUrl(url: string, is_pdf = true): Prom
     if (is_pdf) {
       openBlobInNewTab(blob);
     } else {
-      downloadBlob(blob, filenameFromResponse(res, resolvedUrl));
+      downloadBlob(blob, downloadName || filenameFromResponse(res, resolvedUrl));
     }
   } catch (error) {
     console.error(error);

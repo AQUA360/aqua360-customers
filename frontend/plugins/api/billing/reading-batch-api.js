@@ -350,8 +350,9 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
-  const exportCsv = async (batchId) => {
-    const apiUrl = `${apiHost}/billing/reading/by-batch/csv-export/?batch=${batchId}`;
+  const exportCsv = async (batchId, routePositionId = null) => {
+    let apiUrl = `${apiHost}/billing/reading/by-batch/csv-export/?batch=${batchId}`;
+    if (routePositionId) apiUrl += `&route_position=${routePositionId}`;
     try {
       const response = await $apiManager.fetch(apiUrl, 'GET');
       return response;

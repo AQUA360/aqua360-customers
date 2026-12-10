@@ -5,13 +5,14 @@ per defecte surt com a «no domiciliat»; amb direct_debit és el mandat de domi
 from io import BytesIO
 from unittest.mock import MagicMock, patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from billing.views import contract_sepa_pdf_view as view_module
 from billing.views.contract_sepa_pdf_view import ContractSepaPDFView
 
 
+@override_settings(ENV="prod")
 class ContractSepaPDFDirectDebitTests(SimpleTestCase):
     def _render_context(self, body, mandate_id=None):
         contract = MagicMock()

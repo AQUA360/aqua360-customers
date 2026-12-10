@@ -1993,6 +1993,22 @@ msgid "Maximum resolution date"
 msgstr "Maximum resolution date"
 
 #: notification/utils/incident_utils.py
+msgid "Resolution"
+msgstr "Resolution"
+
+#: notification/utils/incident_utils.py
+msgid "Timeline"
+msgstr "Timeline"
+
+#: notification/utils/incident_utils.py
+msgid "Event"
+msgstr "Event"
+
+#: notification/utils/incident_utils.py
+msgid "Detail"
+msgstr "Detail"
+
+#: notification/utils/incident_utils.py
 msgid "Registration receipt"
 msgstr "Registration receipt"
 

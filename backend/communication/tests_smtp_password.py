@@ -18,7 +18,7 @@ ENV = {
 }
 
 
-@override_settings(EMAIL_HOST_PASSWORD='host-password', SMTP_PASSWORD_ENCRYPTION_KEY=TEST_KEY)
+@override_settings(EMAIL_HOST_PASSWORD='host-password', SMTP_PASSWORD_ENCRYPTION_KEY=TEST_KEY, ENV='prod')
 @patch.dict(os.environ, ENV)
 class SmtpPasswordPerEmailTest(TestCase):
     """Cada correu de la configuració d'empresa pot tenir la seva contrasenya SMTP."""
