@@ -179,6 +179,20 @@ class TestCards(DashboardTestCase):
         item = data['items'][0]
         self.assertEqual((item['readings_total'], item['readings_read'], item['progress']), (4, 2, 50))
 
+    def test_reading_batches_map_batches(self):
+        """Check the card map lists only recent pending and pending-to-process batches."""
+        pending = ReadingBatchStatus.objects.create(token='1', name='Pendent')
+        to_process = ReadingBatchStatus.objects.create(token='4', name='Pendent de processar')
+        billed = ReadingBatchStatus.objects.create(token='3', name='Facturat')
+        ReadingBatch.objects.create(name='Lot pendent', status=pending)
+        ReadingBatch.objects.create(name='Lot per processar', status=to_process)
+        ReadingBatch.objects.create(name='Lot facturat', status=billed)
+        old = ReadingBatch.objects.create(name='Lot vell', status=pending)
+        ReadingBatch.objects.filter(pk=old.pk).update(created_at=timezone.now() - datetime.timedelta(days=120))
+
+        data = self.client.get(data_url('reading_batches_in_progress')).data['data']
+        self.assertEqual({i['name'] for i in data['map_batches']}, {'Lot pendent', 'Lot per processar'})
+
 
 class TestUserIsolation(DashboardTestCase):
     """Cada usuari té la seva disposició; cap usuari veu ni modifica la d'un altre."""

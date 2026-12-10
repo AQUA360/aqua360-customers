@@ -5387,6 +5387,17 @@ export default {
     orders: 'ordres',
     vs_previous: 'respecte al període anterior',
     previous_period: 'Període anterior: {count}',
+    reading_view: {
+      view: 'Vista',
+      layout: 'Disposició',
+      map: 'Mapa',
+      list: 'Llista',
+      both: 'Tots dos',
+      side: 'Al costat',
+      stacked: "Un sobre l'altre",
+      swap: "Intercanviar mapa i llista",
+      map_empty: 'No hi ha cap lot pendent dels últims 3 mesos per mostrar al mapa.'
+    },
     see_all: 'Veure-les totes ({count})',
     readings_read: '{read} de {total} lectures',
     readings_alerts: '{count} alertes',
