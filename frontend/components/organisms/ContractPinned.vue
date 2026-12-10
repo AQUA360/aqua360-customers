@@ -20,6 +20,7 @@ import MeterRegion from '~/components/organisms/MeterRegion.vue';
 import CommunicationRegion from '~/components/organisms/CommunicationRegion.vue';
 import ProductRegion from '~/components/organisms/ProductRegion.vue';
 import InvoiceRegion from '~/components/organisms/InvoiceRegion.vue';
+import PaymentRegion from '~/components/organisms/PaymentRegion.vue';
 import VulnerabilityRequestIndividualEdit from '~/components/organisms/VulnerabilityRequestIndividualEdit.vue';
 import IncidentEdit from '~/components/molecules/IncidentEdit.vue';
 import AddInvoiceBudget from '../molecules/AddInvoiceBudget.vue';
@@ -697,6 +698,7 @@ const setActiveTab = (tab) => {
                 :expired_bonifications="expired_bonifications"
                 :invoices-by-period="invoicesByPeriod"
                 :invoices_count="contract ? contract.invoices_count : 0"
+                :payments_count="contract ? contract.payments_count : 0"
                 :general_invoices="general_invoices"
                 :invoicesLoading="invoicesLoading"
                 :person_ids="person_ids"
@@ -743,6 +745,8 @@ const setActiveTab = (tab) => {
                 :id="parseInt(regionDetailId)" :isSubRegion="true" />
             <OrderRegion v-if="showRegionDetailComponent === 'OrderRegion'"
                 :id="parseInt(regionDetailId)" :isSubRegion="true" />
+            <PaymentRegion v-if="showRegionDetailComponent === 'PaymentRegion'" :id="parseInt(regionDetailId)"
+                :isSubRegion="true" @changed="handleChange(false)" />
             <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'"
                 :id="regionDetailId" :isSubRegion="true" @update-id="(newId) => regionDetailId = newId"
                 @changed="handleChange(false)" @pdf-generated="onInvoicePdfGenerated" />

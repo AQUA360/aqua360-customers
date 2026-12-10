@@ -13,7 +13,7 @@ from billing.filter.joined_payment_filter import JoinedPaymentFilter, JoinedPaym
 from billing.models import JoinedPayment
 from billing.permissions import PaymentPermission
 from billing.serializers.joined_payment_serializer import JoinedPaymentListSerializer, JoinedPaymentSerializer, JoinedPaymentSaveSerializer
-from billing.utils.joined_payment_service import get_contract_debt_detail, get_pending_client_data, generate_report_joined_payment_pdf
+from billing.utils.joined_payment_service import get_contract_debt_detail, get_contract_payments_overview, get_pending_client_data, generate_report_joined_payment_pdf
 from billing.utils.payment_proof_service import get_payments_from_request_data, render_payment_proof_pdf
 from statistics.utils.report_service import delete_file_later
 
@@ -63,6 +63,15 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
       if not contract_id:
           return Response({"error": "contract is required"}, status=status.HTTP_400_BAD_REQUEST)
       return Response(get_contract_debt_detail(contract_id), status=status.HTTP_200_OK)
+  
+  
+  @action(detail=False, methods=['post'], url_path='contract-payments')
+  def obtain_contract_payments(self, request):
+      """Retorna els pagaments del contracte separats en agrupats i sols; exigeix ``contract`` al cos del POST."""
+      contract_id = request.data.get('contract', None)
+      if not contract_id:
+          return Response({"error": "contract is required"}, status=status.HTTP_400_BAD_REQUEST)
+      return Response(get_contract_payments_overview(contract_id), status=status.HTTP_200_OK)
   
   
   @action(detail=False, methods=['post'], url_path='payment-proof')

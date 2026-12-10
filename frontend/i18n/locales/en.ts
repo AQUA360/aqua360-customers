@@ -1945,6 +1945,12 @@ export default {
     cause_change_vulnerable_confirm: 'The reason change affects vulnerable people already included in the cut. Type CONFIRMAR to confirm.',
   },
   contract_block:   {
+    payments_tab: 'Payments',
+    payments_grouped: 'Grouped payments',
+    payments_single: 'Single payments',
+    payments_no_grouped: 'No grouped payments',
+    payments_no_single: 'No single payments',
+    payments_budget: 'Budget',
     invalid_account_alert_title: 'Warning: direct debit cancelled due to a SEPA return for an invalid account.',
     invalid_account_alert_detail: 'Payment method switched to Bank Payment. Bank details pending review.',
     invalid_account_alert_previous_iban: 'Previous IBAN',

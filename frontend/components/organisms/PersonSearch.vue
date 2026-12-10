@@ -41,6 +41,12 @@ const props = defineProps({
     required: false,
     default: true,
   },
+  // Amaga la pregunta «¿Està al sistema?» i la seva opció (útil si no es pot crear).
+  hideExistingQuestion: {
+    type: Boolean,
+    required: false,
+    default: false,
+  },
 });
 
 
@@ -110,7 +116,7 @@ watch(isJuridic, () => {
   <div id="wrapper" class="text-base">
     <h2 class="text-xl font-semibold mb-4">{{ title ? title : `${t('common.select')} ${t('common.or')} ${t('common.add')} ${t(personLabel)}` }}</h2>
 
-    <div class="mb-4">
+    <div v-if="!hideExistingQuestion" class="mb-4">
       <label class="block text-sm font-medium text-gray-700 mb-2">{{ t(isExistingLabel) }}</label>
       <div class="flex items-center mb-4">
         <label class="mr-4">

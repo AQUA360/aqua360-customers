@@ -307,21 +307,20 @@ onMounted(async () => {
                       <div class="flex items-center justify-between gap-2">
                         <label for="debt_accumulated" class="text-slate-600">{{ $t('contract_block.debt_accumulated')
                           }}</label>
-                        <span class="font-semibold text-red-600">{{ formatMoneyWithCurrency(clientData?.total_pending ||
+                        <span class="font-bold"
+                          :class="Number(clientData?.total_pending || 0) > 0 ? 'text-orange-700' : 'text-slate-900'">{{ formatMoneyWithCurrency(clientData?.total_pending ||
                           0) }}</span>
                       </div>
                       <div class="flex items-center justify-between gap-2 text-xs">
-                        <label for="invoices"
-                          :class="{ 'text-red-600': clientData?.total_pending_invoices > 0, 'text-slate-500': clientData?.total_pending_invoices == 0 }">{{
-                            $t('invoices') }}</label>
+                        <label for="invoices" class="text-slate-500">{{ $t('invoices') }}</label>
                         <span class="font-medium"
-                          :class="{ 'text-red-600': clientData?.total_pending_invoices > 0, 'text-slate-700': clientData?.total_pending_invoices == 0 }">
+                          :class="Number(clientData?.total_pending_invoices || 0) > 0 ? 'font-bold text-orange-700' : 'text-slate-500'">
                           {{ formatMoneyWithCurrency(clientData?.total_pending_invoices || 0) }}
                         </span>
                       </div>
                       <div class="flex items-center justify-between gap-2 text-xs">
                         <label for="invoices" class="text-slate-500">{{ $t('claim_block.pay_commitments') }}</label>
-                        <span class="font-medium text-slate-700">{{
+                        <span class="font-medium text-slate-500">{{
                           formatMoneyWithCurrency(clientData?.total_pending_commitments || 0) }}</span>
                       </div>
                     </div>
@@ -382,7 +381,7 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="space-y-2 overflow-y-auto" :style="{ maxHeight: 'calc(100vh - 700px)' }">
+          <div class="space-y-2 overflow-y-auto" :style="{ maxHeight: 'calc(100vh - 700px)', minHeight: '8rem' }">
             <div v-for="payment in selectedPayments" :key="payment.id"
               class="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
               <div class="flex items-center gap-2 text-slate-600">
@@ -440,9 +439,9 @@ onMounted(async () => {
         </button>
       </div>
       <div class="px-10">
-        <PersonSearch v-if="showRegionDetailComponent === 'PersonSearch'" :id="regionDetailId" :allowCreate="false"
+        <PersonSearch v-if="showRegionDetailComponent === 'PersonSearch'" :id="regionDetailId" :allowCreate="false" :hideExistingQuestion="true" :title="`${t('common.select')} ${t('person').toLowerCase()}`"
           @show-subregion="handleSubRegionEvent" @saved="onPersonSaved" />
-        <AddContracts v-if="showRegionDetailComponent === 'AddContracts'" :multiple="false"
+        <AddContracts v-if="showRegionDetailComponent === 'AddContracts'" :multiple="false" :debt_filter="true"
           :selected_items="[selectedContract]" @item-clicked="onContractSelected" />
         <SelectGroupedPayments v-if="showRegionDetailComponent === 'SelectGroupedPayments'"
           :payments="clientData?.pending_payments || []" :modelValue="selectedPayments"

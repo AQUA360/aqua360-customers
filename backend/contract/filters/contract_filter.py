@@ -56,6 +56,7 @@ class ContractFilter(filters.FilterSet):
     total_persons_min = filters.NumberFilter(field_name='total_persons', lookup_expr='gte')
     block_billing = filters.CharFilter(method='filter_block_billing')
     has_debt = filters.CharFilter(method='filter_has_debt')
+    has_settleable_payments = filters.CharFilter(method='filter_has_settleable_payments')
     has_positive_balance = filters.CharFilter(method='filter_has_positive_balance')
     pending_termination = filters.CharFilter(method='filter_pending_termination')
     has_virtual_office = filters.CharFilter(method='filter_has_virtual_office')
@@ -69,7 +70,7 @@ class ContractFilter(filters.FilterSet):
                   'start_at', 'end_at', 'product', 
                   'is_pinned', 'is_checked', 'is_active', 'exploitation',
                   'communication_type', 'payment_type', 'persons', 'role', 'total_persons_min', 'block_billing',
-                  'has_debt', 'has_positive_balance', 'pending_termination', 'has_virtual_office']
+                  'has_debt', 'has_settleable_payments', 'has_positive_balance', 'pending_termination', 'has_virtual_office']
 
     def filter_queryset(self, queryset):
         queryset = queryset.filter(is_active=True)
@@ -114,6 +115,15 @@ class ContractFilter(filters.FilterSet):
             return filter_contract_queryset_by_debt(queryset, False)
         return queryset
     
+    def filter_has_settleable_payments(self, queryset, name, value):
+        """Contractes amb pagaments que es poden liquidar en un pagament agrupat
+        (no inclou els que només tenen deute en una remesa pendent o en un agrupat)."""
+        if str(value).lower() not in ("true", "1"):
+            return queryset
+
+        from billing.utils.joined_payment_service import filter_contracts_with_settleable_payments
+        return filter_contracts_with_settleable_payments(queryset)
+
     def filter_has_positive_balance(self, queryset, name, value):
         if value is None or value == '':
             return queryset

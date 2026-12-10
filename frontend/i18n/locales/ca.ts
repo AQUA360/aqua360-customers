@@ -1954,6 +1954,12 @@ export default {
     cause_change_vulnerable_confirm: 'El canvi de motiu afecta persones vulnerables ja incloses al tall. Escriviu CONFIRMAR per confirmar.',
   },
   contract_block:   {
+    payments_tab: 'Pagaments',
+    payments_grouped: 'Pagaments agrupats',
+    payments_single: 'Pagaments sols',
+    payments_no_grouped: 'Cap pagament agrupat',
+    payments_no_single: 'Cap pagament sol',
+    payments_budget: 'Pressupost',
     invalid_account_alert_title: 'Avís: domiciliació anul·lada per retorn SEPA amb compte invàlid.',
     invalid_account_alert_detail: 'Mètode canviat a Pagament Bancari. Pendent de revisar les dades bancàries.',
     invalid_account_alert_previous_iban: 'IBAN anterior',
