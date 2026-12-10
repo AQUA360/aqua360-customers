@@ -62,11 +62,18 @@ watch(() => props.is_checked, (value) => {
 </script>
 
 <template>
-  <fieldset class="mb-3 border px-3 py-2 bg-sky-50 w-full rounded">
-    <legend class="px-3 font-semibold bg-white shadow">
-      <Icon name="fa6-regular:file" class="mr-2" />
+  <fieldset class="mb-3 border px-3 py-2 w-full rounded"
+    :class="doc_type.is_mandatory
+      ? (local_checked ? 'bg-emerald-50 border-emerald-400 border-l-4' : 'bg-rose-50 border-rose-400 border-l-4')
+      : 'bg-sky-50'">
+    <legend class="px-3 font-semibold bg-white shadow flex items-center gap-1">
+      <Icon name="fa6-regular:file" class="mr-1" />
       <span>{{ doc_type.name }}</span>
-      <span v-if="doc_type.is_mandatory" class="text-red-500 ml-1">*</span>
+      <span v-if="doc_type.is_mandatory"
+        class="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide"
+        :class="local_checked ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'">
+        <Icon :name="local_checked ? 'fa6-solid:circle-check' : 'fa6-solid:asterisk'" class="mr-1" />{{ t('common.mandatory') }}
+      </span>
     </legend>
     <span class="flex gap-3 pl-1 pt-1">
       <label class="text-slate-800 text-base flex items-center gap-1">
