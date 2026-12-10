@@ -2700,6 +2700,7 @@ export default {
     no_billable_readings: 'No billable readings',
     cut_reading: 'Cut-off reading',
     cut_reading_info: 'Enter the meter reading at the time of termination. This is the reading the contract will be closed with.',
+    cut_reading_date_info: 'The proposed date is today\'s, and you can change it.',
     save_cut_reading: 'Save cut-off reading',
     step_setup: 'Setup',
     step_calculation: 'Calculation',

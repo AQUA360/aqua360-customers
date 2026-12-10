@@ -43,6 +43,7 @@ class ContractTerminationRequestSerializer(serializers.ModelSerializer):
     def get_contract_last_readings(self, obj):
         supply_points = obj.contract.supply_points.all()
         readings = []
+        saved_reading_ids = set(obj.readings.values_list('id', flat=True))
         for supply_point in supply_points:
             # Valor proposat per a la lectura de tall: les lectures de control no es facturen
             reading = Reading.objects.filter(
@@ -54,6 +55,8 @@ class ContractTerminationRequestSerializer(serializers.ModelSerializer):
             readings.append({
                 'id': reading.id if reading else None,
                 "reading_date": reading.reading_date if reading else None,
+                # Lectura de tall ja desada a la sol·licitud (no és només la proposta)
+                "is_saved": bool(reading and reading.id in saved_reading_ids),
                 "reading_value": reading.reading_value if reading else None,
                 "leak_value": reading.leak_value if reading else None,
                 "calculated_value": reading.calculated_value if reading else None,

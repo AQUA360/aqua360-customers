@@ -2700,6 +2700,7 @@ export default {
     no_billable_readings: 'Sen lecturas facturables',
     cut_reading: 'Lectura de corte',
     cut_reading_info: 'Introduce a lectura do contador no momento da baixa. É a lectura coa que se pechará o contrato.',
+    cut_reading_date_info: 'A data proposta é a de hoxe, e podes modificala.',
     save_cut_reading: 'Gardar lectura de corte',
     step_setup: 'Configuración',
     step_calculation: 'Cálculo',

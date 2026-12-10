@@ -49,6 +49,14 @@ class TerminationLastReadingsTest(TestCase):
 
         self.assertEqual([r['id'] for r in readings], [self.valid.id])
 
+    def test_termination_marks_reading_saved_in_the_request(self):
+        before = ContractTerminationRequestSerializer().get_contract_last_readings(self.termination)
+        self.termination.readings.add(self.valid)
+        after = ContractTerminationRequestSerializer().get_contract_last_readings(self.termination)
+
+        self.assertEqual([r['is_saved'] for r in before], [False])
+        self.assertEqual([r['is_saved'] for r in after], [True])
+
     def test_contract_last_readings_skip_control_readings(self):
         readings = ContractMinimalSerializer().get_last_readings(self.contract)
 
