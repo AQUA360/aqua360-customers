@@ -2321,8 +2321,6 @@ export default {
     total_persons_min: 'El número de personas en la vivienda debe ser como mínimo 1. Si hay que reflejar un caso especial, añádalo como variable del contrato.',
     supply_point_types: 'Tipos de punto de suministro',
     supply_point_types_help: 'Los paquetes solo se ofrecen en la Oficina Virtual a los puntos de los tipos marcados aquí. Un paquete sin ningún tipo marcado no se ofrece nunca, y un punto sin tipo no recibe ningún paquete.',
-    meter_calibers: 'Calibres de contador',
-    meter_calibers_help: 'Alta de un punto de baja: con contador de 12 años o más, el paquete se ofrece si tiene marcado el calibre del contador del punto. Un paquete sin ningún calibre marcado se ofrece a los puntos de baja con contador de menos de 12 años (alta sin contador).',
     aca_tram_deactivation_warning: 'Con este número de personas en la vivienda se desactivarán la bonificación de ampliación de tramos de la ACA y sus variables (mínimo: {min} personas).',
     no_tlf: 'Contrato sin teléfono',
     no_comms: 'Contrato sin comunicación definida',

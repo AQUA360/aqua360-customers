@@ -2312,8 +2312,6 @@ export default {
     total_persons_min: 'The number of people in the household must be at least 1. If you need to reflect a special case, add it as a contract variable.',
     supply_point_types: 'Supply point types',
     supply_point_types_help: 'Packages are only offered in the Virtual Office to points of the types checked here. A package with no type checked is never offered, and a point without a type receives no package.',
-    meter_calibers: 'Meter calibers',
-    meter_calibers_help: 'Registration of a terminated point: with a meter 12 years old or more, the package is offered if the point\'s meter caliber is checked. A package with no caliber checked is offered to terminated points with a meter under 12 years old (registration without meter).',
     aca_tram_deactivation_warning: 'With this number of people in the household, the ACA tier extension bonus and its variables will be deactivated (minimum: {min} people).',
     no_tlf: 'Contract without phone number',
     no_comms: 'Contract without defined communication',

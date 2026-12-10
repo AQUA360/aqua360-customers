@@ -2321,8 +2321,6 @@ export default {
     total_persons_min: 'El nombre de persones a l\'habitatge ha de ser com a mínim 1. Si cal reflectir un cas especial, afegiu-ho com a variable del contracte.',
     supply_point_types: 'Tipus de punt de subministrament',
     supply_point_types_help: 'Els paquets només s\'ofereixen a l\'Oficina Virtual als punts dels tipus marcats aquí. Un paquet sense cap tipus marcat no s\'ofereix mai, i un punt sense tipus no rep cap paquet.',
-    meter_calibers: 'Calibres de comptador',
-    meter_calibers_help: 'Alta d\'un punt de baixa: amb comptador de 12 anys o més, el paquet s\'ofereix si té marcat el calibre del comptador del punt. Un paquet sense cap calibre marcat s\'ofereix als punts de baixa amb comptador de menys de 12 anys (alta sense comptador).',
     aca_tram_deactivation_warning: 'Amb aquest nombre de persones a l\'habitatge es desactivaran la bonificació d\'ampliació de trams de l\'ACA i les seves variables (mínim: {min} persones).',
     no_tlf: 'Contracte sense telèfon',
     no_comms: 'Contracte sense comunicació definida',
