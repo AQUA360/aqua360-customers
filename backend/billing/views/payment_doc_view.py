@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.http import FileResponse, JsonResponse
@@ -101,7 +102,7 @@ class PaymentDocDownloadViewSet(APIView):
         return JsonResponse({"error": "PDF generation failed"}, status=500)
 
     #SIGNATURE
-    signed_pdf_buffer = sign_pdf(pdf_buffer, company, '', '')
+    signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), company, '', '')
 
     # Prepare PDF filename
     pdf_filename = f"{now_date.strftime('%m%d')}_{invoice.serie_final.replace('/','')}.pdf"

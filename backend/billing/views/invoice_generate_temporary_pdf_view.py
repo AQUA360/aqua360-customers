@@ -7,6 +7,8 @@ from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 
 from billing.models import Invoice
 from billing.utils.invoice_pdf import generate
+from billing.views.invoice_pdf_view import get_invoice_document_language
+from coredata.utils.template_utils import document_language, forced_document_language, get_requested_language
 from service.models import Exploitation
 from django.shortcuts import get_object_or_404
 import logging
@@ -23,6 +25,8 @@ class InvoiceGenerateTemporaryPDFView(views.APIView):
         Return HTTP 500 if generation or URL resolution fails, logging internal
         errors and returning a generic message.
         """
+        # Fora del try: un `?lang=` invàlid ha de donar 400, no el 500 genèric
+        requested_language = get_requested_language(request)
         try:
             if not id:
                 return Response({"error": "Invoice id is required."}, status=status.HTTP_400_BAD_REQUEST)
@@ -31,7 +35,9 @@ class InvoiceGenerateTemporaryPDFView(views.APIView):
             exploitation = invoice.exploitation if invoice.exploitation else Exploitation.objects.filter(is_active=True).first()
             context = {'request': request}
             print("going to generate pdf")
-            generate(context, invoice, exploitation, True)
+            # Idioma: `?lang=` o, si no, el del contracte de la factura
+            with forced_document_language(requested_language), document_language(get_invoice_document_language(invoice)):
+                generate(context, invoice, exploitation, True)
             
             new_invoice = get_object_or_404(Invoice, id=id)
             # El PDF amb marca d'aigua es desa a invoice_file_template; el definitiu,

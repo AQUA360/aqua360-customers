@@ -59,6 +59,9 @@ CONTRACT_LIST_CACHE_TIMEOUT = getattr(settings, "CONTRACT_LIST_CACHE_TIMEOUT", 1
 CONTRACT_LIST_CACHEABLE_PARAMS = {"page", "search", "exploitation", "ordering", "status"}
 
 
+from coredata.utils.template_utils import forced_document_language, get_requested_language
+
+
 class ContractOrderingFilter(OrderingFilter):
     def filter_queryset(self, request, queryset, view):
         ordering = self.get_ordering(request, queryset, view)
@@ -500,9 +503,11 @@ class ContractViewSet(viewsets.ModelViewSet):
         use_type_id = request.query_params.get('use_type', None)
         contract_type_id = request.query_params.get('contract_type', None)
         
-        pdf_bytes, filename = contract_change_use_type_communication_pdf(
-            contract_id, use_type_id, contract_type_id, request
-        )
+        requested_language = get_requested_language(request)
+        with forced_document_language(requested_language):
+            pdf_bytes, filename = contract_change_use_type_communication_pdf(
+                contract_id, use_type_id, contract_type_id, request
+            )
         
         # Carpeta aleatòria: /media/ només demana sessió i el nom no s'ha de poder endevinar.
         temp_rel_path = f"tmp/contract_docs/{uuid.uuid4().hex}/{filename}"

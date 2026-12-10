@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 from decimal import Decimal
 from io import BytesIO
 
@@ -92,4 +93,4 @@ def generate_general_invoice_summary_pdf(invoice):
         raise Exception("PDF generation failed")
 
     period = invoice.issue_date.strftime('%Y%m') if invoice.issue_date else str(invoice.id)
-    return pdf_buffer.getvalue(), f"resum_factures_agrupades_{period}.pdf"
+    return stamp_test_document(pdf_buffer).getvalue(), f"resum_factures_agrupades_{period}.pdf"

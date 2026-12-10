@@ -1,3 +1,5 @@
+from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
+from coredata.utils.pdf_utils import stamp_test_document
 import threading
 from django.core.files.storage import default_storage
 from django.shortcuts import get_object_or_404
@@ -86,8 +88,8 @@ class GeneratePaymentDocDownloadViewSet(APIView):
     clean_sender = str(int(re.sub(r'[^0-9]', '', company['vat'] or ''))).zfill(8)
     payment_type_token = payment.payment_type_token
     
-    company_iban = company_bank.iban if company_bank else None
-    company_swift = company_bank.swift if company_bank else None
+    company_iban = masked_account(company_bank.iban) if company_bank else None
+    company_swift = masked_swift(company_bank.swift) if company_bank else None
 
     is_returned = False
     try:
@@ -128,7 +130,7 @@ class GeneratePaymentDocDownloadViewSet(APIView):
         return JsonResponse({"error": "PDF generation failed"}, status=500)
 
     #SIGNATURE
-    signed_pdf_buffer = sign_pdf(pdf_buffer, company, '', '')
+    signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), company, '', '')
 
     # Prepare PDF filename
     pdf_filename = f"{now_date.strftime('%m%d')}_{invoice.serie_final.replace('/','') if invoice else commitment_deposit.token.replace('/','')}.pdf"

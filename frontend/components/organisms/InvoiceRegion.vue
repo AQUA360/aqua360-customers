@@ -413,8 +413,10 @@ const deleteBudget = async () => {
 
 const reGenerateInvoice = async () => {
   try {
+    // El nom es captura abans d'esperar la resposta: si es canvia de factura, no ha de canviar.
+    const fileName = `${String(data.value?.serie_final || data.value?.token || 'factura').replace(/\//g, '_')}.pdf`;
     const response = await $InvoiceApiService.downloadInvoice(invoiceId.value);
-    downloadDocument(response.document_id)
+    downloadDocument(response.document_id, fileName)
     await getData(false)
     emit('pdf-generated', { id: invoiceId.value, invoice_file: data.value?.invoice_file });
   } catch (error) {
@@ -441,14 +443,14 @@ const generateElectronicInvoice = async () => {
   }
 }
 
-const downloadDocument = async (invoice_file) => {
+const downloadDocument = async (invoice_file, fileName) => {
   try {
     const file = await $DocumentManagerApiService.viewDocument(invoice_file);
 
     const link = document.createElement('a');
     const file_url = URL.createObjectURL(file);
     link.href = file_url;
-    link.download = `${data.value.serie_final.replace('/', '_')}.pdf`;
+    link.download = fileName;
 
     link.click();
 

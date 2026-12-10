@@ -927,6 +927,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/documentLang"
       requestBody:
         required: true
         content:
@@ -1907,6 +1908,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/contractToken"
         - $ref: "#/components/parameters/invoiceToken"
+        - $ref: "#/components/parameters/documentLang"
       responses:
         "200":
           description: PDF de la factura codificado en Base64
@@ -2729,6 +2731,7 @@ paths:
       security:
         - tokenAuth: []
       parameters:
+        - $ref: "#/components/parameters/documentLang"
         - name: contract_request_token
           in: path
           required: true
@@ -3731,6 +3734,21 @@ components:
         Formato de la cabecera: `Authorization: Token <token>`
 
   parameters:
+    documentLang:
+      name: lang
+      in: query
+      required: false
+      description: |
+        Idioma del documento generado. Tiene prioridad sobre el idioma del contrato o
+        de la solicitud (`language`). Admite `ca`, `es`, `gl` y `en` (también con región
+        o en mayúsculas, p. ej. `es-ES`). Un valor no soportado responde `400`
+        («Unsupported language.»). Si el idioma difiere del del contrato, el PDF
+        se regenera en ese idioma sin guardarlo ni reemplazar el PDF ya
+        almacenado; la respuesta lleva la cabecera `Content-Language`.
+      schema:
+        type: string
+        enum: [ca, es, gl, en]
+      example: es
     consumptionDni:
       name: dni
       in: query
@@ -4156,7 +4174,8 @@ components:
           type: string
         invoice_language:
           type: string
-          description: Idioma de factura (configuración del despliegue)
+          description: >-
+            Valor informativo (configuración `INVOICE_LANGUAGE` del despliegue; si no está definida, `en`). No determina el idioma del PDF: la factura o el presupuesto se generan en el idioma (`language`) del contrato.
         phone1:
           type: string
         phone2:
@@ -4453,6 +4472,11 @@ components:
           type: string
           nullable: true
           description: Dirección del punto de suministro por defecto del contrato
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipo del punto de suministro por defecto del contrato `{token, name}`; `null` si el contrato no tiene punto o este no tiene tipo
         invoices:
           type: array
           items:
@@ -4516,6 +4540,11 @@ components:
           type: string
           nullable: true
           description: Dirección del punto de suministro por defecto del contrato
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipo del punto de suministro por defecto del contrato `{token, name}`; `null` si el contrato no tiene punto o este no tiene tipo
         roles:
           type: array
           description: Papeles de la persona en el contrato, hoy o en sus facturas
@@ -5024,7 +5053,8 @@ components:
             - es
             - gl
             - en
-          description: Idioma de la solicitud (por defecto el del sistema)
+          description: >-
+            Idioma de la solicitud (por defecto el del sistema). Determina el idioma de los documentos que se generan: contrato, factura o presupuesto, baja y mandato SEPA. La baja y el mandato usan el idioma del contrato.
         observation:
           type: string
           nullable: true
@@ -5349,8 +5379,13 @@ components:
         language:
           type: string
           nullable: true
-          maxLength: 2
-          description: Idioma del nuevo contrato (por defecto el del sistema)
+          enum:
+            - ca
+            - es
+            - gl
+            - en
+          description: >-
+            Idioma del nuevo contrato (por defecto el del sistema). Determina el idioma de los documentos que se generan: contrato, factura o presupuesto, baja y mandato SEPA.
           example: es
         observation:
           type: string
@@ -5593,6 +5628,11 @@ components:
             - $ref: "#/components/schemas/ContractDebitHolder"
           nullable: true
           description: Titular de la domiciliación; `null` si el contrato no tiene IBAN asociado
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipo del punto de suministro por defecto del contrato `{token, name}`; `null` si el contrato no tiene punto o este no tiene tipo
         allowed_actions:
           type: array
           description: |
@@ -5703,6 +5743,11 @@ components:
           type: string
           nullable: true
           description: Dirección del punto de suministro por defecto
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipo del punto de suministro por defecto del contrato `{token, name}`; `null` si el contrato no tiene punto o este no tiene tipo
         meter_serial_number:
           type: string
           nullable: true
@@ -5752,7 +5797,8 @@ components:
           type: string
         invoice_language:
           type: string
-          description: Idioma de factura (configuración del despliegue)
+          description: >-
+            Valor informativo (configuración `INVOICE_LANGUAGE` del despliegue; si no está definida, `en`). No determina el idioma del PDF: la factura o el presupuesto se generan en el idioma (`language`) del contrato.
         phone1:
           type: string
         phone2:
@@ -6499,6 +6545,18 @@ components:
           items:
             $ref: "#/components/schemas/PropertyItem"
 
+    SupplyPointType:
+      type: object
+      nullable: true
+      description: Tipo del punto de suministro `{token, name}` (`SupplyPointType`)
+      properties:
+        token:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+
     SupplyPointAddressItem:
       type: object
       required:
@@ -6588,6 +6646,11 @@ components:
                 nullable: true
                 description: Token de la finca del punto (`Property.token`)
                 example: PR-001
+              type:
+                allOf:
+                  - $ref: "#/components/schemas/SupplyPointType"
+                nullable: true
+                description: Tipo del punto `{token, name}`; `null` si no tiene
 
     SupplyPointAddressListResponse:
       type: object

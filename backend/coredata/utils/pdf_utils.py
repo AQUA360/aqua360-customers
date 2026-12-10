@@ -126,3 +126,64 @@ def merge_pdfs(*invoices):
     merged_pdf.save(temp_file.name)
     merged_pdf.close()
     return temp_file
+
+def save_temporary_pdf(request, pdf_bytes, filename, delay_seconds=20):
+    """
+    Desa un PDF a una carpeta aleatòria de tmp/ (el nom no s'ha de poder endevinar),
+    el programa per esborrar-lo i en torna l'URL absoluta. No toca cap camp de cap
+    model: serveix per als PDF regenerats amb `?lang=` sense sobreescriure l'oficial.
+    """
+    import threading
+    import uuid
+
+    from django.core.files.base import ContentFile
+
+    saved_path = default_storage.save(
+        f"tmp/lang_docs/{uuid.uuid4().hex}/{filename}", ContentFile(pdf_bytes)
+    )
+
+    def _delete():
+        try:
+            default_storage.delete(saved_path)
+        except Exception:
+            pass
+
+    timer = threading.Timer(delay_seconds, _delete)
+    timer.daemon = True
+    timer.start()
+    return request.build_absolute_uri(default_storage.url(saved_path))
+
+
+TEST_STAMP_TEXT = "DOCUMENT DE PROVA"
+TEST_STAMP_NOTE = "DOCUMENT DE PROVA - NO VALID PER AL PAGAMENT"
+
+
+def stamp_test_document(pdf_buffer):
+    """Marca cada pàgina com a document de prova (només text, sense imatges) a l'entorn de test.
+
+    Fora de test retorna el mateix buffer sense tocar-lo. Dibuixa una marca diagonal tènue i una línia a la
+    capçalera de cada pàgina.
+    """
+    from coredata.utils.test_environment import is_test_env
+    if not is_test_env():
+        return pdf_buffer
+
+    pdf_document = fitz.open(stream=pdf_buffer.getvalue(), filetype="pdf")
+    for page in pdf_document:
+        rect = page.rect
+        red = (0.8, 0.1, 0.1)
+        pivot = fitz.Point(rect.width * 0.1, rect.height * 0.75)
+        page.insert_text(
+            pivot, TEST_STAMP_TEXT, fontsize=56, fontname="helv", color=red, fill_opacity=0.18,
+            morph=(pivot, fitz.Matrix(45)), overlay=True,
+        )
+        note_width = fitz.get_text_length(TEST_STAMP_NOTE, fontname="helv", fontsize=9)
+        page.insert_text(
+            fitz.Point((rect.width - note_width) / 2, 14), TEST_STAMP_NOTE, fontsize=9, fontname="helv",
+            color=red, overlay=True,
+        )
+    output_buffer = io.BytesIO()
+    pdf_document.save(output_buffer)
+    pdf_document.close()
+    output_buffer.seek(0)
+    return output_buffer

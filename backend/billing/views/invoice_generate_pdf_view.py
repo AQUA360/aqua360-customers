@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 from django.http import FileResponse, JsonResponse
 from rest_framework.views import APIView
 from io import BytesIO
@@ -21,6 +22,7 @@ class InvoiceGeneratePDFViewSet(APIView):
         return JsonResponse({"error": "PDF generation failed"}, status=500)
 
     # Save PDF to `contract_file` field in Invoice instance
+    pdf_buffer = stamp_test_document(pdf_buffer)
     pdf_buffer.seek(0)
 
     # Create a response that serves the PDF file

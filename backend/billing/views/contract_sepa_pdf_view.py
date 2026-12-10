@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 from datetime import datetime
 from io import BytesIO
 
@@ -17,6 +18,16 @@ from coredata.utils.iban_validator_utils import resolve_account_bic
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.serializers.company_serializer import CompanySerializer
 from billing.permissions import CanViewSepaDocuments
+from coredata.utils.pdf_utils import save_temporary_pdf
+from coredata.utils.template_utils import (
+    build_template_candidates,
+    document_language,
+    forced_document_language,
+    get_requested_language,
+    language_differs,
+    pick_translated_text,
+    resolve_document_language,
+)
 
 
 def _resolve_person_bank(request_data, default_person_bank):
@@ -159,8 +170,14 @@ def render_contract_sepa_pdf(contract, data, request=None):
     certificat de l'empresa. Retorna els bytes, o None si falla la generació.
 
     `data` admet els mateixos camps que el cos de la vista: `direct_debit`,
-    `mandate_id`, `bank_id`/`person_bank_id` i `person_id`.
+    `mandate_id`, `bank_id`/`person_bank_id` i `person_id`. Es genera en
+    l'idioma del contracte/sol·licitud.
     """
+    with document_language(getattr(contract, "language", None)):
+        return _render_contract_sepa_pdf(contract, data, request=request)
+
+
+def _render_contract_sepa_pdf(contract, data, request=None):
     general_payment = contract.payment
     # Per defecte és el document «no domiciliat»; amb direct_debit és el mandat de
     # domiciliació (p. ex. l'alta, abans que el pagament de la sol·licitud estigui desat).
@@ -193,7 +210,10 @@ def render_contract_sepa_pdf(contract, data, request=None):
     )
 
     html_content = render_to_string(
-        "sepa_template.html",
+        build_template_candidates(
+            "sepa_template.html",
+            lang=resolve_document_language(getattr(contract, "language", None)),
+        ),
         {
             "iban": iban,
             "swift": swift,
@@ -216,7 +236,12 @@ def render_contract_sepa_pdf(contract, data, request=None):
             "contract": contract,
             "no_sepa": not direct_debit,
             "mandate_reference": mandate_reference,
-            "data_protection_law_text": company.get("data_protection_law_text") if company else None,
+            "data_protection_law_text": pick_translated_text(
+                company.get("data_protection_law_text"),
+                company.get("data_protection_law_text_translations"),
+            )
+            if company
+            else None,
         },
     )
 
@@ -225,7 +250,7 @@ def render_contract_sepa_pdf(contract, data, request=None):
     if pisa_status.err:
         return None
 
-    return sign_pdf(pdf_buffer, company, "SEPA DIRECT DEBIT", "SEPA").getvalue()
+    return sign_pdf(stamp_test_document(pdf_buffer), company, "SEPA DIRECT DEBIT", "SEPA").getvalue()
 
 
 class ContractSepaPDFView(APIView):
@@ -251,11 +276,22 @@ class ContractSepaPDFView(APIView):
         else:
             contract = get_object_or_404(Contract, id=contract_id)
         general_payment = contract.payment
-        pdf_bytes = render_contract_sepa_pdf(contract, request.data, request=request)
+        # `?lang=` imposa l'idioma del mandat (400 si no és vàlid)
+        requested_language = get_requested_language(request)
+        with forced_document_language(requested_language):
+            pdf_bytes = render_contract_sepa_pdf(contract, request.data, request=request)
         if pdf_bytes is None:
             return JsonResponse({"error": "PDF generation failed"}, status=500)
 
         pdf_filename = f"SEPA_{contract.token}.pdf"
+
+        if language_differs(requested_language, contract):
+            # Idioma diferent del del contracte: no es desa res al GeneralPayment
+            # (hi queda el mandat anterior); només es retorna un fitxer temporal.
+            file_url = save_temporary_pdf(request, pdf_bytes, pdf_filename)
+            response = JsonResponse({"pdf_url": file_url, "sepa_document_id": None})
+            response["Content-Language"] = requested_language
+            return response
 
         if general_payment:
             # Persist the document on the contract's GeneralPayment (reused per payment).
