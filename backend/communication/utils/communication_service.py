@@ -28,6 +28,8 @@ from datetime import datetime
 from reportlab.platypus import tables as reportlab_tables
 from billing.templatetags.billing_filters import format_eu
 from django.core.mail import send_mail, EmailMultiAlternatives
+from django.core.mail.message import make_msgid
+from email.utils import parseaddr
 from coredata.utils.test_environment import is_test_env
 import http.client
 from communication.models import CANCELLED_STATUS_TOKEN, Communication, CommunicationFile, CommunicationStatus, MessageType
@@ -35,6 +37,7 @@ from contract.serializers.contract_serializer import ContractSerializer
 from coredata.models import ConfigProject, Person
 from coredata.serializers import AddressSerializer, PersonAddressSerializer, PersonContractMinimalSerializer, PersonSerializer
 from coredata.utils.name_utils import generate_token
+from communication.utils.email_text import html_to_plain_text
 from communication.utils.send_errors import (
   EmailPreparationError, email_no_company_config_error, email_no_recipient_error, email_no_sender_error,
   email_preparation_error, email_rejection_reason, sms_rejection_reason,
@@ -802,7 +805,7 @@ def send_electronic_mail(comm):
     email_backend = getattr(settings, "EMAIL_BACKEND", "")
 
     if email_backend == "msgraphbackend.MSGraphBackend":
-      _send_via_msgraph(comm_emails, subject, comm.email_html_content, from_email, document_files)
+      _send_via_msgraph(comm_emails, subject, comm.email_html_content, from_email, document_files, comm_config)
     else:
       _send_via_smtp(comm_emails, subject, comm.email_html_content, from_email, document_files, comm_config, comm.company_config_email)
 
@@ -880,6 +883,27 @@ def _skip_send_in_test_env():
   return True
 
 
+def build_email_headers(from_email, comm_config):
+  """
+  Capçaleres que els filtres d'spam esperen en un correu legítim, com a kwargs d'`EmailMultiAlternatives`.
+
+  - `Message-ID` amb el domini del remitent: Django, si no n'hi ha, fa servir el nom de la màquina
+    (p. ex. l'identificador del contenidor), que no coincideix amb el domini d'enviament.
+  - `Reply-To` i `List-Unsubscribe`, només si la configuració té l'adreça de contacte
+    (`mail_send_contact_footer`). `Date` ja l'afegeix Django en enviar.
+  """
+  headers = {}
+  sender_address = parseaddr(from_email or '')[1]
+  domain = sender_address.rpartition('@')[2] if '@' in sender_address else None
+  if domain:
+    headers['Message-ID'] = make_msgid(domain=domain)
+  contact = (getattr(comm_config, 'mail_send_contact_footer', None) or '').strip()
+  if not contact:
+    return {'headers': headers}
+  headers['List-Unsubscribe'] = f'<mailto:{contact}?subject=unsubscribe>'
+  return {'headers': headers, 'reply_to': [contact]}
+
+
 def _send_via_smtp(comm_emails, subject, html_content, from_email, document_files, comm_config, comm_config_email):
   if _skip_send_in_test_env():
     return
@@ -905,10 +929,11 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
 
   msg = EmailMultiAlternatives(
       subject=subject,
-      body='',
+      body=html_to_plain_text(html_content),
       from_email=from_email,
       to=comm_emails,
-      connection=backend
+      connection=backend,
+      **build_email_headers(from_email, comm_config),
   )
 
   if html_content:
@@ -921,14 +946,15 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
   msg.send()
 
 
-def _send_via_msgraph(comm_emails, subject, html_content, from_email, document_files):
+def _send_via_msgraph(comm_emails, subject, html_content, from_email, document_files, comm_config=None):
   if _skip_send_in_test_env():
     return
   msg = EmailMultiAlternatives(
       subject=subject,
-      body='',
+      body=html_to_plain_text(html_content),
       from_email=from_email,
       to=comm_emails,
+      **build_email_headers(from_email, comm_config),
   )
 
   if html_content:
