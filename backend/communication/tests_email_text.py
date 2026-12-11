@@ -67,18 +67,97 @@ class EmailHeadersTests(SimpleTestCase):
         result = build_email_headers('Empresa <info@example.org>', self.config_without_contact)
         self.assertTrue(result['headers']['Message-ID'].endswith('@example.org>'))
 
-    def test_without_contact_there_is_no_reply_to_nor_unsubscribe(self):
+    def test_without_contact_there_is_no_reply_to(self):
         from communication.utils.communication_service import build_email_headers
         result = build_email_headers('info@example.org', self.config_without_contact)
         self.assertNotIn('reply_to', result)
-        self.assertNotIn('List-Unsubscribe', result['headers'])
 
-    def test_contact_sets_reply_to_and_unsubscribe(self):
+    def test_contact_sets_reply_to_and_never_unsubscribe(self):
         from communication.utils.communication_service import build_email_headers
         result = build_email_headers('info@example.org', self.config_with_contact)
         self.assertEqual(result['reply_to'], ['contacte@example.com'])
-        self.assertEqual(result['headers']['List-Unsubscribe'], '<mailto:contacte@example.com?subject=unsubscribe>')
+        self.assertNotIn('List-Unsubscribe', result['headers'])
 
     def test_without_config_or_sender_nothing_breaks(self):
         from communication.utils.communication_service import build_email_headers
         self.assertEqual(build_email_headers(None, None), {'headers': {}})
+
+
+
+class SmtpConnectionReuseTests(SimpleTestCase):
+    """Una connexió SMTP per tanda (`reuse_smtp_connections`) en lloc d'una per correu."""
+
+    def _send(self, user='info@example.com'):
+        from types import SimpleNamespace
+        from communication.utils.communication_service import _send_via_smtp
+        config = SimpleNamespace(
+            mail_send_smtp_server='smtp.example.com', mail_send_smtp_port=587, use_TLS=True, use_SSL=False,
+            mail_send_contact_footer=None,
+        )
+        config_email = SimpleNamespace(mail_send_mail=user)
+        _send_via_smtp(['to@example.com'], 'Assumpte', '<p>Hola</p>', 'from@example.com', [], config, config_email)
+
+    def _patches(self):
+        from contextlib import ExitStack
+        stack = ExitStack()
+        stack.enter_context(patch('communication.utils.communication_service._skip_send_in_test_env', return_value=False))
+        stack.enter_context(patch('communication.utils.communication_service.get_smtp_config_email', side_effect=lambda config, email: email))
+        stack.enter_context(patch('communication.utils.communication_service.resolve_smtp_password', return_value='secret'))
+        self.backend_class = stack.enter_context(patch('django.core.mail.backends.smtp.EmailBackend'))
+        self.message_class = stack.enter_context(patch('communication.utils.communication_service.EmailMultiAlternatives'))
+        self.addCleanup(stack.close)
+
+    def test_without_scope_each_email_opens_its_own_connection(self):
+        self._patches()
+        self._send()
+        self._send()
+        self.assertEqual(self.backend_class.call_count, 2)
+
+    def test_scope_shares_the_connection_and_closes_it_once(self):
+        from communication.utils.communication_service import reuse_smtp_connections
+        self._patches()
+        with reuse_smtp_connections():
+            self._send()
+            self._send()
+            self._send()
+        self.assertEqual(self.backend_class.call_count, 1)
+        self.backend_class.return_value.close.assert_called_once()
+
+    def test_scope_keeps_one_connection_per_account(self):
+        from communication.utils.communication_service import reuse_smtp_connections
+        self._patches()
+        self.backend_class.side_effect = lambda **kwargs: MagicMock()
+        with reuse_smtp_connections():
+            self._send('a@example.com')
+            self._send('b@example.com')
+            self._send('a@example.com')
+        self.assertEqual(self.backend_class.call_count, 2)
+
+    def test_scope_closes_connections_when_the_block_fails(self):
+        from communication.utils.communication_service import reuse_smtp_connections
+        self._patches()
+        with self.assertRaises(RuntimeError):
+            with reuse_smtp_connections():
+                self._send()
+                raise RuntimeError('boom')
+        self.backend_class.return_value.close.assert_called_once()
+        self._send()  # fora del bloc, torna a obrir-ne una de nova
+        self.assertEqual(self.backend_class.call_count, 2)
+
+    def test_dropped_shared_connection_is_reopened_once(self):
+        import smtplib
+        from communication.utils.communication_service import reuse_smtp_connections
+        self._patches()
+        message = self.message_class.return_value
+        with reuse_smtp_connections():
+            self._send()
+            message.send.side_effect = [smtplib.SMTPServerDisconnected('timeout'), None]
+            self._send()
+        self.assertEqual(message.send.call_count, 3)
+
+    def test_dropped_fresh_connection_still_fails(self):
+        import smtplib
+        self._patches()
+        self.message_class.return_value.send.side_effect = smtplib.SMTPServerDisconnected('down')
+        with self.assertRaises(smtplib.SMTPServerDisconnected):
+            self._send()

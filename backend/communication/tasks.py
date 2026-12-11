@@ -12,7 +12,7 @@ from claimrequest.models import ClaimRequest
 from communication.models import CANCELLED_STATUS_TOKEN, Communication, CommunicationProcessStatus, CommunicationProcess, CommunicationFile, CommunicationStatus, Message, MessageType
 from communication.utils.communication_location import resolve_communication_location
 from communication.utils.communication_process_service import finish_process_if_done
-from communication.utils.communication_service import create_email_template, handle_communication, get_communication_file, validate_letter_contract_companies, invoices_attached_to_email
+from communication.utils.communication_service import create_email_template, handle_communication, reuse_smtp_connections, get_communication_file, validate_letter_contract_companies, invoices_attached_to_email
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
 from claimrequest.tasks import generate_claim_document_pdf
@@ -75,14 +75,15 @@ def send_communications_task(process_id=None, communication_ids=None, batch_size
         batch = communications[:batch_size]
 
         # Process each communication in the batch
-        for comm in batch:
-            try:
-                comm_types = comm.type_tokens.split(',') if comm.type_tokens else []
-                if comm_types:
-                    handle_communication(comm, comm_types)
-            except Exception as e:
-                print(f"Error sending communication: {str(e)}")
-                continue
+        with reuse_smtp_connections():
+            for comm in batch:
+                try:
+                    comm_types = comm.type_tokens.split(',') if comm.type_tokens else []
+                    if comm_types:
+                        handle_communication(comm, comm_types)
+                except Exception as e:
+                    print(f"Error sending communication: {str(e)}")
+                    continue
 
         # Determine remaining communications:
         # - If we were given an explicit list of IDs, walk that list.

@@ -5,6 +5,9 @@ import os
 import socket
 import json
 import re
+import smtplib
+import threading
+from contextlib import contextmanager
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
@@ -883,14 +886,40 @@ def _skip_send_in_test_env():
   return True
 
 
+_smtp_scope = threading.local()
+
+
+@contextmanager
+def reuse_smtp_connections():
+  """
+  Reaprofita les connexions SMTP dins del bloc: els correus d'una tanda amb el mateix servidor i compte
+  comparteixen una sola connexió (un sol TLS i una sola autenticació) i es tanquen en sortir.
+  Fora del bloc, cada correu obre la seva. No s'aniuen: dins d'un altre bloc es fa servir el de fora.
+  """
+  if getattr(_smtp_scope, 'connections', None) is not None:
+    yield
+    return
+  _smtp_scope.connections = {}
+  try:
+    yield
+  finally:
+    connections, _smtp_scope.connections = _smtp_scope.connections, None
+    for backend in connections.values():
+      try:
+        backend.close()
+      except Exception:
+        logger.warning("No s'ha pogut tancar una connexió SMTP", exc_info=True)
+
+
 def build_email_headers(from_email, comm_config):
   """
   Capçaleres que els filtres d'spam esperen en un correu legítim, com a kwargs d'`EmailMultiAlternatives`.
 
   - `Message-ID` amb el domini del remitent: Django, si no n'hi ha, fa servir el nom de la màquina
     (p. ex. l'identificador del contenidor), que no coincideix amb el domini d'enviament.
-  - `Reply-To` i `List-Unsubscribe`, només si la configuració té l'adreça de contacte
-    (`mail_send_contact_footer`). `Date` ja l'afegeix Django en enviar.
+  - `Reply-To`, només si la configuració té l'adreça de contacte (`mail_send_contact_footer`).
+    No s'afegeix `List-Unsubscribe`: són comunicacions del servei (factures, avisos de tall...), no llistes
+    de distribució. `Date` ja l'afegeix Django en enviar.
   """
   headers = {}
   sender_address = parseaddr(from_email or '')[1]
@@ -900,7 +929,6 @@ def build_email_headers(from_email, comm_config):
   contact = (getattr(comm_config, 'mail_send_contact_footer', None) or '').strip()
   if not contact:
     return {'headers': headers}
-  headers['List-Unsubscribe'] = f'<mailto:{contact}?subject=unsubscribe>'
   return {'headers': headers, 'reply_to': [contact]}
 
 
@@ -917,15 +945,24 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
   use_ssl = comm_config.use_SSL if comm_config.use_SSL is not None else getattr(settings, "EMAIL_USE_SSL", False)
 
   from django.core.mail.backends.smtp import EmailBackend
-  backend = EmailBackend(
-    host=smtp_server,
-    port=smtp_port,
-    username=smtp_user,
-    password=smtp_password,
-    use_tls=use_tls,
-    use_ssl=use_ssl,
-    fail_silently=False
-  )
+  # Dins d'`reuse_smtp_connections` (una tanda d'enviament) es reaprofita la connexió oberta amb el
+  # mateix servidor i compte; fora, cada correu en fa una de nova, com abans.
+  connections = getattr(_smtp_scope, 'connections', None)
+  connection_key = (smtp_server, smtp_port, smtp_user, smtp_password, use_tls, use_ssl)
+  backend = connections.get(connection_key) if connections is not None else None
+  reused = backend is not None
+  if backend is None:
+    backend = EmailBackend(
+      host=smtp_server,
+      port=smtp_port,
+      username=smtp_user,
+      password=smtp_password,
+      use_tls=use_tls,
+      use_ssl=use_ssl,
+      fail_silently=False
+    )
+    if connections is not None:
+      connections[connection_key] = backend
 
   msg = EmailMultiAlternatives(
       subject=subject,
@@ -943,7 +980,14 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
     for file in document_files:
       msg.attach(file[0], file[1], 'application/pdf')
 
-  msg.send()
+  try:
+    msg.send()
+  except smtplib.SMTPServerDisconnected:
+    # El servidor ha tancat la connexió reaprofitada (temps d'inactivitat): es torna a obrir i es reintenta un cop.
+    if not reused:
+      raise
+    backend.close()
+    msg.send()
 
 
 def _send_via_msgraph(comm_emails, subject, html_content, from_email, document_files, comm_config=None):
