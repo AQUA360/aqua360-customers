@@ -101,7 +101,7 @@ info:
 
     ## Notas generales
 
-    - Los IBAN devueltos en las respuestas aparecen enmascarados (8 primeros caracteres + asteriscos + 8 últimos). Excepción: `/ov/contract/{token}/` y `/ov/contract-detail/` devuelven el IBAN sin enmascarar cuando se envía el parámetro de consulta `dni` y este coincide con el titular de la cuenta de domiciliación (en ese caso `is_account_holder` es `true`); sin `dni`, las claves `is_account_holder`, `is_holder` e `is_payer` no aparecen en la respuesta.
+    - Los IBAN devueltos en las respuestas aparecen siempre enmascarados: 6 asteriscos fijos + los 4 últimos caracteres (p. ej. `******3324`), con independencia de la longitud; ningún endpoint devuelve el IBAN completo, tampoco al titular de la cuenta. Sin el parámetro de consulta `dni`, en `/ov/contract/{token}/`, `/ov/contract/by-nic/{nic}/` y `/ov/contract-detail/` las claves `is_account_holder`, `is_holder` e `is_payer` no aparecen en la respuesta.
     - Los campos booleanos expuestos como texto (`smart_metering`, `paper_invoice`) usan los valores `"true"` o `"false"`.
     - DNI bloqueados: los DNI genéricos que comparten muchas personas (de momento `99999999R`) no se aceptan en ningún endpoint. Tras normalizarlos (sin espacios, puntos ni guiones y en mayúsculas), el parámetro de consulta `dni` responde `400` con `{"error": "DNI not allowed"}` antes de cualquier consulta, también donde es opcional; en los cuerpos de los trámites y del cambio de IBAN (`holder_dni`, `iban_holder_dni`, `nif`, `dni`) responde `400` con el error `DNI not allowed.` en el campo correspondiente.
     - El listado de facturas (`/ov/invoices/`) excluye las pre-facturas (estado con token `1`).
@@ -203,9 +203,8 @@ paths:
         `400` si falta `contract_token`; `404` si el contrato no existe.
 
         Igual que en `/ov/contract/{token}/`, el parámetro opcional `dni`
-        desenmascara el IBAN cuando coincide con el titular de la cuenta de
-        domiciliación y expone `is_account_holder`, `is_holder` e `is_payer`
-        cuando se envía.
+        expone `is_account_holder`, `is_holder` e `is_payer` cuando se envía
+        (el IBAN va siempre enmascarado).
       operationId: getContractDetail
       security:
         - tokenAuth: []
@@ -242,7 +241,7 @@ paths:
                 email: anna.garcia@example.com
                 invoice_language: es
                 phone1: "600000000"
-                iban: "ES12***************7890"
+                iban: "******3324"
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
                 status:
                   token: "1"
@@ -288,7 +287,7 @@ paths:
                 phone1: "600123456"
                 phone2: ""
                 payment_type: DOM
-                iban: "ES123456********56789012"
+                iban: "******3324"
                 holder_name: Anna Garcia
                 has_sepa_document: false
         "400":
@@ -345,7 +344,7 @@ paths:
                   phone1: "600123456"
                   phone2: "600654321"
                   payment_type: DOM
-                  iban: "ES123456********56789012"
+                  iban: "******3324"
                   holder_name: Anna Garcia
                   has_sepa_document: false
         "400":
@@ -423,7 +422,7 @@ paths:
                   phone1: "600123456"
                   phone2: ""
                   payment_type: DOM
-                  iban: "ES123456********56789012"
+                  iban: "******3324"
                   holder_name: Anna Garcia
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -472,7 +471,7 @@ paths:
                 phone1: "600123456"
                 phone2: ""
                 payment_type: DOM
-                iban: "ES123456********56789012"
+                iban: "******3324"
                 holder_name: Anna Garcia
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
         "400":
@@ -563,6 +562,7 @@ paths:
                     door: B
                     stair: null
                     building: null
+                    nucli: null
                     attention_to: null
                     is_billing: true
                     is_active: true
@@ -1094,7 +1094,7 @@ paths:
                   province: Barcelona
                   country: España
                 direct_debit_account:
-                  iban: "ES912100********00051332"
+                  iban: "******3324"
                   nombre: Maria Garcia
                   dni: "***4567**"
                 tariffs:
@@ -2063,7 +2063,7 @@ paths:
                     direct_debit_holder:
                       dni: "12345678A"
                       nombre: Anna Garcia
-                      iban: "ES912345********45678901"
+                      iban: "******3324"
                     allowed_actions:
                       - consultar_datos_facturacion
                       - actualizar_iban
@@ -2279,6 +2279,7 @@ paths:
                     floor: 2n
                     door: 1a
                     address_extra: null
+                    nucli: null
                     postal_code: "08001"
                     city: Barcelona
                     supply_points:
@@ -2357,10 +2358,9 @@ paths:
         corresponde al titular de la cuenta de domiciliación (misma comprobación
         que `is_account_holder`).
 
-        Excepción a la nota general sobre IBAN: en este endpoint el campo `iban`
-        se devuelve sin enmascarar solo si se envía `dni` y este coincide con el
-        titular de la cuenta; en cualquier otro caso aparece enmascarado
-        (8 primeros caracteres + asteriscos + 8 últimos).
+        El campo `iban` aparece siempre enmascarado (6 asteriscos + los 4
+        últimos caracteres), también cuando `dni` coincide con el titular de la
+        cuenta.
       operationId: getContractDetailByToken
       security:
         - tokenAuth: []
@@ -2403,7 +2403,7 @@ paths:
                 is_holder: true
                 is_payer: true
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
-                iban: "ES12345678901234567890"
+                iban: "******7890"
                 status:
                   token: "1"
                   name: Activo
@@ -2446,9 +2446,8 @@ paths:
         clave explícita `contract_token` (con el mismo valor que `token`), que
         la frontend reutiliza en `?contract_token=` del resto de endpoints.
         Igual que en `/ov/contract/{token}/`, el parámetro opcional `dni`
-        desenmascara el IBAN cuando coincide con el titular de la cuenta de
-        domiciliación y expone `is_account_holder`, `is_holder` e `is_payer`
-        (solo se incluyen si se envía `dni`), además del objeto `status`.
+        expone `is_account_holder`, `is_holder` e `is_payer`
+        (solo se incluyen si se envía `dni`; el IBAN va siempre enmascarado), además del objeto `status`.
 
         Un `404` significa que el NIC no existe o no está asociado a ningún
         contrato: la frontend muestra el mensaje «NIC inexistente».
@@ -2476,7 +2475,7 @@ paths:
                 holder_name: Anna Garcia
                 city: Barcelona
                 postal_code: "08110"
-                iban: "ES12***************7890"
+                iban: "******3324"
                 status:
                   token: "1"
                   name: Activo
@@ -2656,7 +2655,7 @@ paths:
                 supply_point:
                   token: "1234/1234"
                 payment:
-                  iban: ES912100********051332
+                  iban: "******1332"
                 created_at: "2026-10-26T09:30:00Z"
         "400":
           description: |
@@ -3902,8 +3901,8 @@ components:
         DNI/NIF del solicitante. En `/ov/contract/{token}/`, en
         `/ov/contract/by-nic/{nic}/` y en `/ov/contract-detail/` determina las
         banderas `is_account_holder`, `is_holder` e `is_payer` (solo se evalúan
-        y se incluyen en la respuesta cuando se envía) y desenmascara el IBAN
-        cuando coincide con el titular de la cuenta de domiciliación.
+        y se incluyen en la respuesta cuando se envía). No afecta al IBAN, que
+        siempre se devuelve enmascarado.
       schema:
         type: string
       example: "12345678A"
@@ -4450,6 +4449,10 @@ components:
         building:
           type: string
           nullable: true
+        nucli:
+          type: string
+          nullable: true
+          description: Núcleo o población menor del municipio (texto libre). Sale siempre, `null` si está vacío
         attention_to:
           type: string
           nullable: true
@@ -4743,6 +4746,11 @@ components:
           type: number
           format: double
           description: Importe pendiente de pago (`left_to_pay`)
+        total_amount:
+          type: number
+          format: double
+          nullable: true
+          description: Importe total de la factura (`total_final`)
         invoice_status:
           type: string
           description: Nombre del estado de la factura
@@ -5218,7 +5226,7 @@ components:
           properties:
             iban:
               type: string
-              description: IBAN enmascarado (8 primeros + asteriscos + 8 últimos); vacío si no hay cuenta
+              description: IBAN enmascarado (6 asteriscos + 4 últimos); vacío si no hay cuenta
         created_at:
           type: string
           format: date-time
@@ -5784,7 +5792,7 @@ components:
           description: Nombre del titular de la cuenta bancaria (`PersonBank.name`)
         iban:
           type: string
-          description: IBAN enmascarado (8 primeros caracteres + asteriscos + 8 últimos)
+          description: IBAN enmascarado (6 asteriscos + 4 últimos caracteres)
 
     ContractFullDetail:
       description: |
@@ -5942,7 +5950,7 @@ components:
           description: Dirección postal del titular del contrato (`PersonAddress` con `is_billing` activo); no confundir con `supply_point_address`, que es la dirección del punto de suministro
         iban:
           type: string
-          description: IBAN de la cuenta de domiciliación. Se devuelve sin enmascarar solo cuando se envía el parámetro `dni` y este coincide con el titular de la cuenta (es decir, `is_account_holder` es `true`); en cualquier otro caso aparece enmascarado (8 primeros caracteres + asteriscos + 8 últimos)
+          description: IBAN de la cuenta de domiciliación, siempre enmascarado (6 asteriscos + 4 últimos caracteres), también cuando `is_account_holder` es `true`
 
     ContractByNic:
       description: |
@@ -6112,8 +6120,8 @@ components:
           properties:
             iban:
               type: string
-              description: IBAN enmascarado (8 primeros + asteriscos + 8 últimos)
-              example: "ES912100********00051332"
+              description: IBAN enmascarado (6 asteriscos + 4 últimos)
+              example: "******1332"
             nombre:
               type: string
               nullable: true
@@ -6719,6 +6727,11 @@ components:
           type: string
           nullable: true
           description: Ampliación de la dirección (local, bar...)
+        nucli:
+          type: string
+          nullable: true
+          description: Núcleo o población menor del municipio (texto libre). Sale siempre, `null` si está vacío
+          example: null
         postal_code:
           type: string
           nullable: true

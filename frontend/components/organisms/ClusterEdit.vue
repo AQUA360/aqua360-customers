@@ -631,6 +631,8 @@ const saveCluster = async () => {
         stair: nozzle.destinationObject?.stair || nozzle.supplyPoint.address?.stair,
         floor: nozzle.destinationObject?.floor || nozzle.supplyPoint.address?.floor,
         address_extra: nozzle.destinationObject?.address_extra || nozzle.supplyPoint.address?.address_extra,
+        // El nucli no s'edita aquí: es conserva el de l'adreça del punt perquè no es perdi en deduplicar
+        nucli: nozzle.supplyPoint.address?.nucli || null,
         street: {
           ...response.address_street,
           street_id: response.address_street?.id,
@@ -908,6 +910,7 @@ const createNewLocalSupplyPoint = async () => {
       stair: nozzle.destinationObject?.stair || nozzle.supplyPoint?.address?.stair || null,
       floor: nozzle.destinationObject?.floor || nozzle.supplyPoint?.address?.floor || null,
       address_extra: nozzle.destinationObject?.address_extra || nozzle.supplyPoint?.address?.address_extra || null,
+      nucli: nozzle.supplyPoint?.address?.nucli || null,
       street: {
         street_id: conn.address_street?.id,
         id: conn.address_street?.id,
@@ -938,6 +941,7 @@ const createNewLocalSupplyPoint = async () => {
       stair: nozzle.destinationObject?.stair || nozzle.supplyPoint?.address?.stair || null,
       floor: nozzle.destinationObject?.floor || nozzle.supplyPoint?.address?.floor || null,
       address_extra: nozzle.destinationObject?.address_extra || nozzle.supplyPoint?.address?.address_extra || null,
+      nucli: nozzle.supplyPoint?.address?.nucli || null,
       street: {
         street_id: address_data.value.streetId,
         name: address_data.value.street_name,

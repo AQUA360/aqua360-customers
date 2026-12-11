@@ -23,6 +23,56 @@ def get_address_extra_suffix(address):
     address_extra = get_address_extra(address)
     return f", {address_extra}" if address_extra else ''
 
+# Blancs que retalla `str.strip()`; l'agrupació de l'OV (BTRIM) ha d'usar els mateixos
+NUCLI_BLANK_CHARS = ' \t\n\r\v\f'
+
+
+def normalize_nucli(value):
+    return (value or '').strip() or None
+
+NUCLI_MAX_LENGTH = 255
+
+
+def clean_nucli(value):
+    """Nucli normalitzat per desar-lo; si passa de la longitud del camp, error de validació
+    (sense això la BD el rebutja i els camins que ho empassen deixarien el punt sense adreça)."""
+    nucli = normalize_nucli(value)
+    if nucli and len(nucli) > NUCLI_MAX_LENGTH:
+        from rest_framework.exceptions import ValidationError
+
+        raise ValidationError({'nucli': f'Ha de tenir com a màxim {NUCLI_MAX_LENGTH} caràcters.'})
+    return nucli
+
+
+def nucli_filter(nucli):
+    # Igual que l'ampliació: NULL, buit o amb espais als extrems equivalen a «sense nucli»
+    if nucli:
+        return Q(nucli__regex=rf'^\s*{re.escape(nucli)}\s*$')
+    return Q(nucli__isnull=True) | Q(nucli__regex=r'^\s*$')
+
+def find_address(**lookup):
+    """Primera adreça que coincideix amb els camps donats; el nucli es compara amb `nucli_filter`
+    (NULL, buit i espais equivalen a «sense nucli»), igual que a la resta de camins de deduplicació."""
+    from coredata.models import Address
+
+    nucli = normalize_nucli(lookup.pop('nucli', None))
+    return Address.objects.filter(nucli_filter(nucli), **lookup).order_by('id').first()
+
+
+def get_or_create_address(**lookup):
+    """Com `Address.objects.get_or_create`, però amb el criteri tolerant del nucli."""
+    from coredata.models import Address
+
+    existing = find_address(**dict(lookup))
+    if existing:
+        return existing, False
+    lookup['nucli'] = normalize_nucli(lookup.get('nucli'))
+    return Address.objects.create(**lookup), True
+
+
+def get_address_nucli(address):
+    return normalize_nucli(address.nucli) if address else None
+
 def get_address_complete_without_city(address, include_extra=True):
     number_display = str(address.street_number) if address.street_number else ''
     
@@ -44,12 +94,15 @@ def get_address_complete_with_city(address):
         floor_door.append(address.door)
     
     address_extra_suffix = get_address_extra_suffix(address)
+    nucli = get_address_nucli(address)
 
     #check if country is Spain or if Address is from SupplyPoint class
     if (address.country and address.country.iso_code == 'ES'):
         address_line = f"{str(address.street)}, {number_display if number_display else ''} {address.building if address.building else ''} {address.stair if address.stair else ''} {'-'.join(floor_door if floor_door else [''])}"
         if address_extra_suffix:
             address_line = address_line.rstrip() + address_extra_suffix
+        if nucli:
+            address_line = f"{address_line.rstrip()}, {nucli}"
         return f"{address_line}, {address.city}".strip()
     else:
         if address.postal_code:
@@ -68,6 +121,8 @@ def get_address_complete_with_city(address):
         address_line = f"{address.street}{', ' + str(number_display) if number_display else ''} {address.stair if address.stair else ''} {'-'.join(floor_door)}"
         if address_extra_suffix:
             address_line = address_line.rstrip() + address_extra_suffix
+        if nucli:
+            address_line = f"{address_line.rstrip()} - {nucli}"
         return f"{address_line} - {postal_code} - {city} - {country}".strip()
 
 

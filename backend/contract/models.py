@@ -311,6 +311,8 @@ class ContractRequestType(models.Model):
     order_types = models.ManyToManyField(OrderType,  blank=True, verbose_name="Contract Request Order Type")
     change_of_name_order_types = models.ManyToManyField(OrderType, blank=True, related_name="contract_request_type_change_of_name_order_types", verbose_name="Change Of Name Order Type")
     clause_templates = models.ManyToManyField('ClauseTemplate', blank=True, verbose_name="Clause Template")
+    # Subset of clause_templates added automatically to new requests of this type; the rest are chosen by hand
+    default_clause_templates = models.ManyToManyField('ClauseTemplate', blank=True, related_name='default_in_request_types', verbose_name="Default Clause Template")
     price_rates = models.ManyToManyField('pricing.PriceRate', blank=True, related_name="contract_request_type_price_rates", verbose_name="Price Rate")
     registration_price_rates = models.ManyToManyField('pricing.PriceRate', blank=True, related_name="contract_request_type_registration_price_rates", verbose_name="Registration Price Rate")
     change_of_name_registration_price_rates = models.ManyToManyField('pricing.PriceRate', blank=True, related_name="contract_request_type_change_of_name_registration_price_rates", verbose_name="Change Of Name Registration Price Rate")
