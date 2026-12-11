@@ -389,8 +389,12 @@ const getConnectionInvoicePendingCount = async (supplyPoints) => {
   return counts.reduce((total, count) => total + count, 0);
 };
 
+// Número de la darrera validació: l'avís d'escomesa només s'afegeix si encara és la vigent.
+let validationRun = 0;
+
 const runValidation = async () => {
   if (!request.value?.id) return;
+  const currentRun = ++validationRun;
   isValidating.value = true;
   try {
     const res = await $ContractRequestApiService.validateData(request.value.id);
@@ -436,15 +440,20 @@ const runValidation = async () => {
     if (hasInitialReadingWarnings) {
       warnings.push(t('warning_block.warning_missing_initial_reading'));
     }
-    const connectionInvoicePending = await getConnectionInvoicePendingCount(request.value.supply_points);
-    if (connectionInvoicePending > 0) {
-      warnings.push(t('warning_block.warning_connection_invoice_pending', { count: connectionInvoicePending }));
-    }
     validationResult.value = {
       valid: res.valid && !hasInitialReadingErrors,
       errors: errors,
       warnings: warnings
     };
+    // Avís informatiu: no s'espera, així una consulta lenta no bloqueja la validació ni Finalitzar
+    getConnectionInvoicePendingCount(request.value.supply_points).then((count) => {
+      if (count > 0 && currentRun === validationRun) {
+        validationResult.value = {
+          ...validationResult.value,
+          warnings: [...validationResult.value.warnings, t('warning_block.warning_connection_invoice_pending', { count })]
+        };
+      }
+    });
   } catch (err) {
     console.error('Validation error:', err);
     validationResult.value = {
