@@ -269,8 +269,12 @@ def apply_status_change(instance, previous_status, now=None):
 
     if new_status and new_status.token == closed_token:
         instance.closed_at = now
+        # Si no s'havia informat la resolució real, coincideix amb el tancament
+        if not instance.resolved_at:
+            instance.resolved_at = now
     elif previous_status and previous_status.token == closed_token:
         instance.closed_at = None
+        instance.resolved_at = None
 
     pauses_now = bool(new_status and new_status.pauses_due)
     if pauses_now and not instance.paused_at:
@@ -289,6 +293,31 @@ def apply_status_change(instance, previous_status, now=None):
             instance.escalated_at = None
         instance.paused_at = None
         instance.pause_warned_at = None
+
+
+REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+REFERENCE_LENGTH = 10
+
+
+def generate_reference():
+    """Referència alfanumèrica aleatòria i única (sense caràcters ambigus), per verificar els justificants."""
+    import secrets
+    while True:
+        reference = ''.join(secrets.choice(REFERENCE_ALPHABET) for _ in range(REFERENCE_LENGTH))
+        if not Incident.objects.filter(reference=reference).exists():
+            return reference
+
+
+def format_reference(reference):
+    """Referència agrupada per llegir-la millor: ABCDE-FGHJK."""
+    if not reference:
+        return ''
+    half = len(reference) // 2
+    return f"{reference[:half]}-{reference[half:]}"
+
+
+def is_customer_service(incident):
+    return bool(incident.type and incident.type.is_customer_service)
 
 
 def record_first_response(incident, when=None):
@@ -424,6 +453,10 @@ def build_receipt_html(incident):
     with translation.override(settings.LANGUAGE_CODE):
         rows = [
             (_("Date and time"), timezone.localtime(incident.created_at).strftime('%d/%m/%Y %H:%M:%S')),
+        ]
+        if incident.claim_date:
+            rows.insert(0, (_("Claim date"), timezone.localtime(incident.claim_date).strftime('%d/%m/%Y %H:%M')))
+        rows += [
             (_("Channel"), incident.channel.name if incident.channel else '-'),
             (_("Type"), incident.type.name if incident.type else '-'),
             (_("Subject"), incident.name or ''),
@@ -433,6 +466,12 @@ def build_receipt_html(incident):
             rows.append((_("Contract"), incident.contract.token or ''))
         if incident.due_at:
             rows.append((_("Maximum resolution date"), _format_due(incident)))
+        if incident.resolved_at:
+            rows.append((_("Resolution date"), timezone.localtime(incident.resolved_at).strftime('%d/%m/%Y %H:%M')))
+        if incident.closed_at:
+            rows.append((_("Closing date"), timezone.localtime(incident.closed_at).strftime('%d/%m/%Y %H:%M')))
+        if incident.reference:
+            rows.append((_("Verification code"), format_reference(incident.reference)))
         context = Context({
             'logo': _receipt_logo(incident),
             'color': company_colors(get_contract_company(incident.contract))[1],
@@ -442,7 +481,7 @@ def build_receipt_html(incident):
             'intro': render_text(incident.type.receipt_text if incident.type else '', incident),
             'rows': rows,
             'resolution_label': _("Resolution"),
-            'resolution': incident.resolution if incident.closed_at else '',
+            'resolution': incident.resolution if (incident.closed_at or incident.resolved_at) else '',
             'timeline_label': _("Timeline"),
             'date_label': _("Date and time"),
             'event_label': _("Event"),
