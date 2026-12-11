@@ -26,7 +26,7 @@ const sidebarStore = useSidebarStore();
 const route = useRoute()
 const router = useRouter()
 const toast = useToast();
-const { $ConfiglistApiService, $ContractRequestApiService, $ContractRequestTypeApiService, $GeneralPaymentApiService, $ConfigProjectApiService, $ContractClausesApiService, $PersonApiService } = useNuxtApp();
+const { $ConfiglistApiService, $ContractRequestApiService, $ContractRequestTypeApiService, $GeneralPaymentApiService, $ConfigProjectApiService, $ContractClausesApiService, $PersonApiService, $SupplyPointApiService } = useNuxtApp();
 
 const props = defineProps({
   request: Object,
@@ -366,6 +366,29 @@ const isValidating = ref(false);
 const showValidationModal = ref(false);
 const validationModalErrors = ref([]);
 
+// Factures d'alta d'escomesa pendents d'abonar per punt (id -> promesa del recompte). El detall de
+// cada punt es demana una sola vegada: es guarda la promesa abans d'esperar-la, així les
+// validacions concurrents la comparteixen. Si falla, el punt compta 0 i no es bloqueja res.
+const connectionInvoicePendingByPoint = {};
+const loadConnectionInvoicePendingCount = async (id) => {
+  try {
+    const detail = await $SupplyPointApiService.getDetail(id);
+    return detail?.connection_invoice_alert?.pending_count || 0;
+  } catch (error) {
+    console.error('Error loading supply point connection invoice alert:', error);
+    return 0;
+  }
+};
+const getConnectionInvoicePendingCount = async (supplyPoints) => {
+  const counts = await Promise.all((supplyPoints || []).map((sp) => {
+    if (!(sp.id in connectionInvoicePendingByPoint)) {
+      connectionInvoicePendingByPoint[sp.id] = loadConnectionInvoicePendingCount(sp.id);
+    }
+    return connectionInvoicePendingByPoint[sp.id];
+  }));
+  return counts.reduce((total, count) => total + count, 0);
+};
+
 const runValidation = async () => {
   if (!request.value?.id) return;
   isValidating.value = true;
@@ -412,6 +435,10 @@ const runValidation = async () => {
     }
     if (hasInitialReadingWarnings) {
       warnings.push(t('warning_block.warning_missing_initial_reading'));
+    }
+    const connectionInvoicePending = await getConnectionInvoicePendingCount(request.value.supply_points);
+    if (connectionInvoicePending > 0) {
+      warnings.push(t('warning_block.warning_connection_invoice_pending', { count: connectionInvoicePending }));
     }
     validationResult.value = {
       valid: res.valid && !hasInitialReadingErrors,

@@ -4421,6 +4421,7 @@ export default {
     annual: 'Anual (360 dies)'
   },
   warning_block:   {
+    warning_connection_invoice_pending: 'Aquesta escomesa té {count} factura(es) d\'alta d\'escomesa pendent(s) d\'abonar.',
     warning_missing_initial_reading: 'Falta la lectura inicial del nou contracte',
     warning_order_type_not_found: 'No s\'ha trobat el tipus d\'ordre',
     warning_order_reason_not_found: 'No s\'ha trobat el motiu d\'ordre',

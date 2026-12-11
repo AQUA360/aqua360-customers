@@ -4421,6 +4421,7 @@ export default {
     annual: 'Anual (360 días)'
   },
   warning_block:   {
+    warning_connection_invoice_pending: 'Esta acometida tiene {count} factura(s) de alta de acometida pendiente(s) de abonar.',
     warning_missing_initial_reading: 'Falta la lectura inicial del nuevo contrato',
     warning_order_type_not_found: 'No se ha encontrado el tipo de orden',
     warning_order_reason_not_found: 'No se ha encontrado el motivo de orden',
