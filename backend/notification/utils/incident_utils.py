@@ -12,7 +12,6 @@ import uuid
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
-from django.template import Context, Template
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
@@ -352,57 +351,40 @@ def render_text(text, incident):
     return text
 
 
-RECEIPT_TEMPLATE = """
-<html><head><meta charset="utf-8"><style>
-@page { size: a4 portrait; margin: 1.8cm 1.8cm 1.8cm 1.8cm; }
-body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #222; }
-h1 { font-size: 13pt; margin: 0; }
-h2 { font-size: 10pt; margin: 14px 0 4px 0; }
-p { margin: 4px 0; }
-table { width: 100%; }
-td, th { padding: 3px 6px 3px 0; vertical-align: top; }
-th { text-align: left; font-size: 8pt; color: #555; border-bottom: 1px solid #bbb; }
-.header { border-bottom: 2px solid {{ color }}; padding-bottom: 6px; margin-bottom: 8px; }
-.label { color: #555; width: 22%; }
-.muted { color: #555; }
-.small { font-size: 8pt; }
-.timeline td { border-bottom: 1px solid #e2e2e2; }
-</style></head><body>
-<table class="header"><tr>
-<td>{% if logo %}<img src="{{ logo }}" height="40">{% endif %}</td>
-<td align="right"><h1>{{ title }}</h1><p class="muted">{{ reference_label }}: <b>{{ reference }}</b></p></td>
-</tr></table>
-{% if intro %}<p>{{ intro|linebreaksbr }}</p>{% endif %}
-<table>
-{% for label, value in rows %}<tr><td class="label">{{ label }}</td><td>{{ value|linebreaksbr }}</td></tr>{% endfor %}
-</table>
-{% if resolution %}<h2>{{ resolution_label }}</h2><p>{{ resolution|linebreaksbr }}</p>{% endif %}
-{% if timeline %}
-<h2>{{ timeline_label }}</h2>
-<table class="timeline">
-<tr><th width="20%">{{ date_label }}</th><th width="25%">{{ event_label }}</th><th>{{ detail_label }}</th></tr>
-{% for event in timeline %}<tr><td>{{ event.date }}</td><td>{{ event.title }}</td><td>{{ event.detail|default:""|linebreaksbr }}</td></tr>{% endfor %}
-</table>
-{% endif %}
-<p class="muted small">{{ footer }}</p>
-</body></html>
-"""
+RECEIPT_TEMPLATE_NAME = "incident_receipt_template.html"
 
 # Esdeveniments de la cronologia que són visibles per al ciutadà al justificant:
 # les interaccions i els canvis d'estat, no les notes internes ni els canvis de camp.
 RECEIPT_TIMELINE_KINDS = ('created', 'status', 'call', 'communication_sent', 'closed')
 
 
-def _receipt_logo(incident):
-    """Logo de l'empresa del contracte (amb diverses empreses) o, si no, el de l'empresa per defecte."""
+def _receipt_company(incident):
+    """Empresa del justificant: la del contracte (amb diverses empreses), la de l'explotació o la per defecte."""
     from service.models import Company
-    from service.utils.contract_company import build_logo_path, contract_company_logo
+    from service.utils.contract_company import get_contract_company
 
-    logo = contract_company_logo(incident.contract)
-    if logo:
-        return logo
-    company = Company.objects.filter(is_default=True).first()
-    return build_logo_path(company.logo.name) if company and company.logo else None
+    exploitation = incident_exploitation(incident)
+    return (
+        get_contract_company(incident.contract)
+        or (exploitation.company if exploitation else None)
+        or Company.objects.filter(is_default=True).first()
+    )
+
+
+def _receipt_texts(company):
+    """Peu de factura i llei de protecció de dades de l'empresa, en l'idioma actiu (amb el text base de reserva)."""
+    if not company:
+        return None, None
+    language = translation.get_language()
+
+    def pick(related_name, field, base):
+        translated = getattr(company, related_name).filter(language=language).values_list(field, flat=True).first()
+        return translated or base or None
+
+    return (
+        pick('invoice_footer_text_i18n', 'invoice_footer_text', company.invoice_footer_text),
+        pick('data_protection_law_text_i18n', 'data_protection_law_text', company.data_protection_law_text),
+    )
 
 
 def _receipt_timeline(incident):
@@ -417,30 +399,53 @@ def _receipt_timeline(incident):
     } for event in reversed(events)]
 
 
+def _pair_rows(rows):
+    """Agrupa les files (etiqueta, valor) de dues en dues, per mostrar-les en dues columnes."""
+    pairs = []
+    for index in range(0, len(rows), 2):
+        pair = rows[index:index + 2]
+        if len(pair) == 1:
+            pair = pair + [('', '')]
+        pairs.append(pair[0] + pair[1])
+    return pairs
+
+
 def build_receipt_html(incident):
-    """Return the receipt HTML: header with logo and reference, the request data and its timeline."""
-    from service.utils.contract_company import company_colors, get_contract_company
+    """
+    Return the receipt HTML, rendered from the base template like an invoice: both logos in the
+    header, the request data in two columns, its timeline and the company footer and data protection text.
+    """
+    from django.template.loader import render_to_string
+
+    from service.utils.contract_company import build_logo_path, company_colors
+    from service.utils.exploitation_logo import exploitation_logo_source
 
     with translation.override(settings.LANGUAGE_CODE):
         rows = [
             (_("Date and time"), timezone.localtime(incident.created_at).strftime('%d/%m/%Y %H:%M:%S')),
             (_("Channel"), incident.channel.name if incident.channel else '-'),
             (_("Type"), incident.type.name if incident.type else '-'),
-            (_("Subject"), incident.name or ''),
-            (_("Content"), incident.description or ''),
         ]
         if incident.contract:
             rows.append((_("Contract"), incident.contract.token or ''))
         if incident.due_at:
             rows.append((_("Maximum resolution date"), _format_due(incident)))
-        context = Context({
-            'logo': _receipt_logo(incident),
-            'color': company_colors(get_contract_company(incident.contract))[1],
+        wide_rows = [
+            (_("Subject"), incident.name or ''),
+            (_("Content"), incident.description or ''),
+        ]
+        company = _receipt_company(incident)
+        footer_text, data_protection_law_text = _receipt_texts(company)
+        return render_to_string(RECEIPT_TEMPLATE_NAME, {
+            'exploitation_logo': exploitation_logo_source(incident_exploitation(incident)),
+            'company_logo': build_logo_path(company.logo.name) if company and company.logo else None,
+            'color': company_colors(company)[0],
             'title': _("Registration receipt"),
             'reference_label': _("Reference"),
             'reference': incident.token or '',
             'intro': render_text(incident.type.receipt_text if incident.type else '', incident),
-            'rows': rows,
+            'rows': _pair_rows(rows),
+            'wide_rows': wide_rows,
             'resolution_label': _("Resolution"),
             'resolution': incident.resolution if incident.closed_at else '',
             'timeline_label': _("Timeline"),
@@ -449,8 +454,9 @@ def build_receipt_html(incident):
             'detail_label': _("Detail"),
             'timeline': _receipt_timeline(incident),
             'footer': _("Keep this reference to check the status of your request."),
+            'footer_text': footer_text,
+            'data_protection_law_text': data_protection_law_text,
         })
-        return Template(RECEIPT_TEMPLATE).render(context)
 
 
 def generate_receipt(incident):

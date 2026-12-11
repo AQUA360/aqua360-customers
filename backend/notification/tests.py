@@ -755,6 +755,25 @@ class TestIncidentCustomerCommunications(IncidentTestBase):
         self.assertIn('Telèfon', html)
         self.assertIn(f'Hem registrat {incident.token}.', html)
 
+    def test_receipt_html_has_company_footer_and_data_protection_text(self):
+        """Check that the receipt shows the company footer and data protection text from the base template."""
+        from service.models import Company
+        from notification.utils.incident_utils import build_receipt_html
+        Company.objects.filter(is_default=True).update(is_default=False)
+        Company.objects.create(
+            name='Empresa', is_default=True,
+            invoice_footer_text='PEU-EMPRESA-XYZ', data_protection_law_text='LLEI-PROTECCIO-XYZ',
+        )
+        html = build_receipt_html(self.incident(self.create_incident()))
+        self.assertIn('PEU-EMPRESA-XYZ', html)
+        self.assertIn('LLEI-PROTECCIO-XYZ', html)
+        self.assertIn('id="footer_content"', html)
+
+    def test_receipt_rows_are_grouped_in_two_columns(self):
+        """Check that the request data is paired two by two, filling the last row."""
+        from notification.utils.incident_utils import _pair_rows
+        self.assertEqual(_pair_rows([('a', '1'), ('b', '2'), ('c', '3')]), [('a', '1', 'b', '2'), ('c', '3', '', '')])
+
     def test_receipt_html_has_timeline_without_internal_events(self):
         """Check that the receipt lists the timeline but not internal observations or the resolution while open."""
         from notification.models import IncidentObservation
