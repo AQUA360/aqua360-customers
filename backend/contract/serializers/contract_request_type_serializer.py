@@ -29,6 +29,7 @@ class ContractRequestTypeSerializer(serializers.ModelSerializer):
     clause_templates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     supply_point_types_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     meter_calibers_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
+    default_clause_templates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     price_rates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     registration_price_rates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     change_of_name_registration_price_rates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
@@ -50,7 +51,9 @@ class ContractRequestTypeSerializer(serializers.ModelSerializer):
 
     def get_clause_templates(self, obj):
         # Logically deleted templates are hidden from the type and not copied into new requests
-        return ClauseTemplateSerializer(obj.clause_templates.filter(is_active=True), many=True).data
+        data = ClauseTemplateSerializer(obj.clause_templates.filter(is_active=True), many=True).data
+        default_ids = set(obj.default_clause_templates.values_list('id', flat=True))
+        return [{**item, 'is_default': item['id'] in default_ids} for item in data]
 
     
     # Camps d'escriptura amb els ids de cada relació M2M del tipus
@@ -61,6 +64,7 @@ class ContractRequestTypeSerializer(serializers.ModelSerializer):
         'clause_templates_ids': 'clause_templates',
         'supply_point_types_ids': 'supply_point_types',
         'meter_calibers_ids': 'meter_calibers',
+        'default_clause_templates_ids': 'default_clause_templates',
         'price_rates_ids': 'price_rates',
         'registration_price_rates_ids': 'registration_price_rates',
         'change_of_name_registration_price_rates_ids': 'change_of_name_registration_price_rates',
@@ -89,6 +93,10 @@ class ContractRequestTypeSerializer(serializers.ModelSerializer):
         for relation, ids in relation_ids.items():
             if ids is not None:
                 getattr(instance, relation).set(ids)
+        # A default clause must belong to the type's clauses
+        instance.default_clause_templates.set(
+            instance.default_clause_templates.filter(id__in=instance.clause_templates.values('id'))
+        )
 
     @transaction.atomic
     def create(self, validated_data):

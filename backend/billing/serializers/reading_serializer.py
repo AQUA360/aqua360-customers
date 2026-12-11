@@ -1,5 +1,6 @@
 import uuid
 from rest_framework import serializers
+from django.utils.translation import gettext as _
 
 from billing.serializers.value_objects_serializer import RemoteReadingAlertSerializer
 from contract.models import Contract
@@ -9,7 +10,7 @@ from service.serializers.meter_serializer import MeterMinimalSerializer
 from service.serializers.supply_point_serializer import SupplyPointAppSerializer, SupplyPointMinimalSerializer
 from service.utils.route_scope import effective_route_position
 from contract.serializers.contract_minimal_serializer import ContractMinimalNoSuppliesSerializer, ContractMinimalSerializer
-from billing.utils.reading_service import calculate_estimated_bag, check_billing_period, copy_new_reading_to_all, get_existing_reading, get_reading_alerts_config, get_reading_minimal_object, get_reading_copy_group
+from billing.utils.reading_service import calculate_estimated_bag, check_billing_period, find_same_date_reading, copy_new_reading_to_all, get_copy_target_contracts, get_existing_reading, get_reading_alerts_config, get_reading_minimal_object, get_reading_copy_group
 from billing.utils.reading_filters import BILLED_READING_FILTER
 from ..models import EstimatedBag, EstimatedBagMovement, InvoiceStatus, ReaderAlert, Reading, ReadingAlert
 
@@ -238,6 +239,29 @@ class ReadingSaveSerializer(serializers.ModelSerializer):
             validated_data['is_initial'] = True
             validated_data['is_estimated'] = False
         
+        # El servidor imposa sempre que una lectura nova no trepitgi una altra: el control del
+        # frontend (check-allow-period) només és una ajuda. Amb supply_id es modifiquen
+        # expressament les lectures d'aquella data, i els controls no compten. Si es reutilitza una
+        # lectura pendent també es valida (excloent-ne només l'id) i, amb add_to_all, també els
+        # contractes on es copiarà.
+        if not supply_id and not validated_data.get('is_control'):
+            existing_id = existing_reading.id if existing_reading else None
+            if find_same_date_reading(validated_data.get('supply_point'), meter,
+                                      validated_data.get('contract'), validated_data['reading_date'],
+                                      exclude_id=existing_id):
+                raise serializers.ValidationError({'reading_date': _('Ja existeix una lectura amb aquesta data.')})
+            if previous_reading and not validated_data.get('is_initial') and not check_billing_period(
+                validated_data['reading_date'], validated_data.get('supply_point'), meter,
+                validated_data.get('contract'), previous_reading,
+            ):
+                raise serializers.ValidationError({'reading_date': _('La lectura és massa propera a una altra dins el mateix període.')})
+            if add_to_all and validated_data.get('supply_point'):
+                for target in get_copy_target_contracts(
+                    validated_data['supply_point'], validated_data.get('contract'), validated_data['reading_date']
+                ):
+                    if find_same_date_reading(validated_data['supply_point'], meter, target, validated_data['reading_date']):
+                        raise serializers.ValidationError({'reading_date': _('Ja existeix una lectura amb aquesta data en un altre contracte del punt.')})
+
         if supply_id:
             readings = Reading.objects.filter(
                 supply_point_id=supply_id, reading_date=validated_data['reading_date'])
