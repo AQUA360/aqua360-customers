@@ -22,8 +22,36 @@ from django.core.files.base import ContentFile
 
 from service.models import CompanyConfigEmail
 
+SEND_BATCH_SIZE_TOKEN = 'communication_send_batch_size'
+SEND_BATCH_PAUSE_TOKEN = 'communication_send_batch_pause_seconds'
+DEFAULT_SEND_BATCH_SIZE = 12
+DEFAULT_SEND_BATCH_PAUSE_SECONDS = 30
+
+
+def _positive_int_config(token, default):
+    """Enter positiu de `ConfigProject`; si falta, és buit o no és un enter >= 1, el valor per defecte."""
+    config = ConfigProject.objects.filter(token=token).first()
+    try:
+        value = int(str(config.value).strip()) if config is not None and config.value is not None else None
+    except ValueError:
+        return default
+    return value if value is not None and value >= 1 else default
+
+
+def get_send_pace():
+    """`(comunicacions per tanda, segons d'espera entre tandes)` de l'enviament de comunicacions."""
+    return (
+        _positive_int_config(SEND_BATCH_SIZE_TOKEN, DEFAULT_SEND_BATCH_SIZE),
+        _positive_int_config(SEND_BATCH_PAUSE_TOKEN, DEFAULT_SEND_BATCH_PAUSE_SECONDS),
+    )
+
+
 @shared_task
-def send_communications_task(process_id=None, communication_ids=None, batch_size=5, only_returned=False):
+def send_communications_task(process_id=None, communication_ids=None, batch_size=None, only_returned=False):
+    # Sense `batch_size` explícit, el ritme es llegeix de la configuració a cada tanda: un canvi
+    # (p. ex. per ajustar-se als límits del proveïdor) s'aplica també als processos en curs.
+    default_batch_size, pause_seconds = get_send_pace()
+    current_batch_size = batch_size or default_batch_size
     try:
         try:
             pending_status = CommunicationStatus.objects.get(is_default=True)
@@ -72,7 +100,7 @@ def send_communications_task(process_id=None, communication_ids=None, batch_size
                 communications = communications.filter(rejection_reason__isnull=False)
 
         # Get a batch of communications
-        batch = communications[:batch_size]
+        batch = communications[:current_batch_size]
 
         # Process each communication in the batch
         with reuse_smtp_connections():
@@ -105,13 +133,13 @@ def send_communications_task(process_id=None, communication_ids=None, batch_size
                     send_communications_task.apply_async(
                         args=[process_id, remaining_ids, batch_size],
                         kwargs={"only_returned": only_returned},
-                        countdown=90,  # 1.5 minute delay
+                        countdown=pause_seconds,
                     )
                 else:
                     send_communications_task.apply_async(
                         args=[None, remaining_ids, batch_size],
                         kwargs={"only_returned": only_returned},
-                        countdown=90,  # 1.5 minute delay
+                        countdown=pause_seconds,
                     )
             except Exception as e:
                 print(f"Error scheduling next batch: {str(e)}")

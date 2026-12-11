@@ -161,3 +161,35 @@ class SmtpConnectionReuseTests(SimpleTestCase):
         self.message_class.return_value.send.side_effect = smtplib.SMTPServerDisconnected('down')
         with self.assertRaises(smtplib.SMTPServerDisconnected):
             self._send()
+
+
+class AttachmentMimetypeTests(SimpleTestCase):
+    def test_pdf_and_xml(self):
+        from communication.utils.communication_service import attachment_mimetype
+        self.assertEqual(attachment_mimetype('factura.pdf'), 'application/pdf')
+        self.assertEqual(attachment_mimetype('FACTURA.PDF'), 'application/pdf')
+        self.assertEqual(attachment_mimetype('factura_12.xml'), 'application/xml')
+
+    def test_versioned_names_keep_their_extension(self):
+        from communication.utils.communication_service import attachment_mimetype
+        self.assertEqual(attachment_mimetype('carta(2).pdf'), 'application/pdf')
+
+    def test_other_known_types(self):
+        from communication.utils.communication_service import attachment_mimetype
+        self.assertEqual(attachment_mimetype('foto.png'), 'image/png')
+        self.assertEqual(attachment_mimetype('dades.csv'), 'text/csv')
+
+    def test_unknown_or_missing_extension_is_octet_stream(self):
+        from communication.utils.communication_service import attachment_mimetype
+        for name in ('document', 'arxiu.zzzz', '', None):
+            with self.subTest(name=name):
+                self.assertEqual(attachment_mimetype(name), 'application/octet-stream')
+
+    def test_senders_use_the_detected_type(self):
+        from communication.utils.communication_service import _send_via_msgraph
+        with patch('communication.utils.communication_service._skip_send_in_test_env', return_value=False), \
+                patch('communication.utils.communication_service.EmailMultiAlternatives') as message_class:
+            _send_via_msgraph(['to@example.com'], 'Assumpte', '<p>Hola</p>', 'from@example.com',
+                              [('factura.pdf', b'%PDF'), ('factura.xml', b'<x/>')])
+        attached = [call.args for call in message_class.return_value.attach.call_args_list]
+        self.assertEqual(attached, [('factura.pdf', b'%PDF', 'application/pdf'), ('factura.xml', b'<x/>', 'application/xml')])

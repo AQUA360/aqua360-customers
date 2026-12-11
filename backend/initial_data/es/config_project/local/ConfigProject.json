@@ -2809,7 +2809,7 @@
     },
     {
         "model": "coredata.configproject",
-        "pk": 238,
+        "pk": 274,
         "fields": {
             "created_at": "2026-03-31T15:00:00.000Z",
             "updated_at": "2026-03-31T15:00:00.000Z",
@@ -3224,6 +3224,30 @@
             "token": "order_reason_non_payment_token",
             "name": "Token del motivo de orden de impago",
             "value": "non_payment",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 272,
+        "fields": {
+            "created_at": "2026-12-11T00:00:00.000Z",
+            "updated_at": "2026-12-11T00:00:00.000Z",
+            "token": "communication_send_batch_size",
+            "name": "Comunicaciones que se envían de una vez en cada tanda de envío (número entero, mínimo 1). Vacío o inválido: 12",
+            "value": "12",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 273,
+        "fields": {
+            "created_at": "2026-12-11T00:00:00.000Z",
+            "updated_at": "2026-12-11T00:00:00.000Z",
+            "token": "communication_send_batch_pause_seconds",
+            "name": "Segundos de espera entre una tanda de envío de comunicaciones y la siguiente (número entero, mínimo 1). Vacío o inválido: 30. Conviene ajustarlo a los límites de envío del proveedor de correo",
+            "value": "25",
             "file": null
         }
     }

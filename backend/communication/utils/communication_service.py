@@ -4,6 +4,7 @@ import logging
 import os
 import socket
 import json
+import mimetypes
 import re
 import smtplib
 import threading
@@ -911,6 +912,21 @@ def reuse_smtp_connections():
         logger.warning("No s'ha pogut tancar una connexió SMTP", exc_info=True)
 
 
+# Tipus que es declaren sempre igual, sense dependre de la taula de tipus del sistema operatiu.
+_ATTACHMENT_MIMETYPES = {'.pdf': 'application/pdf', '.xml': 'application/xml'}
+
+
+def attachment_mimetype(filename):
+  """
+  Tipus MIME d'un adjunt segons l'extensió del nom (PDF, XML de factura electrònica, fitxers pujats a mà...).
+  Si no es reconeix, `application/octet-stream`: millor que declarar-lo PDF quan no ho és.
+  """
+  extension = os.path.splitext(filename or '')[1].lower()
+  if extension in _ATTACHMENT_MIMETYPES:
+    return _ATTACHMENT_MIMETYPES[extension]
+  return mimetypes.guess_type(f'file{extension}')[0] or 'application/octet-stream'
+
+
 def build_email_headers(from_email, comm_config):
   """
   Capçaleres que els filtres d'spam esperen en un correu legítim, com a kwargs d'`EmailMultiAlternatives`.
@@ -978,7 +994,7 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
 
   if document_files:
     for file in document_files:
-      msg.attach(file[0], file[1], 'application/pdf')
+      msg.attach(file[0], file[1], attachment_mimetype(file[0]))
 
   try:
     msg.send()
@@ -1006,7 +1022,7 @@ def _send_via_msgraph(comm_emails, subject, html_content, from_email, document_f
 
   if document_files:
     for file in document_files:
-      msg.attach(file[0], file[1], 'application/pdf')
+      msg.attach(file[0], file[1], attachment_mimetype(file[0]))
 
   msg.send(fail_silently=False)
 
