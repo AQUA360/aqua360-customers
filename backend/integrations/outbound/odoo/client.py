@@ -15,6 +15,7 @@ JSON2_INVOICE_MODEL = "x_aqua_invoice"
 JSON2_PAYMENT_MODEL = "x_aqua_payment"
 JSON2_INVOICE_ENDPOINT = f"/json/2/{JSON2_INVOICE_MODEL}/create"
 JSON2_PAYMENT_ENDPOINT = f"/json/2/{JSON2_PAYMENT_MODEL}/create"
+JSON2_USER_AGENT = "Aqua360-Customers/odoo-json2"
 JSON2_COMMITMENTS_UNSUPPORTED = (
     "El transport json2 no admet compromisos de pagament. "
     "Només factures (x_aqua_invoice) i pagaments (x_aqua_payment)."
@@ -75,6 +76,7 @@ class OdooClient:
         self.base_url = (base_url or settings.ODOO_BASE_URL or "").rstrip("/")
         self.api_key = api_key or getattr(settings, "ODOO_API_KEY", "")
         self.timeout = timeout or getattr(settings, "ODOO_TIMEOUT", 30)
+        self.database = (getattr(settings, "ODOO_DATABASE", "") or "").strip()
         if transport is None:
             transport = getattr(settings, "ODOO_TRANSPORT", TRANSPORT_FASTAPI)
         self.transport = normalize_odoo_transport(transport)
@@ -92,6 +94,9 @@ class OdooClient:
             return headers
         if self.is_json2:
             headers["Authorization"] = f"Bearer {self.api_key}"
+            headers["User-Agent"] = JSON2_USER_AGENT
+            if self.database:
+                headers["X-Odoo-Database"] = self.database
         else:
             headers["Aqua360-Api-Key"] = self.api_key
         return headers
@@ -128,6 +133,19 @@ class OdooClient:
             return response.json()
         except ValueError:
             return {"raw": response.text}
+
+    def _error_detail(self, response_payload, fallback_text):
+        """
+        JSON-2 respon els errors amb {name, message, arguments, context, debug}.
+        Es deixa només el nom i el missatge: el traceback (debug) no s'ha de
+        desar als registres ni mostrar-lo a l'usuari.
+        """
+        if self.is_json2 and isinstance(response_payload, dict):
+            message = response_payload.get("message")
+            name = response_payload.get("name")
+            if message or name:
+                return f"{name}: {message}" if name and message else (message or name)
+        return fallback_text
 
     def _request(
         self,
@@ -180,7 +198,8 @@ class OdooClient:
 
         if not is_accepted:
             error_message = (
-                f"Error resposta Odoo {response.status_code}: {response.text}"
+                f"Error resposta Odoo {response.status_code}: "
+                f"{self._error_detail(response_payload, response.text)}"
             )
             self._log_request(
                 method=method,
@@ -229,8 +248,39 @@ class OdooClient:
             accept_statuses=accept_statuses,
         )
 
+    def _json2_find_existing(self, model: str, aqua_id: str, *, object_type: str):
+        """
+        Torna l'id d'Odoo del registre amb aquest x_aqua_id, o None.
+
+        El create de JSON-2 sempre insereix: sense aquesta consulta, reenviar
+        un document (timeout, lot repetit) el duplicaria.
+        """
+        if not aqua_id:
+            return None
+        result = self._post(
+            f"/json/2/{model}/search",
+            {"domain": [["x_aqua_id", "=", aqua_id]], "limit": 1},
+            object_type=object_type,
+            object_id=aqua_id,
+        )
+        ids = result["payload"]
+        if isinstance(ids, list) and ids:
+            return ids[0]
+        return None
+
     def _push_document(self, payload: dict, *, endpoint: str, object_type: str):
         aqua_id = payload.get("aqua_id", "") if isinstance(payload, dict) else ""
+        if self.is_json2:
+            model = (
+                JSON2_PAYMENT_MODEL
+                if endpoint == JSON2_PAYMENT_ENDPOINT
+                else JSON2_INVOICE_MODEL
+            )
+            existing_id = self._json2_find_existing(
+                model, str(aqua_id or ""), object_type=object_type
+            )
+            if existing_id is not None:
+                return [existing_id]
         body = wrap_json2_vals(payload) if self.is_json2 else payload
         result = self._post(
             endpoint,
@@ -287,12 +337,27 @@ class OdooClient:
         )
         results = []
         ok = 0
+        duplicate = 0
         error = 0
         for item in items:
             aqua_id = ""
             if isinstance(item, dict) and item.get("aqua_id") is not None:
                 aqua_id = str(item.get("aqua_id"))
             try:
+                existing_id = self._json2_find_existing(
+                    model, aqua_id, object_type=item_object_type
+                )
+                if existing_id is not None:
+                    results.append(
+                        {
+                            "aqua_id": aqua_id,
+                            "odoo_id": existing_id,
+                            "status": "duplicate_ignored",
+                            "message": None,
+                        }
+                    )
+                    duplicate += 1
+                    continue
                 response = self._post(
                     create_endpoint,
                     wrap_json2_vals(item if isinstance(item, dict) else {}),
@@ -334,7 +399,7 @@ class OdooClient:
                 "summary": {
                     "total": len(items),
                     "ok": ok,
-                    "duplicate_ignored": 0,
+                    "duplicate_ignored": duplicate,
                     "error": error,
                     "pending": 0,
                 },

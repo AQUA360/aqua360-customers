@@ -1,12 +1,13 @@
 from rest_framework import serializers
 from contract.models import Contract
+from coredata.utils.iban_validator_utils import mask_iban
 
 class ContractSerializer(serializers.ModelSerializer):
     status_token = serializers.CharField(source='status.token', read_only=True)
     holder_token = serializers.CharField(source='holder.token', read_only=True)
     payment_type = serializers.CharField(source='payment.type.token', read_only=True)
     last_invoice_date = serializers.SerializerMethodField()
-    iban = serializers.CharField(source='payment.IBAN.iban', read_only=True)
+    iban = serializers.SerializerMethodField()
     supply_point_address = serializers.SerializerMethodField()
     meter_serial_number = serializers.CharField(source='supply_point_default.meter.code', read_only=True)
     meter_caliber = serializers.CharField(source='supply_point_default.meter.caliber.name', read_only=True)
@@ -32,3 +33,7 @@ class ContractSerializer(serializers.ModelSerializer):
     
     def get_smart_metering(self, obj):
         return 'true' if obj.supply_point_default.meter.comm_module else ''
+
+    def get_iban(self, obj):
+        iban = obj.payment.IBAN.iban if obj.payment and obj.payment.IBAN else None
+        return mask_iban(iban)

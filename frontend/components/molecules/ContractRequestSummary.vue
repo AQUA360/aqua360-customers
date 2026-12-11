@@ -276,6 +276,11 @@ const generateContract = async () => {
 }
 
 const onClauseTemplateSelected = async (clauseTemplate) => {
+  // A clause template can only be added once to the request
+  if (clauses.value.some((item) => item.template === clauseTemplate.id)) {
+    toggleRegion(false);
+    return;
+  }
   var clause_save = {
     token: clauseTemplate.token,
     title: clauseTemplate.title,
@@ -804,6 +809,7 @@ const denyPolicyToken = () => {
     <div class="pl-10 h-full">
       <!-- Components per afegir informació -->
       <AddClauseTemplate v-if="showRegionComponent == 'AddClauseTemplate'"
+        :used-template-ids="clauses.map((item) => item.template)"
         @selected-item="onClauseTemplateSelected" />
       <AddInvoiceBudget v-if="showRegionComponent == 'AddInvoiceContract'" :object_id="props.request.id"
         :service="$ContractRequestApiService" :entity="'contract_request'" :persons="[holder]"

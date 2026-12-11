@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import _ from 'lodash';
 
@@ -12,6 +12,11 @@ const emit = defineEmits(['selected-item']);
 
 const props = defineProps({
   selectedType: Object,
+  // Templates already added to the request: they cannot be added twice
+  usedTemplateIds: {
+    type: Array,
+    default: () => []
+  },
 });
 
 const items = ref([])
@@ -21,6 +26,8 @@ const getItems = async () => {
   const response = await $ClauseTemplateApiService.getAll('', { is_active: true });
   items.value = response.results;
 }
+
+const availableItems = computed(() => items.value.filter((item) => !props.usedTemplateIds.includes(item.id)));
 
 const getData = async () => {
   loading.value = true;
@@ -44,11 +51,11 @@ const clickItem = (item) => {
       <H1>{{ $t('contract_block.clause_selection') }}</H1>
     </div>
     <div class="item__list mt-3">
-      <button class="item__list__item flex gap-2 border mb-2 w-full py-1 px-3" v-for="item in items" :key="item.id" @click="clickItem(item)">
+      <button class="item__list__item flex gap-2 border mb-2 w-full py-1 px-3" v-for="item in availableItems" :key="item.id" @click="clickItem(item)">
         <ClauseDetail :item="item" />
       </button>
     </div>
-    <p v-if="!loading && items.length === 0" class="text-slate-500">
+    <p v-if="!loading && availableItems.length === 0" class="text-slate-500">
       {{ $t('contract_block.no_clauses_configured') }}
     </p>
   </div>
