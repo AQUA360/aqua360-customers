@@ -768,6 +768,49 @@ class BillingContractInvoicesOVSerializer(
     invoice_number = serializers.CharField(source="serie_final", read_only=True)
     invoice_token = serializers.CharField(source="token", read_only=True)
     invoice_date = serializers.DateField(source="issue_date", read_only=True)
+    invoice_amount = serializers.FloatField(source="left_to_pay", read_only=True)
+    # invoice_amount = serializers.FloatField(source="left_to_pay", read_only=True)
+    # only using invoice_amount in ov, no need for total_final (currently)
+    # invoice_left_to_pay = serializers.FloatField(source="left_to_pay", read_only=True)
+
+    invoice_status = serializers.CharField(source="status.name", read_only=True)
+    status = serializers.SerializerMethodField()
+    payment_type = serializers.SerializerMethodField()
+    pdf_available = serializers.SerializerMethodField()
+    is_returned = serializers.SerializerMethodField()
+    last_return = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Invoice
+        fields = [
+            "contract_number",
+            "invoice_number",
+            "invoice_date",
+            "invoice_amount",
+            "invoice_status",
+            "invoice_token",
+            "pdf_available",
+            "status",
+            "payment_type",
+            "is_returned",
+            "last_return",
+        ]
+
+    def get_status(self, obj):
+        """Estat de la factura com a objecte `{token, name}`; `null` si la
+        factura no té estat. S'afegeix al costat de `invoice_status`, que es
+        manté per compatibilitat."""
+        if not obj.status:
+            return None
+        return {"token": obj.status.token, "name": obj.status.name}
+class BillingContractInvoicesTotalFinalOVSerializer(
+    OVPaymentTypeMixin, OVInvoiceReturnMixin, OVPdfAvailableMixin, serializers.Serializer
+):
+
+    contract_number = serializers.CharField(source="contract.token", read_only=True)
+    invoice_number = serializers.CharField(source="serie_final", read_only=True)
+    invoice_token = serializers.CharField(source="token", read_only=True)
+    invoice_date = serializers.DateField(source="issue_date", read_only=True)
     invoice_amount = serializers.FloatField(source="total_final", read_only=True)
     # invoice_amount = serializers.FloatField(source="left_to_pay", read_only=True)
     # only using invoice_amount in ov, no need for total_final (currently)
