@@ -53,6 +53,8 @@ const loadingPerson = ref(true);
 const selectedType = ref("");
 const selectedPerson = ref(null);
 const selectedSupplyPoint = ref(null);
+// Avís no bloquejant: factures d'alta d'escomesa pendents d'abonar (el camp només és al detall)
+const connectionInvoicePendingCount = computed(() => selectedSupplyPoint.value?.connection_invoice_alert?.pending_count || 0);
 const totalPersons = ref(3);
 const selectedSupplyPoints = ref([]);
 const editingAditionalSupplyPoint = ref(false);
@@ -621,6 +623,13 @@ const showDetail = async function (component, id) {
         <!-- <ButtonSeleccio v-if="supplyPointPermissions?.can_change" @click="createSupplyPoint(false)">{{
           $t('service_block.new_supply_point') }}
         </ButtonSeleccio> -->
+      </div>
+      <div v-if="selectedSupplyPoint && connectionInvoicePendingCount > 0"
+        class="bg-amber-50 border-l-4 border-amber-400 p-3 rounded-r shadow-sm flex items-center max-w-xl mt-3">
+        <Icon name="fa6-solid:triangle-exclamation" class="text-amber-500 mr-3 text-lg" />
+        <p class="text-sm text-amber-800">
+          {{ t('warning_block.warning_connection_invoice_pending', { count: connectionInvoicePendingCount }) }}
+        </p>
       </div>
 
     </div>

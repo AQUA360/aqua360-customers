@@ -4310,6 +4310,7 @@ export default {
     annual: 'Annual (360 days)'
   },
   warning_block:   {
+    warning_connection_invoice_pending: 'This connection has {count} connection fee invoice(s) pending payment.',
     warning_missing_initial_reading: 'The new contract is missing its initial reading',
     warning_order_type_not_found: 'Order type not found',
     warning_order_reason_not_found: 'Order reason not found',
