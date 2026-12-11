@@ -342,6 +342,19 @@ export default {
     receipt_unknown: 'Non se puido confirmar se o xustificante se xerou. Compróbao antes de tentalo de novo.',
     commercial_block: 'Sen ofertas comerciais'
   },
+  incident_reports: {
+    title: 'Informes de auditoría',
+    help: 'Informes cos filtros da lista. Se pos datas, só se contan as xestións rexistradas nese período.',
+    from: 'Rexistradas desde',
+    to: 'Rexistradas ata',
+    registry: 'Rexistro de reclamacións',
+    tracking: 'Seguimento (estado, responsables e actuacións)',
+    deadlines: 'Prazos (primeira resposta, resolución e peche)',
+    compliance: 'Cumprimento dos prazos',
+    indicators: 'Indicadores (volume, tipo, canle e estado)',
+    satisfaction: 'Satisfacción dos abonados',
+    traceability: 'Trazabilidade documental',
+  },
   incident_settings: {
     is_customer_service: 'Atención ao cliente (SAC): data de reclamación, xustificante, primeira resposta e valoración',
     title: 'Incidencias: xestión SAC',

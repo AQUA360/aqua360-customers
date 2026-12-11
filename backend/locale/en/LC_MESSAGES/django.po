@@ -4742,6 +4742,250 @@ msgstr "Verification code"
 msgid "Interaction"
 msgstr "Interaction"
 
+#: notification/utils/incident_reports.py
+msgid "Actions taken"
+msgstr "Actions taken"
+
+#: notification/utils/incident_reports.py
+msgid "With first response"
+msgstr "With first response"
+
+#: notification/utils/incident_reports.py
+msgid "Assigned to"
+msgstr "Assigned to"
+
+#: notification/utils/incident_reports.py
+msgid "Warning"
+msgstr "Warning"
+
+#: notification/utils/incident_reports.py
+msgid "Comment"
+msgstr "Comment"
+
+#: notification/utils/incident_reports.py
+msgid "Deadline compliance"
+msgstr "Deadline compliance"
+
+#: notification/utils/incident_reports.py
+msgid "Date"
+msgstr "Date"
+
+#: notification/utils/incident_reports.py
+msgid "Entry date"
+msgstr "Entry date"
+
+#: notification/utils/incident_reports.py
+msgid "Extraction date"
+msgstr "Extraction date"
+
+#: notification/utils/incident_reports.py
+msgid "Rating date"
+msgstr "Rating date"
+
+#: notification/utils/incident_reports.py
+msgid "Due date"
+msgstr "Due date"
+
+#: notification/utils/incident_reports.py
+msgid "Description"
+msgstr "Description"
+
+#: notification/utils/incident_reports.py
+msgid "On time"
+msgstr "On time"
+
+#: notification/utils/incident_reports.py
+msgid "Events"
+msgstr "Events"
+
+#: notification/utils/incident_reports.py
+msgid "Phase"
+msgstr "Phase"
+
+#: notification/utils/incident_reports.py
+msgid "Out of time"
+msgstr "Out of time"
+
+#: notification/utils/incident_reports.py
+msgid "Managements"
+msgstr "Managements"
+
+#: notification/utils/incident_reports.py
+msgid "Resolved managements"
+msgstr "Resolved managements"
+
+#: notification/utils/incident_reports.py
+msgid "Indicator"
+msgstr "Indicator"
+
+#: notification/utils/incident_reports.py
+msgid "Indicators report"
+msgstr "Indicators report"
+
+#: notification/utils/incident_reports.py
+msgid "Compliance report"
+msgstr "Compliance report"
+
+#: notification/utils/incident_reports.py
+msgid "Satisfaction report"
+msgstr "Satisfaction report"
+
+#: notification/utils/incident_reports.py
+msgid "Follow-up report"
+msgstr "Follow-up report"
+
+#: notification/utils/incident_reports.py
+msgid "Deadlines report"
+msgstr "Deadlines report"
+
+#: notification/utils/incident_reports.py
+msgid "Interactions"
+msgstr "Interactions"
+
+#: notification/utils/incident_reports.py
+msgid "Only the first %(n)s managements are included; narrow the filters."
+msgstr "Only the first %(n)s managements are included; narrow the filters."
+
+#: notification/utils/incident_reports.py
+msgid "Open"
+msgstr "Open"
+
+#: notification/utils/incident_reports.py
+msgid "Pending on time"
+msgstr "Pending on time"
+
+#: notification/utils/incident_reports.py
+msgid "Pending overdue"
+msgstr "Pending overdue"
+
+#: notification/utils/incident_reports.py
+msgid "Pending overdue (count)"
+msgstr "Pending overdue (count)"
+
+#: notification/utils/incident_reports.py
+msgid "By channel"
+msgstr "By channel"
+
+#: notification/utils/incident_reports.py
+msgid "By status"
+msgstr "By status"
+
+#: notification/utils/incident_reports.py
+msgid "By registration month"
+msgstr "By registration month"
+
+#: notification/utils/incident_reports.py
+msgid "By type"
+msgstr "By type"
+
+#: notification/utils/incident_reports.py
+msgid "Percentage"
+msgstr "Percentage"
+
+#: notification/utils/incident_reports.py
+msgid "Rating rate"
+msgstr "Rating rate"
+
+#: notification/utils/incident_reports.py
+msgid "First response"
+msgstr "First response"
+
+#: notification/utils/incident_reports.py
+msgid "Claims register"
+msgstr "Claims register"
+
+#: notification/utils/incident_reports.py
+msgid "Responsible"
+msgstr "Responsible"
+
+#: notification/utils/incident_reports.py
+msgid "Result"
+msgstr "Result"
+
+#: notification/utils/incident_reports.py
+msgid "Summary and extraction"
+msgstr "Summary and extraction"
+
+#: notification/utils/incident_reports.py
+msgid "Delay"
+msgstr "Delay"
+
+#: notification/utils/incident_reports.py
+msgid "No channel"
+msgstr "No channel"
+
+#: notification/utils/incident_reports.py
+msgid "No status"
+msgstr "No status"
+
+#: notification/utils/incident_reports.py
+msgid "No deadline"
+msgstr "No deadline"
+
+#: notification/utils/incident_reports.py
+msgid "No type"
+msgstr "No type"
+
+#: notification/utils/incident_reports.py
+msgid "Closed"
+msgstr "Closed"
+
+#: notification/utils/incident_reports.py
+msgid "Closed on time"
+msgstr "Closed on time"
+
+#: notification/utils/incident_reports.py
+msgid "Closed out of time"
+msgstr "Closed out of time"
+
+#: notification/utils/incident_reports.py
+msgid "Time to first response"
+msgstr "Time to first response"
+
+#: notification/utils/incident_reports.py
+msgid "Time to resolution"
+msgstr "Time to resolution"
+
+#: notification/utils/incident_reports.py
+msgid "Time to closing"
+msgstr "Time to closing"
+
+#: notification/utils/incident_reports.py
+msgid "Average time to first response"
+msgstr "Average time to first response"
+
+#: notification/utils/incident_reports.py
+msgid "Total managements"
+msgstr "Total managements"
+
+#: notification/utils/incident_reports.py
+msgid "Document traceability"
+msgstr "Document traceability"
+
+#: notification/utils/incident_reports.py
+msgid "Title"
+msgstr "Title"
+
+#: notification/utils/incident_reports.py
+msgid "User"
+msgstr "User"
+
+#: notification/utils/incident_reports.py
+msgid "Value"
+msgstr "Value"
+
+#: notification/utils/incident_reports.py
+msgid "Rating"
+msgstr "Rating"
+
+#: notification/utils/incident_reports.py
+msgid "Average rating"
+msgstr "Average rating"
+
+#: notification/utils/incident_reports.py
+msgid "Rated"
+msgstr "Rated"
+
 #: statistics/utils/report_accounting_service.py
 msgid "Normal"
 msgstr "Normal"

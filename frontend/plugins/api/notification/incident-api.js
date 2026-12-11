@@ -113,7 +113,7 @@ export default defineNuxtPlugin(nuxtApp => {
         }
       }
 
-    const exportExcel = async (searchQuery = '', filters = [], types = [], assigned_to_me = false, overdue = false, out_of_term = false) => {
+    const exportExcel = async (searchQuery = '', filters = [], types = [], assigned_to_me = false, overdue = false, out_of_term = false, options = {}) => {
         let apiUrl = apiHost + entity + 'export/excel/?search=' + encodeURIComponent(searchQuery);
 
         let filtersValues = [];
@@ -138,6 +138,19 @@ export default defineNuxtPlugin(nuxtApp => {
         }
         if (out_of_term) {
             apiUrl += `&closed_out_of_term=true`;
+        }
+        // Informe d'evidències (registry, tracking, deadlines, compliance, indicators, satisfaction, traceability)
+        if (options.report) {
+            apiUrl += `&report=${encodeURIComponent(options.report)}`;
+        }
+        if (options.fileFormat) {
+            apiUrl += `&file_format=${encodeURIComponent(options.fileFormat)}`;
+        }
+        if (options.createdFrom) {
+            apiUrl += `&created_from=${encodeURIComponent(options.createdFrom)}`;
+        }
+        if (options.createdTo) {
+            apiUrl += `&created_to=${encodeURIComponent(options.createdTo)}`;
         }
 
         try {
