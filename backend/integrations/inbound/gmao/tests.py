@@ -1,3 +1,6 @@
+from datetime import timedelta, timezone as dt_timezone
+
+from django.conf import settings
 from django.contrib.auth.models import Group, User
 from django.core.cache import cache
 from django.test import TestCase
@@ -30,7 +33,10 @@ class GMAOLoginTest(TestCase):
         resp = self._login("gmao", "secret")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["username"], "gmao")
-        self.assertEqual(resp.json()["token"], Token.objects.get(user=self.gmao_user).key)
+        token = Token.objects.get(user=self.gmao_user)
+        self.assertEqual(resp.json()["token"], token.key)
+        expires_at = (token.created + timedelta(days=settings.AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS))
+        self.assertEqual(resp.json()["expires_at"], expires_at.astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
     def test_same_token_on_repeated_login(self):
         first = self._login("gmao", "secret").json()["token"]

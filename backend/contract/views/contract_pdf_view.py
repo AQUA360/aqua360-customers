@@ -15,6 +15,13 @@ from contract.utils.contract_pdf_service import (
     get_contract_pdf_filename,
 )
 
+from coredata.utils.template_utils import (
+    forced_document_language,
+    get_requested_language,
+    language_differs,
+    resolve_document_language,
+)
+
 from ..models import Contract, ContractRequest
 from ..permissions import ContractPdfPermission, can_read
 
@@ -24,6 +31,8 @@ class ReportPDFDownloadViewSet(APIView):
     queryset = ContractRequest.objects.all().order_by("-created_at")
 
     def get(self, request, id, *args, **kwargs):
+        # `?lang=` imposa l'idioma del PDF (400 si no és vàlid)
+        requested_language = get_requested_language(request)
         is_contract = request.query_params.get("is_contract", "false").lower() == "true"
         if is_contract:
             contract_request = Contract.objects.get(id=id)
@@ -37,12 +46,16 @@ class ReportPDFDownloadViewSet(APIView):
             if isinstance(contract_request, Contract) and not can_read(request.user, "contract.view_contract"):
                 raise PermissionDenied()
 
+        # Amb un idioma diferent del de la sol·licitud/contracte, el PDF es regenera
+        # però no es desa a la sol·licitud (no se n'ha de sobreescriure l'oficial)
+        save_on_request = not language_differs(requested_language, contract_request)
         try:
-            pdf_bytes = generate_contract_pdf_bytes(
-                contract_request,
-                include_requested_at=not is_contract,
-                request=request,
-            )
+            with forced_document_language(requested_language):
+                pdf_bytes = generate_contract_pdf_bytes(
+                    contract_request,
+                    include_requested_at=not is_contract,
+                    request=request,
+                )
         except ContractPdfGenerationError:
             return JsonResponse({"error": "PDF generation failed"}, status=500)
 
@@ -50,7 +63,8 @@ class ReportPDFDownloadViewSet(APIView):
         # El PDF generat queda desat a la sol·licitud (l'assistent el fa servir per
         # avançar de pas): només si l'usuari la pot modificar. Si no, fitxer temporal.
         if (
-            not is_contract
+            save_on_request
+            and not is_contract
             and isinstance(contract_request, ContractRequest)
             and request.user.has_perm("contract.change_contractrequest")
         ):
@@ -81,4 +95,8 @@ class ReportPDFDownloadViewSet(APIView):
 
             _delete_later(saved_path, delay_seconds=20)
 
-        return JsonResponse({"pdf_url": file_url})
+        response = JsonResponse({"pdf_url": file_url})
+        response["Content-Language"] = requested_language or resolve_document_language(
+            getattr(contract_request, "language", None)
+        )
+        return response

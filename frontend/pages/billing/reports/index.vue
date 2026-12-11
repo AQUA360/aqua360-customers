@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import debounce from 'lodash.debounce';
 import { useI18n } from 'vue-i18n';
 import { formatDate, formatDateTime } from '~/utils/date';
+import { reportDownloadFilename } from '~/utils/report-filename';
 import { useToast } from 'vue-toastification';
 import Pagination from '~/components/molecules/Pagination.vue';
 import H1 from '~/components/atoms/H1.vue';
@@ -183,7 +184,7 @@ const downloadDocument = async (id) => {
     const link = document.createElement('a');
     const file_url = URL.createObjectURL(file);
     link.href = file_url;
-    link.download = `report_${id}.xlsx`;
+    link.download = reportDownloadFilename(document_file?.document_name, id, file);
 
     link.click();
 
@@ -202,7 +203,7 @@ const downloadQueueDocument = async (documentId, documentName) => {
     const link = document.createElement('a');
     const file_url = URL.createObjectURL(file);
     link.href = file_url;
-    link.download = documentName || `report_${documentId}.xlsx`;
+    link.download = reportDownloadFilename(documentName, documentId, file);
     link.click();
     setTimeout(() => {
       window.URL.revokeObjectURL(file_url);

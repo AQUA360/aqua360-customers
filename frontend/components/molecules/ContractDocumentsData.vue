@@ -93,6 +93,33 @@ watch(() => props.contract, (newVal) => {
 }, { deep: true });
 
 const doc_types = ref([]);
+// Els tipus venen de la configuració del tipus de sol·licitud (no del catàleg general)
+let loadedRequestTypeId = null;
+// Documents obligatoris configurats al tipus de sol·licitud (només en una sol·licitud)
+const mandatory_types = ref([]);
+
+const normToken = (token) => (token || '').trim().toLowerCase();
+
+const loadMandatoryTypes = async () => {
+    const requestTypeId = props.is_request ? contract.value?.type?.id : null;
+    if (!requestTypeId) {
+        mandatory_types.value = [];
+        return;
+    }
+    // El tipus que porta la sol·licitud és un resum sense documents: es carrega el detall
+    let docTypes = contract.value.type.documentation_types;
+    if (!docTypes) {
+        if (loadedRequestTypeId !== requestTypeId) {
+            loadedRequestTypeDocs = (await $ContractRequestTypeApiService.getDetail(requestTypeId))?.documentation_types || [];
+            loadedRequestTypeId = requestTypeId;
+        }
+        docTypes = loadedRequestTypeDocs;
+    }
+    mandatory_types.value = docTypes.filter(d => d.is_mandatory && d.is_active !== false);
+};
+let loadedRequestTypeDocs = [];
+
+const isMandatoryToken = (token) => mandatory_types.value.some(m => normToken(m.token) === normToken(token));
 const selected_doc_type = ref(null);
 const doc_file = ref(null);
 const doc_text = ref('');
@@ -102,12 +129,22 @@ const getDocTypes = async () => {
     try {
         const data = await $ConfiglistApiService.getAll('contract/contract-documentation-type');
         doc_types.value = data.results;
+        await loadMandatoryTypes();
     } catch (error) {
         console.error('Error getting doc types:', error);
     } finally {
         loading_doc_types.value = false;
     }
 }
+
+/** Obligatoris del tipus de sol·licitud i si ja s'han lliurat (mateix token, sense majúscules). */
+const requestDocStatus = computed(() => {
+    const delivered = new Set(activeDocumentationFiles.value.flatMap(d => [
+        d.contract_type?.token && normToken(d.contract_type.token),
+        d.type?.token && normToken(d.type.token),
+    ]).filter(Boolean));
+    return mandatory_types.value.map(d => ({ ...d, delivered: delivered.has(normToken(d.token)) }));
+});
 
 const getMimeType = (filename) => {
     const ext = filename.split('.').pop().toLowerCase();
@@ -328,6 +365,22 @@ onMounted(async () => {
             </div> -->
         </div>
         <hr class="my-2" />
+        <div v-if="requestDocStatus.length > 0" class="mb-3 flex flex-col gap-2">
+            <div v-for="d in requestDocStatus" :key="d.id"
+                class="flex items-center gap-2 px-3 py-2 rounded border text-sm"
+                :class="d.is_mandatory
+                    ? (d.delivered ? 'bg-emerald-50 border-emerald-400 border-l-4' : 'bg-rose-50 border-rose-400 border-l-4')
+                    : 'bg-sky-50 border-slate-200'">
+                <Icon :name="d.delivered ? 'fa6-solid:circle-check' : 'fa6-regular:file'"
+                    :class="d.delivered ? 'text-emerald-600' : 'text-slate-500'" />
+                <span class="font-semibold">{{ d.list_name || d.name }}</span>
+                <span v-if="d.is_mandatory"
+                    class="px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide"
+                    :class="d.delivered ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'">
+                    <Icon :name="d.delivered ? 'fa6-solid:circle-check' : 'fa6-solid:asterisk'" class="mr-1" />{{ t('common.mandatory') }}
+                </span>
+            </div>
+        </div>
         <div class="bg-gradient-to-br from-slate-50 to-sky-50 rounded-lg p-4 mb-3 border border-slate-200 shadow-sm">
             <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
                 <div class="flex-1 min-w-0">
@@ -338,7 +391,7 @@ onMounted(async () => {
                         class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white shadow-sm transition-all">
                         <option value="">{{ $t('common.select') }}...</option>
                         <option v-for="docType in doc_types" :value="docType.id" :key="docType.id">
-                            {{ docType.list_name || docType.name }}
+                            {{ docType.list_name || docType.name }}<template v-if="isMandatoryToken(docType.token)"> *</template>
                         </option>
                     </select>
                 </div>

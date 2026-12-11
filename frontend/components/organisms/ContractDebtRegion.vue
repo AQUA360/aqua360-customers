@@ -4,9 +4,12 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
+import { format } from 'date-fns';
 import H1Region from '~/components/atoms/H1Region.vue';
 import SelectPaymentType from '~/components/molecules/SelectPaymentType.vue';
 import PaymentRegion from './PaymentRegion.vue';
+import JoinedPaymentRegion from './JoinedPaymentRegion.vue';
+import JoinedPaymentModals from './JoinedPaymentModals.vue';
 import { checkPermission } from '~/middleware/permission';
 import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
 
@@ -31,7 +34,7 @@ const props = defineProps({
 
 const emit = defineEmits(['show-subregion', 'changed']);
 
-const { $PaymentApiService, $JoinedPaymentApiService } = useNuxtApp();
+const { $PaymentApiService, $JoinedPaymentApiService, $ConfigProjectApiService } = useNuxtApp();
 const pending = ref(true);
 const error = ref(null);
 const data = ref(null);
@@ -45,6 +48,67 @@ const attemptedSave = ref(false);
 const saving = ref(false);
 
 const payments = computed(() => data.value?.payments || []);
+const joinedPayments = computed(() => data.value?.joined_payments || []);
+
+// Pagament d'un pagament agrupat existent (mateix modal i mateixa desada que la seva regió)
+const joinedToPay = ref(null);
+const openLiquidateModal = ref(false);
+const openModifyModal = ref(false);
+const openProofModal = ref(false);
+const joinedPayDate = ref(null);
+const joinedPayMethod = ref(null);
+const joinedPayDueDate = ref(null);
+const joinedObservation = ref('');
+
+// Data local (no UTC): entre mitjanit i les 2 h «avui» en UTC encara és ahir
+const todayISO = () => format(new Date(), 'yyyy-MM-dd');
+
+const payJoinedPayment = (joinedPayment) => {
+  joinedToPay.value = joinedPayment;
+  joinedPayMethod.value = null;
+  joinedPayDate.value = todayISO();
+  openLiquidateModal.value = true;
+};
+
+/** Marca l'agrupat com a pagat amb la data i el mètode triats, i recarrega el deute. */
+const confirmPayJoinedPayment = async (paymentDate = null) => {
+  // Es captura tot abans de cap await: el modal es pot tancar i reobrir per a un altre agrupat
+  const target = joinedToPay.value;
+  const paymentMethod = joinedPayMethod.value;
+  if (!target || !paymentDate) return;
+
+  if (target.created_at && paymentDate < format(new Date(target.created_at), 'yyyy-MM-dd')) {
+    toast.error(t('warning_block.warning_payment_date_before_invoice_issue_date'));
+    // El modal ja ha entrat en «desant»: es tanca i s'haurà de tornar a obrir amb Pagar
+    openLiquidateModal.value = false;
+    joinedToPay.value = null;
+    return;
+  }
+
+  try {
+    const statusPaidToken = await $ConfigProjectApiService.get('joined_payment_status_paid_token');
+    const response = await $JoinedPaymentApiService.save({
+      id: target.id,
+      payment_method_id: paymentMethod,
+      payment_date: paymentDate,
+      status_token: statusPaidToken,
+    });
+    if (response) {
+      toast.success(t('common.correct_save'));
+      await getData(false);
+      emit('changed');
+    }
+  } catch (err) {
+    console.error(err);
+    toast.error(t('common.error'));
+  } finally {
+    // Només es tanca si encara és el mateix agrupat (no se'n ha obert un altre)
+    if (joinedToPay.value?.id === target.id) {
+      openLiquidateModal.value = false;
+      joinedToPay.value = null;
+    }
+  }
+};
 const settleablePayments = computed(() => payments.value.filter(p => p.is_settleable));
 const selectedPayments = computed(() => payments.value.filter(p => selectedIds.value.includes(p.id)));
 const amountSelectedPayments = computed(() =>
@@ -164,10 +228,16 @@ const regionDetailId = ref(null);
 
 /** Tanca el detall del pagament, neteja la selecció de regió i ho comunica al pare. */
 const closeSubRegion = function () {
+  // Si s'ha pogut pagar l'agrupat des de la seva regió, el deute i el contracte s'han de refrescar
+  const wasJoinedPaymentOpen = showRegionDetailComponent.value === 'JoinedPaymentRegion';
   SubRegion.value = false;
   showRegionDetailComponent.value = null;
   regionDetailId.value = null;
   emit('show-subregion', false);
+  if (wasJoinedPaymentOpen) {
+    getData(false);
+    emit('changed');
+  }
 }
 
 /** Obre la subregió indicada per al pagament i ho comunica al pare. */
@@ -207,9 +277,9 @@ const showDetail = function (component, id) {
           <p class="font-semibold text-amber-800">{{ formatMoneyWithCurrency(data.total_in_pending_remittance) }}</p>
         </div>
         <div v-if="parseFloat(data.total_in_joined_payment) > 0"
-          class="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2">
-          <p class="text-xs text-violet-700">{{ $t('billing_block.debt_in_joined_payment') }}</p>
-          <p class="font-semibold text-violet-800">{{ formatMoneyWithCurrency(data.total_in_joined_payment) }}</p>
+          class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2">
+          <p class="text-xs text-sky-700">{{ $t('billing_block.debt_in_joined_payment') }}</p>
+          <p class="font-semibold text-sky-800">{{ formatMoneyWithCurrency(data.total_in_joined_payment) }}</p>
         </div>
       </section>
 
@@ -259,7 +329,7 @@ const showDetail = function (component, id) {
                   {{ $t('billing_block.debt_remittance_sent', { token: payment.remittance.token || payment.remittance.id, date: formatDate(payment.remittance.sent_at) }) }}
                 </span>
                 <span v-if="payment.joined_payment"
-                  class="inline-flex items-center gap-1 rounded border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-violet-700">
+                  class="inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-sky-700">
                   <Icon name="fa6-solid:layer-group" />
                   {{ $t('billing_block.debt_in_joined_payment_token', { token: payment.joined_payment.token, status: payment.joined_payment.status || '-' }) }}
                 </span>
@@ -285,6 +355,35 @@ const showDetail = function (component, id) {
           {{ $t('billing_block.info_debt_payments_not_settleable') }}
         </p>
       </section>
+
+      <section v-if="joinedPayments.length > 0" class="mt-4">
+        <h2 class="mb-2 text-sm font-semibold text-slate-700">{{ $t('contract_block.payments_grouped') }}</h2>
+        <div v-for="joinedPayment in joinedPayments" :key="joinedPayment.id"
+          class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm">
+          <button type="button" class="text-start text-sky-500 underline whitespace-nowrap"
+            @click="showDetail('JoinedPaymentRegion', joinedPayment.id)">{{ joinedPayment.token }}</button>
+          <AtomsColorBadge :value="joinedPayment.status || '-'" :color="joinedPayment.status_color" />
+          <span class="text-slate-500">{{ joinedPayment.payments_count }} {{ $t('contract_block.payments_tab').toLowerCase() }}</span>
+          <span class="text-slate-500">{{ $t('common.due_date') }}: {{ joinedPayment.due_date ? formatDate(joinedPayment.due_date) : '-' }}</span>
+          <span class="font-semibold text-slate-700">{{ formatMoneyWithCurrency(joinedPayment.total_final) }}</span>
+          <div class="ml-auto flex items-center gap-2">
+            <button v-if="objectPermissions.can_change" type="button" class="button-primary flex items-center gap-x-1"
+              @click="payJoinedPayment(joinedPayment)">
+              <Icon name="fa6-solid:coins" />&nbsp; {{ $t('common.pay') }}
+            </button>
+            <button type="button" :title="$t('billing_block.download_document')"
+              class="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 hover:bg-slate-100"
+              @click="openPDF(joinedPayment.id)">
+              <Icon name="fa6-solid:download" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <JoinedPaymentModals v-model:liquidate-open="openLiquidateModal" v-model:modify-open="openModifyModal"
+        v-model:generate-proof-open="openProofModal" v-model:selected-payment-date="joinedPayDate"
+        v-model:selected-payment-method="joinedPayMethod" v-model:selected-due-date="joinedPayDueDate"
+        v-model:observation="joinedObservation" :joined-payment="joinedToPay" @modify-data="confirmPayJoinedPayment" />
 
       <section v-if="objectPermissions.can_change && settleablePayments.length > 0"
         class="mt-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
@@ -332,6 +431,8 @@ const showDetail = function (component, id) {
       <div class="px-10">
         <PaymentRegion v-if="showRegionDetailComponent === 'PaymentRegion'" :id="regionDetailId" :isSubRegion="true"
           @changed="getData(false); emit('changed')" />
+        <JoinedPaymentRegion v-if="showRegionDetailComponent === 'JoinedPaymentRegion'" :id="regionDetailId"
+          :isSubRegion="true" @changed="getData(false); emit('changed')" />
       </div>
     </div>
   </div>

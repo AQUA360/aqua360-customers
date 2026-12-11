@@ -24,6 +24,12 @@ const props = defineProps({
 
   item: Object, // invoices
 
+  // Taula amb les cantonades arrodonides (la capçalera gris queda retallada).
+  roundedTable: {
+    type: Boolean,
+    default: false
+  },
+
   contract: {
     type: Object,
     default: null
@@ -610,6 +616,7 @@ watch(
     v-else-if="localData && localData.length > 0"
     ref="tableEl"
     class="min-w-full text-sm text-slate-800 mt-2 overflow-x-auto"
+    :class="{ 'rounded': roundedTable }"
   >
 
     <!-- Header -->

@@ -2,6 +2,10 @@
   <span 
     class="p-1 flex items-center gap-1 min-w-0" 
     @click="handleSort"
+    :role="sortable ? 'button' : null"
+    :tabindex="sortable ? 0 : null"
+    @keydown.enter.prevent="sortable && handleSort()"
+    @keydown.space.prevent="sortable && handleSort()"
     :class="{'cursor-pointer': sortable, 'cursor-default text-slate-400': !sortable, 'text-black': isActive, 'text-slate-400': !isActive }">
     <span class="truncate">{{ label }}</span>
     <Icon

@@ -274,6 +274,12 @@ class ReadingViewSet(viewsets.ModelViewSet):
         .order_by('-reading_date')
     )
 
+    # Només les lectures d'una posició de ruta (clic al mapa de progrés): la posició
+    # pròpia del punt de subministrament, sense agrupar per finca ni bateria
+    route_position = request.query_params.get('route_position')
+    if route_position and route_position.isdigit():
+        queryset = queryset.filter(supply_point__route_position_id=int(route_position))
+
     # Manually filter by date range if requested
     alert_val = request.query_params.get('alert')
     if alert_val == 'warning_date_range' and n_all > 0:

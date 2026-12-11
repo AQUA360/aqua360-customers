@@ -57,6 +57,7 @@ const include_excluded = ref(false)
 const excludeContractsWithPendingInvoices = ref(false)
 // Només els pagaments marcats amb "Marcar per remesar" des de la fitxa del pagament.
 const onlyMarkedForRemittance = ref(false)
+const onlyDigitalCommunication = ref(false)
 const useRemittanceDate = ref(false)
 // Filtre addicional només SEPA: motius de devolució (RejectMotive) amb mode
 // include (només aquests) o exclude (treure'ls de la remesa).
@@ -268,8 +269,58 @@ const excludedPaymentsSearchData = computed(() => (
 ))
 const totalToRemit = computed(() => Math.max(0, (Number(total_invoices.value) || 0) - (Number(total_excluded.value) || 0)))
 
+// Tot el que defineix què cerca l'usuari. Les assignacions de compte rebut a
+// rebut (`bankAssignments`) queden fora: es canvien des del llistat, que ja
+// refà la cerca pel seu compte (`@change`).
+const searchFiltersKey = computed(() => JSON.stringify([
+  selectedExploitation.value?.value ?? null,
+  selectedBilling.value?.value ?? null,
+  selectedOrigins.value?.value ?? null,
+  paymentsType.value,
+  selectedContracts.value.map(contract => contract.id),
+  selectedInvoices.value.map(invoice => invoice.id),
+  selectedCommitment.value?.id ?? null,
+  selectedInvoiceStatuses.value.map(status => status.value),
+  selectedPaymentStatuses.value.map(status => status.value),
+  filter_send_date_start.value, filter_send_date_end.value,
+  filter_issue_date_start.value, filter_issue_date_end.value,
+  filter_due_date_start.value, filter_due_date_end.value,
+  useRemittanceDate.value,
+  onlyMarkedForRemittance.value,
+  onlyDigitalCommunication.value,
+  include_excluded.value,
+  excludeContractsWithPendingInvoices.value,
+  props.onlySEPA ? [selectedRejectMotives.value.map(motive => motive.value), rejectMotivesMode.value] : null,
+  useManualBankRemittance.value ? selectedBank.value?.value ?? null : selectedCompanies.value.map(company => company.value),
+]))
+
+// Filtres amb què s'ha fet la cerca que es mostra. Si canvien, el resultat
+// (totals i llistat) ja no correspon al que es generaria amb "Finalitzar".
+const searchedFiltersKey = ref(null)
+
+const invalidateSearch = () => {
+  searchedFiltersKey.value = null
+  lastSearchData.value = null
+  payments.value = []
+  anomalies.value = []
+  sepa_files_preview.value = []
+  total_invoices.value = 0
+  total_amount.value = 0
+  total_anomalies.value = 0
+  total_excluded.value = 0
+  total_sepa_files.value = 0
+  routingWarnings.value = []
+  bankIssues.value = []
+  insolventHolders.value = []
+  totalInsolvent.value = 0
+}
+
+watch(searchFiltersKey, (key) => {
+  if (searchedFiltersKey.value !== null && key !== searchedFiltersKey.value) invalidateSearch()
+})
+
 const computedAllowSearch = computed(() => {
-  const anyEspecificFilter = onlyMarkedForRemittance.value || selectedInvoices.value.length > 0 || selectedContracts.value.length > 0 || filter_send_date_start.value || (filter_send_date_start.value && filter_send_date_end.value);
+  const anyEspecificFilter = onlyMarkedForRemittance.value || onlyDigitalCommunication.value || selectedInvoices.value.length > 0 || selectedContracts.value.length > 0 || filter_send_date_start.value || (filter_send_date_start.value && filter_send_date_end.value);
   /* if (selectedBilling.value || (selectedExploitation.value && selectedOrigins.value) || anyEspecificFilter) return false; */
   if (selectedBilling.value || selectedExploitation.value || anyEspecificFilter) return false;
   return true;
@@ -281,6 +332,7 @@ const computedAllowSearch = computed(() => {
 // el refresc posterior el tornaria a excloure.
 const search = async (applyPendingInvoicesExclusion = true) => {
   is_fetching.value = true;
+  const filtersKeyAtStart = searchFiltersKey.value;
   try {
     const searchData = {
       exploitation: selectedExploitation.value ? selectedExploitation.value.value : null,
@@ -304,6 +356,7 @@ const search = async (applyPendingInvoicesExclusion = true) => {
       due_date_end: filter_due_date_end.value,
       use_remittance_date: useRemittanceDate.value,
       only_marked_for_remittance: onlyMarkedForRemittance.value,
+      only_digital_communication: onlyDigitalCommunication.value,
 
       ...(props.onlySEPA ? {
         reject_motives: selectedRejectMotives.value.map(motive => motive.value),
@@ -340,6 +393,9 @@ const search = async (applyPendingInvoicesExclusion = true) => {
     totalInsolvent.value = result.total_insolvent || 0;
     
     lastSearchData.value = { ...searchData };
+    searchedFiltersKey.value = filtersKeyAtStart;
+    // Si s'ha tocat un filtre mentre es cercava, el resultat ja és vell.
+    if (searchFiltersKey.value !== filtersKeyAtStart) invalidateSearch();
 
   } catch (error) {
     console.error(error);
@@ -376,6 +432,7 @@ const loadDataFromPaymentQuery = async (payment_id) => {
 }
 
 const clickFinalize = async () => {
+  if (saving.value) return
   attemptedSave.value = true;
   if (!isValid()) return
   if (total_anomalies.value > 0){
@@ -415,6 +472,7 @@ const clickFinalize = async () => {
       include_excluded: include_excluded.value,
       use_remittance_date: useRemittanceDate.value,
       only_marked_for_remittance: onlyMarkedForRemittance.value,
+      only_digital_communication: onlyDigitalCommunication.value,
       create_doc: true,
 
       ...(props.onlySEPA ? {
@@ -828,6 +886,7 @@ const resetFilters = (reset_all = true) => {
   useRemittanceDate.value = false;
   excludeContractsWithPendingInvoices.value = false;
   onlyMarkedForRemittance.value = false;
+  onlyDigitalCommunication.value = false;
   rejectMotivesMode.value = 'include';
   conceptFields.value = [...savedConceptFields.value];
   selectedRejectMotives.value = [];
@@ -843,6 +902,7 @@ const resetFilters = (reset_all = true) => {
   insolventHolders.value = [];
   totalInsolvent.value = 0;
   lastSearchData.value = null;
+  searchedFiltersKey.value = null;
 }
 
 onMounted(async () => {
@@ -1188,6 +1248,22 @@ watch(selectedContracts, () => {
                   :aria-checked="onlyMarkedForRemittance">
                   <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
                     :class="onlyMarkedForRemittance ? 'translate-x-6' : 'translate-x-1'" />
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <label class="text-xs font-medium text-slate-600">
+                  {{ $t('billing_block.only_digital_communication') }}
+                  <abbr :title="$t('billing_block.info_only_digital_communication')">
+                    <Icon name="fa6-solid:info" class="w-3.5 h-3.5 text-slate-400 hover:text-slate-600" />
+                  </abbr>
+                </label>
+                <button type="button" @click="onlyDigitalCommunication = !onlyDigitalCommunication"
+                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full focus:outline-none"
+                  :class="onlyDigitalCommunication ? 'bg-sky-500' : 'bg-gray-300'" role="switch"
+                  :aria-checked="onlyDigitalCommunication">
+                  <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
+                    :class="onlyDigitalCommunication ? 'translate-x-6' : 'translate-x-1'" />
                 </button>
               </div>
 
@@ -1572,9 +1648,11 @@ watch(selectedContracts, () => {
           </button>
         </abbr>
         <abbr :title="bankIssues.length ? $t('billing_block.remittance_bank_issues') : ''">
-          <button v-if="!taskId" @click="clickFinalize" :disabled="!hasRemittanceTarget || !selectedSendDate || total_invoices === 0 || bankIssues.length > 0"
+          <button v-if="!taskId" @click="clickFinalize"
+            :disabled="saving || is_fetching || !lastSearchData || !hasRemittanceTarget || !selectedSendDate || total_invoices === 0 || bankIssues.length > 0"
             class="button-secondary">
-            <Icon name="fa6-solid:circle-check" />&nbsp; {{ $t('common.finish') }}
+            <Icon :name="saving ? 'fa6-solid:spinner' : 'fa6-solid:circle-check'" :class="{ 'animate-spin': saving }" />&nbsp;
+            {{ saving ? $t('common.processing') : $t('common.finish') }}
           </button>
           <AtomsProcessColorBadge v-else class="h-full items-center justify-center py-2" :value="$t('common.processing')" 
           color="blue" :taskId="taskId" @refresh="getFiles()"></AtomsProcessColorBadge>

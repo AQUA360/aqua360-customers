@@ -19,6 +19,7 @@ import { checkPermission } from '~/middleware/permission';
 import { CustomInvoiceTypeChoices } from '~/utils/billing';
 import IndividualInvoiceForm from './IndividualInvoiceForm.vue';
 import RedoOptions from './RedoOptions.vue';
+import InvoiceReturnBeforeRedoModal from './InvoiceReturnBeforeRedoModal.vue';
 import SelectPaymentType from '~/components/molecules/SelectPaymentType.vue';
 import SelectInvoiceCategory from '~/components/molecules/SelectInvoiceCategory.vue';
 import InvoiceManualPaymentModal from '~/components/molecules/InvoiceManualPaymentModal.vue';
@@ -163,6 +164,9 @@ const period_month = ref(new Date().getMonth() + 1);
 const period_days = ref(props.in_invoice?.billing_period_days || 90)
 const periodDaysChanged = ref(false)
 const periodDaysPayload = () => (props.in_invoice && !periodDaysChanged.value) ? {} : { period_days: period_days.value }
+// Igual amb el període (mes i any): en refer una factura només s'envia si l'usuari el canvia; altrament el backend hereta el de la factura original.
+const periodChanged = ref(false)
+const periodPayload = () => (props.in_invoice && !periodChanged.value) ? {} : { period_year: period_year.value, period_month: period_month.value }
 const invoices = ref([])
 const companyBanks = ref([])
 const companies = ref([])
@@ -253,8 +257,10 @@ const getOriginalPersons = () => {
 }
 
 const applyRedoMeta = (option = redoOption.value) => {
-  if (!option) return option
-  const payload = { ...option }
+  // En refacturar (in_invoice) sempre s'ha d'enviar invoice_token, encara que RedoOptions no
+  // hagi emès cap opció (només ho fa si la factura té lectures o l'usuari canvia una opció).
+  // Sense ell el pressupost surt com a factura normal (sense sèrie ni token de refacturada).
+  const payload = { ...(option || {}) }
   if (props.in_invoice) {
     payload.title = props.in_invoice.title_final
     payload.invoice_token = props.in_invoice.token
@@ -441,8 +447,7 @@ const getData = async (load = true) => {
           send_at: send_at.value,
           selected_exploitation: selectedExploitation.value,
           ...periodDaysPayload(),
-          period_year: period_year.value,
-          period_month: period_month.value
+          ...periodPayload()
         }
 
         if (props.use_default) {
@@ -463,8 +468,7 @@ const getData = async (load = true) => {
             send_at: send_at.value,
             selected_exploitation: selectedExploitation.value,
             ...periodDaysPayload(),
-            period_year: period_year.value,
-            period_month: period_month.value
+            ...periodPayload()
           }
         }
 
@@ -707,14 +711,22 @@ const ensureRedoHolderSelected = () => {
   return true
 }
 
+const returnBeforeRedoRef = ref(null)
+
 const generateInvoice = async () => {
   // La factura copia el titular del pressupost: un titular nou s'ha d'aplicar regenerant-lo.
   if (holderPendingRegen.value) {
     toast.warning(t('billing_block.regenerate_budget_holder'))
     return
   }
-  if (!confirm(t("confirmation_text_block.confirm_budget_invoice"))) return
   if (!ensureRedoHolderSelected()) return
+
+  // En refer una factura, si l'original no és abonada ni anul·lada, es pregunta si s'ha d'abonar
+  // (abans de la confirmació de generar la factura)
+  console.debug('[AddInvoiceBudget] return-before-redo', { token: props.in_invoice?.token, hasModal: !!returnBeforeRedoRef.value })
+  if (props.in_invoice?.token && !(await returnBeforeRedoRef.value?.ensureReturned(props.in_invoice.token))) return
+
+  if (!confirm(t("confirmation_text_block.confirm_budget_invoice"))) return
 
   let budget = invoices.value.find(invoice => !isInvoice(invoice))
   
@@ -1123,7 +1135,7 @@ const generateBudget = async () => {
   }
 }
 
-watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electronicInvoiceData, due_date, issue_date, send_at, selectedExploitation, period_days, periodDaysChanged, period_year, period_month, paymentTypeOptionsById, selectedCompanyId, selectedCategoryId], () => {
+watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electronicInvoiceData, due_date, issue_date, send_at, selectedExploitation, period_days, periodDaysChanged, periodChanged, period_year, period_month, paymentTypeOptionsById, selectedCompanyId, selectedCategoryId], () => {
   paymentData.value = {
     type_id: selectedPaymentType.value,
     IBAN: paymentTypeOptionsById?.value[selectedPaymentType?.value]?.token == 'DIRECT_DEBIT' && selectedBankDebit.value ? selectedBankDebit.value?.id : null,
@@ -1134,8 +1146,7 @@ watch([selectedPaymentType, selectedBankDebit, selectedCompanyBankDebit, electro
     send_at: send_at.value,
     selected_exploitation: selectedExploitation.value,
     ...periodDaysPayload(),
-    period_year: period_year.value,
-    period_month: period_month.value,
+    ...periodPayload(),
     company_id: selectedCompanyId.value,
     category_id: selectedCategoryId.value
   }
@@ -1154,6 +1165,7 @@ watch([issue_date, period_days], () => {
   if (period_days.value == 0 || issue_date.value && (new Date(issue_date.value).getFullYear() != period_year.value || new Date(issue_date.value).getMonth() + 1 != period_month.value)) {
     period_year.value = new Date(issue_date.value).getFullYear();
     period_month.value = new Date(issue_date.value).getMonth() + 1;
+    periodChanged.value = true;
   }
 }, { deep: true })
 
@@ -1183,6 +1195,7 @@ watch(() => props.object_id, () => {
 
 <template>
   <div v-if="!loading" class="region__content h-full">
+    <InvoiceReturnBeforeRedoModal ref="returnBeforeRedoRef" :persons="localPersons" />
     <div class="pr-2 relative pb-24 h-full overflow-y-auto transition-all duration-500 ease"
       :class="{ 'mr-[48vw]': SubRegion }">
 
@@ -1429,11 +1442,11 @@ watch(() => props.object_id, () => {
           </div>
           <div v-if="period_days != 0">
             <label for="period_days_select" class="block text-sm font-medium text-slate-600 mb-2">{{ $t('billing_block.period_year') }}</label>
-            <input type="number" v-model="period_year" class="input" :placeholder="t('billing_block.period_year')" />
+            <input type="number" v-model="period_year" @input="periodChanged = true" class="input" :placeholder="t('billing_block.period_year')" />
           </div>
           <div v-if="period_days != 0">
             <label for="period_days_select" class="block text-sm font-medium text-slate-600 mb-2">{{ $t('billing_block.period_month') }}</label>
-            <input type="number" v-model="period_month" class="input" :placeholder="t('billing_block.period_month')" />
+            <input type="number" v-model="period_month" @input="periodChanged = true" class="input" :placeholder="t('billing_block.period_month')" />
           </div>
         </div>
       </fieldset>
@@ -1563,7 +1576,7 @@ watch(() => props.object_id, () => {
           @disable-redo="disableRedo" @changed="refresh" :id="data?.id ? data.id : null" :object_id="object_id"
           :invoice_id="regionDetailId" :redo_budget="redoBudget" :payment_data="paymentData"
           :is_budget="showRegionComponent === 'BudgetEdit'" :is_connection="is_connection" :service="props.service"
-          :entity="entity" :redo_option="redoOption" :selected_custom="selectedCustom" :holder_id="budgetHolderId" :holderPendingRegen="holderPendingRegen"
+          :entity="entity" :redo_option="redoOption" :original_invoice_token="props.in_invoice?.token || null" :selected_custom="selectedCustom" :holder_id="budgetHolderId" :holderPendingRegen="holderPendingRegen"
           :isSubRegion="true" />
         <ChangeStatus v-if="showRegionComponent === 'ChangeStatus'" entity="invoice" parent_entity="invoice"
           :id="regionDetailId" :status="clickedInvoice?.status_id || clickedInvoice?.status?.id"

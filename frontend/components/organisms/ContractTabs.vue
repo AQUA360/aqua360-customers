@@ -7,6 +7,7 @@ import ContractBonificationsVariables from '~/components/molecules/ContractBonif
 import ReadingDetail from '~/components/molecules/ReadingDetail.vue';
 import BailDetail from '~/components/molecules/BailDetail.vue';
 import VulnerabilityRequestList from '~/components/molecules/VulnerabilityRequestList.vue';
+import ContractPaymentsList from '~/components/molecules/ContractPaymentsList.vue';
 import CommitmentDepositList from '~/components/molecules/CommitmentDepositList.vue';
 import ClaimRequestList from '~/components/molecules/ClaimRequestList.vue';
 import IncidentList from '~/components/molecules/IncidentList.vue';
@@ -66,6 +67,7 @@ const props = defineProps({
     default: null,
   },
   invoices_count: Number,
+  payments_count: Number,
   general_invoices: Array,
   invoicesLoading: {
     type: Boolean,
@@ -76,6 +78,12 @@ const props = defineProps({
   permissions: Object,
   canChange: Boolean,
 });
+
+// Comptador inicial del contracte; s'actualitza quan la pestanya carrega la llista.
+const loadedPaymentsCount = ref(null);
+const paymentsCount = computed(() => loadedPaymentsCount.value ?? props.payments_count ?? 0);
+// Si el contracte es recarrega, el recompte que arriba mana sobre el de la darrera càrrega de la llista
+watch(() => props.payments_count, () => { loadedPaymentsCount.value = null; });
 
 const emit = defineEmits([
   'show-detail',
@@ -362,7 +370,8 @@ const tabDefinitions = computed(() => {
     { key: 'observations', icon: 'fa6-solid:note-sticky', label: t('common.observations'), count: props.observationNumber },
     { key: 'billing_reading', icon: 'fa6-solid:list', label: t('readings') },
     { key: 'invoices', icon: 'fa6-solid:file-invoice', label: t('invoices'), count: props.invoices_count || 0 },
-    { key: 'incident', icon: 'fa6-solid:bug', label: t('common.incidents'), count: props.incidentNumber },
+    { key: 'payments', icon: 'fa6-solid:money-bill-wave', label: t('contract_block.payments_tab'), count: paymentsCount.value },
+    { key: 'incident', icon: 'fa6-solid:clipboard-list', label: t('common.incidents'), count: props.incidentNumber },
     { key: 'communication', icon: 'fa6-solid:envelope', label: t('common.comms'), count: props.communicationNumber },
     { key: 'tasks', icon: 'fa6-solid:calendar', label: t('dashboard.tasks'), count: countOf(contract.calendar_tasks) },
     {
@@ -772,7 +781,7 @@ const groupedPriceRates = computed(() => {
     <section v-show="activeTab === 'incident'" role="tabpanel" id="tab_incident" class="bg-white antialiased">
       <div v-if="canChange" class="flex justify-end mt-2 mb-4">
         <button @click="showDetail('IncidentEdit', contract.id)" class="button-primary !px-2.5 !py-1 text-xs">
-          <Icon name="fa6-solid:bug" />
+          <Icon name="fa6-solid:clipboard-list" />
           <span class="ml-1">{{ t('customer_service_block.new_incident') }}</span>
         </button>
       </div>
@@ -981,7 +990,7 @@ const groupedPriceRates = computed(() => {
               {{ $t('common.no_records') }}
             </div>
             <template v-else>
-              <InvoiceMiniDetail :item="invoicesByPeriod.listInvoices" :contract="contract" @show-detail="showDetail"
+              <InvoiceMiniDetail rounded-table :item="invoicesByPeriod.listInvoices" :contract="contract" @show-detail="showDetail"
                 :isSubRegion="isSubRegion" :autoCols="true"
                 :grouped-invoice-mode="groupedInvoiceMode" :list-type="invoiceListMode" />
               <div class="border-t border-gray-100 p-2" v-if="invoicesByPeriod.listPagination.totalPages > 1">
@@ -996,7 +1005,7 @@ const groupedPriceRates = computed(() => {
           </div>
 
           <!-- Grouped sends select across months: the whole year in a single list. -->
-          <InvoiceMiniDetail v-else-if="groupedInvoiceMode" :item="invoicesByPeriod.invoices" :contract="contract"
+          <InvoiceMiniDetail rounded-table v-else-if="groupedInvoiceMode" :item="invoicesByPeriod.invoices" :contract="contract"
             @show-detail="showDetail" :isSubRegion="isSubRegion" :autoCols="true" :grouped-invoice-mode="true"
             :list-type="invoiceListMode" class="mt-2" />
 
@@ -1018,7 +1027,7 @@ const groupedPriceRates = computed(() => {
               </button>
 
               <div v-if="isCycleExpanded(group, index)" class="px-2 pb-2">
-                <InvoiceMiniDetail :item="group.invoices" :contract="contract" @show-detail="showDetail"
+                <InvoiceMiniDetail rounded-table :item="group.invoices" :contract="contract" @show-detail="showDetail"
                   :isSubRegion="isSubRegion" :autoCols="true" :list-type="invoiceListMode" />
               </div>
             </div>
@@ -1053,7 +1062,7 @@ const groupedPriceRates = computed(() => {
             </div>
 
             <div v-if="isRunExpanded(run, index)" class="px-2 pb-2">
-              <InvoiceMiniDetail :item="run.invoices" :contract="contract" @show-detail="showDetail"
+              <InvoiceMiniDetail rounded-table :item="run.invoices" :contract="contract" @show-detail="showDetail"
                 :isSubRegion="isSubRegion" :exportable="true"
                 :export-file-name="`factures_generals_${contract?.token || contract?.id || ''}_${run.issue_date || run.key}`" />
             </div>
@@ -1205,6 +1214,11 @@ const groupedPriceRates = computed(() => {
 
     <section v-if="activeTab === 'documents'" role="tabpanel" id="tab_documents" class="bg-white antialiased py-3">
       <MoleculesContractDocumentsData :contract="contract" @update-item="handleChange" />
+    </section>
+
+    <section v-if="activeTab === 'payments'" role="tabpanel" id="tab_payments" class="bg-white antialiased py-3 mb-10">
+      <ContractPaymentsList :contract_id="contract.id" @show-detail="showDetail"
+        @update:count="(n) => loadedPaymentsCount = n" />
     </section>
 
     <section v-if="activeTab === 'debt_mng'" role="tabpanel" id="tab_debt_mng" class="bg-white antialiased py-3 mb-10">

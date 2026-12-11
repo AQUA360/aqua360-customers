@@ -15,12 +15,14 @@ const { $ContractApiService, $ConfigProjectApiService } = useNuxtApp();
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
+const searchInputEl = ref(null);
 const searchInput = ref('');
 const filter_status = ref([]);
 const selectedFilters = ref([]);
 const sortBy = ref(null);
 const sortDesc = ref(false);
 const selectedContracts = ref([]);
+const onlyDebt = ref(false);
 
 const emits = defineEmits(['item-clicked']);
 
@@ -40,6 +42,12 @@ const props = defineProps({
   person_ids: {
     type: Array,
     default: () => []
+  },
+  // Mostra el filtre «Deutor» i el deixa marcat per defecte: només contractes amb
+  // pagaments que es poden liquidar (no els que només tenen deute en una remesa pendent).
+  debt_filter: {
+    type: Boolean,
+    default: false
   },
   // Espai (px) que s'ha de descomptar de l'alçada de la finestra per calcular
   // l'alçada del llistat. Les pantalles amb barra fixa inferior (p.ex. la de
@@ -87,7 +95,9 @@ const getData = async (searchQuery = '', filters = [], page = 1, sort = null, de
     const data = await $ContractApiService.getAll(searchQuery, filters, page, sort,
       desc, [], [], [],
       [], [], [], [], false,
-      [], '', [], props.person_ids
+      [], '', [], props.person_ids,
+      '', null, [], null, null, null, null,
+      '', '', '', null, null, null, '', onlyDebt.value ? true : null
     );
 
     items.value = data.results;
@@ -100,7 +110,7 @@ const getData = async (searchQuery = '', filters = [], page = 1, sort = null, de
     });
 
     nextTick(() => {
-      document.getElementById('searchInput').focus();
+      searchInputEl.value?.focus();
     });
   } catch (err) {
     console.error('Error obtenint les dades:', err);
@@ -160,11 +170,13 @@ const handleSort = (key) => {
 const resetFilters = () => {
   searchInput.value = '';
   selectedFilters.value = [];
+  onlyDebt.value = props.debt_filter;
   pagination.value.page = 1;
-  getData();
+  getData('', [], 1, null, false);
 };
 
 onMounted(async () => {
+  onlyDebt.value = props.debt_filter;
   await getFilterStatus();
   await getData('', selectedFilters.value);
   loadSelected();
@@ -201,7 +213,7 @@ watch(() => props.show, (newValue, oldValue) => {
 
       <span class="input-group flex flex-start items-center gap-2 w-80">
         <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
-        <input v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
+        <input ref="searchInputEl" v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
           :placeholder="$t('dashboard.search')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
           autocomplete="off" />
       </span>
@@ -213,6 +225,10 @@ watch(() => props.show, (newValue, oldValue) => {
             status.name }}
         </label>
       </span>
+
+      <label v-if="debt_filter" class="text-slate-800 text-base flex items-center gap-1">
+        <input type="checkbox" v-model="onlyDebt" @change="handleFilterChange" /> {{ $t('contract_block.debtor') }}
+      </label>
 
       <span>
         <button id="filterReset" name="form_filter" type="button" class="px-2 py-1 hover:bg-slate-300 rounded"

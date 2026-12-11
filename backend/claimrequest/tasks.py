@@ -1,3 +1,5 @@
+from coredata.utils.test_environment import masked_bank
+from coredata.utils.pdf_utils import stamp_test_document
 import base64
 import logging
 from datetime import datetime, timedelta
@@ -26,6 +28,8 @@ from claimrequest.models import ClaimRequest, ClaimRequestPayment, ClaimRequestS
 from claimrequest.utils.claim_request_service import (
     claim_letter_address,
     claimable_invoice_status_q,
+    claim_contract_invoices_q,
+    closed_termination_not_claimable_q,
     closed_termination_tokens,
     contract_from_finished_request,
     is_claimable_contract,
@@ -125,7 +129,10 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
         payments = claim_payments.values_list("payment", flat=True).distinct()
         
         invoices = Invoice.objects.filter(payments__id__in=payments).distinct()
-        contract_invoices = invoices.filter(contract=contract)
+        # Les factures que només pengen d'una baixa (sense contracte ni sol·licitud d'alta) es
+        # reclamen al contracte de la baixa i també compten al total de la carta.
+        contract_invoice_q = claim_contract_invoices_q(contract)
+        contract_invoices = invoices.filter(contract_invoice_q)
         invoice_total = sum(invoice.left_to_pay for invoice in contract_invoices)
         invoice_total += Decimal(holder.get("debt_amount", 0))
 
@@ -163,7 +170,9 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
                 else:
                     original_payments = joined_payment.payments.filter(claim_requests__claim_step__isnull=True).distinct()
                     expense_payments = joined_payment.payments.filter(claim_requests__claim_step__isnull=False).distinct()
-                    contract_invoices = Invoice.objects.filter(payments__in=original_payments, contract=contract).distinct()
+                    contract_invoices = Invoice.objects.filter(
+                        contract_invoice_q, payments__in=original_payments
+                    ).distinct()
                     invoice_total = original_payments.aggregate(total=Sum('amount'))['total'] or Decimal(0)
                     return_fee_amount = expense_payments.aggregate(total=Sum('amount'))['total'] or Decimal(0)  
                     invoice_total_with_fees = invoice_total + return_fee_amount
@@ -224,7 +233,7 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
                     "logo": logo,
                     "meter_code": meter_code,
                     "exploitation_image": exploitation_image,
-                    "company_bank": company_bank,
+                    "company_bank": masked_bank(company_bank),
                     "return_fee_amount": return_fee_amount,
                     "return_fees_total": return_fees_total,
                     "invoice_total_with_fees": invoice_total_with_fees,
@@ -241,7 +250,7 @@ def generate_claim_document_pdf(claim_request_id, contract_id, step_id, joined_p
         
         #SIGNATURE
         sign_company = CompanySerializer(contract_company).data if contract_company else company
-        signed_pdf_buffer = sign_pdf(pdf_buffer, sign_company, document_type.name, document_type.token)
+        signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), sign_company, document_type.name, document_type.token)
         
         return {"status": "success", "pdf_content": signed_pdf_buffer.getvalue()}
     except Exception as e:
@@ -540,14 +549,14 @@ def _build_claim_request_filters(payload):
     
     annotation_filters &= ~Q(invoices__payments__claim_requests__claim_request__status__token__in=[claim_request_status_accepted_token,claim_request_status_pending_token])
 
-    # Factures d'una baixa tancada (cancel·lada o finalitzada): no es reclamen.
+    # Factures d'una baixa tancada (cancel·lada o finalitzada): no es reclamen, tret de les
+    # d'un canvi de nom finalitzat, que es reclamen al titular de la baixa.
     # Es restringeix per id de factura elegible. Negar `invoices__contract_termination`
     # faria desaparèixer el contracte sencer encara que tingui altres factures.
     closed_tokens = closed_termination_tokens()
     if len(closed_tokens) >= 2:
         eligible_invoice_ids = Invoice.objects.exclude(
-            contract_termination__status__isnull=False,
-            contract_termination__status__token__in=closed_tokens,
+            closed_termination_not_claimable_q()
         ).values('id')
         filters &= Q(invoices__id__in=eligible_invoice_ids)
         payment_filters &= Q(invoice_id__in=eligible_invoice_ids)
@@ -961,7 +970,7 @@ def _open_termination_debt(payment_filters, contract_filters):
         invoice__contract_termination__status__isnull=False,
         invoice__total_final__gt=0,
         invoice__is_active=True,
-    ).exclude(invoice__contract_termination__status__token__in=closed_tokens)
+    ).exclude(closed_termination_not_claimable_q('invoice__contract_termination__'))
 
     open_claim_tokens = _open_claim_status_tokens()
     if open_claim_tokens:

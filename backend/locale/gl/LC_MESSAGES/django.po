@@ -2271,6 +2271,22 @@ msgid "Maximum resolution date"
 msgstr "Data máxima de resolución"
 
 #: notification/utils/incident_utils.py
+msgid "Resolution"
+msgstr "Resolución"
+
+#: notification/utils/incident_utils.py
+msgid "Timeline"
+msgstr "Cronoloxía"
+
+#: notification/utils/incident_utils.py
+msgid "Event"
+msgstr "Evento"
+
+#: notification/utils/incident_utils.py
+msgid "Detail"
+msgstr "Detalle"
+
+#: notification/utils/incident_utils.py
 msgid "Registration receipt"
 msgstr "Xustificante de rexistro"
 
@@ -5260,3 +5276,484 @@ msgstr "Restablecemento da subministración tras o pagamento da factura pendente
 #, python-format
 msgid "Invoice %(invoice)s cancelled"
 msgstr "Factura %(invoice)s anulada"
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The selected payment is not a pending requested payment of this commitment."
+msgstr "O pagamento seleccionado non é un pagamento solicitado pendente deste compromiso."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "All the installments of the commitment are already requested. Link the payment to a pending one or cancel one first."
+msgstr "Todas as cotas do compromiso xa están solicitadas. Vincula o pagamento a un dos pendentes ou anula un antes."
+
+#: billing/serializers/payment_commitment_serializer.py
+#, python-format
+msgid "The amount exceeds the installments not yet requested (%(amount)s). Link the payment to a pending one or cancel one first."
+msgstr "O importe supera as cotas aínda non solicitadas (%(amount)s). Vincula o pagamento a un dos pendentes ou anula un antes."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The commitment is not consistent."
+msgstr "A información do compromiso non é coherente."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The balance does not cover the whole requested payment."
+msgstr "O saldo non cobre todo o pagamento solicitado."
+
+#: billing/serializers/payment_commitment_serializer.py
+msgid "The installment of the selected payment cannot be identified."
+msgstr "Non se pode identificar a cota do pagamento seleccionado."
+
+#: notification/utils/incident_utils.py
+msgid "Claim date"
+msgstr "Data de reclamación"
+
+#: notification/utils/incident_utils.py
+msgid "Resolution date"
+msgstr "Data de resolución"
+
+#: notification/utils/incident_utils.py
+msgid "Closing date"
+msgstr "Data de peche"
+
+#: notification/utils/incident_utils.py
+msgid "Verification code"
+msgstr "Código de verificación"
+
+#: notification/utils/incident_utils.py
+msgid "Interaction"
+msgstr "Interacción"
+
+#: notification/utils/incident_reports.py
+msgid "Actions taken"
+msgstr "Actuacións realizadas"
+
+#: notification/utils/incident_reports.py
+msgid "With first response"
+msgstr "Con primeira resposta"
+
+#: notification/utils/incident_reports.py
+msgid "Assigned to"
+msgstr "Asignada a"
+
+#: notification/utils/incident_reports.py
+msgid "Warning"
+msgstr "Aviso"
+
+#: notification/utils/incident_reports.py
+msgid "Comment"
+msgstr "Comentario"
+
+#: notification/utils/incident_reports.py
+msgid "Deadline compliance"
+msgstr "Cumprimento dos prazos"
+
+#: notification/utils/incident_reports.py
+msgid "Date"
+msgstr "Data"
+
+#: notification/utils/incident_reports.py
+msgid "Entry date"
+msgstr "Data de entrada"
+
+#: notification/utils/incident_reports.py
+msgid "Extraction date"
+msgstr "Data de extracción"
+
+#: notification/utils/incident_reports.py
+msgid "Rating date"
+msgstr "Data de valoración"
+
+#: notification/utils/incident_reports.py
+msgid "Due date"
+msgstr "Data límite"
+
+#: notification/utils/incident_reports.py
+msgid "Description"
+msgstr "Descrición"
+
+#: notification/utils/incident_reports.py
+msgid "On time"
+msgstr "Dentro de prazo"
+
+#: notification/utils/incident_reports.py
+msgid "Events"
+msgstr "Eventos"
+
+#: notification/utils/incident_reports.py
+msgid "Phase"
+msgstr "Fase"
+
+#: notification/utils/incident_reports.py
+msgid "Out of time"
+msgstr "Fóra de prazo"
+
+#: notification/utils/incident_reports.py
+msgid "Managements"
+msgstr "Xestións"
+
+#: notification/utils/incident_reports.py
+msgid "Resolved managements"
+msgstr "Xestións resoltas"
+
+#: notification/utils/incident_reports.py
+msgid "Indicator"
+msgstr "Indicador"
+
+#: notification/utils/incident_reports.py
+msgid "Indicators report"
+msgstr "Informe de indicadores"
+
+#: notification/utils/incident_reports.py
+msgid "Compliance report"
+msgstr "Informe de cumprimento"
+
+#: notification/utils/incident_reports.py
+msgid "Satisfaction report"
+msgstr "Informe de satisfacción"
+
+#: notification/utils/incident_reports.py
+msgid "Follow-up report"
+msgstr "Informe de seguimento"
+
+#: notification/utils/incident_reports.py
+msgid "Deadlines report"
+msgstr "Informe de prazos"
+
+#: notification/utils/incident_reports.py
+msgid "Interactions"
+msgstr "Interaccións"
+
+#: notification/utils/incident_reports.py
+msgid "Only the first %(n)s managements are included; narrow the filters."
+msgstr "Só se inclúen as primeiras %(n)s xestións; restrinxe os filtros."
+
+#: notification/utils/incident_reports.py
+msgid "Open"
+msgstr "Abertas"
+
+#: notification/utils/incident_reports.py
+msgid "Pending on time"
+msgstr "Pendente dentro de prazo"
+
+#: notification/utils/incident_reports.py
+msgid "Pending overdue"
+msgstr "Pendente vencida"
+
+#: notification/utils/incident_reports.py
+msgid "Pending overdue (count)"
+msgstr "Pendentes vencidas"
+
+#: notification/utils/incident_reports.py
+msgid "By channel"
+msgstr "Por canle"
+
+#: notification/utils/incident_reports.py
+msgid "By status"
+msgstr "Por estado"
+
+#: notification/utils/incident_reports.py
+msgid "By registration month"
+msgstr "Por mes de rexistro"
+
+#: notification/utils/incident_reports.py
+msgid "By type"
+msgstr "Por tipo"
+
+#: notification/utils/incident_reports.py
+msgid "Percentage"
+msgstr "Porcentaxe"
+
+#: notification/utils/incident_reports.py
+msgid "Rating rate"
+msgstr "Porcentaxe de valoración"
+
+#: notification/utils/incident_reports.py
+msgid "First response"
+msgstr "Primeira resposta"
+
+#: notification/utils/incident_reports.py
+msgid "Claims register"
+msgstr "Rexistro de reclamacións"
+
+#: notification/utils/incident_reports.py
+msgid "Responsible"
+msgstr "Responsable"
+
+#: notification/utils/incident_reports.py
+msgid "Result"
+msgstr "Resultado"
+
+#: notification/utils/incident_reports.py
+msgid "Summary and extraction"
+msgstr "Resumo e extracción"
+
+#: notification/utils/incident_reports.py
+msgid "Delay"
+msgstr "Atraso"
+
+#: notification/utils/incident_reports.py
+msgid "No channel"
+msgstr "Sen canle"
+
+#: notification/utils/incident_reports.py
+msgid "No status"
+msgstr "Sen estado"
+
+#: notification/utils/incident_reports.py
+msgid "No deadline"
+msgstr "Sen prazo"
+
+#: notification/utils/incident_reports.py
+msgid "No type"
+msgstr "Sen tipo"
+
+#: notification/utils/incident_reports.py
+msgid "Closed"
+msgstr "Pechadas"
+
+#: notification/utils/incident_reports.py
+msgid "Closed on time"
+msgstr "Pechadas dentro de prazo"
+
+#: notification/utils/incident_reports.py
+msgid "Closed out of time"
+msgstr "Pechadas fóra de prazo"
+
+#: notification/utils/incident_reports.py
+msgid "Time to first response"
+msgstr "Tempo ata a primeira resposta"
+
+#: notification/utils/incident_reports.py
+msgid "Time to resolution"
+msgstr "Tempo ata a resolución"
+
+#: notification/utils/incident_reports.py
+msgid "Time to closing"
+msgstr "Tempo ata o peche"
+
+#: notification/utils/incident_reports.py
+msgid "Average time to first response"
+msgstr "Tempo medio ata a primeira resposta"
+
+#: notification/utils/incident_reports.py
+msgid "Total managements"
+msgstr "Total de xestións"
+
+#: notification/utils/incident_reports.py
+msgid "Document traceability"
+msgstr "Trazabilidade documental"
+
+#: notification/utils/incident_reports.py
+msgid "Title"
+msgstr "Título"
+
+#: notification/utils/incident_reports.py
+msgid "User"
+msgstr "Usuario"
+
+#: notification/utils/incident_reports.py
+msgid "Value"
+msgstr "Valor"
+
+#: notification/utils/incident_reports.py
+msgid "Rating"
+msgstr "Valoración"
+
+#: notification/utils/incident_reports.py
+msgid "Average rating"
+msgstr "Valoración media"
+
+#: notification/utils/incident_reports.py
+msgid "Rated"
+msgstr "Valoradas"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Normal"
+msgstr "Normal"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Dotació"
+msgstr "Dotación"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Incobrable"
+msgstr "Incobrable"
+
+#: statistics/utils/report_accounting_service.py
+msgid "DEURE"
+msgstr "DEBE"
+
+#: statistics/utils/report_accounting_service.py
+msgid "HAVER"
+msgstr "HABER"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Cobrament de factura"
+msgstr "Cobro de factura"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Dipòsit de compromís"
+msgstr "Depósito de compromiso"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Només contracte"
+msgstr "Só contrato"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Només persona"
+msgstr "Só persoa"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense relació"
+msgstr "Sen relación"
+
+#: statistics/utils/report_accounting_service.py
+msgid "SENSE COMPTE COMPTABLE"
+msgstr "SEN CONTA CONTABLE"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Línies de factura"
+msgstr "Liñas de factura"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Moviments de cobrament"
+msgstr "Movementos de cobro"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Moviments de cobrament (contrapartida)"
+msgstr "Movementos de cobro (contrapartida)"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sèrie final"
+msgstr "Serie final"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data d'emissió"
+msgstr "Data de emisión"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte comptable"
+msgstr "Conta contable"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Pricing comptable"
+msgstr "Pricing contable"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Tractament"
+msgstr "Tratamento"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Import al compte"
+msgstr "Importe na conta"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Costat"
+msgstr "Lado"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Deure"
+msgstr "Debe"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Haver"
+msgstr "Haber"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data de moviment"
+msgstr "Data de movemento"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sèrie factura"
+msgstr "Serie factura"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Tipus de línia"
+msgstr "Tipo de liña"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Unitats"
+msgstr "Unidades"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Preu unitari"
+msgstr "Prezo unitario"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Total final"
+msgstr "Total final"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data de registre"
+msgstr "Data de rexistro"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte contrapartida"
+msgstr "Conta contrapartida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Costat contrapartida"
+msgstr "Lado contrapartida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Deure contrapartida"
+msgstr "Debe contrapartida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Haver contrapartida"
+msgstr "Haber contrapartida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Positiu/Negatiu"
+msgstr "Positivo/Negativo"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Mètode de pagament"
+msgstr "Método de pago"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Relació"
+msgstr "Relación"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense contracte"
+msgstr "Sen contrato"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Declarada"
+msgstr "Declarada"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Revertida"
+msgstr "Revertida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Negatiu"
+msgstr "Negativo"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense pricing de cobrament propi (compte per defecte de caiguda)"
+msgstr "Sen pricing de cobro propio (conta por defecto de reserva)"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Pestanya"
+msgstr "Pestana"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte i títol"
+msgstr "Conta e título"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Objectes"
+msgstr "Obxectos"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Remesa"
+msgstr "Remesa"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data d'enviament de la remesa"
+msgstr "Data de envío da remesa"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Estat de la remesa"
+msgstr "Estado da remesa"

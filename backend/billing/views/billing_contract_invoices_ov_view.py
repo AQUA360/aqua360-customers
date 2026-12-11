@@ -4,7 +4,8 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from billing.models import Billing, Invoice, InvoiceStatus, PaymentStatus, Reading
-from billing.views.invoice_pdf_view import generate_report_invoice_pdf
+from billing.views.invoice_pdf_view import generate_report_invoice_pdf, get_invoice_document_language
+from coredata.utils.template_utils import forced_document_language, get_requested_language, language_code_differs
 from contract.models import Contract
 from billing.serializers.billing_contract_invoices_ov_serializer import BillingContractInvoicesOVSerializer, ContractConsumptionOVSerializer
 from coredata.models import ConfigProject
@@ -67,7 +68,13 @@ class BillingContractInvoiceOVPDFView(APIView):
         if not invoice:
             return Response({'error': 'Invoice not found'}, status=status.HTTP_404_NOT_FOUND)
         
-        url, doc_id, pdf_buffer = generate_report_invoice_pdf(invoice, request, context)
+        requested_language = get_requested_language(request)
+        if language_code_differs(requested_language, get_invoice_document_language(invoice)):
+            # Idioma diferent del del contracte: es regenera sense desar-lo a la factura
+            with forced_document_language(requested_language):
+                _, _, pdf_buffer = generate_report_invoice_pdf(invoice, request, context, save_pdf=False)
+        else:
+            url, doc_id, pdf_buffer = generate_report_invoice_pdf(invoice, request, context)
         pdf_base64 = base64.b64encode(pdf_buffer.getvalue()).decode('utf-8')
         
         return Response(pdf_base64, status=status.HTTP_200_OK)

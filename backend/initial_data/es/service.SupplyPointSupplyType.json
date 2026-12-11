@@ -136,7 +136,7 @@
       "pk": 14,
       "fields": {
           "token": "CAMIÓ CISTERNA",
-          "name": "CAMION CISTERNA",
+          "name": "CAMIÓN CISTERNA",
           "position": 11,
           "is_default": false,
           "created_at": null,

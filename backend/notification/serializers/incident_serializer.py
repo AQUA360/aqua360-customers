@@ -14,7 +14,8 @@ from notification.serializers.value_objects_serializer import (
     IncidentStatusSerializer, IncidentTypeSerializer,
 )
 from notification.utils.incident_utils import (
-    compute_due_at, get_closed_status_token, get_config, incident_exploitation, is_overdue, notify_assignment,
+    compute_due_at, generate_reference, get_closed_status_token, get_config, incident_exploitation, is_overdue,
+    notify_assignment, recipient_email,
 )
 from order.serializers.order_serializer import OrderMinimalSerializer
 from service.serializers.cluster_serializer import ClusterListSerializer
@@ -27,7 +28,7 @@ from django.utils.translation import gettext_lazy as _
 # Camps de la incidència dels quals es desa l'historial de canvis (l'estat té el seu propi log)
 TRACKED_FIELDS = [
     'name', 'description', 'type', 'channel', 'contact_email', 'assigned_to', 'due_at',
-    'first_response_at', 'resolution', 'contract', 'invoice', 'commitment_deposit',
+    'first_response_at', 'claim_date', 'resolved_at', 'resolution', 'contract', 'invoice', 'commitment_deposit',
     'order_incident', 'supply_point', 'cluster', 'supply_cut',
 ]
 
@@ -70,10 +71,14 @@ class IncidentSerializer(OverdueMixin, serializers.ModelSerializer):
     is_overdue = serializers.SerializerMethodField()
     closed_on_time = serializers.BooleanField(read_only=True)
     receipt_document_name = serializers.CharField(source='receipt_document.document_name', read_only=True, default=None)
+    receipt_email = serializers.SerializerMethodField()
 
     class Meta:
         model = Incident
         fields = '__all__'
+
+    def get_receipt_email(self, obj):
+        return recipient_email(obj)
 
     def get_call_register_count(self, obj):
         return obj.call_registers.count()
@@ -136,6 +141,9 @@ def assign_token(incident):
 def after_create(incident, user=None):
     """Passos comuns en registrar una incidència (des de l'aplicació, l'OV o l'app)."""
     assign_token(incident)
+    if not incident.reference:
+        incident.reference = generate_reference()
+        Incident.objects.filter(pk=incident.pk).update(reference=incident.reference)
     LogIncidentStatusChange.objects.create(object=incident, current_status=incident.status, user=user)
     notify_assignment(incident)
     if incident.type and incident.type.send_receipt:
@@ -163,9 +171,9 @@ class IncidentSaveSerializer(serializers.ModelSerializer):
         model = Incident
         fields = '__all__'
         read_only_fields = [
-            'token', 'created_by', 'closed_at', 'is_active', 'deleted_at', 'deleted_by',
+            'token', 'reference', 'created_by', 'closed_at', 'is_active', 'deleted_at', 'deleted_by',
             'warned_at', 'escalated_at', 'paused_at', 'pause_warned_at',
-            'receipt_document', 'receipt_sent_at',
+            'receipt_document', 'receipt_sent_at', 'rating', 'rating_comment', 'rated_at',
         ]
 
     def validate(self, attrs):
@@ -221,6 +229,9 @@ class IncidentSaveSerializer(serializers.ModelSerializer):
 
         if reason:
             validated_data['resolution'] = reason
+        # En informar la resolució sense data de resolució, es registra ara
+        if validated_data.get('resolution') and not instance.resolved_at and 'resolved_at' not in validated_data:
+            validated_data['resolved_at'] = timezone.now()
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
@@ -260,9 +271,10 @@ class IncidentAppSerializer(serializers.ModelSerializer):
         model = Incident
         fields = '__all__'
         read_only_fields = [
-            'token', 'created_by', 'assigned_to', 'due_at', 'closed_at', 'resolution', 'is_active',
+            'token', 'reference', 'created_by', 'assigned_to', 'due_at', 'closed_at', 'resolution', 'is_active',
             'deleted_at', 'deleted_by', 'warned_at', 'escalated_at', 'paused_at', 'pause_warned_at',
-            'first_response_at', 'receipt_document', 'receipt_sent_at',
+            'first_response_at', 'receipt_document', 'receipt_sent_at', 'claim_date', 'resolved_at',
+            'rating', 'rating_comment', 'rated_at',
         ]
 
     def create(self, validated_data):

@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 from datetime import datetime
 from decimal import Decimal
 from io import BytesIO
@@ -163,7 +164,7 @@ def render_payment_proof_pdf(
     if pisa_status.err:
         raise RuntimeError('PDF generation failed')
 
-    signed_pdf_buffer = sign_pdf(pdf_buffer, context['exploitation'].company, '', '')
+    signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), context['exploitation'].company, '', '')
     filename = payment_proof_pdf_filename(context['now_date'], context['payment_lines'])
     return signed_pdf_buffer, filename
 

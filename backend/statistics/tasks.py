@@ -420,7 +420,9 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
     generate_social_tariff_evolution_report, generate_claim_response_time_report,
     generate_management_volume_report
   )
-  from statistics.utils.report_accounting_service import generate_general_accounting_report
+  from statistics.utils.report_accounting_service import (
+    generate_general_accounting_report, generate_accounting_traceability_report,
+  )
   from statistics.utils.report_billing_by_zone_service import generate_billing_by_zone_report
   from statistics.utils.report_incident_compliance_service import generate_incident_compliance_report
   from statistics.utils.report_factdeta_service import generate_factdeta_report
@@ -480,6 +482,7 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
     'wincen_export_report': generate_wincen_export_report,
     'incasol_liquidation_report': generate_incasol_liquidation_report,
     'general_accounting_report': generate_general_accounting_report,
+    'accounting_traceability_report': generate_accounting_traceability_report,
     'daily_activity_summary_report': generate_daily_activity_summary_report,
     'billing_by_zone_report': generate_billing_by_zone_report,
     'factdeta_report': generate_factdeta_report,
@@ -875,7 +878,7 @@ def calculate_consumption(contract):
 @shared_task(bind=True)
 def generate_daily_documents(self):
   try:
-    available_templates = DailyDocumentTemplate.objects.filter(is_active=True).select_related('available_report')
+    available_templates = DailyDocumentTemplate.objects.filter(is_active=True).select_related('available_report', 'integration')
     current_time = datetime.now()
     pending_status_token = ConfigProject.objects.get(token='daily_document_status_pending_token').value
     pending_status = DailyDocumentStatus.objects.get(token=pending_status_token)
@@ -896,6 +899,9 @@ def regenerate_daily_document(daily_document_id):
     current_time = daily_document.document_date
     if not daily_document.template:
       raise ValueError("Daily document has no template")
+    if daily_document.send_batch_id or daily_document.template.integration_id:
+      # Els documents d'integració no tenen fitxer: no es regeneren.
+      raise ValueError("Integration daily documents cannot be regenerated")
     document = None
     error_message = None
     no_data_found = False

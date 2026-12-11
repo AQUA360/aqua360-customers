@@ -135,6 +135,8 @@ class PinnedContractSerializer(serializers.ModelSerializer):
     housing_units = serializers.SerializerMethodField()
     # Comptador de la pestanya de factures (ContractTabs), com al ContractSerializer
     invoices_count = serializers.SerializerMethodField()
+    # Comptador de la pestanya de pagaments (ContractTabs)
+    payments_count = serializers.SerializerMethodField()
     # Comptador de la pestanya de gestió del deute (ContractTabs), com al ContractSerializer
     debt_management_count = serializers.SerializerMethodField()
     
@@ -147,6 +149,11 @@ class PinnedContractSerializer(serializers.ModelSerializer):
 
     def get_invoices_count(self, obj):
         return count_contract_invoices(obj)
+
+    def get_payments_count(self, obj):
+        # Import local: joined_payment_service importa aquest mòdul.
+        from billing.utils.joined_payment_service import get_contract_payments
+        return get_contract_payments(obj.id).distinct().count()
 
     def get_debt_management_count(self, obj):
         return count_contract_debt_management(obj)

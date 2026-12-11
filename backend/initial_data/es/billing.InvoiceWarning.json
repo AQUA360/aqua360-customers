@@ -76,7 +76,7 @@
             "created_at": "2025-03-10T08:55:51.001Z",
             "updated_at": "2025-03-10T08:56:19.446Z",
             "token": "6",
-            "name": "Importe de facturació muy alto",
+            "name": "Importe de facturación muy alto",
             "color": "#ff9800",
             "description": "El importe total de la factura supera el 150% de la media del contrato",
             "position": 6,

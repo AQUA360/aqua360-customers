@@ -194,6 +194,8 @@ class Address(models.Model):
     stair = models.CharField(max_length=120, null=True, blank=True)
     building = models.CharField(max_length=50, null=True, blank=True)
     address_extra = models.TextField(null=True, blank=True)
+    # Nucli (població, pedania o entitat menor del municipi), text lliure opcional
+    nucli = models.CharField(max_length=255, null=True, blank=True)
 
     is_manual = models.BooleanField(default=False) # Indica si l'adreça ha estat introduïda manualment (lliure)
 
@@ -240,13 +242,17 @@ class Address(models.Model):
         if address_extra:
             address_line = f"{address_line}, {address_extra}" if address_line else address_extra
 
+        # El nucli va entre l'adreça (amb l'ampliació) i la localitat
+        nucli = (self.nucli or "").strip()
+
         if (self.country and self.country.iso_code == 'ES'):
-            return f"{address_line}, {city_display}".strip(", ")
+            line_with_nucli = f"{address_line}, {nucli}" if (nucli and address_line) else (nucli or address_line)
+            return f"{line_with_nucli}, {city_display}".strip(", ")
         else:
             postal_code = self.postal_code or ""
             country_display = self.country.name if self.country else ""
             
-            non_empty = [address_line, postal_code, city_display, country_display]
+            non_empty = [address_line, nucli, postal_code, city_display, country_display]
             return " - ".join([p for p in non_empty if p]).strip()
 
     def is_shared(self):
@@ -693,6 +699,44 @@ class DeployRecord(models.Model):
         return f"{self.component} {self.release or self.commit} ({self.deployed_at:%Y-%m-%d %H:%M})"
 
 
+class IntegrationAccessToken(models.Model):
+    """Clau d'accés d'un usuari d'integració del grup `ov`: se'n crea una de nova a cada login.
+
+    La clau anterior no es talla: en fer login queda «substituïda» (`superseded_at`) i continua
+    valent fins a AUTH_INTEGRATION_TOKEN_GRACE_MINUTES minuts (sense superar mai la seva caducitat original:
+    `valid_until` és el mínim d'ambdues), perquè les peticions en vol no fallin.
+    Totes caduquen AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS dies després de crear-se.
+    """
+
+    key = models.CharField(max_length=40, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="integration_access_tokens")
+    # default (no auto_now_add) perquè en migrar un Token de DRF es conserva la seva data de creació
+    created = models.DateTimeField(default=timezone.now)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Integration access token"
+        verbose_name_plural = "Integration access tokens"
+
+    def __str__(self):
+        return f"Integration token for {self.user}"
+
+    def expires_at(self):
+        from django.conf import settings
+        return self.created + timedelta(days=settings.AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS)
+
+    def valid_until(self):
+        """Límit de validesa: la caducitat per antiguitat o, si és substituïda, la fi del temps de gràcia."""
+        from django.conf import settings
+        limit = self.expires_at()
+        if self.superseded_at is not None:
+            limit = min(limit, self.superseded_at + timedelta(minutes=settings.AUTH_INTEGRATION_TOKEN_GRACE_MINUTES))
+        return limit
+
+    def is_valid(self, now=None):
+        return (now or timezone.now()) < self.valid_until()
+
+
 class AuthSessionToken(models.Model):
     """Token d'accés d'una sessió: se'n crea un a cada login d'una persona.
 
@@ -731,9 +775,18 @@ class AuthSessionToken(models.Model):
             now - timedelta(days=settings.AUTH_TOKEN_MAX_AGE_DAYS),
         )
 
+    def expires_at(self):
+        """Moment en què caduca el token si no s'usa més: el més proper entre la inactivitat i l'antiguitat.
+
+        La inactivitat s'allarga amb cada ús (`last_used`); l'antiguitat, no."""
+        from django.conf import settings
+        return min(
+            self.last_used + timedelta(hours=settings.AUTH_TOKEN_IDLE_HOURS),
+            self.created + timedelta(days=settings.AUTH_TOKEN_MAX_AGE_DAYS),
+        )
+
     def is_expired(self, now=None):
-        idle_limit, age_limit = self.expiration_limits(now)
-        return self.last_used < idle_limit or self.created < age_limit
+        return (now or timezone.now()) > self.expires_at()
 
     @classmethod
     def purge_expired(cls, user=None):

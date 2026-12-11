@@ -128,6 +128,20 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  /**
+   * Pagaments del contracte separats en agrupats i sols.
+   * @returns {Promise<{grouped: Array, alone: Array}>}
+   */
+  const getContractPayments = async (contractId) => {
+    const apiUrl = `${apiHost}${entity}contract-payments/`;
+    try {
+      const response = await $apiManager.fetch(apiUrl, 'POST', { contract: contractId }, { 'Content-Type': 'application/json' })
+      return response;
+    } catch (error) {
+      throw error;
+    }
+  }
+
   const generatePaymentProofDoc = async (data) => {
     const apiUrl = `${apiHost}${entity}payment-proof/`;
     try {
@@ -160,6 +174,7 @@ export default defineNuxtPlugin(nuxtApp => {
     save,
     getPendingClientData,
     getContractDebt,
+    getContractPayments,
     generatePaymentProofDoc,
     generatePDF,
   };

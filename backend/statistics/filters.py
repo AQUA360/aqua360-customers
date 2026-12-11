@@ -56,7 +56,9 @@ class DailyDocumentFilter(filters.FilterSet):
             Q(token__icontains=value) |
             Q(name__icontains=value) |
             Q(template__name__icontains=value) |
-            Q(template__available_report__name__icontains=value)
+            Q(template__available_report__name__icontains=value) |
+            Q(template__integration__name__icontains=value) |
+            Q(send_batch__token__icontains=value)
         )
     def filter_status(self, queryset, name, value):
         if value:

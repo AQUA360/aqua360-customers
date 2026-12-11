@@ -87,16 +87,16 @@ class PiggyBankViewSet(viewsets.ModelViewSet):
             location_final=f"{address_final.postal_code} {address_final.city}, {address_final.province} - {address_final.country}" if address_final else "-",
         )
         new_payment.status = pending_status
-        if not bank_debit or mark_as_paid:
-            generate_payment_movement(
-                new_payment,
-                paid_status,
-                return_date,
-                payment_type.token,
-                bank_debit.iban if bank_debit and bank_debit.iban else None,
-                user,
-                add_bank=True,
-            )
+        # if not bank_debit or mark_as_paid:
+        #     generate_payment_movement(
+        #         new_payment,
+        #         paid_status,
+        #         return_date,
+        #         payment_type.token,
+        #         bank_debit.iban if bank_debit and bank_debit.iban else None,
+        #         user,
+        #         add_bank=True,
+        #     )
         
         PiggyBankMovement.objects.create(
             token=generate_token(PiggyBankMovement),

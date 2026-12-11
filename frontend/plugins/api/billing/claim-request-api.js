@@ -118,6 +118,12 @@ export default defineNuxtPlugin(nuxtApp => {
 
   }
   
+  // Una gestió no s'esborra: es cancel·la (queda visible com a cancel·lada)
+  const cancelClaimRequest = async (id) => {
+    const apiUrl = `${apiHost}${entity}${id}/cancel/`;
+    return await $apiManager.fetch(apiUrl, 'POST', {}, { 'Content-Type': 'application/json' });
+  }
+
   const deleteItem = async (id) => {
     const apiUrl = `${apiHost}${entity}${id}/`;
 
@@ -548,6 +554,7 @@ export default defineNuxtPlugin(nuxtApp => {
     getDetail,
     save,
     deleteItem,
+    cancelClaimRequest,
 
     getClaimRequestTemplates,
     getClaimRequestStepTemplates,

@@ -230,6 +230,8 @@ class ContractSerializer(serializers.ModelSerializer):
     invalid_account_payment_alert = serializers.SerializerMethodField()
     # Factures pendents que el procés de facturació no ha domiciliat per deute (block_remittance_if_unpaid)
     remittance_blocked_alert = serializers.SerializerMethodField()
+    # Clàusules per defecte actives del tipus de contracte que el contracte ja no té
+    missing_default_clauses = serializers.SerializerMethodField()
     debt_amount = serializers.SerializerMethodField()
     total_debt_payments = serializers.SerializerMethodField()
     total_in_commitment_deposits = serializers.SerializerMethodField()
@@ -242,6 +244,7 @@ class ContractSerializer(serializers.ModelSerializer):
     communications_count = serializers.SerializerMethodField()
     invoices_count = serializers.SerializerMethodField()
     general_invoices_count = serializers.SerializerMethodField()
+    payments_count = serializers.SerializerMethodField()
     members_change_count = serializers.SerializerMethodField()
     orders_count = serializers.SerializerMethodField()
     debt_management_count = serializers.SerializerMethodField()
@@ -426,6 +429,14 @@ class ContractSerializer(serializers.ModelSerializer):
         from billing.utils.payment_method_alert_service import contract_remittance_blocked_alert
         return contract_remittance_blocked_alert(obj)
 
+    def get_missing_default_clauses(self, obj):
+        """Clàusules per defecte del tipus de contracte que li falten (llista buida si no en falta cap)."""
+        from contract.utils.default_clauses import missing_default_clauses
+        return [
+            {'id': template.id, 'token': template.token, 'title': template.title}
+            for template in missing_default_clauses(obj)
+        ]
+
     def get_blocking_incident(self, obj):
         from notification.utils.incident_utils import blocking_incident
         incident = blocking_incident(obj)
@@ -471,6 +482,11 @@ class ContractSerializer(serializers.ModelSerializer):
 
     def get_invoices_count(self, obj):
         return count_contract_invoices(obj)
+
+    def get_payments_count(self, obj):
+        # Import local: joined_payment_service importa aquest mòdul.
+        from billing.utils.joined_payment_service import get_contract_payments
+        return get_contract_payments(obj.id).distinct().count()
 
     def get_general_invoices_count(self, obj):
         return obj.general_invoices.filter(is_active=True).count()
@@ -1390,7 +1406,9 @@ class ContractWithPaymentsSerializer(serializers.ModelSerializer):
         return representation
     
     def get_expired_invoices(self, obj):
-        from claimrequest.utils.claim_request_service import claimable_invoice_status_q
+        from claimrequest.utils.claim_request_service import (
+            claimable_invoice_status_q, closed_termination_not_claimable_q,
+        )
 
         invoice_filters = Q(contract=obj)
 
@@ -1407,9 +1425,6 @@ class ContractWithPaymentsSerializer(serializers.ModelSerializer):
 
         closed_tokens = self.context.get('closed_termination_tokens') or []
         if len(closed_tokens) >= 2:
-            invoices = invoices.exclude(
-                contract_termination__status__isnull=False,
-                contract_termination__status__token__in=closed_tokens,
-            )
+            invoices = invoices.exclude(closed_termination_not_claimable_q())
 
         return invoices.count()

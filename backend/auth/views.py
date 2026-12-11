@@ -1,3 +1,5 @@
+from datetime import timezone as dt_timezone
+
 from rest_framework import viewsets, generics
 from rest_framework.decorators import action
 from rest_framework import status
@@ -22,7 +24,7 @@ from auth.serializers import GroupSelectorSerializer, GroupSerializer, OwnProfil
 from auth.permissions import PermissionManager
 from auth.validators import validate_user_password
 from auth import password_reset_service
-from coredata.authentication import issue_token_key
+from coredata.authentication import issue_token
 from coredata.permissions import can_edit_config_project
 
 
@@ -81,10 +83,14 @@ class CustomAuthToken(ObtainAuthToken):
                 code='authorization',
             )
 
-        return Response({
+        key, expires_at = issue_token(user)
+        # Sempre present (ISO 8601, UTC); null només si el token no caduqués mai
+        data = {
             'username': user.username,
-            'token': issue_token_key(user)
-        })
+            'token': key,
+            'expires_at': expires_at.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if expires_at else None,
+        }
+        return Response(data)
 
 
 class LogoutView(APIView):

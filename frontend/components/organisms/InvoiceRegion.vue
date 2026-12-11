@@ -413,8 +413,10 @@ const deleteBudget = async () => {
 
 const reGenerateInvoice = async () => {
   try {
+    // El nom es captura abans d'esperar la resposta: si es canvia de factura, no ha de canviar.
+    const fileName = `${String(data.value?.serie_final || data.value?.token || 'factura').replace(/\//g, '_')}.pdf`;
     const response = await $InvoiceApiService.downloadInvoice(invoiceId.value);
-    downloadDocument(response.document_id)
+    downloadDocument(response.document_id, fileName)
     await getData(false)
     emit('pdf-generated', { id: invoiceId.value, invoice_file: data.value?.invoice_file });
   } catch (error) {
@@ -441,14 +443,14 @@ const generateElectronicInvoice = async () => {
   }
 }
 
-const downloadDocument = async (invoice_file) => {
+const downloadDocument = async (invoice_file, fileName) => {
   try {
     const file = await $DocumentManagerApiService.viewDocument(invoice_file);
 
     const link = document.createElement('a');
     const file_url = URL.createObjectURL(file);
     link.href = file_url;
-    link.download = `${data.value.serie_final.replace('/', '_')}.pdf`;
+    link.download = fileName;
 
     link.click();
 
@@ -692,7 +694,7 @@ const handleRefactor = async () => {
           </DropdownOption>
           <DropdownOption v-if="data.status?.token != status_canceled_token"
             :name="`${$t('customer_service_block.new_incident')}`" @click="showDetail('IncidentEdit', data.id)">
-            <Icon name="fa6-solid:bug" class="display-inline mr-2" /> {{ $t('customer_service_block.new_incident') }}
+            <Icon name="fa6-solid:clipboard-list" class="display-inline mr-2" /> {{ $t('customer_service_block.new_incident') }}
           </DropdownOption>
           <DropdownOption v-if="data.status?.token != status_canceled_token && data.contract"
             :name="`${$t('common.send_communication')}`" @click="newCommunication">
@@ -940,7 +942,7 @@ const handleRefactor = async () => {
           <li class="me-2 ">
             <a href="#tab_incident" @click.prevent="setActiveTab('incident')"
               :class="{ 'text-sky-600 border-sky-600': activeTab === 'incident', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'incident' }">
-              <Icon name="fa6-solid:bug" class="display-inline mr-2" /> {{ $t("common.incidents") }}
+              <Icon name="fa6-solid:clipboard-list" class="display-inline mr-2" /> {{ $t("common.incidents") }}
             </a>
           </li>
 
@@ -1055,7 +1057,7 @@ const handleRefactor = async () => {
       <div v-if="SubRegion == true && showRegionDetailComponent != 'PersonBankSelect'" role="region" id="subregion"
         class="h-full border-l border-gray-100 text-base bg-white flex flex-col overflow-hidden shadow-2xl fixed top-0 right-0 w-[48vw]"
         :class="{
-          'z-[60]': isSubRegion && !pinnedContractCoversPage,
+          'z-[105]': isSubRegion && !pinnedContractCoversPage,
           'z-[44]': isSubRegion && pinnedContractCoversPage,
           'z-40': !isSubRegion && pinnedContractCoversPage,
           'z-50': !isSubRegion && !pinnedContractCoversPage,

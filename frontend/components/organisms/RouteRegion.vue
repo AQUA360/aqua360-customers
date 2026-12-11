@@ -716,8 +716,9 @@ onUnmounted(() => {
         <!-- Mapa de tota la ruta, de consulta, sota les llistes -->
         <div class="mt-2">
           <label class="block text-xs font-medium text-slate-500 mb-0.5">{{ t('service_block.route_map') }}</label>
-          <MoleculesRoutePositionsMap :routeId="Number(props.id)" :clickable="false" heightClass="h-64"
-            :selectedId="hoveredPositionId ?? (showRegionDetailComponent === 'RoutePositionRegion' ? regionDetailId : null)" />
+          <MoleculesRoutePositionsMap :routeId="Number(props.id)" heightClass="h-64"
+            :selectedId="hoveredPositionId ?? (showRegionDetailComponent === 'RoutePositionRegion' ? regionDetailId : null)"
+            @select="showDetail('RoutePositionRegion', $event)" />
         </div>
       </div><!-- end if data -->
     </div><!-- end if pending -->

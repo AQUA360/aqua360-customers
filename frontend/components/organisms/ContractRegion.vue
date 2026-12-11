@@ -6,6 +6,7 @@ import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
 import { formatDate } from '~/utils/date';
 import ContractInvalidAccountAlert from '~/components/molecules/ContractInvalidAccountAlert.vue';
 import ContractRemittanceBlockedAlert from '~/components/molecules/ContractRemittanceBlockedAlert.vue';
+import ContractMissingDefaultClausesAlert from '~/components/molecules/ContractMissingDefaultClausesAlert.vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import H1Region from '~/components/atoms/H1Region.vue';
@@ -21,6 +22,7 @@ import MeterRegion from './MeterRegion.vue';
 import PriceIntervalRegion from './PriceIntervalRegion.vue';
 import { mergeContractModifications } from '~/utils/contractDataChangeDisplay';
 import InvoiceRegion from './InvoiceRegion.vue';
+import PaymentRegion from './PaymentRegion.vue';
 import OrderRegion from './OrderRegion.vue';
 import VulnerabilityRequestIndividualEdit from './VulnerabilityRequestIndividualEdit.vue';
 import ProductRegion from './ProductRegion.vue';
@@ -755,6 +757,7 @@ const addWalletBalance = () => {
 
         <ContractInvalidAccountAlert :alert="data.invalid_account_payment_alert" />
         <ContractRemittanceBlockedAlert :alert="data.remittance_blocked_alert" />
+        <ContractMissingDefaultClausesAlert :clauses="data.missing_default_clauses" />
 
         <ContractDetail :data="data" @show-subregion="showDetail" :isSubRegion="isSubRegion"
           :canChange="objectPermissions?.can_change" :isSubRegionOpen="isSubRegionOpen" @change="handleChange"
@@ -785,6 +788,7 @@ const addWalletBalance = () => {
           :expired_bonifications="expired_bonifications"
           :invoices-by-period="invoicesByPeriod"
           :invoices_count="data ? data.invoices_count : 0"
+          :payments_count="data ? data.payments_count : 0"
           :general_invoices="general_invoices"
           :invoicesLoading="invoicesLoading"
           :person_ids="person_ids"
@@ -833,6 +837,8 @@ const addWalletBalance = () => {
           :id="parseInt(regionDetailId)" :isSubRegion="true" />
         <OrganismsClaimRequestRegion v-if="showRegionDetailComponent === 'ClaimRequestRegion'"
           :id="parseInt(regionDetailId)" :contractId="props.id" :isSubRegion="true" />
+        <PaymentRegion v-if="showRegionDetailComponent === 'PaymentRegion'" :id="parseInt(regionDetailId)"
+          :isSubRegion="true" @changed="handleChange(false)" @close="handleChange()" @close-subregion="closeSubRegion()" />
         <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'" :id="regionDetailId" :isSubRegion="true"
           @update-id="(newId) => regionDetailId = newId" @changed="handleChange(false)"
           @pdf-generated="onInvoicePdfGenerated" />

@@ -142,6 +142,7 @@ class GroupMinimalSerializer(serializers.ModelSerializer):
 class DailyDocumentTemplateListSerializer(serializers.ModelSerializer):
     
     available_report_name = serializers.CharField(source='available_report.name', read_only=True)
+    integration_name = serializers.CharField(source='integration.name', read_only=True)
     
     class Meta:
         model = DailyDocumentTemplate
@@ -150,6 +151,8 @@ class DailyDocumentTemplateListSerializer(serializers.ModelSerializer):
 class DailyDocumentTemplateSerializer(serializers.ModelSerializer):
     
     available_report = AvailableReportSerializer(read_only=True, required=False, allow_null=True)
+    integration_name = serializers.CharField(source='integration.name', read_only=True)
+    integration_token = serializers.CharField(source='integration.token', read_only=True)
     notify_users = UserMinimalSerializer(many=True, read_only=True)
     notify_groups = GroupMinimalSerializer(many=True, read_only=True)
     
@@ -186,6 +189,16 @@ class DailyDocumentTemplateSaveSerializer(serializers.ModelSerializer):
             'period_anchor_date',
             getattr(self.instance, 'period_anchor_date', None) if self.instance else None,
         )
+
+        # Una plantilla genera el fitxer d'un informe O els lots d'una integració.
+        has_report = bool(self.initial_data.get('available_report_id')) if 'available_report_id' in self.initial_data \
+            else bool(self.instance and self.instance.available_report_id)
+        has_integration = attrs['integration'] is not None if 'integration' in attrs \
+            else bool(self.instance and self.instance.integration_id)
+        if has_report and has_integration:
+            raise serializers.ValidationError('Choose either an available report or an integration, not both.')
+        if not has_report and not has_integration:
+            raise serializers.ValidationError('An available report or an integration is required.')
 
         if periodicity == DailyDocumentTemplate.PERIODICITY_WEEKLY:
             if weekday is None or weekday < 0 or weekday > 6:
@@ -240,6 +253,13 @@ class DailyDocumentTemplateSaveSerializer(serializers.ModelSerializer):
             validated_data['token'] = token
 
         instance = super().create(validated_data)
+        if not available_report and instance.integration_id:
+            # <provider>_<username>_<YYYYMMDD><ID>: l'id fa el token únic.
+            token = instance.integration.token
+            if user and user.username:
+                token += f"_{user.username}"
+            instance.token = f"{token}_{now.strftime('%Y%m%d')}{instance.id}"
+            instance.save(update_fields=['token'])
         self._apply_notify_targets(instance, user_ids, group_ids)
         return instance
     
@@ -250,6 +270,9 @@ class DailyDocumentTemplateSaveSerializer(serializers.ModelSerializer):
         if available_report_id:
             available_report = AvailableReport.objects.get(id=available_report_id)
             instance.available_report = available_report
+            instance.integration = None
+        elif validated_data.get('integration'):
+            instance.available_report = None
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()

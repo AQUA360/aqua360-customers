@@ -21,6 +21,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+from coredata.utils.template_utils import forced_document_language, get_requested_language
+
+
 class ContractTerminationRequestViewSet(viewsets.ModelViewSet):
     queryset = ContractTerminationRequest.objects.filter(is_active=True).all().order_by('-created_at')
     permission_classes = [IsAuthenticated, ContractTerminationRequestPermission]
@@ -72,7 +75,9 @@ class ContractTerminationRequestViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'], url_path='download')
     def download_pdf(self, request, pk=None):
         instance = self.get_object()
-        file_url = getTerminationDocument(instance, request)
+        requested_language = get_requested_language(request)
+        with forced_document_language(requested_language):
+            file_url = getTerminationDocument(instance, request)
         return JsonResponse({"pdf_url": file_url})
     
     

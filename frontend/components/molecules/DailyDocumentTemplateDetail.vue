@@ -297,6 +297,25 @@ const fieldLabel = (field) => {
       </div>
     </section>
 
+    <section v-else-if="localData?.integration" id="daily_integration__box"
+      class="mb-3 overflow-hidden rounded-md border border-slate-200 bg-white">
+      <div class="flex">
+        <div class="w-1 shrink-0 bg-slate-800" aria-hidden="true" />
+        <div class="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-slate-800 text-white">
+            <Icon name="fa6-solid:plug" class="text-sm" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+              {{ t('statistics_block.integration') }}
+            </span>
+            <p class="mt-0.5 truncate text-sm font-semibold text-slate-900">{{ localData.integration_name }}</p>
+            <p class="mt-0.5 text-xs text-slate-500">{{ t('statistics_block.choose_integration_help') }}</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <p v-else class="mb-3 text-sm text-slate-500">
       {{ t('statistics_block.no_available_report') }}
     </p>

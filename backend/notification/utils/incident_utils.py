@@ -12,7 +12,6 @@ import uuid
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
-from django.template import Context, Template
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
@@ -269,8 +268,12 @@ def apply_status_change(instance, previous_status, now=None):
 
     if new_status and new_status.token == closed_token:
         instance.closed_at = now
+        # Si no s'havia informat la resolució real, coincideix amb el tancament
+        if not instance.resolved_at:
+            instance.resolved_at = now
     elif previous_status and previous_status.token == closed_token:
         instance.closed_at = None
+        instance.resolved_at = None
 
     pauses_now = bool(new_status and new_status.pauses_due)
     if pauses_now and not instance.paused_at:
@@ -289,6 +292,31 @@ def apply_status_change(instance, previous_status, now=None):
             instance.escalated_at = None
         instance.paused_at = None
         instance.pause_warned_at = None
+
+
+REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+REFERENCE_LENGTH = 10
+
+
+def generate_reference():
+    """Referència alfanumèrica aleatòria i única (sense caràcters ambigus), per verificar els justificants."""
+    import secrets
+    while True:
+        reference = ''.join(secrets.choice(REFERENCE_ALPHABET) for _ in range(REFERENCE_LENGTH))
+        if not Incident.objects.filter(reference=reference).exists():
+            return reference
+
+
+def format_reference(reference):
+    """Referència agrupada per llegir-la millor: ABCDE-FGHJK."""
+    if not reference:
+        return ''
+    half = len(reference) // 2
+    return f"{reference[:half]}-{reference[half:]}"
+
+
+def is_customer_service(incident):
+    return bool(incident.type and incident.type.is_customer_service)
 
 
 def record_first_response(incident, when=None):
@@ -352,45 +380,122 @@ def render_text(text, incident):
     return text
 
 
-RECEIPT_TEMPLATE = """
-<html><head><meta charset="utf-8"><style>
-body { font-family: Helvetica, Arial, sans-serif; font-size: 11pt; }
-h1 { font-size: 16pt; }
-td { padding: 4px 8px 4px 0; vertical-align: top; }
-.label { color: #555; }
-</style></head><body>
-<h1>{{ title }}</h1>
-{% if intro %}<p>{{ intro|linebreaksbr }}</p>{% endif %}
-<table>
-{% for label, value in rows %}<tr><td class="label">{{ label }}</td><td>{{ value|linebreaksbr }}</td></tr>{% endfor %}
-</table>
-<p class="label">{{ footer }}</p>
-</body></html>
-"""
+RECEIPT_TEMPLATE_NAME = "incident_receipt_template.html"
+
+# Esdeveniments de la cronologia que són visibles per al ciutadà al justificant:
+# les interaccions i els canvis d'estat, no les notes internes ni els canvis de camp.
+RECEIPT_TIMELINE_KINDS = ('created', 'status', 'call', 'communication_sent', 'interaction', 'closed')
+
+
+def _receipt_company(incident):
+    """Empresa del justificant: la del contracte (amb diverses empreses), la de l'explotació o la per defecte."""
+    from service.models import Company
+    from service.utils.contract_company import get_contract_company
+
+    exploitation = incident_exploitation(incident)
+    return (
+        get_contract_company(incident.contract)
+        or (exploitation.company if exploitation else None)
+        or Company.objects.filter(is_default=True).first()
+    )
+
+
+def _receipt_texts(company):
+    """Peu de factura i llei de protecció de dades de l'empresa, en l'idioma actiu (amb el text base de reserva)."""
+    if not company:
+        return None, None
+    language = translation.get_language()
+
+    def pick(related_name, field, base):
+        translated = getattr(company, related_name).filter(language=language).values_list(field, flat=True).first()
+        return translated or base or None
+
+    return (
+        pick('invoice_footer_text_i18n', 'invoice_footer_text', company.invoice_footer_text),
+        pick('data_protection_law_text_i18n', 'data_protection_law_text', company.data_protection_law_text),
+    )
+
+
+def _receipt_timeline(incident):
+    """Cronologia de la incidència per al justificant, de la més antiga a la més recent."""
+    from notification.utils.incident_timeline import build_timeline
+
+    events = [event for event in build_timeline(incident) if event['kind'] in RECEIPT_TIMELINE_KINDS]
+    return [{
+        'date': timezone.localtime(event['date']).strftime('%d/%m/%Y %H:%M'),
+        'title': event['title'],
+        'detail': event['detail'],
+    } for event in reversed(events)]
+
+
+def _pair_rows(rows):
+    """Agrupa les files (etiqueta, valor) de dues en dues, per mostrar-les en dues columnes."""
+    pairs = []
+    for index in range(0, len(rows), 2):
+        pair = rows[index:index + 2]
+        if len(pair) == 1:
+            pair = pair + [('', '')]
+        pairs.append(pair[0] + pair[1])
+    return pairs
 
 
 def build_receipt_html(incident):
-    """Return the receipt HTML with the incident reference, date and time, channel and content."""
+    """
+    Return the receipt HTML, rendered from the base template like an invoice: both logos in the
+    header, the request data in two columns, its timeline and the company footer and data protection text.
+    """
+    from django.template.loader import render_to_string
+
+    from service.utils.contract_company import build_logo_path, company_colors
+    from service.utils.exploitation_logo import exploitation_logo_source
+
     with translation.override(settings.LANGUAGE_CODE):
         rows = [
-            (_("Reference"), incident.token or ''),
             (_("Date and time"), timezone.localtime(incident.created_at).strftime('%d/%m/%Y %H:%M:%S')),
+        ]
+        if incident.claim_date:
+            rows.insert(0, (_("Claim date"), timezone.localtime(incident.claim_date).strftime('%d/%m/%Y %H:%M')))
+        rows += [
             (_("Channel"), incident.channel.name if incident.channel else '-'),
             (_("Type"), incident.type.name if incident.type else '-'),
-            (_("Subject"), incident.name or ''),
-            (_("Content"), incident.description or ''),
         ]
         if incident.contract:
             rows.append((_("Contract"), incident.contract.token or ''))
         if incident.due_at:
             rows.append((_("Maximum resolution date"), _format_due(incident)))
-        context = Context({
+        if incident.resolved_at:
+            rows.append((_("Resolution date"), timezone.localtime(incident.resolved_at).strftime('%d/%m/%Y %H:%M')))
+        if incident.closed_at:
+            rows.append((_("Closing date"), timezone.localtime(incident.closed_at).strftime('%d/%m/%Y %H:%M')))
+        if incident.reference:
+            rows.append((_("Verification code"), format_reference(incident.reference)))
+        wide_rows = [
+            (_("Subject"), incident.name or ''),
+            (_("Content"), incident.description or ''),
+        ]
+        company = _receipt_company(incident)
+        footer_text, data_protection_law_text = _receipt_texts(company)
+        return render_to_string(RECEIPT_TEMPLATE_NAME, {
+            'exploitation_logo': exploitation_logo_source(incident_exploitation(incident)),
+            'company_logo': build_logo_path(company.logo.name) if company and company.logo else None,
+            'color': company_colors(company)[0],
             'title': _("Registration receipt"),
+            'reference_label': _("Reference"),
+            'reference': incident.token or '',
             'intro': render_text(incident.type.receipt_text if incident.type else '', incident),
-            'rows': rows,
+            'rows': _pair_rows(rows),
+            'wide_rows': wide_rows,
+            'resolution_label': _("Resolution"),
+            'resolution': incident.resolution if (incident.closed_at or incident.resolved_at) else '',
+            'timeline_label': _("Timeline"),
+            'date_label': _("Date and time"),
+            'event_label': _("Event"),
+            'detail_label': _("Detail"),
+            'timeline': _receipt_timeline(incident),
             'footer': _("Keep this reference to check the status of your request."),
+            'footer_text': footer_text,
+            'data_protection_law_text': data_protection_law_text,
         })
-        return Template(RECEIPT_TEMPLATE).render(context)
 
 
 def generate_receipt(incident):

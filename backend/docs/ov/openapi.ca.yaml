@@ -101,7 +101,7 @@ info:
 
     ## Notes generals
 
-    - Els IBAN retornats a les respostes apareixen emmascarats (8 primers caràcters + asteriscs + 8 últims). Excepció: `/ov/contract/{token}/` i `/ov/contract-detail/` retornen l'IBAN sense emmascarar quan s'envia el paràmetre de consulta `dni` i aquest coincideix amb el titular del compte de domiciliació (en aquest cas `is_account_holder` és `true`); sense `dni`, les claus `is_account_holder`, `is_holder` i `is_payer` no apareixen a la resposta.
+    - Els IBAN retornats a les respostes apareixen sempre emmascarats: 6 asteriscs fixos + els 4 últims caràcters (p. ex. `******3324`), independentment de la longitud; cap endpoint retorna l'IBAN complet, tampoc al titular del compte. Sense el paràmetre de consulta `dni`, a `/ov/contract/{token}/`, `/ov/contract/by-nic/{nic}/` i `/ov/contract-detail/` les claus `is_account_holder`, `is_holder` i `is_payer` no apareixen a la resposta.
     - Els camps booleans exposats com a text (`smart_metering`, `paper_invoice`) fan servir els valors `"true"` o `"false"`.
     - DNI bloquejats: els DNI genèrics que comparteixen moltes persones (de moment `99999999R`) no s'accepten a cap endpoint. Un cop normalitzats (sense espais, punts ni guions i en majúscules), el paràmetre de consulta `dni` respon `400` amb `{"error": "DNI not allowed"}` abans de cap consulta, també on és opcional; als cossos dels tràmits i del canvi d'IBAN (`holder_dni`, `iban_holder_dni`, `nif`, `dni`) respon `400` amb l'error `DNI not allowed.` al camp corresponent.
     - El llistat de factures (`/ov/invoices/`) exclou les prefactures (estat amb token `1`).
@@ -149,6 +149,16 @@ paths:
       description: |
         Autentica un usuari Django i retorna el token per a les crides següents.
         L'usuari ha de pertànyer al grup `ov` i ha d'haver estat creat prèviament per l'administrador del PA.
+        A cada login es genera una clau nova. L'anterior no es talla: continua sent vàlida fins a 30 minuts més
+        (temps de gràcia, setting `AUTH_INTEGRATION_TOKEN_GRACE_MINUTES`), sense superar mai la seva caducitat original, perquè les peticions en curs no fallin.
+        El camp `expires_at` (ISO 8601, UTC) és el moment en què caduca la clau nova, 15 dies (valor per defecte) després de crear-la
+        (configurable amb el setting `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`); no s'allarga en usar-la. Es recomana tornar a fer login
+        uns dies abans d'aquesta data i fer servir la clau nova. Un cop caducada, la clau deixa de funcionar.
+        El canvi de contrasenya de l'usuari revoca totes les claus.
+        `expires_at` es retorna sempre. Per a les persones (token de sessió) és el moment en què
+        caducaria el token si no s'usa: el més proper entre la inactivitat (`AUTH_TOKEN_IDLE_HOURS`, 24 h
+        per defecte) i l'antiguitat (`AUTH_TOKEN_MAX_AGE_DAYS`, 7 dies per defecte); la inactivitat
+        s'allarga usant el token (l'activitat es registra com a màxim una vegada cada cinc minuts, `LAST_USED_REFRESH`), fins al màxim d'antiguitat.
       operationId: login
       security: []
       requestBody:
@@ -170,6 +180,7 @@ paths:
               example:
                 username: ov_user
                 token: 7b21d0b21ac28cd8721688b5db7d484adc32101f
+                expires_at: "2026-12-22T10:00:00Z"
         "400":
           description: Dades de login invàlides
           content:
@@ -193,9 +204,8 @@ paths:
         `400` si falta `contract_token`; `404` si el contracte no existeix.
 
         Igual que a `/ov/contract/{token}/`, el paràmetre opcional `dni`
-        desemmascara l'IBAN quan coincideix amb el titular del compte de
-        domiciliació i exposa `is_account_holder`, `is_holder` i `is_payer`
-        quan s'envia.
+        exposa `is_account_holder`, `is_holder` i `is_payer` quan s'envia
+        (l'IBAN va sempre emmascarat).
       operationId: getContractDetail
       security:
         - tokenAuth: []
@@ -232,7 +242,7 @@ paths:
                 email: anna.garcia@example.com
                 invoice_language: es
                 phone1: "600000000"
-                iban: "ES12***************7890"
+                iban: "******3324"
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
                 status:
                   token: "1"
@@ -278,7 +288,7 @@ paths:
                 phone1: "600123456"
                 phone2: ""
                 payment_type: DOM
-                iban: "ES123456********56789012"
+                iban: "******3324"
                 holder_name: Anna Garcia
                 has_sepa_document: false
         "400":
@@ -335,7 +345,7 @@ paths:
                   phone1: "600123456"
                   phone2: "600654321"
                   payment_type: DOM
-                  iban: "ES123456********56789012"
+                  iban: "******3324"
                   holder_name: Anna Garcia
                   has_sepa_document: false
         "400":
@@ -413,7 +423,7 @@ paths:
                   phone1: "600123456"
                   phone2: ""
                   payment_type: DOM
-                  iban: "ES123456********56789012"
+                  iban: "******3324"
                   holder_name: Anna Garcia
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -462,7 +472,7 @@ paths:
                 phone1: "600123456"
                 phone2: ""
                 payment_type: DOM
-                iban: "ES123456********56789012"
+                iban: "******3324"
                 holder_name: Anna Garcia
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
         "400":
@@ -553,6 +563,7 @@ paths:
                     door: B
                     stair: null
                     building: null
+                    nucli: null
                     attention_to: null
                     is_billing: true
                     is_active: true
@@ -917,6 +928,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/documentLang"
       requestBody:
         required: true
         content:
@@ -1083,7 +1095,7 @@ paths:
                   province: Barcelona
                   country: España
                 direct_debit_account:
-                  iban: "ES912100********00051332"
+                  iban: "******3324"
                   nombre: Maria Garcia
                   dni: "***4567**"
                 tariffs:
@@ -1897,6 +1909,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/contractToken"
         - $ref: "#/components/parameters/invoiceToken"
+        - $ref: "#/components/parameters/documentLang"
       responses:
         "200":
           description: PDF de la factura codificat en Base64
@@ -2051,7 +2064,7 @@ paths:
                     direct_debit_holder:
                       dni: "12345678A"
                       nombre: Anna Garcia
-                      iban: "ES912345********45678901"
+                      iban: "******3324"
                     allowed_actions:
                       - consultar_datos_facturacion
                       - actualizar_iban
@@ -2165,6 +2178,71 @@ paths:
         i `S` són equivalents); els seus tokens (i el de la
         finca de cadascun) es retornen a `supply_points`. Ordre: carrer,
         número, sufix, escala, pis i porta.
+
+        **Tarifes i paquets del punt.** Cada punt porta `current_tariffs`
+        (les tarifes periòdiques actives del seu contracte de referència, amb el
+        format de les `water_tariffs` de
+        `/ov/dictionary/contract-request-types/`; són les que hereta el nou
+        contracte en un canvi de titular; l'alta
+        (`POST /ov/procedures/contract/`) fa servir les tarifes periòdiques del
+        paquet, no aquestes), `change_of_name_procedure_types` (paquets de
+        canvi de titular), `reconnection_procedure_type` i
+        `registration_procedure_type`, perquè el client no
+        n'hagi de triar un del diccionari. Els paquets tenen el format de
+        `/ov/dictionary/contract-request-types/` (només els actius, mateix
+        ordre per `name`) però sense `water_tariffs`: l'aigua s'hereta del
+        contracte anterior i es consulta a `current_tariffs`. Als paquets
+        d'aquest endpoint, el `name` de cada tarifa de canvi de titular és el
+        nom complet que mostra la pantalla de paquets: producte, " - " i nom de
+        la tarifa (p. ex. `CONTADOR - ALTA PUNTO SUMINISTRO - 30 mm`).
+
+        Es tenen en compte els contractes del punt. Si en té algun d'actiu, és
+        l'actiu més recent; si no (punt de baixa), el més recent
+        (`registration_date` més recent, els sense data al final, i a igualtat
+        l'`id` més alt). `current_tariffs` són les seves tarifes periòdiques
+        actives per a aquest punt (les d'altres punts del mateix contracte i
+        les inactives no compten). Un punt que mai no ha tingut contracte no
+        rep cap paquet (l'alta i la primera contractació es tramiten a
+        l'oficina), igual que un amb alguna sol·licitud de contracte oberta
+        (activa i ni finalitzada ni cancel·lada):
+        `change_of_name_procedure_types: []`,
+        `reconnection_procedure_type: null` i
+        `registration_procedure_type: null` (tràmit manual).
+        `current_tariffs` es retorna igualment. Un punt actiu sense tarifes
+        actives tampoc rep paquets.
+
+        _Tipus de punt de subministrament:_ un paquet només s'ofereix als
+        punts dels tipus que té marcats (`SupplyPoint.type`). Un paquet sense
+        cap tipus no s'ofereix mai, i un punt sense tipus no rep cap paquet.
+        Així es deixen fora, per configuració, els paquets que l'Oficina
+        Virtual no ha d'oferir (herències...); els tipus distingeixen també el
+        paquet domèstic del no domèstic.
+
+        _Punt de baixa_ (té contractes però cap d'actiu): no rep canvi de
+        titular ni reenganxament. `registration_procedure_type` és el paquet
+        d'alta, segons l'edat del comptador actual del punt (12 anys; mana la
+        data d'instal·lació i, si no n'hi ha, l'any de fabricació): amb un
+        comptador de menys de 12 anys, el paquet marcat amb el tipus del punt
+        que no és de canvi de titular ni de reenganxament i no té cap calibre
+        marcat (alta sense comptador); amb 12 anys o més, el que té marcat el
+        calibre del comptador. Només es retorna si el candidat és exactament
+        un; amb cap o diversos, sense comptador o sense cap data, `null` (ho
+        resol l'oficina). Als punts actius és sempre `null`.
+
+        _Canvi de titular:_ tots els paquets actius de canvi de nom que passen
+        la restricció de tipus. Cada element només porta `token`, `name`,
+        `has_persons`, `change_of_name_tariffs` i `change_of_name_price`.
+
+        _Reenganxament:_ un paquet és «de reenganxament» si alguna de les seves
+        tarifes d'alta és `is_supply_reopen_fee`. Aquests paquets no són mai
+        candidats de quota ni de canvi de titular. `reconnection_procedure_type`
+        (amb la forma del paquet d'alta) es retorna quan el punt té un tall
+        obert (tall actiu, indefinit —motiu no temporal— i no en revisió) i hi
+        ha exactament un paquet de reenganxament actiu que passa la restricció
+        de tipus; si no, `null`. És només informatiu: l'alta
+        (`POST /ov/procedures/contract/`) rebutja amb 400 els paquets de
+        reenganxament, perquè no tanca el tall ni genera l'ordre de
+        restabliment; el reenganxament es tramita a l'oficina.
       operationId: listSupplyPointAddresses
       security:
         - tokenAuth: []
@@ -2202,11 +2280,50 @@ paths:
                     floor: 2n
                     door: 1a
                     address_extra: null
+                    nucli: null
                     postal_code: "08001"
                     city: Barcelona
                     supply_points:
                       - token: SP-001
                         property_token: PR-001
+                        current_tariffs:
+                          - token: water-domestic
+                            name: Agua doméstica
+                        change_of_name_procedure_types:
+                          - token: change-of-name-domestic
+                            name: Cambio de titularidad - Compraventa
+                            has_persons: true
+                            change_of_name_tariffs:
+                              - token: change-of-name-fee
+                                name: CONTADOR - PRECINTADO
+                                type_price: fixed
+                                price: 4.77
+                            change_of_name_price: 4.77
+                        reconnection_procedure_type: null
+                        registration_procedure_type: null
+                      - token: SP-002
+                        property_token: PR-002
+                        current_tariffs: []
+                        change_of_name_procedure_types: []
+                        reconnection_procedure_type: null
+                        registration_procedure_type: null
+                      - token: SP-003
+                        property_token: PR-003
+                        current_tariffs:
+                          - token: water-domestic
+                            name: Agua doméstica
+                        change_of_name_procedure_types: []
+                        reconnection_procedure_type:
+                          token: reconnection
+                          name: Reenganche
+                          has_persons: false
+                          registration_tariffs:
+                            - token: reopen-fee
+                              name: SERVICIOS - REENGANCHE
+                              type_price: fixed
+                              price: 30
+                          registration_price: 30
+                        registration_procedure_type: null
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2242,10 +2359,8 @@ paths:
         correspon al titular del compte de domiciliació (mateixa comprovació
         que `is_account_holder`).
 
-        Excepció a la nota general sobre IBAN: en aquest endpoint el camp `iban`
-        es retorna sense emmascarar només si s'envia `dni` i aquest coincideix amb el
-        titular del compte; en qualsevol altre cas apareix emmascarat
-        (8 primers caràcters + asteriscs + 8 darrers).
+        El camp `iban` apareix sempre emmascarat (6 asteriscs + els 4 últims
+        caràcters), també quan `dni` coincideix amb el titular del compte.
       operationId: getContractDetailByToken
       security:
         - tokenAuth: []
@@ -2288,7 +2403,7 @@ paths:
                 is_holder: true
                 is_payer: true
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
-                iban: "ES12345678901234567890"
+                iban: "******7890"
                 status:
                   token: "1"
                   name: Activo
@@ -2331,9 +2446,8 @@ paths:
         clau explícita `contract_token` (amb el mateix valor que `token`), que
         el frontal reutilitza a `?contract_token=` de la resta d'endpoints.
         Igual que a `/ov/contract/{token}/`, el paràmetre opcional `dni`
-        desemmascara l'IBAN quan coincideix amb el titular del compte de
-        domiciliació i exposa `is_account_holder`, `is_holder` i `is_payer`
-        (només s'inclouen si s'envia `dni`), a més de l'objecte `status`.
+        exposa `is_account_holder`, `is_holder` i `is_payer`
+        (només s'inclouen si s'envia `dni`; l'IBAN va sempre emmascarat), a més de l'objecte `status`.
 
         Un `404` significa que el NIC no existeix o no està associat a cap
         contracte: el frontal mostra el missatge «NIC inexistente».
@@ -2361,7 +2475,7 @@ paths:
                 holder_name: Anna Garcia
                 city: Barcelona
                 postal_code: "08110"
-                iban: "ES12***************7890"
+                iban: "******3324"
                 status:
                   token: "1"
                   name: Activo
@@ -2541,7 +2655,7 @@ paths:
                 supply_point:
                   token: "1234/1234"
                 payment:
-                  iban: ES912100********051332
+                  iban: "******1332"
                 created_at: "2026-10-26T09:30:00Z"
         "400":
           description: |
@@ -2719,6 +2833,7 @@ paths:
       security:
         - tokenAuth: []
       parameters:
+        - $ref: "#/components/parameters/documentLang"
         - name: contract_request_token
           in: path
           required: true
@@ -3721,6 +3836,21 @@ components:
         Format de la capçalera: `Authorization: Token <token>`
 
   parameters:
+    documentLang:
+      name: lang
+      in: query
+      required: false
+      description: |
+        Idioma del document generat. Té prioritat sobre l'idioma del contracte o
+        la sol·licitud (`language`). Admet `ca`, `es`, `gl` i `en` (també amb regió
+        o en majúscules, p. ex. `es-ES`). Un valor no suportat respon `400`
+        («Unsupported language.»). Si l'idioma difereix del del contracte, el PDF
+        es regenera en aquest idioma sense desar-lo ni reemplaçar el PDF ja
+        emmagatzemat; la resposta porta la capçalera `Content-Language`.
+      schema:
+        type: string
+        enum: [ca, es, gl, en]
+      example: es
     consumptionDni:
       name: dni
       in: query
@@ -3771,8 +3901,8 @@ components:
         DNI/NIF del sol·licitant. A `/ov/contract/{token}/`, a
         `/ov/contract/by-nic/{nic}/` i a `/ov/contract-detail/` determina els
         indicadors `is_account_holder`, `is_holder` i `is_payer` (només s'avaluen
-        i s'inclouen a la resposta quan s'envia) i desemmascara l'IBAN
-        quan coincideix amb el titular del compte de domiciliació.
+        i s'inclouen a la resposta quan s'envia). No afecta l'IBAN, que
+        sempre es retorna emmascarat.
       schema:
         type: string
       example: "12345678A"
@@ -4023,6 +4153,16 @@ components:
           type: string
           description: Token per a la capçalera Authorization
           example: 7b21d0b21ac28cd8721688b5db7d484adc32101f
+        expires_at:
+          type: string
+          format: date-time
+          description: |
+            Moment en què caduca la clau retornada (ISO 8601, UTC): 15 dies per defecte després de crear-la
+            (configurable amb `AUTH_INTEGRATION_TOKEN_MAX_AGE_DAYS`). No s'allarga en usar-la. La clau anterior continua
+            valent fins a 30 minuts després d'un nou login, sense superar la seva caducitat original.
+            Per a les persones (token de sessió) és la caducitat per inactivitat o antiguitat, i
+            s'allarga usant el token (l'activitat es registra com a màxim una vegada cada cinc minuts, `LAST_USED_REFRESH`), fins al màxim d'antiguitat.
+          example: "2026-12-22T10:00:00Z"
 
     ErrorDetail:
       type: object
@@ -4137,7 +4277,8 @@ components:
           type: string
         invoice_language:
           type: string
-          description: Idioma de factura (configuració del desplegament)
+          description: >-
+            Valor informatiu (configuració `INVOICE_LANGUAGE` del desplegament; si no està definida, `en`). No determina l'idioma del PDF: la factura o el pressupost es generen en l'idioma (`language`) del contracte.
         phone1:
           type: string
         phone2:
@@ -4309,6 +4450,10 @@ components:
         building:
           type: string
           nullable: true
+        nucli:
+          type: string
+          nullable: true
+          description: Nucli o població menor del municipi (text lliure). Surt sempre, `null` si és buit
         attention_to:
           type: string
           nullable: true
@@ -4434,6 +4579,11 @@ components:
           type: string
           nullable: true
           description: Adreça del punt de subministrament per defecte del contracte
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipus del punt de subministrament per defecte del contracte `{token, name}`; `null` si el contracte no té punt o aquest no té tipus
         invoices:
           type: array
           items:
@@ -4497,6 +4647,11 @@ components:
           type: string
           nullable: true
           description: Adreça del punt de subministrament per defecte del contracte
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipus del punt de subministrament per defecte del contracte `{token, name}`; `null` si el contracte no té punt o aquest no té tipus
         roles:
           type: array
           description: Papers de la persona al contracte, avui o a les seves factures
@@ -4592,6 +4747,11 @@ components:
           type: number
           format: double
           description: Import pendent de pagament (`left_to_pay`)
+        total_amount:
+          type: number
+          format: double
+          nullable: true
+          description: Import total de la factura (`total_final`)
         invoice_status:
           type: string
           description: Nom de l'estat de la factura
@@ -5005,7 +5165,8 @@ components:
             - es
             - gl
             - en
-          description: Idioma de la sol·licitud (per defecte el del sistema)
+          description: >-
+            Idioma de la sol·licitud (per defecte el del sistema). Determina l'idioma dels documents que es generen: contracte, factura o pressupost, baixa i mandat SEPA. La baixa i el mandat fan servir l'idioma del contracte.
         observation:
           type: string
           nullable: true
@@ -5066,7 +5227,7 @@ components:
           properties:
             iban:
               type: string
-              description: IBAN emmascarat (8 primers + asteriscos + 8 darrers); buit si no hi ha compte
+              description: IBAN emmascarat (6 asteriscs + 4 últims); buit si no hi ha compte
         created_at:
           type: string
           format: date-time
@@ -5330,8 +5491,13 @@ components:
         language:
           type: string
           nullable: true
-          maxLength: 2
-          description: Idioma del nou contracte (per defecte el del sistema)
+          enum:
+            - ca
+            - es
+            - gl
+            - en
+          description: >-
+            Idioma del nou contracte (per defecte el del sistema). Determina l'idioma dels documents que es generen: contracte, factura o pressupost, baixa i mandat SEPA.
           example: es
         observation:
           type: string
@@ -5574,6 +5740,11 @@ components:
             - $ref: "#/components/schemas/ContractDebitHolder"
           nullable: true
           description: Titular de la domiciliació; `null` si el contracte no té IBAN associat
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipus del punt de subministrament per defecte del contracte `{token, name}`; `null` si el contracte no té punt o aquest no té tipus
         allowed_actions:
           type: array
           description: |
@@ -5622,7 +5793,7 @@ components:
           description: Nom del titular del compte bancari (`PersonBank.name`)
         iban:
           type: string
-          description: IBAN emmascarat (8 primers caràcters + asteriscos + 8 darrers)
+          description: IBAN emmascarat (6 asteriscs + 4 últims caràcters)
 
     ContractFullDetail:
       description: |
@@ -5684,6 +5855,11 @@ components:
           type: string
           nullable: true
           description: Adreça del punt de subministrament per defecte
+        supply_point_type:
+          allOf:
+            - $ref: "#/components/schemas/SupplyPointType"
+          nullable: true
+          description: Tipus del punt de subministrament per defecte del contracte `{token, name}`; `null` si el contracte no té punt o aquest no té tipus
         meter_serial_number:
           type: string
           nullable: true
@@ -5733,7 +5909,8 @@ components:
           type: string
         invoice_language:
           type: string
-          description: Idioma de factura (configuració del desplegament)
+          description: >-
+            Valor informatiu (configuració `INVOICE_LANGUAGE` del desplegament; si no està definida, `en`). No determina l'idioma del PDF: la factura o el pressupost es generen en l'idioma (`language`) del contracte.
         phone1:
           type: string
         phone2:
@@ -5774,7 +5951,7 @@ components:
           description: Adreça postal del titular del contracte (`PersonAddress` amb `is_billing` actiu); no confondre amb `supply_point_address`, que és l'adreça del punt de subministrament
         iban:
           type: string
-          description: IBAN del compte de domiciliació. Es retorna sense emmascarar només quan s'envia el paràmetre `dni` i aquest coincideix amb el titular del compte (és a dir, `is_account_holder` és `true`); en qualsevol altre cas apareix emmascarat (8 primers caràcters + asteriscos + 8 darrers)
+          description: IBAN del compte de domiciliació, sempre emmascarat (6 asteriscs + 4 últims caràcters), també quan `is_account_holder` és `true`
 
     ContractByNic:
       description: |
@@ -5944,8 +6121,8 @@ components:
           properties:
             iban:
               type: string
-              description: IBAN emmascarat (8 primers + asteriscs + 8 últims)
-              example: "ES912100********00051332"
+              description: IBAN emmascarat (6 asteriscs + 4 últims)
+              example: "******1332"
             nombre:
               type: string
               nullable: true
@@ -6480,6 +6657,18 @@ components:
           items:
             $ref: "#/components/schemas/PropertyItem"
 
+    SupplyPointType:
+      type: object
+      nullable: true
+      description: Tipus del punt de subministrament `{token, name}` (`SupplyPointType`)
+      properties:
+        token:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+
     SupplyPointAddressItem:
       type: object
       required:
@@ -6539,6 +6728,11 @@ components:
           type: string
           nullable: true
           description: Ampliació de l'adreça (local, bar...)
+        nucli:
+          type: string
+          nullable: true
+          description: Nucli o població menor del municipi (text lliure). Surt sempre, `null` si és buit
+          example: null
         postal_code:
           type: string
           nullable: true
@@ -6558,6 +6752,10 @@ components:
             type: object
             required:
               - token
+              - current_tariffs
+              - change_of_name_procedure_types
+              - reconnection_procedure_type
+              - registration_procedure_type
             properties:
               token:
                 type: string
@@ -6569,6 +6767,116 @@ components:
                 nullable: true
                 description: Token de la finca del punt (`Property.token`)
                 example: PR-001
+              type:
+                allOf:
+                  - $ref: "#/components/schemas/SupplyPointType"
+                nullable: true
+                description: Tipus del punt `{token, name}`; `null` si no en té
+              current_tariffs:
+                type: array
+                description: |
+                  Tarifes periòdiques actives del contracte de referència del punt
+                  (l'actiu més recent o, si és de baixa, el darrer), amb el format de les `water_tariffs` del
+                  diccionari de tipus de sol·licitud (`token` i `name`). Són
+                  les que hereta el nou contracte en un canvi de titular; l'alta
+                  fa servir les tarifes periòdiques del paquet. `[]` sense
+                  contracte o sense tarifes actives. Es retornen encara que
+                  els paquets surtin buits.
+                items:
+                  $ref: "#/components/schemas/DictionaryItem"
+              change_of_name_procedure_types:
+                type: array
+                description: |
+                  Paquets de canvi de titular que tenen marcat el tipus del
+                  punt de subministrament, només amb tarifes i import de
+                  canvi de nom. `[]` si no n'hi ha, si el punt no ha tingut
+                  mai contracte o si no té tipus.
+                items:
+                  $ref: "#/components/schemas/ProcedureChangeOfNamePackageItem"
+              reconnection_procedure_type:
+                type: object
+                nullable: true
+                description: |
+                  Paquet de reenganxament del punt, amb `token`, `name`,
+                  `has_persons`, `registration_tariffs` i `registration_price`.
+                  Només amb un tall obert (actiu, indefinit i no en revisió)
+                  i exactament un paquet de reenganxament actiu (alguna
+                  tarifa d'alta `is_supply_reopen_fee`) que tingui marcat el
+                  tipus del punt; si no, `null`.
+                allOf:
+                  - $ref: "#/components/schemas/ProcedurePackageItem"
+              registration_procedure_type:
+                type: object
+                nullable: true
+                description: |
+                  Paquet d'alta d'un punt de baixa, amb `token`, `name`,
+                  `has_persons`, `registration_tariffs` i `registration_price`.
+                  Segons l'edat i el calibre del comptador actual del punt
+                  (menys de 12 anys: paquet sense calibre marcat; 12 anys o
+                  més: paquet que té marcat el calibre del comptador), amb el
+                  tipus del punt marcat i sense ser de canvi de titular ni de
+                  reenganxament. `null` si els candidats no són exactament un,
+                  si no hi ha comptador o data, i sempre als punts actius.
+                allOf:
+                  - $ref: "#/components/schemas/ProcedurePackageItem"
+
+    ProcedurePackageItem:
+      type: object
+      nullable: true
+      description: |
+        Paquet de reenganxament d'un punt a `/ov/addresses/`: només `token`, `name`,
+        `has_persons`, `registration_tariffs` i `registration_price`; sense
+        `change_of_name_*` ni `water_tariffs`.
+      required:
+        - token
+        - name
+        - has_persons
+        - registration_tariffs
+        - registration_price
+      properties:
+        token:
+          type: string
+          example: domestic
+        name:
+          type: string
+          example: Doméstico
+        has_persons:
+          type: boolean
+        registration_tariffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContractRequestTypeTariff"
+        registration_price:
+          type: number
+          format: float
+          nullable: true
+
+    ProcedureChangeOfNamePackageItem:
+      type: object
+      description: |
+        Paquet de canvi de titular d'un punt a `/ov/addresses/`: sense
+        `registration_tariffs`, `registration_price` ni `water_tariffs`.
+      required:
+        - token
+        - name
+        - has_persons
+        - change_of_name_tariffs
+        - change_of_name_price
+      properties:
+        token:
+          type: string
+        name:
+          type: string
+        has_persons:
+          type: boolean
+        change_of_name_tariffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContractRequestTypeTariff"
+        change_of_name_price:
+          type: number
+          format: float
+          nullable: true
 
     SupplyPointAddressListResponse:
       type: object

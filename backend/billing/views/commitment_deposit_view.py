@@ -16,6 +16,7 @@ from billing.permissions import CommitmentDepositPermission
 from contract.models import PiggyBankMovement, PiggyBank
 from coredata.utils.name_utils import generate_token
 from django.utils import timezone
+from billing.utils.commitment_deposit_service import get_requested_payments, get_unrequested_amount
 
 class CommitmentDepositViewSet(viewsets.ModelViewSet):
   queryset = CommitmentDeposit.objects.all().order_by('-created_at')
@@ -79,6 +80,25 @@ class CommitmentDepositViewSet(viewsets.ModelViewSet):
     
     return Response(status=status.HTTP_200_OK)
   
+  @action(detail=True, methods=['get'], url_path='payable-info')
+  def payable_info(self, request, pk=None):
+    """Què es pot cobrar amb «Introduir pagament»: pagaments sol·licitats pendents i import encara per sol·licitar."""
+    commitment_deposit = self.get_object()
+    requested = [
+      {
+        'id': payment.id,
+        'token': payment.token,
+        'amount': payment.amount,
+        'due_date': payment.due_date,
+        'payment_type': payment.payment_type,
+      }
+      for payment in get_requested_payments(commitment_deposit)
+    ]
+    return Response({
+      'requested_payments': requested,
+      'unrequested_amount': get_unrequested_amount(commitment_deposit),
+    }, status=status.HTTP_200_OK)
+
   @action(detail=False, methods=['get'], url_path='permissions')
   def permissions(self, request):
       pk = request.query_params.get('id')

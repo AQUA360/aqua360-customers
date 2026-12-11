@@ -9,7 +9,42 @@ from logger.models import LogCommitmentDepositMovement
 from notification.models import Notification
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
 
-def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None):
+def get_requested_payments(deposit):
+    """Pagaments del compromís ja sol·licitats i encara pendents de cobrar (sense factura)."""
+    pending_token = ConfigProject.objects.get(token='payment_status_pending_token').value
+    return Payment.objects.filter(
+        commitment_deposit=deposit, invoice__isnull=True, status__token=pending_token,
+    ).order_by('due_date', 'id')
+
+
+def get_requested_payment_quota(payment):
+    """Quota confirmada del compromís que correspon a un pagament sol·licitat (mateix venciment i import).
+
+    Torna None si no n'hi ha cap o n'hi ha més d'una: aleshores no es pot identificar sense ambigüitat."""
+    confirmed_token = ConfigProject.objects.get(token='payment_commitment_status_confirmed_token').value
+    quotas = list(PaymentCommitment.objects.filter(
+        commitment_deposit=payment.commitment_deposit, is_guide=True, status__token=confirmed_token,
+        due_date=payment.due_date, amount=payment.amount)[:2])
+    return quotas[0] if len(quotas) == 1 else None
+
+
+def get_unrequested_amount(deposit):
+    """Import de les quotes del compromís que encara no s'han sol·licitat (pendents o parcials).
+
+    Les quotes confirmades ja tenen un pagament sol·licitat: no compten com a lliures."""
+    free_tokens = [
+        ConfigProject.objects.get(token='payment_commitment_status_pending_token').value,
+        ConfigProject.objects.get(token='payment_commitment_status_partially_paid_token').value,
+    ]
+    total = Decimal('0')
+    quotes = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__token__in=free_tokens)
+    for quota in quotes:
+        total += max(Decimal(quota.amount or 0) - Decimal(quota.currently_paid or 0), Decimal('0'))
+    return total
+
+
+def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None,
+                            confirmed_only=False, confirmed_quota_id=None):
     print("1 - adding new payment to commitment deposit")
     deposit = payment.commitment_deposit
     if not deposit:
@@ -78,8 +113,15 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
     # IF CONFIRMED DO NOT PAY, ALREADY RELATED TO EXITING PAYMENT AND MONEY COULD COME FROM SOMEWHERE ELSE
     if payment_commitment_confirmed and is_wallet:
         valid_commitment_statuses.append(payment_commitment_confirmed)
+        if confirmed_only:
+            # Cobrament d'un pagament ja sol·licitat: només paga les quotes confirmades, mai les lliures.
+            valid_commitment_statuses = [payment_commitment_confirmed]
         
     deposit_guide_payments = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__in=valid_commitment_statuses).order_by('due_date').distinct()
+    
+    if confirmed_only:
+        # Només es paga la quota identificada del pagament cobrat; si no n'hi ha, no es paga cap.
+        deposit_guide_payments = deposit_guide_payments.filter(id=confirmed_quota_id)
     
     for com_payment in deposit_guide_payments:
         left_to_pay = float(com_payment.amount) - float(com_payment.currently_paid)
@@ -236,6 +278,8 @@ def wallet_payment_deposit_update(payment, user):
         "payment_date": payment.payment_date,
         "is_guide": False,
         "is_wallet": True,
+        "confirmed_only": getattr(payment, '_confirmed_only', False),
+        "confirmed_quota_id": getattr(payment, '_confirmed_quota_id', None),
     }
     
     PaymentCommitmentSaveSerializer(commitment_deposit, context={'user': user}).create(payment_data)

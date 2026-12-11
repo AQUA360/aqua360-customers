@@ -1,4 +1,6 @@
 
+from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
+from coredata.utils.pdf_utils import stamp_test_document
 import os
 import base64
 import re
@@ -156,12 +158,12 @@ def generate_report_payment_pdf(payment, request = None, limit_date = None):
         
         clean_sender = str(int(re.sub(r'[^0-9]', '', company_data['vat'] or ''))).zfill(8)
         
-        company_iban = company_bank.iban if company_bank else None
-        company_swift = company_bank.swift if company_bank else None
+        company_iban = masked_account(company_bank.iban) if company_bank else None
+        company_swift = masked_swift(company_bank.swift) if company_bank else None
         client_iban = payment.payment_bank
         
         from service.serializers.company_bank_serializer import CompanyBankSerializer
-        company_bank_data = CompanyBankSerializer(company_bank).data if company_bank else None
+        company_bank_data = masked_bank(CompanyBankSerializer(company_bank).data) if company_bank else None
 
 
         context = {
@@ -208,7 +210,7 @@ def generate_report_payment_pdf(payment, request = None, limit_date = None):
             
         #SIGNATURE
         signed_pdf_buffer = sign_pdf(
-            pdf_buffer, 
+            stamp_test_document(pdf_buffer), 
             company, 
             title, 
             'FACTURA'

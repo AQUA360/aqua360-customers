@@ -28,6 +28,7 @@ from datetime import datetime
 from reportlab.platypus import tables as reportlab_tables
 from billing.templatetags.billing_filters import format_eu
 from django.core.mail import send_mail, EmailMultiAlternatives
+from coredata.utils.test_environment import is_test_env
 import http.client
 from communication.models import CANCELLED_STATUS_TOKEN, Communication, CommunicationFile, CommunicationStatus, MessageType
 from contract.serializers.contract_serializer import ContractSerializer
@@ -871,7 +872,17 @@ def get_smtp_config_email(comm_config, comm_config_email=None):
   return config_emails.filter(is_default=True).first() or config_emails.first()
 
 
+def _skip_send_in_test_env():
+  """A l'entorn de test (ENV=test al .env) no s'envia cap correu: només es deixa constància al log."""
+  if not is_test_env():
+    return False
+  logger.warning("Entorn de test: correu NO enviat.")
+  return True
+
+
 def _send_via_smtp(comm_emails, subject, html_content, from_email, document_files, comm_config, comm_config_email):
+  if _skip_send_in_test_env():
+    return
   smtp_server = comm_config.mail_send_smtp_server
   smtp_port = comm_config.mail_send_smtp_port
   # Cada correu pot tenir la seva contrasenya (desada o token del correu); si no, la de la configuració.
@@ -911,6 +922,8 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
 
 
 def _send_via_msgraph(comm_emails, subject, html_content, from_email, document_files):
+  if _skip_send_in_test_env():
+    return
   msg = EmailMultiAlternatives(
       subject=subject,
       body='',

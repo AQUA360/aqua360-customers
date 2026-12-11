@@ -1,3 +1,4 @@
+from coredata.utils.pdf_utils import stamp_test_document
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.http import FileResponse, JsonResponse
@@ -103,7 +104,7 @@ class CommitmentDepositPDFDownloadViewSet(APIView):
         return JsonResponse({"error": "PDF generation failed"}, status=500)
     pdf_buffer.seek(0)
 
-    signed_pdf_buffer = sign_pdf(pdf_buffer, company, 'RECONEIXEMENT DEL DEUTE', 'COMMITMENT_DEPOSIT')
+    signed_pdf_buffer = sign_pdf(stamp_test_document(pdf_buffer), company, 'RECONEIXEMENT DEL DEUTE', 'COMMITMENT_DEPOSIT')
     
     response = FileResponse(
             signed_pdf_buffer,

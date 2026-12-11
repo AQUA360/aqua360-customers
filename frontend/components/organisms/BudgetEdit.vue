@@ -17,6 +17,11 @@ const props = defineProps({
     payment_data: Object,
     redo_budget: Boolean,
     redo_option: Object,
+    // Token de la factura original quan es refà una factura (el sap AddInvoiceBudget encara que no hi hagi redo_option)
+    original_invoice_token: {
+        type: String,
+        default: null
+    },
     is_connection: {
         type: Boolean,
         default: false
@@ -149,7 +154,7 @@ onMounted(async () => {
                 </div>
                 
                 <div v-else class="relative">
-                    <InvoiceViewEdit :holderPendingRegen="holderPendingRegen" :is_connection="is_connection" :id="invoice.id" @changed="handleChanged" :allowLineItemTypeManual="true" :isSubRegion="props.isSubRegion" />
+                    <InvoiceViewEdit :holderPendingRegen="holderPendingRegen" :original-invoice-token="props.original_invoice_token || props.redo_option?.invoice_token || null" :is_connection="is_connection" :id="invoice.id" @changed="handleChanged" :allowLineItemTypeManual="true" :isSubRegion="props.isSubRegion" />
                 </div>
             </div>
         </div>

@@ -13,7 +13,7 @@ export default defineNuxtPlugin(nuxtApp => {
     client_type_ids = [], use_type_ids = [], category_ids = [],
     product_ids = [], debt_management_types = [], is_checked = false,
     comm_types = [], search_all_address = '', payment_type_ids = [], person_ids = [], search_by_address = '', total_persons_min = null,
-    company_ids = [], holder = null, role = null, block_billing = null, has_debt = null, search_email = '', search_iban = '', search_meter = '', has_positive_balance = null, pending_termination = null, has_virtual_office = null, search_phone = '') => {
+    company_ids = [], holder = null, role = null, block_billing = null, has_debt = null, search_email = '', search_iban = '', search_meter = '', has_positive_balance = null, pending_termination = null, has_virtual_office = null, search_phone = '', has_settleable_payments = null) => {
     let apiUrl = apiHost + entity + '?search=' + encodeURIComponent(searchQuery) + `&page=${page}`;
   
     if (role) {
@@ -129,6 +129,10 @@ export default defineNuxtPlugin(nuxtApp => {
 
     if (search_meter) {
       apiUrl += `&search_meter=${encodeURIComponent(search_meter)}`;
+    }
+
+    if (has_settleable_payments !== null) {
+      apiUrl += `&has_settleable_payments=${has_settleable_payments}`;
     }
 
     if (search_phone) {

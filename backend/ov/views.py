@@ -10,6 +10,7 @@ from django.db.models import (
     Count,
     Exists,
     F,
+    Func,
     IntegerField,
     Min,
     OuterRef,
@@ -19,12 +20,15 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db.models.functions import Coalesce
+from django.db.models import prefetch_related_objects
+from django.db.models.functions import Coalesce, NullIf
 from django.utils import translation, timezone
 from django.utils.dateparse import parse_date
 from django.utils.translation import gettext as _
 import base64
 import csv
+import datetime
+from dateutil.relativedelta import relativedelta
 from collections import defaultdict
 import re
 import zipfile
@@ -33,7 +37,15 @@ from io import BytesIO, StringIO
 from billing.utils.biller_period_service import current_and_next_cycles
 from billing.utils.direct_debit_cancel_service import move_direct_debit_invoices
 from billing.utils.remittance_mark_service import in_pending_remittance
-from billing.views.invoice_pdf_view import generate_report_invoice_pdf
+from billing.views.invoice_pdf_view import generate_report_invoice_pdf, get_invoice_document_language
+from coredata.utils.template_utils import (
+    forced_document_language,
+    get_requested_language,
+    language_code_differs,
+    language_differs,
+    resolve_document_language,
+)
+from coredata.utils.address_utils import NUCLI_BLANK_CHARS
 from coredata.utils.iban_validator_utils import resolve_account_bic
 from coredata.utils.pdf_utils import merge_pdfs
 from coredata.models import (
@@ -90,7 +102,8 @@ from billing.models import (
 from documentmanager.utils.main_utils import download_document, upload_document
 from order.models import OrderType
 from pricing.models import BillingRange, PriceRate, Product
-from service.models import Property, SupplyPoint
+from service.models import Property, SupplyCut, SupplyPoint
+from service.utils.supply_cut_service import ACTIVE_STATUS_TOKEN as SUPPLY_CUT_ACTIVE_STATUS_TOKEN
 from service.utils.route_scope import effective_route
 from ov.invoice_visibility import exclude_future_invoices
 from ov.invoice_returns import annotate_ov_returns
@@ -128,12 +141,16 @@ from ov.serializers import (
     BatchInvoiceDownloadSerializer,
     ContractRequestTypeDictionarySerializer,
     ContractStatusDictionarySerializer,
+    PriceRateDictionarySerializer,
+    ProcedureChangeOfNamePackageSerializer,
+    ProcedurePackageSerializer,
     PaymentTypeDictionarySerializer,
     InvoiceStatusDictionarySerializer,
     ContractTerminationTypeDictionarySerializer,
     ProcedureTariffDictionarySerializer,
     PropertyItemSerializer,
     SupplyPointAddressItemSerializer,
+    supply_point_type_data,
     PersonDataSerializer,
     PersonInvoiceOVSerializer,
     QuickPayRequestSerializer,
@@ -195,6 +212,7 @@ class ContractOVView(OVBlockedDniQueryMixin, APIView):
         "payment__IBAN__person",
         "supply_point_default",
         "supply_point_default__address",
+        "supply_point_default__type",
         "use_type",
     )
 
@@ -629,6 +647,8 @@ class InvoicePDFView(APIView):
                 {"error": "Contract token and invoice token are required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # `?lang=` imposa l'idioma del PDF (400 si no és vàlid)
+        requested_language = get_requested_language(request)
 
         from coredata.models import ConfigProject
 
@@ -669,7 +689,10 @@ class InvoicePDFView(APIView):
             )
             pdf_bytes = None
             document_name = filename
-            if invoice.invoice_file:
+            # Amb un idioma diferent del del contracte no es reutilitza el PDF arxivat
+            invoice_language = get_invoice_document_language(invoice)
+            use_stored = not language_code_differs(requested_language, invoice_language)
+            if use_stored and invoice.invoice_file:
                 try:
                     pdf_bytes = download_document(invoice.invoice_file).content
                     document_name = invoice.invoice_file.document_name or filename
@@ -678,14 +701,15 @@ class InvoicePDFView(APIView):
                         "Could not retrieve stored PDF for invoice %s", invoice.id
                     )
             if pdf_bytes is None:
-                _, _, pdf_buffer = generate_report_invoice_pdf(
-                    invoice, request, context={"request": request}, save_pdf=False
-                )
+                with forced_document_language(requested_language):
+                    _, _, pdf_buffer = generate_report_invoice_pdf(
+                        invoice, request, context={"request": request}, save_pdf=False
+                    )
                 pdf_bytes = pdf_buffer.getvalue()
                 document_name = filename
             pdf_base64 = base64.b64encode(pdf_bytes).decode("utf-8")
 
-            return Response(
+            response = Response(
                 {
                     "pdf": pdf_base64,  # Base64-encoded PDF content
                     "filename": filename,  # Suggested filename for download
@@ -693,6 +717,10 @@ class InvoicePDFView(APIView):
                 },
                 status=status.HTTP_200_OK,
             )
+            response["Content-Language"] = requested_language or resolve_document_language(
+                invoice_language
+            )
+            return response
 
         except Exception as e:
             logger.exception("Error inesperat")
@@ -801,7 +829,13 @@ class ContractsListOVView(OVBlockedDniQueryMixin, APIView):
                 | Q(payment__IBAN__person__token=dni)
                 | Q(payment__IBAN__dni=dni)
             )
-            .select_related("status", "holder", "payment__type", "payment__IBAN")
+            .select_related(
+                "status",
+                "holder",
+                "payment__type",
+                "payment__IBAN",
+                "supply_point_default__type",
+            )
             .order_by("token")
             .distinct()
         )
@@ -833,6 +867,7 @@ class ContractDetailByTokenOVView(OVBlockedDniQueryMixin, RetrieveAPIView):
         "payment__IBAN__person",
         "supply_point_default",
         "supply_point_default__address",
+        "supply_point_default__type",
         "use_type",
     )
     permission_classes = [IsAuthenticated, IsOVUser]
@@ -880,6 +915,7 @@ class ContractByNicView(RetrieveAPIView):
         "payment__IBAN__person",
         "supply_point_default",
         "supply_point_default__address",
+        "supply_point_default__type",
         "use_type",
     )
 
@@ -1764,6 +1800,9 @@ class BatchInvoiceDownloadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # `?lang=` s'aplica a totes les factures del ZIP (400 si no és vàlid)
+        requested_language = get_requested_language(request)
+
         contract = Contract.objects.filter(token=contract_token).first()
         if not contract:
             return Response(
@@ -1807,7 +1846,10 @@ class BatchInvoiceDownloadView(APIView):
                 used_names = set()
                 for invoice in ordered:
                     pdf_bytes = None
-                    if invoice.invoice_file:
+                    use_stored = not language_code_differs(
+                        requested_language, get_invoice_document_language(invoice)
+                    )
+                    if use_stored and invoice.invoice_file:
                         try:
                             response = download_document(invoice.invoice_file)
                             if response is not None:
@@ -1817,12 +1859,13 @@ class BatchInvoiceDownloadView(APIView):
                                 "Could not retrieve stored PDF for invoice %s", invoice.id
                             )
                     if pdf_bytes is None:
-                        _, _, pdf_buffer = generate_report_invoice_pdf(
-                            invoice,
-                            request,
-                            context={"request": request},
-                            save_pdf=False,
-                        )
+                        with forced_document_language(requested_language):
+                            _, _, pdf_buffer = generate_report_invoice_pdf(
+                                invoice,
+                                request,
+                                context={"request": request},
+                                save_pdf=False,
+                            )
                         pdf_bytes = pdf_buffer.getvalue()
                     raw_name = str(
                         invoice.serie_final or invoice.token or invoice.id
@@ -1935,6 +1978,83 @@ class ContractTerminationTypeDictionaryOVView(APIView):
         )
 
 
+def _dictionary_rate_name_expression():
+    """Expressió del nom de tarifa que es mostra al diccionari.
+
+    Mateixa resolució que `PriceRateDictionarySerializer.get_name`: nom
+    genèric ("GENERAL") o buit -> nom del producte; així l'ordre coincideix
+    amb el nom que es mostra.
+    """
+    return Case(
+        When(
+            Q(name__isnull=True)
+            | Q(name__regex=r"^\s*$")
+            | Q(name__iregex=r"^\s*general\s*$"),
+            then=F("product__name"),
+        ),
+        default=F("name"),
+    )
+
+
+def _dictionary_active_rates(relation, to_attr, with_price=False):
+    """Prefetch active tariffs from relation into the list named by to_attr,
+    ordered by display name and ID."""
+    queryset = (
+        PriceRate.objects.filter(is_active=True)
+        .select_related("product")
+        .annotate(display_name=_dictionary_rate_name_expression())
+        .order_by("display_name", "id")
+    )
+    if with_price:
+        # Mateixa precàrrega que `/ov/dictionary/procedure-tariffs/`
+        # per calcular el cost sense consultes per tarifa, més els
+        # períodes actius de reserva (`active_billing_ranges`) per a
+        # les tarifes sense `billing_range_active`.
+        line_items = (
+            "line_item_types__price_interval"
+            "__price_interval_stretches",
+            "line_item_types__price_variable"
+            "__price_variable_interval_stretches",
+        )
+        queryset = queryset.select_related(
+            "billing_range_active"
+        ).prefetch_related(
+            *(f"billing_range_active__{path}" for path in line_items),
+            Prefetch(
+                "billing_ranges",
+                queryset=BillingRange.objects.filter(is_active=True)
+                .order_by("-start")
+                .prefetch_related(*line_items),
+                to_attr="active_billing_ranges",
+            ),
+        )
+    return Prefetch(relation, queryset=queryset, to_attr=to_attr)
+
+
+def _dictionary_request_types():
+    """Tipus de sol·licitud actius del diccionari, ordenats per `name` i ID,
+    amb les tarifes actives precarregades als atributs `active_*` que llegeix
+    `ContractRequestTypeDictionarySerializer`. Compartit pel diccionari i per
+    `/ov/addresses/` perquè els paquets surtin idèntics."""
+    return (
+        ContractRequestType.objects.filter(is_active=True)
+        .order_by("name", "id")
+        .prefetch_related(
+            _dictionary_active_rates(
+                "registration_price_rates",
+                "active_registration_tariffs",
+                with_price=True,
+            ),
+            _dictionary_active_rates("price_rates", "active_water_tariffs"),
+            _dictionary_active_rates(
+                "change_of_name_registration_price_rates",
+                "active_change_of_name_tariffs",
+                with_price=True,
+            ),
+        )
+    )
+
+
 class ContractRequestTypeDictionaryOVView(APIView):
     """GET /ov/dictionary/contract-request-types/
 
@@ -1954,78 +2074,14 @@ class ContractRequestTypeDictionaryOVView(APIView):
     throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
-        # Mateixa resolució que `PriceRateDictionarySerializer.get_name`:
-        # nom genèric ("GENERAL") o buit -> nom del producte; així l'ordre
-        # coincideix amb el nom que es mostra.
         """Return active request types ordered by name and ID, with active tariffs.
 
         Each tariff list is ordered by its display name and ID and is empty
         when no active tariffs are associated with that request type.
         """
-        resolved_rate_name = Case(
-            When(
-                Q(name__isnull=True)
-                | Q(name__regex=r"^\s*$")
-                | Q(name__iregex=r"^\s*general\s*$"),
-                then=F("product__name"),
-            ),
-            default=F("name"),
-        )
-
-        def active_rates(relation, to_attr, with_price=False):
-            """Prefetch active tariffs from relation into the list named by to_attr,
-            ordered by display name and ID."""
-            queryset = (
-                PriceRate.objects.filter(is_active=True)
-                .select_related("product")
-                .annotate(display_name=resolved_rate_name)
-                .order_by("display_name", "id")
-            )
-            if with_price:
-                # Mateixa precàrrega que `/ov/dictionary/procedure-tariffs/`
-                # per calcular el cost sense consultes per tarifa, més els
-                # períodes actius de reserva (`active_billing_ranges`) per a
-                # les tarifes sense `billing_range_active`.
-                line_items = (
-                    "line_item_types__price_interval"
-                    "__price_interval_stretches",
-                    "line_item_types__price_variable"
-                    "__price_variable_interval_stretches",
-                )
-                queryset = queryset.select_related(
-                    "billing_range_active"
-                ).prefetch_related(
-                    *(f"billing_range_active__{path}" for path in line_items),
-                    Prefetch(
-                        "billing_ranges",
-                        queryset=BillingRange.objects.filter(is_active=True)
-                        .order_by("-start")
-                        .prefetch_related(*line_items),
-                        to_attr="active_billing_ranges",
-                    ),
-                )
-            return Prefetch(relation, queryset=queryset, to_attr=to_attr)
-
-        request_types = (
-            ContractRequestType.objects.filter(is_active=True)
-            .order_by("name", "id")
-            .prefetch_related(
-                active_rates(
-                    "registration_price_rates",
-                    "active_registration_tariffs",
-                    with_price=True,
-                ),
-                active_rates("price_rates", "active_water_tariffs"),
-                active_rates(
-                    "change_of_name_registration_price_rates",
-                    "active_change_of_name_tariffs",
-                    with_price=True,
-                ),
-            )
-        )
         return Response(
             ContractRequestTypeDictionarySerializer(
-                request_types, many=True
+                _dictionary_request_types(), many=True
             ).data
         )
 
@@ -2207,6 +2263,12 @@ _SUPPLY_POINT_ADDRESS_GROUP = {
     "g_floor": Coalesce("floor", Value("")),
     "g_door": Coalesce("door", Value("")),
     "g_extra": Coalesce("address_extra", Value(""), output_field=TextField()),
+    # Valor normalitzat (sense espais, buit = sense nucli): és el que mostra l'API
+    "g_nucli": Coalesce(
+        NullIf(Func(F("nucli"), Value(NUCLI_BLANK_CHARS), function="BTRIM", output_field=CharField()), Value("")),
+        Value(""),
+        output_field=CharField(),
+    ),
     "g_postal_code": Coalesce("postal_code", Value("")),
     "g_city": Coalesce("city__name", "city_name", Value("")),
     "g_country": F("country_id"),
@@ -2230,6 +2292,7 @@ def _supply_point_address_filters(token):
         "street__type__abbreviation",
         "street_number__number_suffix",
         "city__name",
+        "nucli",
         "postal_code",
         "stair",
         "floor",
@@ -2250,6 +2313,344 @@ def _supply_point_address_filters(token):
                 & number_shown
             )
     return filters
+
+
+def _open_request_supply_point_ids(supply_point_ids):
+    """IDs dels punts (d'entre `supply_point_ids`) amb alguna sol·licitud de
+    contracte oberta: activa i ni finalitzada ni cancel·lada (mateix criteri
+    que `check_and_deactivate_supply_point_and_meter`). Vinculada pel punt per
+    defecte o pels punts de la sol·licitud. Dues consultes en bloc."""
+    finalize_token = (
+        _config_project_value("contract_request_finalize_token") or "3"
+    )
+    closed_tokens = [finalize_token]
+    cancel_token = _config_project_value("contract_request_cancel_token")
+    if cancel_token:
+        closed_tokens.append(cancel_token)
+    open_requests = ContractRequest.objects.filter(is_active=True).exclude(
+        status__token__in=closed_tokens
+    )
+    blocked = set(
+        open_requests.filter(
+            supply_point_default_id__in=supply_point_ids
+        ).values_list("supply_point_default_id", flat=True)
+    )
+    blocked.update(
+        ContractRequest.supply_points.through.objects.filter(
+            supplypoint_id__in=supply_point_ids,
+            contractrequest__in=open_requests,
+        ).values_list("supplypoint_id", flat=True)
+    )
+    return blocked
+
+
+def _reference_contract_by_supply_point(supply_point_ids):
+    """Contracte de referència de cada punt,
+    `{supply_point_id: (contract_id, is_active)}`.
+
+    Compta els contractes que tenen el punt com a `supply_point_default` o a
+    `supply_points`. Si el punt en té algun d'actiu (estat amb el token de
+    `contract_active_token`), és el més recent d'entre els actius; si no, el
+    més recent de tots (de baixa). Més recent vol dir `registration_date` (els
+    sense data, al final) i, a igualtat, `id` més alt. `is_active` diu si el
+    de referència és actiu. Quatre consultes en bloc."""
+    candidates = defaultdict(set)
+    for contract_id, supply_point_id in Contract.objects.filter(
+        supply_point_default_id__in=supply_point_ids
+    ).values_list("id", "supply_point_default_id"):
+        candidates[supply_point_id].add(contract_id)
+    for contract_id, supply_point_id in Contract.supply_points.through.objects.filter(
+        supplypoint_id__in=supply_point_ids
+    ).values_list("contract_id", "supplypoint_id"):
+        candidates[supply_point_id].add(contract_id)
+    if not candidates:
+        return {}
+    active_token = (
+        ConfigProject.objects.filter(token="contract_active_token")
+        .values_list("value", flat=True)
+        .first()
+    )
+    active_token = str(active_token).strip() if active_token is not None else ""
+    contracts = {
+        contract_id: (registration_date, status_token)
+        for contract_id, registration_date, status_token in Contract.objects.filter(
+            id__in={cid for ids in candidates.values() for cid in ids}
+        ).values_list("id", "registration_date", "status__token")
+    }
+
+    def recency(contract_id):
+        registration_date = contracts[contract_id][0]
+        return (
+            registration_date is not None,
+            registration_date or datetime.date.min,
+            contract_id,
+        )
+
+    result = {}
+    for supply_point_id, contract_ids in candidates.items():
+        # Un contracte esborrat entre les dues consultes no compta
+        contract_ids = {cid for cid in contract_ids if cid in contracts}
+        if not contract_ids:
+            continue
+        active_ids = [
+            cid
+            for cid in contract_ids
+            if active_token and contracts[cid][1] == active_token
+        ]
+        if active_ids:
+            result[supply_point_id] = (max(active_ids, key=recency), True)
+        else:
+            result[supply_point_id] = (max(contract_ids, key=recency), False)
+    return result
+
+
+def _active_contract_rate_ids(contract_ids, supply_point_ids):
+    """Tarifes periòdiques actives dels contractes per a cada punt,
+    `{(contract_id, supply_point_id): {price_rate_id, ...}}`.
+
+    Compten les `ContractPriceRate` actives del punt de `contract.price_rates`
+    la tarifa de les quals també és activa; les d'altres punts del mateix
+    contracte s'ignoren. Una sola consulta."""
+    rate_ids = defaultdict(set)
+    for contract_id, supply_point_id, price_rate_id in (
+        Contract.price_rates.through.objects.filter(
+            contract_id__in=contract_ids,
+            contractpricerate__supply_point_id__in=supply_point_ids,
+            contractpricerate__is_active=True,
+            contractpricerate__price_rate__is_active=True,
+        ).values_list(
+            "contract_id",
+            "contractpricerate__supply_point_id",
+            "contractpricerate__price_rate_id",
+        )
+    ):
+        rate_ids[(contract_id, supply_point_id)].add(price_rate_id)
+    return rate_ids
+
+
+# Antiguitat (en anys) a partir de la qual el comptador d'un punt de baixa es
+# considera antic: l'alta ja no és sense comptador sinó per calibre.
+METER_OLD_AGE_YEARS = 12
+
+
+def _meter_is_recent(meter, today):
+    """`True` si el comptador té menys de `METER_OLD_AGE_YEARS` anys, `False`
+    si en té més o els mateixos, i `None` si no es pot saber (sense comptador
+    o sense data d'instal·lació ni any de fabricació). Mana
+    `installation_at`; sense, l'edat és l'any actual menys `manufacturing_year`."""
+    if meter is None:
+        return None
+    if meter.installation_at:
+        return meter.installation_at > today - relativedelta(
+            years=METER_OLD_AGE_YEARS
+        )
+    if meter.manufacturing_year:
+        return today.year - meter.manufacturing_year < METER_OLD_AGE_YEARS
+    return None
+
+
+def _procedure_types_by_supply_point(supply_points):
+    """Tarifes actuals i paquets de cada punt, `{supply_point_id: {...}}` amb
+    `current_tariffs`, `change_of_name_procedure_types`,
+    `reconnection_procedure_type` i `registration_procedure_type`.
+
+    Cal que els punts portin el comptador carregat (`select_related("meter")`).
+
+    - Sol·licitud oberta al punt: cap paquet (les tarifes actuals es tornen
+      igualment). Punt sense cap contracte anterior: res (alta i primera
+      contractació es gestionen a l'oficina).
+    - Tipus de punt: un paquet només s'ofereix als punts del tipus que té
+      marcat (`SupplyPoint.type`); un paquet sense cap tipus no s'ofereix mai
+      i un punt sense tipus no en rep cap. És l'única manera de saber si
+      l'abonat és domèstic o no, i deixa fora per configuració els paquets
+      que l'OV no ha d'oferir (herències...).
+    - Punt amb contracte actiu: `current_tariffs` són les tarifes periòdiques
+      actives del contracte actiu més recent (sense tarifes actives, no hi ha
+      paquets: procés manual), serialitzades com les `water_tariffs` del
+      diccionari. Surten els paquets de canvi de titular (un per motiu, sense
+      `registration_tariffs` ni `registration_price`) i, amb un tall obert
+      indefinit i un únic paquet de reenganxe, aquest.
+      `registration_procedure_type` és `None`.
+    - Punt de baixa (té contractes però cap d'actiu): `current_tariffs` són
+      les del darrer contracte, sense que condicionin els paquets. No surten
+      ni canvis de titular ni reenganxe. `registration_procedure_type` és
+      l'alta, segons l'edat del comptador actual del punt
+      (`METER_OLD_AGE_YEARS`): menys de 12 anys, el paquet marcat amb el tipus
+      del punt que no és de canvi de titular ni de reenganxe i no té cap
+      calibre marcat (alta sense comptador); 12 anys o més, el que té marcat
+      el calibre del comptador. Només es retorna si el candidat és exactament
+      un; amb zero o diversos, sense comptador o sense cap data, `None`
+      (ho resol l'oficina).
+
+    El reenganxe i l'alta surten amb `token`, `name`, `has_persons`,
+    `registration_tariffs` i `registration_price` (`ProcedurePackageSerializer`)
+    i el canvi de titular amb les de canvi de nom
+    (`ProcedureChangeOfNamePackageSerializer`); cap porta `water_tariffs` (són
+    a `current_tariffs`) i van en l'ordre del diccionari.
+    El nombre de consultes no depèn del nombre de punts.
+    """
+    supply_point_ids = [supply_point.id for supply_point in supply_points]
+    result = {
+        supply_point_id: {
+            "current_tariffs": [],
+            "change_of_name_procedure_types": [],
+            "reconnection_procedure_type": None,
+            "registration_procedure_type": None,
+        }
+        for supply_point_id in supply_point_ids
+    }
+    if not supply_point_ids:
+        return result
+    blocked = _open_request_supply_point_ids(supply_point_ids)
+    reference_contract = _reference_contract_by_supply_point(supply_point_ids)
+    rate_ids = _active_contract_rate_ids(
+        {contract_id for contract_id, _ in reference_contract.values()},
+        supply_point_ids,
+    )
+
+    # Tarifes actuals: es serialitzen un sol cop, en l'ordre del diccionari
+    current_rates = {
+        rate.id: PriceRateDictionarySerializer(rate).data
+        for rate in PriceRate.objects.filter(
+            id__in={rid for ids in rate_ids.values() for rid in ids}
+        )
+        .select_related("product")
+        .annotate(display_name=_dictionary_rate_name_expression())
+        .order_by("display_name", "id")
+    }
+
+    # Els paquets es carreguen i es serialitzen un sol cop
+    # `is_reopen` va anotat a la mateixa consulta: sense paquets de reenganxe
+    # no hi ha cap consulta més
+    request_types = list(
+        _dictionary_request_types().annotate(
+            is_reopen=Exists(
+                ContractRequestType.registration_price_rates.through.objects.filter(
+                    contractrequesttype_id=OuterRef("pk"),
+                    pricerate__is_supply_reopen_fee=True,
+                    pricerate__is_active=True,
+                )
+            ),
+        )
+    )
+    type_ids = [request_type.id for request_type in request_types]
+    change_of_name_type_ids = set(
+        ContractRequestType.change_of_name_order_types.through.objects.filter(
+            contractrequesttype_id__in=type_ids
+        ).values_list("contractrequesttype_id", flat=True)
+    )
+    types_by_request_type = defaultdict(set)
+    for request_type_id, point_type_id in (
+        ContractRequestType.supply_point_types.through.objects.filter(
+            contractrequesttype_id__in=type_ids
+        ).values_list("contractrequesttype_id", "supplypointtype_id")
+    ):
+        types_by_request_type[request_type_id].add(point_type_id)
+    calibers_by_request_type = defaultdict(set)
+    for request_type_id, caliber_id in (
+        ContractRequestType.meter_calibers.through.objects.filter(
+            contractrequesttype_id__in=type_ids
+        ).values_list("contractrequesttype_id", "metercaliber_id")
+    ):
+        calibers_by_request_type[request_type_id].add(caliber_id)
+    packages = []
+    for request_type in request_types:
+        # Sense token utilitzable el client no el pot enviar com a `procedure_type_token`
+        if not (request_type.token or "").strip():
+            continue
+        is_change_of_name = request_type.id in change_of_name_type_ids
+        serializer_class = (
+            ProcedureChangeOfNamePackageSerializer
+            if is_change_of_name
+            else ProcedurePackageSerializer
+        )
+        packages.append(
+            {
+                "is_change_of_name": is_change_of_name,
+                "point_types": types_by_request_type.get(request_type.id, set()),
+                "caliber_ids": calibers_by_request_type.get(request_type.id, set()),
+                "is_reopen": request_type.is_reopen,
+                "data": serializer_class(request_type).data,
+            }
+        )
+
+    # Talls oberts: només es consulten si hi ha algun paquet de reenganxe.
+    # Mateix criteri que `supply_cut_service._open_cut_affecting_sp`: tall
+    # actiu, indefinit (motiu no temporal) i fora de revisió; una consulta.
+    open_cut_point_ids = set()
+    if any(package["is_reopen"] for package in packages):
+        open_cut_point_ids = set(
+            SupplyCut.supply_points.through.objects.filter(
+                supplypoint_id__in=supply_point_ids,
+                supplycut__is_active=True,
+                supplycut__requires_review=False,
+                supplycut__status__token=SUPPLY_CUT_ACTIVE_STATUS_TOKEN,
+                supplycut__cause__is_temporary=False,
+            ).values_list("supplypoint_id", flat=True)
+        )
+
+    today = datetime.date.today()
+    for supply_point in supply_points:
+        supply_point_id = supply_point.id
+        reference = reference_contract.get(supply_point_id)
+        if reference is None:
+            # Sense contracte anterior: procés manual
+            continue
+        contract_id, is_active = reference
+        contract_rates = rate_ids.get((contract_id, supply_point_id), set())
+        item = result[supply_point_id]
+        item["current_tariffs"] = [
+            data for rate_id, data in current_rates.items() if rate_id in contract_rates
+        ]
+        if supply_point_id in blocked:
+            continue
+        # Tipus de punt: un paquet només s'ofereix si el té marcat
+        point_type_id = supply_point.type_id
+        typed = [
+            package for package in packages if point_type_id in package["point_types"]
+        ]
+        if is_active:
+            if not contract_rates:
+                continue
+            # El reenganxe no entra mai als candidats de canvi de titular
+            item["change_of_name_procedure_types"] = [
+                package["data"]
+                for package in typed
+                if package["is_change_of_name"] and not package["is_reopen"]
+            ]
+            if supply_point_id in open_cut_point_ids:
+                reconnection = [
+                    package
+                    for package in typed
+                    if package["is_reopen"] and not package["is_change_of_name"]
+                ]
+                if len(reconnection) == 1:
+                    item["reconnection_procedure_type"] = reconnection[0]["data"]
+            continue
+
+        # Punt de baixa: alta segons l'edat i el calibre del comptador. Un punt
+        # inactiu es manté a la cerca però no s'hi ofereix l'alta (el POST el
+        # rebutjaria amb un 404)
+        if not supply_point.is_active:
+            continue
+        meter = supply_point.meter
+        is_recent = _meter_is_recent(meter, today)
+        if is_recent is None:
+            continue
+        candidates = [
+            package
+            for package in typed
+            if not package["is_change_of_name"]
+            and not package["is_reopen"]
+            and (
+                not package["caliber_ids"]
+                if is_recent
+                else meter.caliber_id in package["caliber_ids"]
+            )
+        ]
+        if len(candidates) == 1:
+            item["registration_procedure_type"] = candidates[0]["data"]
+    return result
 
 
 class AddressesOVView(APIView):
@@ -2347,7 +2748,7 @@ class AddressesOVView(APIView):
                     for address_id in group["address_ids"]
                 ]
             )
-            .select_related("property")
+            .select_related("property", "type", "meter")
             .order_by("token", "id")
         ):
             supply_points_by_address.setdefault(
@@ -2368,6 +2769,19 @@ class AddressesOVView(APIView):
                 key=lambda supply_point: (supply_point.token or "", supply_point.id),
             )
             items.append(address)
+
+        # Tarifes actuals i paquets de cada punt, resolts en bloc per a tota
+        # la pàgina
+        procedure_info = _procedure_types_by_supply_point(
+            [
+                supply_point
+                for address in items
+                for supply_point in address.grouped_supply_points
+            ]
+        )
+        for address in items:
+            for supply_point in address.grouped_supply_points:
+                supply_point.procedure_info = procedure_info[supply_point.id]
 
         serializer = SupplyPointAddressItemSerializer(items, many=True)
         return paginator.get_paginated_response(serializer.data)
@@ -2536,6 +2950,7 @@ class PersonInvoicesOVView(OVBlockedDniQueryMixin, APIView):
                 "contract__supply_point_default__address__street_number__number_type",
                 "contract__supply_point_default__address__city",
                 "contract__supply_point_default__address__country",
+                "contract__supply_point_default__type",
             )
             .order_by(F("issue_date").desc(nulls_last=True), "-id")
         )
@@ -2566,6 +2981,7 @@ class PersonInvoicesOVView(OVBlockedDniQueryMixin, APIView):
                 "contract_number": None,
                 "contract_status": None,
                 "supply_address": None,
+                "supply_point_type": None,
                 "invoices": [],
             }
         supply_point = contract.supply_point_default
@@ -2578,6 +2994,7 @@ class PersonInvoicesOVView(OVBlockedDniQueryMixin, APIView):
                 else None
             ),
             "supply_address": str(address) if address else None,
+            "supply_point_type": supply_point_type_data(contract),
             "invoices": [],
         }
 
@@ -2748,6 +3165,7 @@ class PersonContractsOVView(OVBlockedDniQueryMixin, APIView):
                 "supply_point_default__address__street_number__number_type",
                 "supply_point_default__address__city",
                 "supply_point_default__address__country",
+                "supply_point_default__type",
             )
             .order_by("-related_now", "token", "pk")
         )
@@ -2773,6 +3191,7 @@ class PersonContractsOVView(OVBlockedDniQueryMixin, APIView):
             ),
             "supply_point": supply_point.token if supply_point else None,
             "address": str(address) if address else None,
+            "supply_point_type": supply_point_type_data(contract),
             "roles": roles,
             "related_now": contract.related_now,
         }
@@ -3348,6 +3767,31 @@ def _create_procedure_holder(dni, data):
     return holder
 
 
+def _link_procedure_holder_contacts(contract_request, holder):
+    """Lliga a la sol·licitud d'alta el contacte del titular, perquè el
+    contracte que se'n crea (que només copia els contactes de la sol·licitud)
+    mostri telèfon i correu a l'OV.
+
+    Usa el contacte per defecte actiu del titular (el que `_create_procedure_holder`
+    acaba de crear, o l'existent) sense crear-ne ni modificar-ne cap. El correu
+    és el d'aquest contacte si en té; si no, el d'un altre contacte actiu amb
+    correu. S'ha de cridar dins la transacció del tràmit.
+    """
+    active = holder.contacts.filter(is_active=True).order_by("-is_default", "id")
+    contact = active.first()
+    if contact is None:
+        return
+    contract_request.contacts.set([contact])
+    email_contact = (
+        contact
+        if (contact.email or "").strip()
+        else active.exclude(email__isnull=True).exclude(email__exact="").first()
+    )
+    if email_contact is not None:
+        contract_request.person_contact_email = email_contact
+        contract_request.save(update_fields=["person_contact_email"])
+
+
 def _create_procedure_payment(holder, payment_type, bank_fields):
     """Crea la forma de pagament d'un tràmit d'alta: `PersonBank` (només si
     s'han informat dades bancàries) i `GeneralPayment`. S'ha de cridar dins la
@@ -3550,6 +3994,22 @@ class ContractProcedureOVView(APIView):
         ]
         procedure_type = procedure_types[0]
 
+        # Els paquets de reenganxe (alguna tarifa d'alta `is_supply_reopen_fee`)
+        # només s'ofereixen a /ov/addresses/: la sol·licitud d'alta no tanca
+        # el tall ni genera l'ordre de restablir, el reenganxe es fa a l'oficina.
+        if PriceRate.objects.filter(
+            is_active=True,
+            is_supply_reopen_fee=True,
+            contract_request_type_registration_price_rates__in=procedure_types,
+        ).exists():
+            return Response(
+                {
+                    "error": "Supply reconnection packages are not accepted "
+                    "by this endpoint"
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         # Totes les tarifes periòdiques actives dels paquets, com a la
         # pantalla: el contracte en factura una línia per tarifa.
         tariffs = list(
@@ -3672,6 +4132,7 @@ class ContractProcedureOVView(APIView):
                 is_active=True,
             )
             contract_request.supply_points.set([supply_point])
+            _link_procedure_holder_contacts(contract_request, holder)
 
             contract_price_rates = []
             for tariff in tariffs:
@@ -3734,7 +4195,7 @@ class ContractProcedureOVView(APIView):
             },
             "supply_point": {"token": supply_point.token},
             "payment": {
-                "iban": mask_iban(person_bank.iban) if person_bank else "",
+                "iban": (mask_iban(person_bank.iban) or "") if person_bank else "",
             },
             "created_at": contract_request.created_at,
         }
@@ -3830,13 +4291,20 @@ class ContractRequestPdfOVView(APIView):
         if contract_request is None:
             raise NotFound({"error": "Contract request not found"})
 
+        # `?lang=` imposa l'idioma del PDF (400 si no és vàlid). Amb un idioma
+        # diferent del de la sol·licitud no es reutilitza el PDF desat i el nou
+        # no es desa (no se n'ha de sobreescriure l'oficial).
+        requested_language = get_requested_language(request)
+        differs = language_differs(requested_language, contract_request)
+
         filename = get_contract_pdf_filename(contract_request)
-        pdf_bytes = _stored_contract_request_pdf(contract_request)
+        pdf_bytes = None if differs else _stored_contract_request_pdf(contract_request)
         if pdf_bytes is None:
             try:
-                pdf_bytes = generate_contract_pdf_bytes(
-                    contract_request, include_requested_at=True
-                )
+                with forced_document_language(requested_language):
+                    pdf_bytes = generate_contract_pdf_bytes(
+                        contract_request, include_requested_at=True
+                    )
             except Exception:
                 # No només ContractPdfGenerationError (falla de pisa): una
                 # plantilla inexistent o dades incompletes també peten abans i
@@ -3849,11 +4317,16 @@ class ContractRequestPdfOVView(APIView):
                     {"error": "Contract PDF could not be generated"},
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 )
-            contract_request.contract_file_template.save(
-                filename, ContentFile(pdf_bytes)
-            )
+            if not differs:
+                contract_request.contract_file_template.save(
+                    filename, ContentFile(pdf_bytes)
+                )
 
-        return _download_response(pdf_bytes, "application/pdf", filename)
+        response = _download_response(pdf_bytes, "application/pdf", filename)
+        response["Content-Language"] = requested_language or resolve_document_language(
+            contract_request.language
+        )
+        return response
 
 
 def _stored_contract_request_pdf(contract_request):
@@ -4327,6 +4800,7 @@ class ContractChangeProcedureOVView(APIView):
             contract_request.supply_points.set(
                 list(contract.supply_points.all()) or [supply_point]
             )
+            _link_procedure_holder_contacts(contract_request, incoming_holder)
             # Tarifes periòdiques actives heretades del contracte actual; les
             # d'alta i els tipus d'ordre, els de canvi de nom del tipus de tràmit.
             # Còpies pròpies (no les mateixes files) de les tarifes actives del

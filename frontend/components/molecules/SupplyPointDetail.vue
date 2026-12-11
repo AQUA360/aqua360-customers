@@ -7,6 +7,7 @@ import Date from '~/components/atoms/Date.vue';
 import ButtonOutline from '../atoms/ButtonOutline.vue';
 import SupplyPointRouteModal from '~/components/molecules/SupplyPointRouteModal.vue';
 import { useToast } from 'vue-toastification';
+import { useNucli } from '~/composables/useNucli';
 
 const { $AddressHelper, $SupplyPointApiService, $ConfigProjectApiService } = useNuxtApp();
 const { t } = useI18n();
@@ -43,6 +44,8 @@ const emit = defineEmits(['show-detail', 'activar', 'show-map']);
 
 // Variables locals
 const localData = ref(props.data ? { ...props.data } : null);
+// Nucli segons l'explotació del punt (la de la seva connexió), no la de la sessió
+const nucliInfo = useNucli(() => localData.value?.connection?.exploitation);
 const isLoading = ref(false);
 const error = ref(null);
 const activeContractToken = ref(null)
@@ -278,6 +281,9 @@ const onRouteSaved = async (newEffectiveRoute) => {
       <FieldDetail v-if="localData.address?.building" :label="$t('address_block.building')"
         :value="localData.address.building">
       </FieldDetail>
+      <FieldDetail v-if="localData.address?.nucli && nucliInfo.enabled.value" :label="nucliInfo.label.value"
+        :value="localData.address.nucli">
+      </FieldDetail>
       <FieldDetail v-if="localData.address?.address_extra" :label="$t('address_block.address_extra')"
         :value="localData.address.address_extra">
       </FieldDetail>
@@ -352,7 +358,18 @@ const onRouteSaved = async (newEffectiveRoute) => {
 
     <hr v-if="!reduced" class="my-2" />
     <div v-if="!reduced" role="row" class="grid grid-cols-2">
-      <FieldDetail :label="$t('common.cadastral')" :value="localData.cadastral?.toUpperCase()"></FieldDetail>
+      <FieldDetail :label="$t('common.cadastral')">
+        <span>
+          <a v-if="getCadastralUrl(localData.cadastral)" :href="getCadastralUrl(localData.cadastral)" target="_blank"
+            rel="noopener noreferrer" class="text-sky-600 hover:text-sky-800 underline">
+            {{ localData.cadastral.toUpperCase() }}
+            <Icon name="fa6-solid:arrow-up-right-from-square" class="ml-1 text-xs" />
+          </a>
+          <span v-else>{{ localData.cadastral?.toUpperCase() || '-' }}</span>
+          <Icon v-if="localData.cadastral && !isValidCadastral(localData.cadastral)" name="fa6-solid:triangle-exclamation"
+            class="ml-2 text-amber-500" :title="$t('common.cadastral_invalid')" />
+        </span>
+      </FieldDetail>
       <FieldDetail v-if="!isSubRegion && localData.connection" :label="$t('address_block.location')">
         <!--a href="" class="underline text-gray-700">Veure mapa</a-->
         <button @click="showMap()" class="text-sky-600 hover:text-sky-800 text-left"

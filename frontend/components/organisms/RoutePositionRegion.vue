@@ -110,7 +110,8 @@ watch(() => props.id, getData, { immediate: true });
       <div v-if="data.route?.id && data.position != null" class="mt-4">
         <label class="block text-xs font-medium text-slate-500 mb-0.5">{{ t('service_block.route_map_around') }}</label>
         <MoleculesRoutePositionsMap :routeId="data.route.id" :around="Number(data.position)" :count="5"
-          :excludeId="data.id" :current="{ latitude: data.latitude, longitude: data.longitude }" :clickable="false" />
+          :excludeId="data.id" :current="{ latitude: data.latitude, longitude: data.longitude }" :clickable="false"
+          :subtitle="data.token || ''" />
       </div>
 
       <h2 class="mt-6 mb-2 font-semibold text-gray-700">

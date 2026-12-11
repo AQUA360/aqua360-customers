@@ -164,7 +164,7 @@ watch(sideIsPinnedContractOpen, (newVal) => {
 
 </script>
 <template>
-    <div class="flex items-center justify-end gap-2 min-w-0">
+    <div class="nav-pinned flex items-center justify-end gap-2 min-w-0">
         <button @click="toggleExploitation" :disabled="loadingExploitation"
             class="enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 w-auto bg-white rounded-lg px-3 hover:bg-slate-200 flex items-center justify-between gap-4">
             <div class="flex justify-end w-full">
@@ -183,7 +183,7 @@ watch(sideIsPinnedContractOpen, (newVal) => {
         
         <button v-if="fixedObjectsStore.currentPinnedContract" @click="toggleContractPinned"
             :title="fixedObjectsStore.currentPinnedContract.holder_full"
-            class="cursor-pointer w-[50%] min-w-0 overflow-hidden bg-white rounded-lg border border-slate-200 px-3 hover:bg-slate-100 flex items-center justify-between gap-4">
+            class="cursor-pointer shrink min-w-0 max-w-[60%] overflow-hidden bg-white rounded-lg border border-slate-200 px-3 hover:bg-slate-100 flex items-center justify-between gap-4">
             <!-- min-w-0 on every flex level so a long holder name gets truncated instead of overflowing -->
             <div class="flex justify-between w-full min-w-0 gap-2">
                 <div class="flex items-center gap-3 min-w-0">
@@ -192,11 +192,11 @@ watch(sideIsPinnedContractOpen, (newVal) => {
                         <AtomsContractBadge class="cursor-pointer" :contract="fixedObjectsStore.currentPinnedContract"
                             :color="'white'" />
                     </span>
-                    <span class="text-slate-600 text-sm truncate px-2 min-w-0">
+                    <span class="nav-pinned-holder text-slate-600 text-sm truncate px-2 min-w-0">
                         {{ fixedObjectsStore.currentPinnedContract.holder_full }}
                     </span>
                 </div>
-                <kbd class="shrink-0 px-1 my-0.5 items-center flex text-xs font-light text-slate-400 border border-slate-300 rounded-lg">
+                <kbd class="nav-pinned-kbd shrink-0 px-1 my-0.5 items-center flex text-xs font-light text-slate-400 border border-slate-300 rounded-lg">
                     Ctrl p</kbd>
 
             </div>
@@ -246,3 +246,25 @@ watch(sideIsPinnedContractOpen, (newVal) => {
     </div>
 
 </template>
+
+<style scoped>
+/*
+ * El contracte pinnejat s'adapta a l'espai que té (no a la finestra): primer s'amaga la drecera
+ * de teclat i, si encara no hi cap, el nom del titular; l'identificador del contracte es manté.
+ */
+.nav-pinned {
+  container-type: inline-size;
+}
+
+@container (max-width: 560px) {
+  .nav-pinned-kbd {
+    display: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .nav-pinned-holder {
+    display: none;
+  }
+}
+</style>

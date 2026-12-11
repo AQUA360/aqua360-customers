@@ -44,6 +44,9 @@ class StandardResultsSetPagination(PageNumberPagination):
     page_size_query_param = 'page_size'
     max_page_size = 1000
 
+DIGITAL_COMMUNICATION_TYPES = ('DIGITAL', 'BOTH')
+
+
 def filter_payments_by_contracts_with_pending_invoices(payments, keep_only=False):
     """
     Filtra els pagaments segons si el seu contracte té factures pendents de pagar
@@ -185,6 +188,7 @@ def get_sepa_payments_and_batches(request):
     exclude_contracts_with_pending_invoices = request.data.get('exclude_contracts_with_pending_invoices', False)
     only_contracts_with_pending_invoices = request.data.get('only_contracts_with_pending_invoices', False)
     only_marked_for_remittance = request.data.get('only_marked_for_remittance', False)
+    only_digital_communication = request.data.get('only_digital_communication', False)
     
     contracts = request.data.get('contracts', [])
     invoices = request.data.get('invoices', [])
@@ -385,6 +389,20 @@ def get_sepa_payments_and_batches(request):
     # Només els pagaments marcats a mà per remesar ("Marcar per remesar").
     if str(only_marked_for_remittance).upper() == "TRUE":
         filters &= Q(is_marked_for_remittance=True)
+
+    # Només contractes amb comunicació digital (correu electrònic): 'DIGITAL' i
+    # 'BOTH' (ambdues). No s'hi inclouen 'PAPER', 'PHYSICAL' ni 'NONE'. El contracte del pagament pot venir de la factura,
+    # del pla de pagament o del propi pagament (com a `filter_payments_by_...`).
+    # La segona remesa NO marca aquest filtre: agafa tot el que encara no s'ha remesat.
+    if str(only_digital_communication).upper() == "TRUE":
+        filters &= (
+            Q(invoice__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+            | Q(invoice__isnull=True, commitment_deposit__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+            | Q(invoice__isnull=True, commitment_deposit__isnull=True, contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+            # Factura sense contracte (p. ex. factura de baixa emesa a nom de l'alta):
+            # es fa servir el contracte del propi pagament.
+            | Q(invoice__isnull=False, invoice__contract__isnull=True, contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+        )
     
     payments = (
         Payment.objects.filter(filters)
@@ -414,7 +432,10 @@ def get_sepa_payments_and_batches(request):
                 if payment.commitment_deposit:
                     ref_date = payment.due_date
                 else:
-                    if payment.invoice and payment.invoice.billing_period_year and payment.invoice.billing_period_month:
+                    if payment.invoice and payment.invoice.billing_id:
+                        # Facturació per lots: el període és el del consum, no el de l'emissió; la remesa va pel mes d'emissió.
+                        ref_date = payment.invoice.issue_date or payment.invoice.send_at or payment.invoice.due_date
+                    elif payment.invoice and payment.invoice.billing_period_year and payment.invoice.billing_period_month:
                         try:
                             ref_date = datetime(payment.invoice.billing_period_year, payment.invoice.billing_period_month, 1).date()
                         except:

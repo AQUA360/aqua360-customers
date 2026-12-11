@@ -1,5 +1,6 @@
 
 
+from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
 import base64
 from io import BytesIO
 import os
@@ -9,11 +10,11 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from decimal import Decimal
-from django.db.models import Prefetch, Q, Sum
+from django.db.models import Count, Prefetch, Q, Sum
 from django.http import JsonResponse
 from django.utils.dateparse import parse_date
 from django.template.loader import render_to_string
-from coredata.utils.pdf_utils import add_watermark_to_pdf
+from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from xhtml2pdf import pisa
 from billing.models import JoinedPayment, Payment, PaymentRemittance, PaymentStatus
 from billing.serializers.payment_serializer import PaymentListSerializer
@@ -93,8 +94,10 @@ def get_contract_payments(contract_id):
     )
 
 
-def get_pending_payments(contract=None, person=None):
-    """Pagaments que es poden liquidar amb un pagament agrupat."""
+def filter_settleable_payments(payments):
+    """Deixa només els pagaments que es poden liquidar amb un pagament agrupat:
+    estat pendent o similar, actius, d'import positiu, i que no siguin ja en un
+    pagament agrupat actiu ni en una remesa pendent d'enviar."""
     payment_status_tokens_config = [
         "payment_status_returned_token",
         "payment_status_pending_token",
@@ -103,12 +106,22 @@ def get_pending_payments(contract=None, person=None):
         "payment_status_endowment_token",
         "payment_status_irrecoverable_token"
     ]
-    
     payment_status_tokens = ConfigProject.objects.filter(token__in=payment_status_tokens_config).values_list('value', flat=True)
     joined_payment_status_tokens = get_active_joined_payment_status_tokens()
-    
+
+    return payments.exclude(
+        joined_payments__status__token__in=joined_payment_status_tokens
+    ).filter(
+        status__token__in=payment_status_tokens,
+        amount__gt=0,
+        is_active=True
+    ).exclude(remittances__id__isnull=False, remittances__sent_at__isnull=True)
+
+
+def get_pending_payments(contract=None, person=None):
+    """Pagaments que es poden liquidar amb un pagament agrupat."""
     if contract:
-        payments = get_contract_payments(contract.id).exclude(joined_payments__status__token__in=joined_payment_status_tokens).distinct()
+        payments = get_contract_payments(contract.id)
     elif person:
         person_id = person.id
         person_name_variations = [
@@ -120,16 +133,99 @@ def get_pending_payments(contract=None, person=None):
             Q(person__id=person_id) | 
             Q(invoice__customer_token_final=person.token, invoice__customer_final__in=person_name_variations) |
             Q(commitment_deposit__customer_token_final=person.token, commitment_deposit__customer_final__in=person_name_variations)
-        ).exclude(joined_payments__status__token__in=joined_payment_status_tokens).distinct()
-    
+        )
     else:
         raise Exception("Either contract or person must be provided")
-    
-    return payments.filter(
-            status__token__in=payment_status_tokens,
-            amount__gt=0,
-            is_active=True
-        ).exclude(remittances__id__isnull=False, remittances__sent_at__isnull=True).order_by('invoice__serie_final', 'commitment_deposit__token', '-due_date')
+
+    return filter_settleable_payments(payments).distinct().order_by('invoice__serie_final', 'commitment_deposit__token', '-due_date')
+
+
+def filter_contracts_with_settleable_payments(queryset):
+    """Contractes que tenen almenys un pagament que es pot liquidar (els mateixos
+    criteris que get_pending_payments i els mateixos vincles que get_contract_payments)."""
+    payments = filter_settleable_payments(Payment.objects.all())
+    contract_paths = [
+        'contract',
+        'invoice__contract',
+        'commitment_deposit__contract',
+        'invoice__contract_request__contract',
+        'invoice__contract_termination__contract',
+    ]
+    condition = Q()
+    for path in contract_paths:
+        condition |= Q(id__in=payments.filter(**{f'{path}__isnull': False}).values(path))
+    return queryset.filter(condition)
+
+
+def get_contract_payments_overview(contract_id):
+    """
+    Tots els pagaments del contracte (també els ja pagats), separats entre els
+    que formen part d'un pagament agrupat actiu i els que estan sols. Cada
+    pagament indica si és d'un pressupost.
+    """
+    from django.shortcuts import get_object_or_404
+    contract = get_object_or_404(Contract, id=contract_id)
+    joined_payment_status_tokens = get_active_joined_payment_status_tokens()
+    budget_type_token = ConfigProject.objects.filter(token='invoice_type_budget_token').values_list('value', flat=True).first()
+
+    payments = get_contract_payments(contract.id).select_related(
+        'status', 'invoice__type', 'commitment_deposit'
+    ).prefetch_related(
+        Prefetch('joined_payments', queryset=JoinedPayment.objects.filter(status__token__in=joined_payment_status_tokens).select_related('status'), to_attr='active_joined_payments'),
+    ).distinct().order_by('-due_date', '-id')
+
+    grouped = {}
+    alone = []
+    for payment in payments:
+        item = PaymentListSerializer(payment).data
+        item['is_budget'] = bool(payment.invoice and payment.invoice.type and budget_type_token and payment.invoice.type.token == budget_type_token)
+        joined_payment = payment.active_joined_payments[0] if payment.active_joined_payments else None
+        if not joined_payment:
+            alone.append(item)
+            continue
+        group = grouped.setdefault(joined_payment.id, {
+            'joined_payment': {
+                'id': joined_payment.id,
+                'token': joined_payment.token,
+                'status': joined_payment.status.name if joined_payment.status else None,
+                'status_color': joined_payment.status.color if joined_payment.status else None,
+                'due_date': joined_payment.due_date,
+                'total_final': joined_payment.total_final,
+            },
+            'payments': [],
+        })
+        group['payments'].append(item)
+
+    return {'grouped': list(grouped.values()), 'alone': alone}
+
+
+def get_contract_unpaid_joined_payments(contract_id):
+    """
+    Pagaments agrupats actius encara per pagar (no pagats) que tenen algun
+    pagament vinculat al contracte, siguin del deute o terminis de compromís,
+    per poder-los liquidar des del detall del deute. El recompte és el de tots
+    els membres de l'agrupat, no només els del contracte.
+    """
+    paid_status_token = ConfigProject.objects.filter(token='joined_payment_status_paid_token').values_list('value', flat=True).first()
+    unpaid_status_tokens = [token for token in get_active_joined_payment_status_tokens() if token != paid_status_token]
+    joined_payment_ids = set(JoinedPayment.objects.filter(
+        status__token__in=unpaid_status_tokens,
+        payments__in=get_contract_payments(contract_id),
+    ).values_list('id', flat=True))
+    joined_payments = JoinedPayment.objects.filter(id__in=joined_payment_ids).select_related(
+        'status', 'payment_type'
+    ).annotate(payments_total=Count('payments')).order_by('due_date', 'id')
+    return [{
+        'id': joined_payment.id,
+        'token': joined_payment.token,
+        'status': joined_payment.status.name if joined_payment.status else None,
+        'status_color': joined_payment.status.color if joined_payment.status else None,
+        'created_at': joined_payment.created_at,
+        'due_date': joined_payment.due_date,
+        'total_final': joined_payment.total_final,
+        'payment_type': joined_payment.payment_type.name if joined_payment.payment_type else None,
+        'payments_count': joined_payment.payments_total,
+    } for joined_payment in joined_payments]
 
 
 def get_contract_debt_detail(contract_id):
@@ -155,7 +251,7 @@ def get_contract_debt_detail(contract_id):
         id__in=debt_payment_ids | settleable_payment_ids
     ).select_related('status', 'invoice', 'commitment_deposit', 'reject').prefetch_related(
         Prefetch('remittances', queryset=PaymentRemittance.objects.order_by('-created_at'), to_attr='ordered_remittances'),
-        Prefetch('joined_payments', queryset=JoinedPayment.objects.filter(status__token__in=joined_payment_status_tokens).select_related('status'), to_attr='active_joined_payments'),
+        Prefetch('joined_payments', queryset=JoinedPayment.objects.filter(status__token__in=joined_payment_status_tokens).select_related('status', 'payment_type'), to_attr='active_joined_payments'),
     ).order_by('-due_date', 'invoice__serie_final', 'commitment_deposit__token')
     
     payments_data = []
@@ -200,6 +296,7 @@ def get_contract_debt_detail(contract_id):
         'total_settleable': total_settleable,
         'total_in_pending_remittance': total_in_pending_remittance,
         'total_in_joined_payment': total_in_joined_payment,
+        'joined_payments': get_contract_unpaid_joined_payments(contract.id),
     }
 
 def register_joined_payment_log(joined_payment, previous_status, current_status, observation, user):
@@ -213,7 +310,6 @@ def register_joined_payment_log(joined_payment, previous_status, current_status,
 
 
 def generate_joined_payment_id(used_token, count = 1, exploitation_token='0'):
-    from django.db.models import Max
     if get_use_exploitation_token_for_payment().lower() == 'true' and exploitation_token:
         try:
             if int(exploitation_token) > 0 and int(exploitation_token) < 10:
@@ -223,35 +319,38 @@ def generate_joined_payment_id(used_token, count = 1, exploitation_token='0'):
         except Exception:
             used_token = used_token
             
-    max_token = JoinedPayment.objects.filter(
-        token__startswith=used_token
-    ).aggregate(
-        max_token=Max('token')
-    )['max_token']
-    
-    if max_token:
-        try:
-            current_num = int(max_token[len(used_token):])
-            next_num = current_num + count
-        except (ValueError, IndexError):
-            next_num = 1
-    else:
-        next_num = 1
-    
-    ident = str(next_num).zfill(9)
-    new_token = used_token + ident
-    
-    max_attempts = 100
-    attempts = 0
-    while JoinedPayment.objects.filter(token=new_token).exists() and attempts < max_attempts:
-        next_num += 1
-        ident = str(next_num).zfill(9)
-        new_token = used_token + ident
-        attempts += 1
-    
-    if attempts >= max_attempts:
-        raise Exception(f"Unable to generate unique payment ID after {max_attempts} attempts")
-    
+    from django.db import transaction
+    from django.db.models import Max
+    from billing.models import JoinedPaymentNumber
+
+    # El número surt d'un comptador que només avança (mai del màxim dels agrupats que
+    # existeixen): si s'esborra un agrupat, el seu número no es torna a assignar.
+    with transaction.atomic():
+        counter, _created = JoinedPaymentNumber.objects.select_for_update().get_or_create(prefix=used_token)
+        if _created:
+            max_token = JoinedPayment.objects.filter(
+                token__startswith=used_token
+            ).aggregate(max_token=Max('token'))['max_token']
+            try:
+                counter.last_number = int(max_token[len(used_token):]) if max_token else 0
+            except (ValueError, IndexError):
+                counter.last_number = 0
+
+        next_num = counter.last_number + count
+        max_attempts = 100
+        attempts = 0
+        new_token = used_token + str(next_num).zfill(9)
+        while JoinedPayment.objects.filter(token=new_token).exists() and attempts < max_attempts:
+            next_num += 1
+            new_token = used_token + str(next_num).zfill(9)
+            attempts += 1
+
+        if attempts >= max_attempts:
+            raise Exception(f"Unable to generate unique payment ID after {max_attempts} attempts")
+
+        counter.last_number = next_num
+        counter.save(update_fields=['last_number', 'updated_at'])
+
     return new_token
 
 def mark_payments_as_paid(joined_payment, user, payment_origin = None):
@@ -405,8 +504,8 @@ def generate_report_joined_payment_pdf(joined_payment, user, request = None):
         
         payment_type_token = payment_type.token
         
-        company_iban = company_bank.iban if company_bank else None
-        company_swift = company_bank.swift if company_bank else None
+        company_iban = masked_account(company_bank.iban) if company_bank else None
+        company_swift = masked_swift(company_bank.swift) if company_bank else None
         
         # Les plantilles (també les personalitzades de cada client) amaguen el
         # venciment, l'IBAN i el SWIFT si no hi ha `object`. A la previsualització
@@ -449,27 +548,17 @@ def generate_report_joined_payment_pdf(joined_payment, user, request = None):
         if pisa_status.err:
             raise Exception("PDF generation failed")
         
-        test_watermark_path = None
-        
-        if config('ENV', default='-').upper() == 'TEST' or config('ENV', default='-').upper() == 'LOCAL':
-            try:
-                test_watermark_path = os.path.join("config", "assets", "test-watermark.png")
-            except Exception as e:
-                print(f"Error en afegir el fons: {str(e)}")
-        
         if not joined_payment:
             watermark_path = os.path.join("config", "assets", "watermark.png")  # Path to watermark
             try:
-                if test_watermark_path:
-                    pdf_buffer = add_watermark_to_pdf(pdf_buffer, test_watermark_path, opacity=0.1)
-                else:
-                    pdf_buffer = add_watermark_to_pdf(pdf_buffer, watermark_path)
+                pdf_buffer = add_watermark_to_pdf(pdf_buffer, watermark_path)
             except Exception as e:
                 error_msg = f"Error en afegir watermark o guardar PDF temporal: {str(e)}"
                 print(error_msg)
                 raise Exception(error_msg)
         
         #SIGNATURE
+        pdf_buffer = stamp_test_document(pdf_buffer)
         signed_pdf_buffer = sign_pdf(
             pdf_buffer, 
             company, 
