@@ -3,6 +3,7 @@
 import { ref, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import H1Region from '~/components/atoms/H1Region.vue';
+import ClauseTextEditor from '~/components/molecules/ClauseTextEditor.vue';
 import { checkPermission } from '~/middleware/permission';
 import { useToast } from 'vue-toastification';
 const { t } = useI18n();
@@ -113,8 +114,7 @@ watch(() => props.item, (newItem) => {
       </div>
       <div class="mb-2">
         <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('common.text') }} *</label>
-        <textarea v-model="clause" rows="16" required
-          class="w-full p-2 rounded border border-slate-300 bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-400"></textarea>
+        <ClauseTextEditor v-model="clause" :rows="12" />
       </div>
       <hr class="mb-2" />
       <div class="flex flex-row-reverse justify-between mt-4">
