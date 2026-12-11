@@ -109,7 +109,6 @@ from ov.blocked_dni import OVBlockedDniQueryMixin
 from ov.serializers import (
     BASE64_TOO_LARGE_CODE,
     PROCEDURE_BANK_FIELDS,
-    BillingContractInvoicesTotalFinalOVSerializer,
     procedure_direct_debit_errors,
     SEPA_SIGNED_DEFAULT_FILENAME,
     base64_max_length,
@@ -437,7 +436,7 @@ class BillingContractInvoiceOVView(APIView):
                 {"error": "Invoice not found"}, status=status.HTTP_400_BAD_REQUEST
             )
 
-        serializer = BillingContractInvoicesTotalFinalOVSerializer(invoice)
+        serializer = BillingContractInvoicesOVSerializer(invoice)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
