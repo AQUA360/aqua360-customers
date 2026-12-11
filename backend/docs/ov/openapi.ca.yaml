@@ -4741,6 +4741,11 @@ components:
           type: number
           format: double
           description: Import pendent de pagament (`left_to_pay`)
+        total_amount:
+          type: number
+          format: double
+          nullable: true
+          description: Import total de la factura (`total_final`)
         invoice_status:
           type: string
           description: Nom de l'estat de la factura

@@ -758,9 +758,9 @@ class BillingContractInvoicesOVSerializer(
     invoice_number = serializers.CharField(source="serie_final", read_only=True)
     invoice_token = serializers.CharField(source="token", read_only=True)
     invoice_date = serializers.DateField(source="issue_date", read_only=True)
+    # `invoice_amount` és el pendent (contracte històric); el total va a `total_amount`.
     invoice_amount = serializers.FloatField(source="left_to_pay", read_only=True)
-    # only using invoice_amount in ov, no need for total_final (currently)
-    # invoice_left_to_pay = serializers.FloatField(source="left_to_pay", read_only=True)
+    total_amount = serializers.FloatField(source="total_final", read_only=True)
 
     invoice_status = serializers.CharField(source="status.name", read_only=True)
     status = serializers.SerializerMethodField()
@@ -776,6 +776,7 @@ class BillingContractInvoicesOVSerializer(
             "invoice_number",
             "invoice_date",
             "invoice_amount",
+            "total_amount",
             "invoice_status",
             "invoice_token",
             "pdf_available",
