@@ -3,6 +3,12 @@
 import { ref, computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Draggable from 'vuedraggable';
+import { clauseToText } from '~/utils/clauseHtml';
+
+const clauseSummary = (clause) => {
+  const text = clauseToText(clause);
+  return text.length > 50 ? text.substring(0, 50) + '...' : text;
+};
 
 const { t } = useI18n();
 const { $ClauseTemplateApiService } = useNuxtApp();
@@ -98,7 +104,7 @@ onMounted(() => {
               </span>
               <!-- Clàusula Column -->
               <span class="text-slate-900 p-1">
-                {{ item.clause.length > 50 ? item.clause.substring(0, 50) + '...' : item.clause }}
+                {{ clauseSummary(item.clause) }}
               </span>
             </div>
           </template>
