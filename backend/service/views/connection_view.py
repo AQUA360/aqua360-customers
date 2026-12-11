@@ -5,6 +5,7 @@ from rest_framework.filters import OrderingFilter
 from rest_framework.response import Response
 from rest_framework.decorators import action
 
+from django.db import transaction
 from django.db.models import Prefetch, F, CharField, Value
 from django.db.models.functions import Concat
 
@@ -13,7 +14,8 @@ from django.conf import settings
 from auth.permissions import PermissionManager
 from service.filters.connection_filter import ConnectionFilter, annotate_supply_points_count
 from coredata.models import PostalCode
-from service.models import ConnectionObservation, Connection, ConnectionStatus, ClusterNozzleStatus, ConnectionInstallationType, ClusterNozzleType, ClusterStatus, Cluster, ClusterNozzle, ConnectionDocumentationType, ConnectionDocumentationFile, SupplyPointPlacement
+from service.models import SupplyPoint, ConnectionObservation, Connection, ConnectionStatus, ClusterNozzleStatus, ConnectionInstallationType, ClusterNozzleType, ClusterStatus, Cluster, ClusterNozzle, ConnectionDocumentationType, ConnectionDocumentationFile, SupplyPointPlacement
+from service.views.cluster_view import ClusterViewSet
 from service.serializers.connection_serializer import ConnectionSaveSerializer, ConnectionSerializer, ConnectionListSerializer
 from coredata.models import ConfigProject
 from documentmanager.utils.main_utils import upload_document
@@ -23,6 +25,7 @@ class ConnectionViewSet(viewsets.ModelViewSet):
     """
     API endpoint that allows connection to be viewed or edited.
     """
+    MAX_OCCUPIED_POSITIONS_TO_INDIVIDUAL = 1
     queryset = Connection.objects.filter(is_active=True).all()
     # serializer_class = ConnectionSerializer
     permission_classes = [IsAuthenticated, ConnectionModelPermission]
@@ -107,42 +110,76 @@ class ConnectionViewSet(viewsets.ModelViewSet):
         
         cluster_status = ClusterStatus.objects.get(is_default=True)
         
-        sp = connection.supply_points.first()
-        
+        # Cada punt de subministrament actiu té la seva boquilla (mínim una)
+        supply_points = list(connection.supply_points.filter(is_active=True).order_by('id'))
+        sp = supply_points[0] if supply_points else None
+
         if sp:
             postalCode, _ = PostalCode.objects.get_or_create(code=sp.address.postal_code)
-            
+
             cluster = Cluster.objects.create(
                 token=connection.token,
                 connection=connection,
                 status=cluster_status,
-                nb_nozzles = 1,
+                nb_nozzles = len(supply_points),
                 address_street = sp.address.street if sp.address else None,
                 address_street_number = sp.address.street_number if sp.address else None,
                 address_postal_code = postalCode if postalCode else None,
                 address_city = sp.address.city if sp.address else None,
                 property = sp.property if sp.property else None
             )
-            
-            cluster_nozzle = ClusterNozzle.objects.create(
-                token=connection.token + '/1',
-                cluster=cluster,
-                status=ClusterNozzleStatus.objects.get(is_default=True),
-                type=ClusterNozzleType.objects.get(is_default=True),
-                position=1,
-                col=1,
-                row=1
-            )
-            
-            
-            sp.cluster_nozzle = cluster_nozzle
+
+            nozzle_status = ClusterNozzleStatus.objects.get(is_default=True)
+            nozzle_type = ClusterNozzleType.objects.get(is_default=True)
             # Ubicació de bateria configurable; si no existeix, el punt conserva la que tenia
             placement = self._get_cluster_placement()
-            if placement:
-                sp.placement = placement
-            sp.save()
+
+            for position, point in enumerate(supply_points, start=1):
+                point.cluster_nozzle = ClusterNozzle.objects.create(
+                    token=f'{connection.token}/{position}',
+                    cluster=cluster,
+                    status=nozzle_status,
+                    type=nozzle_type,
+                    position=position,
+                    col=position,
+                    row=1
+                )
+                if placement:
+                    point.placement = placement
+                point.save()
 
         return Response({'message': 'Connection converted to cluster'}, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['put'], url_path='convert-to-individual')
+    def convert_to_individual(self, request, pk=None):
+        """Passa una escomesa de bateria a individual. Només si té 0 o 1 posicions ocupades."""
+        with transaction.atomic():
+            connection = Connection.objects.select_for_update().get(pk=self.get_object().pk)
+
+            if not connection.installation_type or connection.installation_type.token != 'cluster':
+                return Response({'error': 'La connexió no és una bateria.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            individual_type = ConnectionInstallationType.objects.filter(token='individual').first()
+            if not individual_type:
+                return Response({'error': "No existeix el tipus d'instal·lació individual."}, status=status.HTTP_400_BAD_REQUEST)
+
+            occupied = connection.occupied_positions_count()
+            if occupied > self.MAX_OCCUPIED_POSITIONS_TO_INDIVIDUAL:
+                return Response(
+                    {'error': f"No es pot passar a individual: la bateria té {occupied} posicions ocupades (màxim {self.MAX_OCCUPIED_POSITIONS_TO_INDIVIDUAL})."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Els punts queden separats (individuals) i les bateries es desactiven, com en eliminar-les
+            clusters = connection.clusters.filter(is_active=True)
+            ClusterViewSet._detach_supply_points(
+                SupplyPoint.objects.select_for_update().filter(cluster_nozzle__cluster__in=clusters)
+            )
+            clusters.update(is_active=False)
+            connection.installation_type = individual_type
+            connection.save()
+
+        return Response({'message': 'Connection converted to individual'}, status=status.HTTP_200_OK)
 
     @staticmethod
     def _get_cluster_placement():
