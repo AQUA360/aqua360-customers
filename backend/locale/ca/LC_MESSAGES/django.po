@@ -6961,3 +6961,195 @@ msgstr "Valoració mitjana"
 #: notification/utils/incident_reports.py
 msgid "Rated"
 msgstr "Valorades"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Normal"
+msgstr "Normal"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Dotació"
+msgstr "Dotació"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Incobrable"
+msgstr "Incobrable"
+
+#: statistics/utils/report_accounting_service.py
+msgid "DEURE"
+msgstr "DEURE"
+
+#: statistics/utils/report_accounting_service.py
+msgid "HAVER"
+msgstr "HAVER"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Cobrament de factura"
+msgstr "Cobrament de factura"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Dipòsit de compromís"
+msgstr "Dipòsit de compromís"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Només contracte"
+msgstr "Només contracte"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Només persona"
+msgstr "Només persona"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense relació"
+msgstr "Sense relació"
+
+#: statistics/utils/report_accounting_service.py
+msgid "SENSE COMPTE COMPTABLE"
+msgstr "SENSE COMPTE COMPTABLE"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Línies de factura"
+msgstr "Línies de factura"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Moviments de cobrament"
+msgstr "Moviments de cobrament"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Moviments de cobrament (contrapartida)"
+msgstr "Moviments de cobrament (contrapartida)"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sèrie final"
+msgstr "Sèrie final"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data d'emissió"
+msgstr "Data d'emissió"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte comptable"
+msgstr "Compte comptable"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Pricing comptable"
+msgstr "Pricing comptable"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Tractament"
+msgstr "Tractament"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Import al compte"
+msgstr "Import al compte"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Costat"
+msgstr "Costat"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Deure"
+msgstr "Deure"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Haver"
+msgstr "Haver"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data de moviment"
+msgstr "Data de moviment"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sèrie factura"
+msgstr "Sèrie factura"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Tipus de línia"
+msgstr "Tipus de línia"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Unitats"
+msgstr "Unitats"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Preu unitari"
+msgstr "Preu unitari"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Total final"
+msgstr "Total final"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data de registre"
+msgstr "Data de registre"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte contrapartida"
+msgstr "Compte contrapartida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Costat contrapartida"
+msgstr "Costat contrapartida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Deure contrapartida"
+msgstr "Deure contrapartida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Haver contrapartida"
+msgstr "Haver contrapartida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Positiu/Negatiu"
+msgstr "Positiu/Negatiu"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Mètode de pagament"
+msgstr "Mètode de pagament"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Relació"
+msgstr "Relació"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense contracte"
+msgstr "Sense contracte"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Declarada"
+msgstr "Declarada"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Revertida"
+msgstr "Revertida"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Negatiu"
+msgstr "Negatiu"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense pricing de cobrament propi (compte per defecte de caiguda)"
+msgstr "Sense pricing de cobrament propi (compte per defecte de caiguda)"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Pestanya"
+msgstr "Pestanya"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte i títol"
+msgstr "Compte i títol"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Objectes"
+msgstr "Objectes"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Remesa"
+msgstr "Remesa"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data d'enviament de la remesa"
+msgstr "Data d'enviament de la remesa"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Estat de la remesa"
+msgstr "Estat de la remesa"

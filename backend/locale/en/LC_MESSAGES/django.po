@@ -4985,3 +4985,195 @@ msgstr "Average rating"
 #: notification/utils/incident_reports.py
 msgid "Rated"
 msgstr "Rated"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Normal"
+msgstr "Normal"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Dotació"
+msgstr "Endowment"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Incobrable"
+msgstr "Irrecoverable"
+
+#: statistics/utils/report_accounting_service.py
+msgid "DEURE"
+msgstr "DEBIT"
+
+#: statistics/utils/report_accounting_service.py
+msgid "HAVER"
+msgstr "CREDIT"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Cobrament de factura"
+msgstr "Invoice payment"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Dipòsit de compromís"
+msgstr "Commitment deposit"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Només contracte"
+msgstr "Contract only"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Només persona"
+msgstr "Person only"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense relació"
+msgstr "No relation"
+
+#: statistics/utils/report_accounting_service.py
+msgid "SENSE COMPTE COMPTABLE"
+msgstr "NO ACCOUNTING ACCOUNT"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Línies de factura"
+msgstr "Invoice lines"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Moviments de cobrament"
+msgstr "Payment movements"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Moviments de cobrament (contrapartida)"
+msgstr "Payment movements (counterpart)"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sèrie final"
+msgstr "Final series"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data d'emissió"
+msgstr "Issue date"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte comptable"
+msgstr "Accounting account"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Pricing comptable"
+msgstr "Accounting pricing"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Tractament"
+msgstr "Treatment"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Import al compte"
+msgstr "Amount on account"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Costat"
+msgstr "Side"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Deure"
+msgstr "Debit"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Haver"
+msgstr "Credit"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data de moviment"
+msgstr "Movement date"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sèrie factura"
+msgstr "Invoice series"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Tipus de línia"
+msgstr "Line type"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Unitats"
+msgstr "Units"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Preu unitari"
+msgstr "Unit price"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Total final"
+msgstr "Final total"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data de registre"
+msgstr "Registration date"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte contrapartida"
+msgstr "Counterpart account"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Costat contrapartida"
+msgstr "Counterpart side"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Deure contrapartida"
+msgstr "Counterpart debit"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Haver contrapartida"
+msgstr "Counterpart credit"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Positiu/Negatiu"
+msgstr "Positive/Negative"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Mètode de pagament"
+msgstr "Payment method"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Relació"
+msgstr "Relation"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense contracte"
+msgstr "No contract"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Declarada"
+msgstr "Declared"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Revertida"
+msgstr "Reversed"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Negatiu"
+msgstr "Negative"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Sense pricing de cobrament propi (compte per defecte de caiguda)"
+msgstr "No own payment pricing (fallback default account)"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Pestanya"
+msgstr "Tab"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Compte i títol"
+msgstr "Account and title"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Objectes"
+msgstr "Objects"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Remesa"
+msgstr "Remittance"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Data d'enviament de la remesa"
+msgstr "Remittance send date"
+
+#: statistics/utils/report_accounting_service.py
+msgid "Estat de la remesa"
+msgstr "Remittance status"

@@ -10,6 +10,7 @@ from django.db.models import (
     Count,
     Exists,
     F,
+    Func,
     IntegerField,
     Min,
     OuterRef,
@@ -20,7 +21,7 @@ from django.db.models import (
     When,
 )
 from django.db.models import prefetch_related_objects
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, NullIf
 from django.utils import translation, timezone
 from django.utils.dateparse import parse_date
 from django.utils.translation import gettext as _
@@ -44,6 +45,7 @@ from coredata.utils.template_utils import (
     language_differs,
     resolve_document_language,
 )
+from coredata.utils.address_utils import NUCLI_BLANK_CHARS
 from coredata.utils.iban_validator_utils import resolve_account_bic
 from coredata.utils.pdf_utils import merge_pdfs
 from coredata.models import (
@@ -2261,6 +2263,12 @@ _SUPPLY_POINT_ADDRESS_GROUP = {
     "g_floor": Coalesce("floor", Value("")),
     "g_door": Coalesce("door", Value("")),
     "g_extra": Coalesce("address_extra", Value(""), output_field=TextField()),
+    # Valor normalitzat (sense espais, buit = sense nucli): és el que mostra l'API
+    "g_nucli": Coalesce(
+        NullIf(Func(F("nucli"), Value(NUCLI_BLANK_CHARS), function="BTRIM", output_field=CharField()), Value("")),
+        Value(""),
+        output_field=CharField(),
+    ),
     "g_postal_code": Coalesce("postal_code", Value("")),
     "g_city": Coalesce("city__name", "city_name", Value("")),
     "g_country": F("country_id"),
@@ -2284,6 +2292,7 @@ def _supply_point_address_filters(token):
         "street__type__abbreviation",
         "street_number__number_suffix",
         "city__name",
+        "nucli",
         "postal_code",
         "stair",
         "floor",
@@ -4186,7 +4195,7 @@ class ContractProcedureOVView(APIView):
             },
             "supply_point": {"token": supply_point.token},
             "payment": {
-                "iban": mask_iban(person_bank.iban) if person_bank else "",
+                "iban": (mask_iban(person_bank.iban) or "") if person_bank else "",
             },
             "created_at": contract_request.created_at,
         }

@@ -3,6 +3,23 @@ from typing import Dict, List, Final, Optional
 import schwifty
 
 
+def mask_iban(iban):
+    """
+    Masks an IBAN for API responses: six fixed asterisks followed by the last
+    four characters (e.g. "******3324"), whatever the length of the IBAN.
+
+    Spaces are removed and letters upper-cased. Empty values (None or "") are
+    returned as they are. Values shorter than four characters are fully masked
+    ("******") so nothing is disclosed.
+    """
+    if not iban:
+        return iban
+    cleaned = "".join(str(iban).split()).upper()
+    if len(cleaned) < 4:
+        return "*" * 6
+    return "*" * 6 + cleaned[-4:]
+
+
 def get_spanish_bic(bank_code: str) -> Optional[str]:
     """
     Returns the official BIC for a Spanish bank code (e.g. "0081" or "81" -> "BSABESBB"),

@@ -565,6 +565,11 @@ class Exploitation(models.Model):
     incasol_num = models.CharField(max_length=255, null=True, blank=True)
     logo = models.ImageField(upload_to=exploitation_logo_upload_to, null=True, blank=True)
     is_active = models.BooleanField(default=True)
+    # Mostra el camp «nucli» als formularis d'adreça. Desactivar-lo només l'amaga: el valor
+    # desat a les adreces es conserva.
+    nucli_enabled = models.BooleanField(default=False)
+    # Nom amb què es mostra el camp «nucli»; buit = el literal per defecte del frontend
+    nucli_label = models.CharField(max_length=255, blank=True, default='')
     
     class Meta:
         verbose_name = "Exploitation"
@@ -696,7 +701,15 @@ class Connection(models.Model):
     class Meta:
         verbose_name = "Connection"
         verbose_name_plural = "Connections"
-        
+
+    def occupied_positions_count(self):
+        """Posicions (boquilles) de les bateries actives de l'escomesa que tenen algun punt de subministrament actiu."""
+        return ClusterNozzle.objects.filter(
+            cluster__connection=self,
+            cluster__is_active=True,
+            supply_points__is_active=True,
+        ).distinct().count()
+
     def __str__(self):
         if self.token:
             return self.token

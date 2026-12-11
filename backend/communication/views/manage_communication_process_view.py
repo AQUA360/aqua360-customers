@@ -342,11 +342,17 @@ def filter_by_contract(filter_data, group_same, excluded=None):
     
     contract_status_token = get_config_token('contract_active_token')
     
-    # Only apply default status filter if no specific statuses are provided
+    # Només s'aplica l'estat per defecte (d'alta) si no se n'ha triat cap. Una gestió
+    # d'impagats també comunica els contractes donats de baixa per un canvi de nom
+    # finalitzat: conserven el titular que deu el deute.
+    active_status_q = Q(status__token=contract_status_token)
+    if filter_data.get('include_change_of_name') and contract_ids:
+        from claimrequest.utils.claim_request_service import change_of_name_contract_ids
+        active_status_q |= Q(id__in=change_of_name_contract_ids(contract_ids))
     if len(contract_statuses) > 0:
         filters &= Q(status__id__in=contract_statuses)
     else:
-        filters &= Q(status__token=contract_status_token)
+        filters &= active_status_q
     
     filters &= Q(is_active=True)
     filters &= company_filter(filter_data)
@@ -520,7 +526,7 @@ def filter_by_contract(filter_data, group_same, excluded=None):
         kept_ids = {contract.id for contract in contracts}
         dropped_ids = [contract_id for contract_id in contract_ids if contract_id not in kept_ids]
         inactive_ids = Contract.objects.filter(id__in=dropped_ids).exclude(
-            is_active=True, status__token=contract_status_token
+            Q(is_active=True) & active_status_q
         ).values_list('id', flat=True)
         excluded.extend(contract_exclusion_entries(inactive_ids, person_types, 'contract_not_active'))
 
@@ -1234,7 +1240,8 @@ def filter_by_claim_request(filter_data, group_same, excluded=None):
             'message_types': message_types,
             'contracts': [{'id': contract.id} for contract in contracts],
             'person_type': person_types,
-            'address_type': 'contract'
+            'address_type': 'contract',
+            'include_change_of_name': True,
         }
         persons = filter_by_contract(filter_contract_data, group_same, excluded=excluded)
 
