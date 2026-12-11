@@ -47,6 +47,7 @@ from coredata.models import (
     PersonContact,
     StreetNumberType,
 )
+from coredata.utils.address_utils import get_address_nucli
 from coredata.utils.iban_validator_utils import mask_iban, resolve_account_bic
 from coredata.utils.iban_validator_utils import validate_iban as is_valid_iban
 from coredata.utils.person_dni_utils import normalize_person_dni, normalized_dni_expression
@@ -2567,6 +2568,7 @@ class SupplyPointAddressItemSerializer(serializers.Serializer):
     floor = serializers.CharField(allow_null=True)
     door = serializers.CharField(allow_null=True)
     address_extra = serializers.CharField(allow_null=True)
+    nucli = serializers.SerializerMethodField()
     postal_code = serializers.CharField(allow_null=True)
     city = serializers.SerializerMethodField()
     supply_points = serializers.SerializerMethodField()
@@ -2595,6 +2597,10 @@ class SupplyPointAddressItemSerializer(serializers.Serializer):
 
     def get_street_number_suffix(self, obj):
         return (obj.street_number.number_suffix or None) if obj.street_number else None
+
+    def get_nucli(self, obj):
+        # Surt sempre, encara que l'explotació no l'tingui activat (només n'amaga la UI)
+        return get_address_nucli(obj)
 
     def get_city(self, obj):
         return obj.city.name if obj.city else obj.city_name
@@ -2682,6 +2688,7 @@ class PersonAddressItemSerializer(serializers.ModelSerializer):
     door = serializers.SerializerMethodField()
     stair = serializers.SerializerMethodField()
     building = serializers.SerializerMethodField()
+    nucli = serializers.SerializerMethodField()
 
     class Meta:
         model = PersonAddress
@@ -2696,6 +2703,7 @@ class PersonAddressItemSerializer(serializers.ModelSerializer):
             "door",
             "stair",
             "building",
+            "nucli",
             "attention_to",
             "is_billing",
             "is_active",
@@ -2735,6 +2743,9 @@ class PersonAddressItemSerializer(serializers.ModelSerializer):
 
     def get_building(self, obj):
         return obj.address.building if obj.address else None
+
+    def get_nucli(self, obj):
+        return get_address_nucli(obj.address)
 
 
 class PersonDataSerializer(serializers.Serializer):

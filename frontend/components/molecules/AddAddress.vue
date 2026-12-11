@@ -8,10 +8,15 @@ import H1 from '~/components/atoms/H1.vue';
 import CatastroRegion from '~/components/organisms/CatastroRegion.vue';
 import StreetPicker from '~/components/molecules/StreetPicker.vue';
 import AppLoading from '~/components/atoms/AppLoading.vue';
+import { useExploitationStore } from '~/stores/useExploitationStore';
+import { useNucli } from '~/composables/useNucli';
 
 const { t } = useI18n();
 const { $AddressApiService, $StreetApiService, $CatastroApiService, $ExploitationApiService } = useNuxtApp();
 const toast = useToast();
+const exploitationStore = useExploitationStore();
+// El nucli només es veu si l'explotació activa el té activat
+const { enabled: nucliEnabled, label: nucliLabel } = useNucli(() => exploitationStore.current);
 
 const isLoading = ref(true);
 
@@ -40,6 +45,7 @@ const door = ref('');
 const stair = ref('');
 const building = ref('');
 const address_extra = ref('');
+const nucli = ref('');
 
 const defaultCountry = ref(null)
 const defaultProvince = ref(null)
@@ -192,6 +198,7 @@ const resetValues = async () => {
   stair.value = '';
   building.value = '';
   address_extra.value = '';
+  nucli.value = '';
   await setDefaultExploitationCity();
 }
 
@@ -276,6 +283,7 @@ const assignValues = async () => {
   stair.value = props.selectedAddress.stair;
   building.value = props.selectedAddress.building;
   address_extra.value = props.selectedAddress.address_extra;
+  nucli.value = props.selectedAddress.nucli || '';
 }
 
 
@@ -547,6 +555,11 @@ const save = async () => {
       stair: stair.value,
       building: building.value,
       address_extra: address_extra.value,
+      // Amb el nucli desactivat el camp està amagat: es manté el valor que ja tenia l'adreça
+      // (no es posa a buit) perquè desactivar-lo només n'amaga la visualització.
+      ...(nucliEnabled.value
+        ? { nucli: nucli.value }
+        : (props.selectedAddress?.nucli ? { nucli: props.selectedAddress.nucli } : {})),
       address_complete: addressComplete
     };
 
@@ -820,6 +833,10 @@ onMounted(() => {
           <div>
             <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('address_block.address_extra') }}</label>
             <input type="text" v-model="address_extra" class="input" />
+          </div>
+          <div v-if="nucliEnabled">
+            <label class="block text-sm font-medium text-slate-500 mb-2">{{ nucliLabel }}</label>
+            <input type="text" v-model="nucli" maxlength="255" class="input" />
           </div>
         </div>
       </div>

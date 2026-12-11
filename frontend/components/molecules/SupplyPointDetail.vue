@@ -7,6 +7,7 @@ import Date from '~/components/atoms/Date.vue';
 import ButtonOutline from '../atoms/ButtonOutline.vue';
 import SupplyPointRouteModal from '~/components/molecules/SupplyPointRouteModal.vue';
 import { useToast } from 'vue-toastification';
+import { useNucli } from '~/composables/useNucli';
 
 const { $AddressHelper, $SupplyPointApiService, $ConfigProjectApiService } = useNuxtApp();
 const { t } = useI18n();
@@ -43,6 +44,8 @@ const emit = defineEmits(['show-detail', 'activar', 'show-map']);
 
 // Variables locals
 const localData = ref(props.data ? { ...props.data } : null);
+// Nucli segons l'explotació del punt (la de la seva connexió), no la de la sessió
+const nucliInfo = useNucli(() => localData.value?.connection?.exploitation);
 const isLoading = ref(false);
 const error = ref(null);
 const activeContractToken = ref(null)
@@ -277,6 +280,9 @@ const onRouteSaved = async (newEffectiveRoute) => {
       </FieldDetail>
       <FieldDetail v-if="localData.address?.building" :label="$t('address_block.building')"
         :value="localData.address.building">
+      </FieldDetail>
+      <FieldDetail v-if="localData.address?.nucli && nucliInfo.enabled.value" :label="nucliInfo.label.value"
+        :value="localData.address.nucli">
       </FieldDetail>
       <FieldDetail v-if="localData.address?.address_extra" :label="$t('address_block.address_extra')"
         :value="localData.address.address_extra">
