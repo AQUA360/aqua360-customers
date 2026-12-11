@@ -1055,3 +1055,69 @@ class TestIncidentSacLawChanges(IncidentTestBase):
         client.force_authenticate(adder)
         for action, payload in (('resolve', {'resolution': 'x'}), ('interaction', {'observation': 'x'}), ('rate', {'rating': 3})):
             self.assertEqual(client.post(f'{INCIDENT_URL}{incident.id}/{action}/', payload, format='json').status_code, 403, action)
+
+
+class TestIncidentReports(IncidentTestBase):
+    """Informes d'evidències per a l'avaluació i l'auditoria (Excel i PDF)."""
+
+    def setUp(self):
+        super().setUp()
+        self.business_type.is_customer_service = True
+        self.business_type.save()
+        first = self.incident(self.create_incident())
+        self.client.post(f'{INCIDENT_URL}{first.id}/interaction/', {'observation': 'Trucat a l\'abonat'}, format='json')
+        self.client.post(f'{INCIDENT_URL}{first.id}/resolve/', {'resolution': 'Resolt'}, format='json')
+        self.client.post(f'{INCIDENT_URL}{first.id}/rate/', {'rating': 5, 'comment': 'Perfecte'}, format='json')
+        self.incident(self.create_incident(name='Segona', type=self.natural_type.id))
+
+    def queryset(self):
+        from notification.models import Incident
+        return Incident.objects.filter(is_active=True)
+
+    def test_every_report_builds_in_excel_and_pdf(self):
+        """Check that all the reports render without errors in both formats."""
+        from notification.utils.incident_reports import FORMATS, REPORT_KINDS, render_report
+        for kind in REPORT_KINDS:
+            for fmt in FORMATS:
+                try:
+                    content, extension = render_report(kind, fmt, self.queryset(), user=self.user, query_params={'search': 'x'})
+                except Exception as error:
+                    self.fail(f'{kind}/{fmt}: {type(error).__name__}')
+                self.assertEqual(extension, fmt)
+                self.assertTrue(content.startswith(b'%PDF') if fmt == 'pdf' else content[:2] == b'PK', (kind, fmt))
+
+    def test_satisfaction_summary_counts_only_customer_service(self):
+        """Check the average rating, the response rate and that non-SAC types are left out."""
+        from notification.utils.incident_reports import build_report
+        report = build_report('satisfaction', self.queryset(), self.user)
+        summary = dict(report.summary)
+        self.assertEqual(len(report.rows), 1)
+        self.assertEqual(summary['Average rating'], '5.0 / 5')
+        self.assertEqual(summary['Rating rate'], '100.0 %')
+
+    def test_compliance_and_indicators_totals(self):
+        """Check the compliance summary and that the indicators add up to the total."""
+        from notification.utils.incident_reports import build_report
+        compliance = dict(build_report('compliance', self.queryset(), self.user).summary)
+        self.assertEqual(compliance['Total managements'], 2)
+        indicators = build_report('indicators', self.queryset(), self.user)
+        by_type = [row for row in indicators.rows if row[0] == 'By type']
+        self.assertEqual(sum(row[2] for row in by_type), 2)
+
+    def test_tracking_and_traceability_include_interactions(self):
+        """Check that the interaction text reaches the tracking and traceability reports."""
+        from notification.utils.incident_reports import build_report
+        tracking = build_report('tracking', self.queryset(), self.user)
+        self.assertEqual(tracking.rows[0][6], 1)
+        trace = build_report('traceability', self.queryset(), self.user)
+        self.assertTrue(any('Trucat a l\'abonat' in row[3] for row in trace.rows))
+
+    def test_export_endpoint_validates_report_and_format(self):
+        """Check that the export endpoint rejects unknown reports or formats and accepts the valid ones."""
+        with mock.patch('notification.tasks.export_incidents_csv_task.apply_async'):
+            url = f'{INCIDENT_URL}export/excel/'
+            self.assertEqual(self.client.get(url, {'report': 'nope'}).status_code, 400)
+            self.assertEqual(self.client.get(url, {'report': 'compliance', 'file_format': 'doc'}).status_code, 400)
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.get(url, {'report': 'compliance', 'file_format': 'pdf'})
+            self.assertEqual(response.status_code, 202)

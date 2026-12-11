@@ -342,6 +342,19 @@ export default {
     receipt_unknown: 'No se ha podido confirmar si el justificante se ha generado. Compruébalo antes de volver a intentarlo.',
     commercial_block: 'Sin ofertas comerciales'
   },
+  incident_reports: {
+    title: 'Informes de auditoría',
+    help: 'Informes con los filtros de la lista. Si pones fechas, solo se cuentan las gestiones registradas en ese periodo.',
+    from: 'Registradas desde',
+    to: 'Registradas hasta',
+    registry: 'Registro de reclamaciones',
+    tracking: 'Seguimiento (estado, responsables y actuaciones)',
+    deadlines: 'Plazos (primera respuesta, resolución y cierre)',
+    compliance: 'Cumplimiento de los plazos',
+    indicators: 'Indicadores (volumen, tipo, canal y estado)',
+    satisfaction: 'Satisfacción de los abonados',
+    traceability: 'Trazabilidad documental',
+  },
   incident_settings: {
     is_customer_service: 'Atención al cliente (SAC): fecha de reclamación, justificante, primera respuesta y valoración',
     title: 'Incidencias: gestión SAC',

@@ -342,6 +342,19 @@ export default {
     receipt_unknown: "No s'ha pogut confirmar si el justificant s'ha generat. Comprova-ho abans de tornar-ho a provar.",
     commercial_block: 'Sense ofertes comercials'
   },
+  incident_reports: {
+    title: 'Informes d\'auditoria',
+    help: 'Informes amb els filtres de la llista. Si poses dates, només es compten les gestions registrades en aquest període.',
+    from: 'Registrades des de',
+    to: 'Registrades fins a',
+    registry: 'Registre de reclamacions',
+    tracking: 'Seguiment (estat, responsables i actuacions)',
+    deadlines: 'Terminis (primera resposta, resolució i tancament)',
+    compliance: 'Compliment dels terminis',
+    indicators: 'Indicadors (volum, tipus, canal i estat)',
+    satisfaction: 'Satisfacció dels abonats',
+    traceability: 'Traçabilitat documental',
+  },
   incident_settings: {
     is_customer_service: 'Atenció al client (SAC): data de reclamació, justificant, primera resposta i valoració',
     title: 'Incidències: gestió SAC',
