@@ -20,6 +20,7 @@ import SupplyPointRegion from './SupplyPointRegion.vue';
 import ClusterRegion from './ClusterRegion.vue';
 import SupplyCutRegion from './SupplyCutRegion.vue';
 import IncidentCallEdit from '../molecules/IncidentCallEdit.vue';
+import IncidentSacAction from '../molecules/IncidentSacAction.vue';
 import IncidentTimeline from '../molecules/IncidentTimeline.vue';
 import CommunicationMiniDetail from '../molecules/CommunicationMiniDetail.vue';
 import CommunicationRegion from './CommunicationRegion.vue';
@@ -124,13 +125,32 @@ const resolutionDefault = computed(() => {
   return Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), template);
 });
 
+// Primer pas: genera el justificant (es pot revisar abans d'enviar-lo)
+const generateReceipt = async () => {
+  try {
+    await $IncidentApiService.generateReceipt(props.id);
+    toast.success(t('incident_block.receipt_only_generated'));
+    await refresh(false);
+  } catch (err) {
+    console.error('Error generant el justificant:', err);
+  }
+}
+
+// Segon pas: enviament per correu, amb confirmació de l'adreça
 const sendReceipt = async () => {
+  if (!data.value?.receipt_email) {
+    toast.warning(t('incident_block.no_receipt_email'));
+    return;
+  }
+  if (!confirm(t('incident_block.confirm_send_receipt', { email: data.value.receipt_email }))) return;
   try {
     const result = await $IncidentApiService.sendReceipt(props.id);
     if (result.email_error) {
       toast.warning(t('incident_block.receipt_email_error'));
+    } else if (!result.sent) {
+      toast.warning(t('incident_block.no_receipt_email'));
     } else {
-      toast.success(result.sent ? t('incident_block.receipt_sent') : t('incident_block.receipt_generated'));
+      toast.success(t('incident_block.receipt_sent'));
     }
     await refresh(false);
   } catch (err) {
@@ -170,13 +190,16 @@ const getData = async () => {
   }
   pending.value = true;
   error.value = null;
+  const requestedId = props.id;
   try {
-    const result = await $IncidentApiService.getDetail(props.id);
+    const result = await $IncidentApiService.getDetail(requestedId);
+    // Una resposta d'una incidència anterior no ha de substituir la que s'està veient
+    if (requestedId !== props.id) return;
     data.value = result;
   } catch (err) {
-    error.value = err;
+    if (requestedId === props.id) error.value = err;
   } finally {
-    pending.value = false;
+    if (requestedId === props.id) pending.value = false;
   }
 }
 
@@ -283,8 +306,20 @@ onMounted(async () => {
           <DropdownOption v-if="communicationPermissions?.can_add" :name="t('incident_block.new_comm')" @click="newCommunication">
             <Icon name="fa6-solid:envelope" class="display-inline mr-2" /> {{ t('incident_block.new_comm') }}
           </DropdownOption>
-          <DropdownOption :name="t('incident_block.send_receipt')" @click="sendReceipt">
-            <Icon name="fa6-solid:file-pdf" class="display-inline mr-2" /> {{ t('incident_block.send_receipt') }}
+          <DropdownOption :name="t('incident_block.register_interaction')" @click="showDetail('IncidentSacAction', 'interaction')">
+            <Icon name="fa6-solid:comment-dots" class="display-inline mr-2" /> {{ t('incident_block.register_interaction') }}
+          </DropdownOption>
+          <DropdownOption :name="data.resolution ? t('incident_block.edit_resolution') : t('incident_block.write_resolution')" @click="showDetail('IncidentSacAction', 'resolution')">
+            <Icon name="fa6-solid:circle-check" class="display-inline mr-2" /> {{ data.resolution ? t('incident_block.edit_resolution') : t('incident_block.write_resolution') }}
+          </DropdownOption>
+          <DropdownOption v-if="data.type?.is_customer_service && (data.resolved_at || data.closed_at)" :name="t('incident_block.rate')" @click="showDetail('IncidentSacAction', 'rating')">
+            <Icon name="fa6-solid:star" class="display-inline mr-2" /> {{ t('incident_block.rate') }}
+          </DropdownOption>
+          <DropdownOption :name="t('incident_block.generate_receipt')" @click="generateReceipt">
+            <Icon name="fa6-solid:file-pdf" class="display-inline mr-2" /> {{ t('incident_block.generate_receipt') }}
+          </DropdownOption>
+          <DropdownOption v-if="data.receipt_document" :name="t('incident_block.send_receipt_email')" @click="sendReceipt">
+            <Icon name="fa6-solid:paper-plane" class="display-inline mr-2" /> {{ t('incident_block.send_receipt_email') }}
           </DropdownOption>
           </template>
           <DropdownOption v-if="objectPermissions?.can_delete" :name="t('incident_block.delete')" @click="deleteIncident">
@@ -453,6 +488,8 @@ onMounted(async () => {
           :isSubRegion="true" @changed="communicationReload = !communicationReload; timelineReload = !timelineReload" />
         <IncidentCallEdit v-if="showRegionDetailComponent === 'IncidentCallEdit'" :incident="data"
           @changed="onCallChanged" />
+        <IncidentSacAction v-if="showRegionDetailComponent === 'IncidentSacAction'" :key="`${data.id}-${regionDetailId}`"
+          :incident="data" :mode="regionDetailId" @changed="refresh" />
       </div>
     </div>
   </div>

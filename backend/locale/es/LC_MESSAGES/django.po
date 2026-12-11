@@ -6736,6 +6736,26 @@ msgstr "El saldo no cubre todo el pago solicitado."
 msgid "The installment of the selected payment cannot be identified."
 msgstr "No se puede identificar la cuota del pago seleccionado."
 
+#: notification/utils/incident_utils.py
+msgid "Claim date"
+msgstr "Fecha de reclamación"
+
+#: notification/utils/incident_utils.py
+msgid "Resolution date"
+msgstr "Fecha de resolución"
+
+#: notification/utils/incident_utils.py
+msgid "Closing date"
+msgstr "Fecha de cierre"
+
+#: notification/utils/incident_utils.py
+msgid "Verification code"
+msgstr "Código de verificación"
+
+#: notification/utils/incident_utils.py
+msgid "Interaction"
+msgstr "Interacción"
+
 #: statistics/utils/report_accounting_service.py
 msgid "Normal"
 msgstr "Normal"

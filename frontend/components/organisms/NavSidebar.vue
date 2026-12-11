@@ -154,7 +154,7 @@ const menuSections = computed(() => {
       available: perms.view_customer_service,
       items: [
         { key: 'follow_contracts', to: '/contract/follow-contracts/', icon: 'fa6-solid:flag', label: t('customer_service_block.follow_contracts') },
-        { key: 'incidents', to: '/incident/incidents/', icon: 'fa6-solid:bug', label: t('common.incidents') },
+        { key: 'incidents', to: '/incident/incidents/', icon: 'fa6-solid:clipboard-list', label: t('common.incidents') },
         { key: 'process_communications', to: '/communication/process-communications/', icon: 'fa6-solid:envelopes-bulk', label: t('common.comms_process') },
         { key: 'communications', to: '/communication/communications/', icon: 'fa6-solid:envelope', label: t('common.comms') },
         { key: 'ov_logs', to: '/incident/ov-logs/', icon: 'fa6-solid:laptop-file', label: t('common.ov_logs'), available: ovLogsEnabled.value },

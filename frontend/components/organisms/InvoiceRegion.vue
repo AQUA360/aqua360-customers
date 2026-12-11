@@ -694,7 +694,7 @@ const handleRefactor = async () => {
           </DropdownOption>
           <DropdownOption v-if="data.status?.token != status_canceled_token"
             :name="`${$t('customer_service_block.new_incident')}`" @click="showDetail('IncidentEdit', data.id)">
-            <Icon name="fa6-solid:bug" class="display-inline mr-2" /> {{ $t('customer_service_block.new_incident') }}
+            <Icon name="fa6-solid:clipboard-list" class="display-inline mr-2" /> {{ $t('customer_service_block.new_incident') }}
           </DropdownOption>
           <DropdownOption v-if="data.status?.token != status_canceled_token && data.contract"
             :name="`${$t('common.send_communication')}`" @click="newCommunication">
@@ -942,7 +942,7 @@ const handleRefactor = async () => {
           <li class="me-2 ">
             <a href="#tab_incident" @click.prevent="setActiveTab('incident')"
               :class="{ 'text-sky-600 border-sky-600': activeTab === 'incident', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'incident' }">
-              <Icon name="fa6-solid:bug" class="display-inline mr-2" /> {{ $t("common.incidents") }}
+              <Icon name="fa6-solid:clipboard-list" class="display-inline mr-2" /> {{ $t("common.incidents") }}
             </a>
           </li>
 

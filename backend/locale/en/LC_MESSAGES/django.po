@@ -4722,6 +4722,26 @@ msgstr "The balance does not cover the whole requested payment."
 msgid "The installment of the selected payment cannot be identified."
 msgstr "The installment of the selected payment cannot be identified."
 
+#: notification/utils/incident_utils.py
+msgid "Claim date"
+msgstr "Claim date"
+
+#: notification/utils/incident_utils.py
+msgid "Resolution date"
+msgstr "Resolution date"
+
+#: notification/utils/incident_utils.py
+msgid "Closing date"
+msgstr "Closing date"
+
+#: notification/utils/incident_utils.py
+msgid "Verification code"
+msgstr "Verification code"
+
+#: notification/utils/incident_utils.py
+msgid "Interaction"
+msgstr "Interaction"
+
 #: statistics/utils/report_accounting_service.py
 msgid "Normal"
 msgstr "Normal"
