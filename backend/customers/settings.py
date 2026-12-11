@@ -805,6 +805,7 @@ BROADCASTER_TEMPLATE_BODY = config("BROADCASTER_TEMPLATE_BODY", default="{{ mess
 ODOO_TRANSPORT = config("ODOO_TRANSPORT", default="fastapi")
 ODOO_BASE_URL = config("ODOO_BASE_URL", default="")
 ODOO_API_KEY = config("ODOO_API_KEY", default="")
+ODOO_DATABASE = config("ODOO_DATABASE", default="")
 ODOO_TIMEOUT = config("ODOO_TIMEOUT", default=30, cast=int)
 ODOO_PUSH_ENABLED = config("ODOO_PUSH_ENABLED", default=False, cast=bool)
 ODOO_PUSH_INVOICES = config("ODOO_PUSH_INVOICES", default=True, cast=bool)
