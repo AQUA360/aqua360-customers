@@ -24,6 +24,7 @@ const icons = {
   report: 'fa6-solid:newspaper',
   report_deleted: 'fa6-solid:trash-can',
   observation: 'fa6-solid:note-sticky',
+  interaction: 'fa6-solid:comment-dots',
   task: 'fa6-solid:calendar-check',
   communication: 'fa6-solid:envelope',
   communication_sent: 'fa6-solid:paper-plane',

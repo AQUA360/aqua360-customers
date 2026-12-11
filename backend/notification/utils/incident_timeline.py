@@ -64,7 +64,10 @@ def build_timeline(incident, user=None):
                     report.deletion_reason, report.deleted_by)
 
         for observation in incident.observations.select_related('user'):
-            add(observation.created_at, 'observation', _("Observation"), observation.observation, observation.user)
+            if observation.is_interaction:
+                add(observation.created_at, 'interaction', _("Interaction"), observation.observation, observation.user)
+            else:
+                add(observation.created_at, 'observation', _("Observation"), observation.observation, observation.user)
 
         can_view_communications = bool(user and user.has_perm('communication.view_communication'))
         communications = incident.communications.filter(is_active=True).select_related('user', 'person') \

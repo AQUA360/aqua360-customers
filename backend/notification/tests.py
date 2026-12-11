@@ -4,6 +4,8 @@ from unittest import mock
 from django.contrib.auth.models import Permission, User
 from django.test import TestCase, override_settings
 from django.utils import timezone, translation
+from django.utils.translation import gettext as _
+from django.conf import settings
 from rest_framework.test import APIClient
 
 from coredata.models import ConfigProject
@@ -1009,4 +1011,45 @@ class TestIncidentSacLawChanges(IncidentTestBase):
         incident.refresh_from_db()
         html = build_receipt_html(incident)
         self.assertIn(format_reference(incident.reference), html)
-        self.assertIn('Resolution date', html)
+        with translation.override(settings.LANGUAGE_CODE):
+            self.assertIn(str(_('Resolution date')), html)
+
+    def test_interaction_appears_on_receipt_but_internal_note_does_not(self):
+        """Check that the receipt timeline includes interactions but not internal observations."""
+        from notification.models import IncidentObservation
+        from notification.utils.incident_utils import build_receipt_html
+        incident = self.incident(self.create_incident())
+        self.client.post(f'{INCIDENT_URL}{incident.id}/interaction/', {'observation': 'TEXT-INTERACCIO'}, format='json')
+        IncidentObservation.objects.create(incident=incident, observation='NOTA-INTERNA', user=self.user)
+        html = build_receipt_html(incident)
+        self.assertIn('TEXT-INTERACCIO', html)
+        self.assertNotIn('NOTA-INTERNA', html)
+
+    def test_rating_rejects_fractions_and_booleans(self):
+        """Check that only whole numbers from 1 to 5 are accepted as a rating."""
+        incident = self.incident(self.create_incident())
+        self.client.post(f'{INCIDENT_URL}{incident.id}/resolve/', {'resolution': 'Ok'}, format='json')
+        url = f'{INCIDENT_URL}{incident.id}/rate/'
+        for value in (4.9, True, '4.9', None, 0):
+            self.assertEqual(self.client.post(url, {'rating': value}, format='json').status_code, 400, value)
+        self.assertEqual(self.client.post(url, {'rating': '4'}, format='json').status_code, 200)
+
+    def test_resolve_rejects_invalid_date_and_logs_date_change(self):
+        """Check that an impossible date returns 400 and that a date-only change is logged."""
+        from logger.models import LogIncidentChange
+        incident = self.incident(self.create_incident())
+        url = f'{INCIDENT_URL}{incident.id}/resolve/'
+        self.assertEqual(self.client.post(url, {'resolution': 'Ok', 'resolved_at': '2026-02-30T10:00:00'}, format='json').status_code, 400)
+        self.client.post(url, {'resolution': 'Ok', 'resolved_at': '2026-02-27T10:00:00+01:00'}, format='json')
+        self.client.post(url, {'resolution': 'Ok', 'resolved_at': '2026-02-28T10:00:00+01:00'}, format='json')
+        self.assertEqual(LogIncidentChange.objects.filter(object_id=incident.id, field='resolved_at').count(), 2)
+
+    def test_change_actions_need_change_permission(self):
+        """Check that resolve, rate and interaction need change_incident, not just add_incident."""
+        incident = self.incident(self.create_incident())
+        adder = User.objects.create_user(username='nomesalta', password='x')
+        adder.user_permissions.add(*Permission.objects.filter(content_type__app_label='notification', codename__in=['add_incident', 'view_incident']))
+        client = APIClient()
+        client.force_authenticate(adder)
+        for action, payload in (('resolve', {'resolution': 'x'}), ('interaction', {'observation': 'x'}), ('rate', {'rating': 3})):
+            self.assertEqual(client.post(f'{INCIDENT_URL}{incident.id}/{action}/', payload, format='json').status_code, 403, action)

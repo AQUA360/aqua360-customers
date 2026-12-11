@@ -5301,3 +5301,23 @@ msgstr "O saldo non cobre todo o pagamento solicitado."
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The installment of the selected payment cannot be identified."
 msgstr "Non se pode identificar a cota do pagamento seleccionado."
+
+#: notification/utils/incident_utils.py
+msgid "Claim date"
+msgstr "Data de reclamación"
+
+#: notification/utils/incident_utils.py
+msgid "Resolution date"
+msgstr "Data de resolución"
+
+#: notification/utils/incident_utils.py
+msgid "Closing date"
+msgstr "Data de peche"
+
+#: notification/utils/incident_utils.py
+msgid "Verification code"
+msgstr "Código de verificación"
+
+#: notification/utils/incident_utils.py
+msgid "Interaction"
+msgstr "Interacción"

@@ -15,6 +15,7 @@ const { $IncidentApiService } = useNuxtApp();
 
 const text = ref('');
 const resolvedAt = ref('');
+const initialResolvedAt = ref('');
 const rating = ref(0);
 const saving = ref(false);
 const attempted = ref(false);
@@ -29,6 +30,7 @@ onMounted(() => {
   if (props.mode === 'resolution') {
     text.value = props.incident.resolution || '';
     resolvedAt.value = toLocalInput(props.incident.resolved_at);
+    initialResolvedAt.value = resolvedAt.value;
   } else if (props.mode === 'rating') {
     rating.value = props.incident.rating || 0;
     text.value = props.incident.rating_comment || '';
@@ -53,7 +55,9 @@ const save = async () => {
       await $IncidentApiService.registerInteraction(id, text.value.trim());
       toast.success(t('incident_block.interaction_saved'));
     } else if (props.mode === 'resolution') {
-      await $IncidentApiService.resolve(id, text.value.trim(), resolvedAt.value ? new Date(resolvedAt.value).toISOString() : null);
+      // La data només s'envia si l'usuari l'ha canviat: el camp perd els segons i el servidor conserva l'original
+      const changedDate = resolvedAt.value && resolvedAt.value !== initialResolvedAt.value;
+      await $IncidentApiService.resolve(id, text.value.trim(), changedDate ? new Date(resolvedAt.value).toISOString() : null);
       toast.success(t('incident_block.resolution_saved'));
     } else {
       await $IncidentApiService.rate(id, rating.value, text.value.trim());

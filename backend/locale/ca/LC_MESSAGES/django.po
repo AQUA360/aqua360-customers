@@ -6697,3 +6697,23 @@ msgstr "El saldo no cobreix tot el pagament sol·licitat."
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The installment of the selected payment cannot be identified."
 msgstr "No es pot identificar la quota del pagament seleccionat."
+
+#: notification/utils/incident_utils.py
+msgid "Claim date"
+msgstr "Data de reclamació"
+
+#: notification/utils/incident_utils.py
+msgid "Resolution date"
+msgstr "Data de resolució"
+
+#: notification/utils/incident_utils.py
+msgid "Closing date"
+msgstr "Data de tancament"
+
+#: notification/utils/incident_utils.py
+msgid "Verification code"
+msgstr "Codi de verificació"
+
+#: notification/utils/incident_utils.py
+msgid "Interaction"
+msgstr "Interacció"

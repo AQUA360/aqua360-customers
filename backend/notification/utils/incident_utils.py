@@ -419,7 +419,7 @@ th { text-align: left; font-size: 8pt; color: #555; border-bottom: 1px solid #bb
 
 # Esdeveniments de la cronologia que són visibles per al ciutadà al justificant:
 # les interaccions i els canvis d'estat, no les notes internes ni els canvis de camp.
-RECEIPT_TIMELINE_KINDS = ('created', 'status', 'call', 'communication_sent', 'closed')
+RECEIPT_TIMELINE_KINDS = ('created', 'status', 'call', 'communication_sent', 'interaction', 'closed')
 
 
 def _receipt_logo(incident):

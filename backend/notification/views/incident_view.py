@@ -17,6 +17,7 @@ from lecturapp.mixins import LecturappAuthMixin
 from notification.filters.incident_filter import IncidentFilter
 from notification.permissions import IncidentModelPermission
 from notification.serializers.incident_serializer import *
+from notification.serializers.incident_serializer import _log_value
 
 from ..models import Incident
 from coredata.models import ConfigProject
@@ -180,17 +181,25 @@ class IncidentViewSet(viewsets.ModelViewSet):
           return Response({"error": "The resolution is required."}, status=status.HTTP_400_BAD_REQUEST)
       resolved_at = request.data.get('resolved_at')
       if resolved_at:
-          resolved_at = parse_datetime(str(resolved_at))
+          try:
+              resolved_at = parse_datetime(str(resolved_at))
+          except ValueError:
+              resolved_at = None
           if not resolved_at:
               return Response({"error": "Invalid resolution date."}, status=status.HTTP_400_BAD_REQUEST)
-      previous = incident.resolution
+          if timezone.is_naive(resolved_at):
+              resolved_at = timezone.make_aware(resolved_at)
+      previous = {'resolution': incident.resolution, 'resolved_at': incident.resolved_at}
       incident.resolution = resolution
       incident.resolved_at = resolved_at or incident.resolved_at or timezone.now()
       incident.save(update_fields=['resolution', 'resolved_at', 'updated_at'])
-      if previous != resolution:
-          LogIncidentChange.objects.create(
-              object=incident, field='resolution', old_value=previous, new_value=resolution, user=request.user,
-          )
+      for field in ('resolution', 'resolved_at'):
+          new = getattr(incident, field)
+          if previous[field] != new:
+              LogIncidentChange.objects.create(
+                  object=incident, field=field, old_value=_log_value(previous[field]), new_value=_log_value(new),
+                  user=request.user,
+              )
       return Response(IncidentSerializer(incident, context=self.get_serializer_context()).data)
 
   @action(detail=True, methods=['post'], url_path='interaction')
@@ -202,7 +211,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
       if not text:
           return Response({"error": "The interaction text is required."}, status=status.HTTP_400_BAD_REQUEST)
       observation = IncidentObservation.objects.create(
-          incident=incident, observation=text, status=incident.status,
+          incident=incident, observation=text, status=incident.status, is_interaction=True,
           status_name=incident.status.name if incident.status else None, user=request.user,
       )
       if is_customer_service(incident):
@@ -218,11 +227,10 @@ class IncidentViewSet(viewsets.ModelViewSet):
           return Response({"error": "This type of management is not rated."}, status=status.HTTP_400_BAD_REQUEST)
       if not (incident.resolved_at or incident.closed_at):
           return Response({"error": "The management is not resolved yet."}, status=status.HTTP_400_BAD_REQUEST)
-      try:
-          rating = int(request.data.get('rating'))
-      except (TypeError, ValueError):
-          rating = None
-      if rating is None or not 1 <= rating <= 5:
+      rating = request.data.get('rating')
+      if isinstance(rating, str) and rating.strip().isdigit():
+          rating = int(rating)
+      if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
           return Response({"error": "The rating must be between 1 and 5."}, status=status.HTTP_400_BAD_REQUEST)
       incident.rating = rating
       incident.rating_comment = (request.data.get('comment') or '').strip() or None

@@ -374,6 +374,8 @@ class IncidentObservation(models.Model):
     observation = models.TextField(null=True, blank=True)
     status = models.ForeignKey(IncidentStatus, on_delete=models.SET_NULL, null=True, blank=True)
     status_name = models.CharField(max_length=255, null=True, blank=True)
+    # Interacció amb l'abonat (consta al justificant), a diferència de la nota interna
+    is_interaction = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
     

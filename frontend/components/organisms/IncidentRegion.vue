@@ -485,7 +485,7 @@ onMounted(async () => {
           :isSubRegion="true" @changed="communicationReload = !communicationReload; timelineReload = !timelineReload" />
         <IncidentCallEdit v-if="showRegionDetailComponent === 'IncidentCallEdit'" :incident="data"
           @changed="onCallChanged" />
-        <IncidentSacAction v-if="showRegionDetailComponent === 'IncidentSacAction'" :key="regionDetailId"
+        <IncidentSacAction v-if="showRegionDetailComponent === 'IncidentSacAction'" :key="`${data.id}-${regionDetailId}`"
           :incident="data" :mode="regionDetailId" @changed="refresh" />
       </div>
     </div>
