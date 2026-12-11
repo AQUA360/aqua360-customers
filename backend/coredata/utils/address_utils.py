@@ -23,6 +23,10 @@ def get_address_extra_suffix(address):
     address_extra = get_address_extra(address)
     return f", {address_extra}" if address_extra else ''
 
+# Blancs que retalla `str.strip()`; l'agrupació de l'OV (BTRIM) ha d'usar els mateixos
+NUCLI_BLANK_CHARS = ' \t\n\r\v\f'
+
+
 def normalize_nucli(value):
     return (value or '').strip() or None
 

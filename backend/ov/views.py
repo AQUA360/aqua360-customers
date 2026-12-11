@@ -45,6 +45,7 @@ from coredata.utils.template_utils import (
     language_differs,
     resolve_document_language,
 )
+from coredata.utils.address_utils import NUCLI_BLANK_CHARS
 from coredata.utils.iban_validator_utils import resolve_account_bic
 from coredata.utils.pdf_utils import merge_pdfs
 from coredata.models import (
@@ -2264,7 +2265,7 @@ _SUPPLY_POINT_ADDRESS_GROUP = {
     "g_extra": Coalesce("address_extra", Value(""), output_field=TextField()),
     # Valor normalitzat (sense espais, buit = sense nucli): és el que mostra l'API
     "g_nucli": Coalesce(
-        NullIf(Func(F("nucli"), Value(" \t\r\n"), function="BTRIM", output_field=CharField()), Value("")),
+        NullIf(Func(F("nucli"), Value(NUCLI_BLANK_CHARS), function="BTRIM", output_field=CharField()), Value("")),
         Value(""),
         output_field=CharField(),
     ),

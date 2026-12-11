@@ -3507,8 +3507,12 @@ class AddressesOVTests(TestCase):
         )
         sp_null = Address.objects.create(nucli=None, **values)
         sp_tab = Address.objects.create(nucli="\t", **values)
+        sp_vt = Address.objects.create(nucli="\v", **values)
+        sp_ff = Address.objects.create(nucli=" \f ", **values)
         SupplyPoint.objects.create(token="SP-ADDR-NULL", address=sp_null)
         SupplyPoint.objects.create(token="SP-ADDR-TAB", address=sp_tab)
+        SupplyPoint.objects.create(token="SP-ADDR-VT", address=sp_vt)
+        SupplyPoint.objects.create(token="SP-ADDR-FF", address=sp_ff)
 
         response = self._search("Major 21 8z")
 
@@ -3518,7 +3522,7 @@ class AddressesOVTests(TestCase):
         self.assertIsNone(results[0]["nucli"])
         self.assertEqual(
             sorted(sp["token"] for sp in results[0]["supply_points"]),
-            ["SP-ADDR-NULL", "SP-ADDR-TAB"],
+            ["SP-ADDR-FF", "SP-ADDR-NULL", "SP-ADDR-TAB", "SP-ADDR-VT"],
         )
 
     def test_cerca_per_nucli(self):
