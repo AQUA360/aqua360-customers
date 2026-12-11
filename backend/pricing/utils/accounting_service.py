@@ -1,4 +1,6 @@
 from collections import defaultdict, OrderedDict
+from contextlib import contextmanager
+import contextvars
 from datetime import datetime
 import json
 from decimal import Decimal
@@ -23,6 +25,60 @@ from pricing.models import (
     ProductOrigin,
 )
 from service.models import Company, Exploitation
+
+
+_ACCOUNTING_TRACE = contextvars.ContextVar('accounting_trace', default=None)
+
+
+class TraceEntry:
+    """One pricing claim on an invoice / line / movement.
+
+    Slotted instead of a dict: a period can hold millions of claims and a
+    slotted object is several times smaller. Unset fields read as None.
+    """
+
+    __slots__ = (
+        'pricing_id', 'role', 'sign', 'category', 'movement_date',
+        'undeclare_declare_as', 'undeclare_sign', 'counterpart_pricing_id',
+        'used_fallback', 'amount', 'register_key', 'declare_as',
+        'is_piggybank', 'counter_pricing_id', 'counter_declare_as',
+    )
+
+    def __init__(self, **info):
+        for name in self.__slots__:
+            setattr(self, name, info.pop(name, None))
+        if info:
+            raise TypeError(f"Unknown trace fields: {sorted(info)}")
+
+    def get(self, name, default=None):
+        value = getattr(self, name, None)
+        return default if value is None else value
+
+    def __getitem__(self, name):
+        return getattr(self, name)
+
+
+@contextmanager
+def accounting_trace():
+    """Record which accounting pricings claim each invoice / line / movement.
+
+    Inside this context the matching code appends one TraceEntry per claim to
+    the yielded dict, keyed by (kind, object_id) with kind in 'invoice',
+    'lineitem' and 'payment'. Outside it, tracing is a no-op and the
+    generated lines are exactly the same.
+    """
+    store = defaultdict(list)
+    token = _ACCOUNTING_TRACE.set(store)
+    try:
+        yield store
+    finally:
+        _ACCOUNTING_TRACE.reset(token)
+
+
+def _trace(kind, object_id, **info):
+    store = _ACCOUNTING_TRACE.get()
+    if store is not None:
+        store[(kind, object_id)].append(TraceEntry(**info))
 
 
 IVA_VALUES_TEMPLATE = {
@@ -113,10 +169,11 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
     #   Empty payment_origin handles box office and post office. A single
     #   origin is more specific. A BANK_PAYMENT movement with no origin
     #   counts as box office. is_default or covers_undeclared is last resource.
-    #   When is_default, lines are split by payment type and the payment
+    #   When separate_by_type, lines are split by payment type and the payment
     #   type name is appended to the title (same idea as invoice origin).
+    #   is_default only claims leftover movements; it never forces that split.
     #   grouped_lines sums by movement_date (and payment_type when
-    #   separate_by_type or is_default). When separate_by_payment_origin,
+    #   separate_by_type). When separate_by_payment_origin,
     #   BANK_PAYMENT lines are also summed by movement origin and that
     #   origin name is appended to the title. When separate_by_sign,
     #   positive cobraments and negative returns stay on separate summed
@@ -473,7 +530,7 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
     return (
         invoice_block
         + _interleave_payment_register_lines(
-            payment_linked_lines + payment_debt_lines,
+            payment_linked_lines + _merge_payment_counterpart_lines(payment_debt_lines),
             payment_lines,
         )
     )
@@ -735,6 +792,11 @@ def _declare_invoice(buckets, specs, row, tax_amounts, sign, origin_names):
     matched = _matching_specs(specs, row)
     movement_date = row.get('movement_date')
     for spec in matched:
+        _trace(
+            'invoice', row['id'],
+            pricing_id=spec['id'], role='declared', sign=1,
+            category=row.get('invoice_category'), movement_date=movement_date,
+        )
         base_key = _invoice_group_key(spec, row)
         # Split endowment/irrecoverable by event date so multi-day periods keep
         # each day's movement_date instead of collapsing onto the file date.
@@ -813,6 +875,13 @@ def _undeclare_invoice(
     for spec in matched:
         if not spec['has_taxes_and_subtotals']:
             continue
+        _trace(
+            'invoice', row['id'],
+            pricing_id=spec['id'], role='undeclared', sign=-1,
+            category=row.get('invoice_category'), movement_date=movement_date,
+            undeclare_declare_as=settings.get('declare_as'),
+            undeclare_sign=settings.get('sign'),
+        )
         base_key = _invoice_group_key(spec, row)
         # Split by undeclare style / trigger / event date so different source
         # settings and endowment/irrecoverable days stay separate.
@@ -1804,6 +1873,7 @@ def _empty_lineitem_bucket():
 
 def _add_lineitem_to_bucket(buckets, spec, line_item, row_ctx):
     """Accumulate one line item into the given pricing's concept-token group."""
+    _trace('lineitem', line_item.id, pricing_id=spec['id'])
     rule = _match_concept_token_rule(spec.get('concept_token_rules') or [], row_ctx)
     group_key = None
     override = None
@@ -2815,9 +2885,21 @@ def _payment_is_catch_all(spec):
     return bool(spec.get('is_default') or spec.get('covers_undeclared'))
 
 
+def _payment_separates_by_type(spec):
+    """Only separate_by_type splits lines by payment type (and names them).
+
+    is_default / covers_undeclared only decide which movements the pricing
+    claims; they never force the split. A catch-all can span any number of
+    types (even none declared), so it honours the flag directly.
+    """
+    if not spec.get('separate_by_type'):
+        return False
+    return _payment_is_catch_all(spec) or len(spec['payment_type_ids']) > 1
+
+
 def _payment_type_detail(spec, row):
-    """Catch-all payment lines split by type and append the type name."""
-    if not _payment_is_catch_all(spec):
+    """With separate_by_type, split lines by type and append the type name."""
+    if not _payment_separates_by_type(spec):
         return None, None
     payment_type_name = _optional_text(row.get('payment_type_name'))
     if not payment_type_name:
@@ -2902,6 +2984,50 @@ def _group_lines_by_register_key(lines):
     for group in groups.values():
         grouped.extend(group)
     return grouped
+
+
+def _merge_payment_counterpart_lines(lines):
+    """Sum payment counterpart lines that land on the very same account.
+
+    Counterpart (have) lines are emitted once per invoice pricing, so several
+    pricings sharing the same account (concept + pricing token), title, side,
+    cost center and register would print as separate lines. Lines are merged
+    only when everything that is written to the export matches; the
+    exploitation is not part of the key because it is not exported here.
+    Totals are rounded to cents after summing.
+    """
+    merged = OrderedDict()
+    for line in lines:
+        # main/iva accounts are only exported on lines that carry IVA.
+        has_iva = _sum_iva_values(line.get('iva') or _empty_iva_values(), 'base') != 0
+        main_accounting = line.get('main_accounting') if has_iva else None
+        iva_accounting = line.get('iva_accounting') if has_iva else None
+        key = (
+            line.get('register_key'),
+            line.get('accounting_concept'),
+            line.get('accounting_pricing'),
+            line.get('accounting_pricing_name'),
+            line.get('declare_as'),
+            line.get('cost_center_code'),
+            line.get('share_declared_as_title'),
+            line.get('movement_date'),
+            line.get('name'),
+            line.get('category'),
+            line.get('invoice_category'),
+            line.get('return_category'),
+            main_accounting.id if main_accounting is not None else None,
+            iva_accounting.id if iva_accounting is not None else None,
+            bool(line.get('is_invoice')),
+            line.get('register_key') is None and id(line),
+        )
+        existing = merged.get(key)
+        if existing is None:
+            merged[key] = dict(line)
+        else:
+            existing['total'] = round(
+                _as_float(existing.get('total')) + _as_float(line.get('total')), 2,
+            )
+    return list(merged.values())
 
 
 def _interleave_payment_register_lines(debt_lines, payment_lines):
@@ -3045,10 +3171,7 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
                 )
             )
 
-        separate_by_type = (
-            _payment_is_catch_all(spec)
-            or (spec['separate_by_type'] and len(spec['payment_type_ids']) > 1)
-        )
+        separate_by_type = _payment_separates_by_type(spec)
         if not spec['grouped_lines']:
             type_key = default_type_key
             origin_key = None
@@ -3070,6 +3193,15 @@ def _accumulate_payment_rows(rows, specs_by_category, specs_by_id, invoice_specs
             movement_declare_as,
             register_concept_key,
             sign_key,
+        )
+
+        _trace(
+            'payment', row['movement_id'],
+            pricing_id=spec['id'], counterpart_pricing_id=invoice_id,
+            used_fallback=bool(used_fallback), amount=amount,
+            register_key=register_key, declare_as=movement_declare_as,
+            is_piggybank=bool(row.get('is_piggybank')),
+            counter_pricing_id=counter_pricing_id, counter_declare_as=counter_declare_as,
         )
 
         fallback_share_spec = None
@@ -3556,6 +3688,35 @@ def _get_payment_debt_line(
     return line
 
 
+def describe_debt_have(
+    accounting_pricing,
+    amount,
+    return_category,
+    is_invoice=False,
+    undeclared=False,
+    declare_as=None,
+    undeclare_declare_as=None,
+    undeclare_sign=None,
+):
+    """(debt, have) an amount gets on a pricing, with the export's own rules."""
+    line = {
+        'total': amount,
+        'subtotal': amount,
+        'return_category': return_category,
+        'is_invoice': is_invoice,
+        'undeclared': undeclared,
+        'iva': {},
+    }
+    if declare_as in (_DECLARE_DEBT, _DECLARE_HAVE):
+        line['declare_as'] = declare_as
+    if undeclared and undeclare_declare_as in (_DECLARE_DEBT, _DECLARE_HAVE):
+        line['undeclare_override_declare_as'] = undeclare_declare_as
+        line['undeclare_override_sign'] = _normalize_sign(
+            undeclare_sign, fallback=_SIGN_NEGATIVE,
+        )
+    return _line_debt_have(_apply_declare_settings(line, accounting_pricing))
+
+
 def _line_debt_have(line):
     """Resolve debt/have amounts from declare_as (same rules as XML export)."""
     declare_as = line.get('declare_as')
@@ -3583,36 +3744,8 @@ def repeat_to_at_least_length(s, wanted):
     return ''
 
 
-def generate_general_accounting(request):
-    """
-    Build the general accounting export.
-
-    Returns (content_file, document_format) where document_format is 'xml' or 'csv'.
-    Returns (None, None) when there is nothing to declare.
-    """
-    # Lazy imports avoid circular dependency with export helpers.
-    from pricing.utils.accounting_csv_service import generate_accounting_csv
-    from pricing.utils.accounting_xml_service import generate_accounting_xml
-
-    request_start = request.data.get('start_date')
-    request_end = request.data.get('end_date') or request_start
-    start_date = datetime.strptime(str(request_start)[:10], "%Y-%m-%d").date()
-    end_date = datetime.strptime(str(request_end)[:10], "%Y-%m-%d").date()
-    if end_date < start_date:
-        start_date, end_date = end_date, start_date
-    # File header / register numbering use the period end (generation day).
-    date = end_date
-
-    request_exploitation = request.data.get('exploitation') if hasattr(request, 'data') else None
-    try:
-        request_exploitation_id = int(request_exploitation) if request_exploitation not in (None, '', []) else None
-    except (TypeError, ValueError):
-        request_exploitation_id = None
-    accounting_config = _accounting_config_snapshot(request_exploitation_id)
-    document_format = (accounting_config.get('document_format') or 'xml').lower()
-    if document_format not in ('xml', 'csv'):
-        document_format = 'xml'
-
+def accounting_period_querysets(start_date, end_date):
+    """Pricings, invoices and movements that feed the accounting export."""
     invoice_type_invoice_token = ConfigProject.objects.get(token='invoice_type_invoice_token').value
     invoice_status_pending_token = ConfigProject.objects.get(token='invoice_status_pending_token').value
     commitment_status_token = ConfigProject.objects.get(token='invoice_status_commitment_token').value
@@ -3648,7 +3781,53 @@ def generate_general_accounting(request):
         ).exclude(
             payment_type__token='BALANCE'
             ).distinct()
-        
+    return (
+        accounting_pricings,
+        invoices,
+        endowment_invoices,
+        irrecoverable_invoices,
+        movements,
+    )
+
+
+def generate_general_accounting(request):
+    """
+    Build the general accounting export.
+
+    Returns (content_file, document_format) where document_format is 'xml' or 'csv'.
+    Returns (None, None) when there is nothing to declare.
+    """
+    # Lazy imports avoid circular dependency with export helpers.
+    from pricing.utils.accounting_csv_service import generate_accounting_csv
+    from pricing.utils.accounting_xml_service import generate_accounting_xml
+
+    request_start = request.data.get('start_date')
+    request_end = request.data.get('end_date') or request_start
+    start_date = datetime.strptime(str(request_start)[:10], "%Y-%m-%d").date()
+    end_date = datetime.strptime(str(request_end)[:10], "%Y-%m-%d").date()
+    if end_date < start_date:
+        start_date, end_date = end_date, start_date
+    # File header / register numbering use the period end (generation day).
+    date = end_date
+
+    request_exploitation = request.data.get('exploitation') if hasattr(request, 'data') else None
+    try:
+        request_exploitation_id = int(request_exploitation) if request_exploitation not in (None, '', []) else None
+    except (TypeError, ValueError):
+        request_exploitation_id = None
+    accounting_config = _accounting_config_snapshot(request_exploitation_id)
+    document_format = (accounting_config.get('document_format') or 'xml').lower()
+    if document_format not in ('xml', 'csv'):
+        document_format = 'xml'
+
+    (
+        accounting_pricings,
+        invoices,
+        endowment_invoices,
+        irrecoverable_invoices,
+        movements,
+    ) = accounting_period_querysets(start_date, end_date)
+
     # print("total invoices: ", invoices.count())
     # print("total endowment invoices: ", endowment_invoices.count())
     # print("total irrecoverable invoices: ", irrecoverable_invoices.count())
