@@ -105,3 +105,16 @@ class AddressNucliSerializerTests(TestCase):
                     )
 
                     self.assertEqual(create_address(self._data(None)).id, existing.id)
+
+    def test_nucli_massa_llarg_es_rebutja_sense_crear_cap_adreca(self):
+        from rest_framework.exceptions import ValidationError
+
+        for create_address in self._creators():
+            with self.subTest(create_address=create_address.__qualname__):
+                Address.objects.all().delete()
+
+                with self.assertRaises(ValidationError):
+                    create_address(self._data('x' * 256))
+
+                self.assertEqual(Address.objects.count(), 0)
+                self.assertEqual(create_address(self._data('x' * 255)).nucli, 'x' * 255)

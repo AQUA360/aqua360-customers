@@ -26,6 +26,20 @@ def get_address_extra_suffix(address):
 def normalize_nucli(value):
     return (value or '').strip() or None
 
+NUCLI_MAX_LENGTH = 255
+
+
+def clean_nucli(value):
+    """Nucli normalitzat per desar-lo; si passa de la longitud del camp, error de validació
+    (sense això la BD el rebutja i els camins que ho empassen deixarien el punt sense adreça)."""
+    nucli = normalize_nucli(value)
+    if nucli and len(nucli) > NUCLI_MAX_LENGTH:
+        from rest_framework.exceptions import ValidationError
+
+        raise ValidationError({'nucli': f'Ha de tenir com a màxim {NUCLI_MAX_LENGTH} caràcters.'})
+    return nucli
+
+
 def nucli_filter(nucli):
     # Igual que l'ampliació: NULL, buit o amb espais als extrems equivalen a «sense nucli»
     if nucli:

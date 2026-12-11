@@ -10,6 +10,7 @@ from django.db.models import (
     Count,
     Exists,
     F,
+    Func,
     IntegerField,
     Min,
     OuterRef,
@@ -20,7 +21,7 @@ from django.db.models import (
     When,
 )
 from django.db.models import prefetch_related_objects
-from django.db.models.functions import Coalesce, NullIf, Trim
+from django.db.models.functions import Coalesce, NullIf
 from django.utils import translation, timezone
 from django.utils.dateparse import parse_date
 from django.utils.translation import gettext as _
@@ -2262,7 +2263,11 @@ _SUPPLY_POINT_ADDRESS_GROUP = {
     "g_door": Coalesce("door", Value("")),
     "g_extra": Coalesce("address_extra", Value(""), output_field=TextField()),
     # Valor normalitzat (sense espais, buit = sense nucli): és el que mostra l'API
-    "g_nucli": Coalesce(NullIf(Trim("nucli"), Value("")), Value("")),
+    "g_nucli": Coalesce(
+        NullIf(Func(F("nucli"), Value(" \t\r\n"), function="BTRIM", output_field=CharField()), Value("")),
+        Value(""),
+        output_field=CharField(),
+    ),
     "g_postal_code": Coalesce("postal_code", Value("")),
     "g_city": Coalesce("city__name", "city_name", Value("")),
     "g_country": F("country_id"),

@@ -3497,6 +3497,30 @@ class AddressesOVTests(TestCase):
             ["SP-ADDR-NUCLI"],
         )
 
+    def test_nucli_buit_amb_tabulador_i_null_son_el_mateix_grup(self):
+        from coredata.models import Address
+
+        base = self.address_2n1a
+        values = dict(
+            street=base.street, street_number=base.street_number, city=base.city,
+            country=base.country, postal_code=base.postal_code, stair="Q", floor="8z", door="9",
+        )
+        sp_null = Address.objects.create(nucli=None, **values)
+        sp_tab = Address.objects.create(nucli="\t", **values)
+        SupplyPoint.objects.create(token="SP-ADDR-NULL", address=sp_null)
+        SupplyPoint.objects.create(token="SP-ADDR-TAB", address=sp_tab)
+
+        response = self._search("Major 21 8z")
+
+        self.assertEqual(response.status_code, 200)
+        results = response.data["results"]
+        self.assertEqual(len(results), 1)
+        self.assertIsNone(results[0]["nucli"])
+        self.assertEqual(
+            sorted(sp["token"] for sp in results[0]["supply_points"]),
+            ["SP-ADDR-NULL", "SP-ADDR-TAB"],
+        )
+
     def test_cerca_per_nucli(self):
         from coredata.models import Address
 

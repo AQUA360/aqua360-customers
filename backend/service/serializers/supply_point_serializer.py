@@ -14,7 +14,7 @@ from coredata.models import Address, City, ConfigProject, Country, PostalCode, P
 from coredata.serializers import AddressSerializer
 from auth.serializers import UserMinimalSerializer
 from coredata.utils.address_utils import (
-    address_extra_filter, find_address, get_or_create_address, normalize_address_extra, normalize_nucli,
+    address_extra_filter, find_address, get_or_create_address, normalize_address_extra, clean_nucli,
     nucli_filter, resolve_street_number,
 )
 from coredata.utils.name_utils import generate_token, check_token_exists
@@ -578,7 +578,7 @@ class SupplyPointSerializer(serializers.ModelSerializer):
             address_data.pop('street')
             address_data.pop('street_number')
             # Nucli normalitzat (buit = sense nucli) perquè no se'n confongui la deduplicació
-            address_data['nucli'] = normalize_nucli(address_data.get('nucli'))
+            address_data['nucli'] = clean_nucli(address_data.get('nucli'))
             
             
             try:
@@ -736,6 +736,9 @@ class SupplyPointSerializer(serializers.ModelSerializer):
         address_data = validated_data.pop('address_data', None)
         if address_data is not None:
             previous_address = instance.address
+            # Validat abans del try: un nucli massa llarg ha de retornar un error i no passar pel fallback
+            if isinstance(address_data, dict) and 'nucli' in address_data:
+                clean_nucli(address_data.get('nucli'))
             try:
                 street = Street.objects.get(id=address_data['street']['street_id'])
                 street_number = StreetNumber.objects.get(id=address_data['street_number']['street_number_id'])
@@ -747,7 +750,7 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                 clean_address_data = address_data.copy()
                 for key in ['city', 'province', 'country', 'street', 'street_number']:
                     clean_address_data.pop(key, None)
-                clean_address_data['nucli'] = normalize_nucli(clean_address_data.get('nucli'))
+                clean_address_data['nucli'] = clean_nucli(clean_address_data.get('nucli'))
                 
                 try:
                     address, created = get_or_create_address(
@@ -1290,7 +1293,7 @@ class SupplyPointSaveNozzleSerializer(serializers.ModelSerializer):
         door = address_data.get('door') or ''
         stair = address_data.get('stair') or ''
         address_extra = normalize_address_extra(address_data.get('address_extra'))
-        nucli = normalize_nucli(address_data.get('nucli'))
+        nucli = clean_nucli(address_data.get('nucli'))
 
         # Create Address
         if Address.objects.filter(address_extra_filter(address_extra), nucli_filter(nucli),

@@ -571,6 +571,17 @@ class AddressNucliTests(TestCase):
         self.assertEqual(serializer.save().id, legacy.id)
         self.assertEqual(Address.objects.count(), 1)
 
+    def test_serializer_d_adreca_rebutja_un_nucli_massa_llarg(self):
+        from coredata.serializers import AddressSerializer
+
+        serializer = AddressSerializer(data={
+            'street': self.street.id, 'street_number': self.street_number.id, 'city': self.city.id,
+            'nucli': 'x' * 256,
+        })
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('nucli', serializer.errors)
+
     def test_api_d_adreca_exposa_el_nucli(self):
         from coredata.serializers import AddressSerializer
 
