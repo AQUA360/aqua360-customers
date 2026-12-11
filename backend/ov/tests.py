@@ -536,6 +536,30 @@ class ContractDetailRoleFlagsTests(TestCase):
         self.assertTrue(response.data["is_holder"])
         self.assertFalse(response.data["is_payer"])
 
+    def test_iban_is_always_masked_even_for_the_account_holder(self):
+        full = self.person_bank.iban
+        urls = (
+            (reverse("contract-ov"), {"contract_token": PLAIN_TOKEN}),
+            (reverse("contract-detail-by-token-ov", kwargs={"token": PLAIN_TOKEN}), {}),
+            (reverse("contract-by-nic-ov", kwargs={"nic": NIC}), {}),
+        )
+        for url, params in urls:
+            for dni in (None, PAYER_DNI):
+                with self.subTest(url=url, dni=dni):
+                    query = dict(params)
+                    if dni:
+                        query["dni"] = dni
+                    response = self.client.get(url, query)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.data["iban"], "******7890")
+                    self.assertNotIn(full, response.content.decode())
+
+    def test_contract_list_never_returns_the_full_iban(self):
+        response = self.client.get(reverse("contracts-ov"), {"dni": PAYER_DNI})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(self.person_bank.iban, response.content.decode())
+
     def test_contract_list_adds_status_object(self):
         response = self.client.get(
             reverse("contracts-ov"),
@@ -6552,7 +6576,7 @@ class ContractProcedureOVTests(TestCase):
         self.assertEqual(response.data["supply_point"]["token"], "SP-1")
         self.assertEqual(
             response.data["payment"]["iban"],
-            "ES912100********00051332",
+            "******1332",
         )
 
     def test_language_is_stored_in_the_request(self):
@@ -10610,6 +10634,37 @@ class MaskDniTests(TestCase):
         self.assertEqual(mask_dni(""), "")
 
 
+class MaskIbanTests(TestCase):
+    def test_shows_six_asterisks_and_last_four(self):
+        from ov.serializers import mask_iban
+
+        self.assertEqual(mask_iban("ES9121000418450200051332"), "******1332")
+
+    def test_does_not_depend_on_length(self):
+        from ov.serializers import mask_iban
+
+        self.assertEqual(mask_iban("ES12345678901234567890"), "******7890")
+        self.assertEqual(mask_iban("AD1200012030200359100100"), "******0100")
+        self.assertEqual(mask_iban("MT84MALT011000012345MTLCAST001S"), "******001S")
+
+    def test_cleans_spaces_and_uppercases(self):
+        from ov.serializers import mask_iban
+
+        self.assertEqual(mask_iban("es91 2100 0418 4502 0005 1xyz"), "******1XYZ")
+
+    def test_shorter_than_four_is_fixed_asterisks_only(self):
+        from ov.serializers import mask_iban
+
+        self.assertEqual(mask_iban("123"), "******")
+        self.assertEqual(mask_iban("1234"), "******1234")
+
+    def test_empty_values_are_returned_as_they_are(self):
+        from ov.serializers import mask_iban
+
+        self.assertIsNone(mask_iban(None))
+        self.assertEqual(mask_iban(""), "")
+
+
 class InvoiceDirectDebitAccountTests(TestCase):
     """`direct_debit_account` al detall de factura: compte de cobrament
     d'aquella factura, amb el titular resolt pel pagador o pel IBAN."""
@@ -10681,6 +10736,10 @@ class InvoiceDirectDebitAccountTests(TestCase):
         self.assertIn("direct_debit_account", response.data)
         return response.data["direct_debit_account"]
 
+    def test_account_never_returns_the_full_iban(self):
+        invoice = self._invoice()
+        self.assertNotIn(self.IBAN_A, str(self._account(invoice)))
+
     def test_not_direct_debit_is_null(self):
         invoice = self._invoice(payment_type_token_final="CASH")
         self.assertIsNone(self._account(invoice))
@@ -10696,7 +10755,7 @@ class InvoiceDirectDebitAccountTests(TestCase):
         self.assertEqual(
             self._account(invoice),
             {
-                "iban": "ES912100********00051332",
+                "iban": "******1332",
                 "nombre": "Pagador Prova",
                 "dni": self.HOLDER_NIF,
             },
@@ -10724,7 +10783,7 @@ class InvoiceDirectDebitAccountTests(TestCase):
         PersonBank.objects.create(person=self.holder, iban=self.IBAN_B)
         invoice = self._invoice(payment_bank_final=self.IBAN_B)
         account = self._account(invoice)
-        self.assertEqual(account["iban"], "ES792100********23456789")
+        self.assertEqual(account["iban"], "******6789")
         self.assertEqual(account["nombre"], "Titular Prova")
         self.assertEqual(account["dni"], self.HOLDER_NIF)
 
@@ -10767,13 +10826,13 @@ class InvoiceDirectDebitAccountTests(TestCase):
         invoice = self._invoice(payment_bank_final=self.IBAN_C)
         self.assertEqual(
             self._account(invoice),
-            {"iban": "ES662100********34567891", "nombre": None, "dni": None},
+            {"iban": "******7891", "nombre": None, "dni": None},
         )
 
     def test_unknown_iban_leaves_holder_null(self):
         invoice = self._invoice(payment_bank_final=self.IBAN_C)
         account = self._account(invoice)
-        self.assertEqual(account["iban"], "ES662100********34567891")
+        self.assertEqual(account["iban"], "******7891")
         self.assertIsNone(account["nombre"])
         self.assertIsNone(account["dni"])
 
@@ -11358,6 +11417,20 @@ class UpdateIbanDirectDebitOVTests(TestCase):
             },
             format="json",
         )
+
+    def test_response_returns_the_iban_masked(self):
+        response = self._post()
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["data"]["iban"], "******2222")
+        self.assertNotIn(self.NEW_IBAN, response.content.decode())
+
+        response = self.client.get(
+            reverse("billing-data-ov"), {"contract_token": self.contract.token}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["iban"], "******2222")
+        self.assertNotIn(self.NEW_IBAN, response.content.decode())
 
     def _logs(self, field_name):
         from contract.models import ContractLog

@@ -4189,7 +4189,7 @@ class ContractProcedureOVView(APIView):
             },
             "supply_point": {"token": supply_point.token},
             "payment": {
-                "iban": mask_iban(person_bank.iban) if person_bank else "",
+                "iban": (mask_iban(person_bank.iban) or "") if person_bank else "",
             },
             "created_at": contract_request.created_at,
         }
