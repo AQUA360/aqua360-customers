@@ -81,6 +81,7 @@ const exportColumns = computed(() => [
   { header: t('common.identification'), value: (row) => row.token },
   { header: t('common.description'), value: (row) => row.description },
   { header: t('common.type'), value: (row) => row.type_names },
+  { header: t('common.comms'), value: (row) => row.total_communications },
   { header: t('common.status'), value: (row) => row.status_name },
   { header: t('user'), value: (row) => row.user_username },
 ]);
@@ -274,6 +275,7 @@ const tableColumns = computed(() => [
   },
   { key: 'description', label: t('common.description'), width: 350, grow: 3, min: 140, priority: 1 },
   { key: 'type_names', label: t('common.type'), width: 300, grow: 2, min: 120, priority: 2 },
+  { key: 'communications', label: t('common.comms'), width: 110, min: 90, priority: 2 },
   { key: 'status', label: t('common.status'), sortKey: 'status', width: 150, min: 100, priority: 1, removable: false },
   { key: 'user', label: t('user'), width: 150, min: 90, priority: 3 },
 ]);
@@ -390,6 +392,11 @@ const tableColumns = computed(() => [
             {{ $t('billing_block.einvoices') }}
           </span>
         </div> -->
+      </template>
+
+      <template #cell-communications="{ item }">
+        <abbr :title="`${item.total_sent_communications} / ${item.total_communications} ${$t('customer_service_block.type_sent')}`"
+          class="no-underline">{{ item.total_communications }}</abbr>
       </template>
 
       <template #cell-status="{ item }">

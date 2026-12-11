@@ -367,6 +367,25 @@ class InvoiceSaveSerializer(PdfPageCountMixin, serializers.ModelSerializer):
         model = Invoice
         fields = '__all__'
 
+class InvoiceElectronicTotalsSerializer(serializers.BaseSerializer):
+    """Només els imports que necessita l'XML de factura electrònica (Facturae):
+    subtotal, IVA i base per tipus d'IVA, i total.
+
+    Són els mateixos valors que retorna `InvoiceFullSerializer` (surten de `get_totals`),
+    però sense serialitzar la resta de la factura (empreses, línies, adreces, contracte...),
+    que feia centenars de consultes per factura i no es feia servir per a l'XML.
+    """
+
+    def to_representation(self, instance):
+        subtotal, taxes, taxes_base, total = get_totals(instance)
+        return {
+            'subtotal': subtotal,
+            'taxes': taxes,
+            'taxes_base': taxes_base,
+            'total': total,
+        }
+
+
 class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializers.ModelSerializer):
     contract_piggy_bank = serializers.SerializerMethodField()
     person_piggy_bank = serializers.SerializerMethodField()

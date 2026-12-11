@@ -1,3 +1,4 @@
+import time
 import uuid
 from celery import shared_task, group, current_task
 from celery_progress.backend import ProgressRecorder
@@ -372,7 +373,7 @@ def _create_claim_step_communication_file(
         attach_to_letter=attach_claim_documents,
     )
 
-def render_pending_letter_files(communication_ids):
+def render_pending_letter_files(communication_ids, on_progress=None):
     """Renderitza les cartes creades sense document.
 
     A impagats i devolucions SEPA la carta no es pot renderitzar a
@@ -382,12 +383,18 @@ def render_pending_letter_files(communication_ids):
     pending = CommunicationFile.objects.filter(
         communication_id__in=communication_ids, is_letter=True, file__isnull=True, is_active=True
     )
-    for comm_file in pending:
+    total = pending.count() if on_progress else 0
+    last_report = 0.0
+    for current, comm_file in enumerate(pending, start=1):
         try:
             comm_file.file = get_communication_file(comm_file.id)
             comm_file.save()
         except Exception as e:
             print(f"Error rendering letter for communication file {comm_file.id}: {str(e)}")
+        # Com a molt una escriptura de progrés per segon.
+        if on_progress and (time.monotonic() - last_report >= 1.0 or current == total):
+            last_report = time.monotonic()
+            on_progress(current, total)
 
 @shared_task
 def generate_claim_document_pdf_task(communication_ids, process_id, progress_recorder=None, progress_start=70, progress_end=90, claim_id = None, attach_claim_documents=True):
@@ -736,11 +743,11 @@ def process_communication_creation_task(self, process_id, user_id, persons, comp
         
         progress_recorder.set_progress(10, 100, description="Estat canviat a processant")
         
-        # Step 2: Create communications from persons (10-40%)
+        # Step 2: Create communications from persons (10-70%: es la part pesada)
         # Pass progress recorder to track each person being processed
         all_com_files_created = create_comm_from_persons(
             user, persons, instance, company_config, single_name, msg_tokens, fixed_data, attach_letter,
-            progress_recorder=progress_recorder, progress_start=10, progress_end=40, 
+            progress_recorder=progress_recorder, progress_start=10, progress_end=70, 
             message_template_id=message_template_id, attach_invoices=attach_invoices,
             company_config_email=company_config_email, attach_readings=attach_readings,
             attach_reading_invoices=attach_reading_invoices,
@@ -749,20 +756,20 @@ def process_communication_creation_task(self, process_id, user_id, persons, comp
         )
         
         # Step 3: Get communication IDs (40-50%)
-        progress_recorder.set_progress(40, 100, description="Obtenint IDs de comunicació")
+        progress_recorder.set_progress(70, 100, description="Obtenint IDs de comunicació")
         
         communications = instance.communications.all()
         communication_ids = [comm.id for comm in communications]
         total_communications = len(communication_ids)
         
-        progress_recorder.set_progress(50, 100, description=f"IDs obtinguts ({total_communications} comunicacions)")
+        progress_recorder.set_progress(70, 100, description=f"IDs obtinguts ({total_communications} comunicacions)")
         
         print(f"Communication IDs: {communication_ids}")
         # Step 4: Generate files and claim documents (50-90%)
         if communication_ids:
             try:
                 # Generate communication files inline with progress tracking
-                progress_recorder.set_progress(50, 100, description="Generant fitxers de comunicació")
+                progress_recorder.set_progress(70, 100, description="Generant fitxers de comunicació")
                 
                 service = settings.DOCUMENT_MANAGER_SERVICES.get("communication")
                 com_files = []
@@ -827,15 +834,15 @@ def process_communication_creation_task(self, process_id, user_id, persons, comp
                                 comm_file.file = n_file
                                 comm_file.save() """
                                 
-                    progress_recorder.set_progress(
-                        100, 
-                        100, 
-                        description=f"Fitxers generats"
-                    )
                 
                 # Les cartes pendents es renderitzen aqui, un cop els passos anteriors
                 # ja han adjuntat les factures a les comunicacions.
-                render_pending_letter_files(communication_ids)
+                def on_letter_progress(current, total):
+                    progress_recorder.set_progress(
+                        70 + int((current / max(total, 1)) * 20), 100,
+                        description=f"Generant cartes ({current}/{total})",
+                    )
+                render_pending_letter_files(communication_ids, on_progress=on_letter_progress)
                     
             except Exception as e:
                 print(f"Error generating files and claim documents: {str(e)}")
@@ -853,7 +860,6 @@ def process_communication_creation_task(self, process_id, user_id, persons, comp
         instance.status = status_coms if all_com_files_created else default_status
         instance.save()
         with translation.override(settings.LANGUAGE_CODE):
-            progress_recorder.set_progress(90, 100, description=_("No communications to process"))
             progress_recorder.set_progress(90, 100, description=_("Finishing process"))
             notification_save = {
                 'token': uuid.uuid4(),

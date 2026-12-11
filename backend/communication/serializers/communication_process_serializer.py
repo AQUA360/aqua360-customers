@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.db import transaction
-from django.db.models import BooleanField, Case, Value, When
+from django.db.models import BooleanField, Case, Count, Value, When
 
 from auth.serializers import UserMinimalSerializer
 from communication import process_policy
@@ -20,6 +20,38 @@ class CommunicationProcessObservationSerializer(serializers.ModelSerializer):
     class Meta:
         model = CommunicationProcessObservation
         fields = '__all__'
+
+def communication_type_summary(process):
+    """Comunicacions del procés separades per tipus (carta, correu, ...) i estat.
+
+    Cada tipus porta el total i el repartiment enviades / rebutjades / pendents,
+    en l'ordre de posició del tipus.
+    """
+    sent_token = ConfigProject.objects.filter(token='communication_status_sent_token').values_list('value', flat=True).first()
+    rejected_token = ConfigProject.objects.filter(token='communication_status_rejected_token').values_list('value', flat=True).first()
+    rows = (
+        process.communications.filter(is_active=True, types__isnull=False)
+        .values('types__id', 'types__token', 'types__name', 'types__position', 'status__token')
+        .annotate(n=Count('id'))
+    )
+    summary = {}
+    for row in rows:
+        entry = summary.setdefault(row['types__id'], {
+            'id': row['types__id'],
+            'token': row['types__token'],
+            'name': row['types__name'],
+            'position': row['types__position'] if row['types__position'] is not None else 0,
+            'total': 0, 'sent': 0, 'rejected': 0, 'pending': 0,
+        })
+        entry['total'] += row['n']
+        if sent_token is not None and row['status__token'] == sent_token:
+            entry['sent'] += row['n']
+        elif rejected_token is not None and row['status__token'] == rejected_token:
+            entry['rejected'] += row['n']
+        else:
+            entry['pending'] += row['n']
+    return sorted(summary.values(), key=lambda e: (e['position'], e['id']))
+
 
 class CommunicationProcessSerializer(serializers.ModelSerializer):
     status = CommunicationProcessStatusSerializer(read_only=True, required=False, allow_null=True)
@@ -119,6 +151,7 @@ class CommunicationProcessSerializer(serializers.ModelSerializer):
         data['whatsapp_coms'] = instance.communications.filter(is_active=True, types__token='whatsapp').count()
         data['email_coms'] = instance.communications.filter(is_active=True, types__token='email').count()
         data['letter_coms'] = instance.communications.filter(is_active=True, types__token='letter').count()
+        data['type_summary'] = communication_type_summary(instance)
         data['exclusions'] = [
             {
                 'id': exclusion.id,

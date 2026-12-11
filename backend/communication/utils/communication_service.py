@@ -131,13 +131,23 @@ def get_communication_logo(communication, company):
             return logo
     return build_logo_path(company.get('logo'))
 
-def get_communication_company(communication, company):
+def serialize_company(company, company_cache=None):
+    """Dades serialitzades d'una empresa. Amb `company_cache` (un dict que comparteixen les
+    comunicacions d'un mateix lot) cada empresa només es serialitza una vegada: fer-ho per
+    cada correu costava uns 0,3 s."""
+    if company_cache is None:
+        return CompanySerializer(company).data
+    if company.pk not in company_cache:
+        company_cache[company.pk] = CompanySerializer(company).data
+    return company_cache[company.pk]
+
+def get_communication_company(communication, company, company_cache=None):
     """Dades d'empresa de la comunicació. Amb `use_multiple_companies` són les de l'empresa del
     contracte (si en té); si no, les de l'empresa de la configuració."""
     if communication and use_multiple_companies():
         contract_company = get_contract_company(communication.contracts.select_related('company').first())
         if contract_company:
-            return CompanySerializer(contract_company).data
+            return serialize_company(contract_company, company_cache)
     return company
 
 def get_communication_company_instance(communication):
@@ -281,7 +291,7 @@ def get_communication_file(id):
     
     return document_file
 
-def create_email_template(communication):
+def create_email_template(communication, company_cache=None):
   try:
       email_token = ConfigProject.objects.get(token='message_type_email_token').value
       subject = communication.messages.filter(type__token=email_token).first().subject
@@ -290,17 +300,18 @@ def create_email_template(communication):
       config_company = communication.company_config
       companies = config_company.company_configs.all()
       company_ins = companies.first() if len(companies) > 0 else None
-      company = CompanySerializer(company_ins).data if company_ins else None
-      letter_company = get_communication_company(communication, company)
+      company = serialize_company(company_ins, company_cache) if company_ins else None
+      letter_company = get_communication_company(communication, company, company_cache)
 
       # Si l'empresa del contracte no té logo, es fa servir el de la configuració
       logo = get_communication_logo(communication, company)
 
-
-      person = PersonSerializer(communication.person).data if communication.person else None
+      # Del destinatari només calen l'id, el codi i el nom complet: PersonSerializer feia
+      # centenars de consultes (deutes, dipòsits, contactes...) per cada correu.
+      person = _person_values(communication.person)
       now_date = datetime.now().date()
 
-      com_values = get_com_values(person, communication, letter_company)
+      com_values = get_com_values(person, communication, letter_company, company_cache)
       
       subject = mark_safe(refactor_text(subject, com_values, escape_values=True))
       # Al cos del correu l'adreça de l'oficina virtual va com a enllaç clicable
@@ -514,11 +525,40 @@ def _supply_cut_values(person, communication):
     }
 
 
-def get_com_values(person, communication, company):
+def _person_values(person):
+    """Dades de la persona que fan servir les variables del missatge (`%person.*`)."""
+    if not person:
+        return None
+    return {
+        'id': person.id,
+        'token': person.token,
+        'full_name': f"{person.name} {person.surname}" if not person.is_juridic else person.name,
+    }
+
+def get_com_values(person, communication, company, company_cache=None):
     # Amb `use_multiple_companies` les dades d'empresa són les del contracte, com el logo i la signatura
     contract_company = get_contract_company(communication.contracts.select_related('company').first())
     if contract_company:
-        company = CompanySerializer(contract_company).data
+        company = serialize_company(contract_company, company_cache)
+    # Cada relació es consulta una sola vegada (abans cada variable tornava a consultar-la)
+    contracts = list(communication.contracts.select_related(
+        'supply_point_default__address__street__type',
+        'supply_point_default__address__street_number__number_type',
+        'supply_point_default__address__city',
+        'supply_point_default__address__country',
+    ).order_by('pk'))
+    invoices = list(communication.invoices.order_by('pk'))
+    readings = list(communication.readings.select_related('meter', 'previous_reading').order_by('pk'))
+    first_invoice = invoices[0] if invoices else None
+    first_reading = readings[0] if readings else None
+    previous_stat = previous_period_stat = None
+    if contracts:
+        now = datetime.now()
+        stats = contracts[0].consumption_stats
+        previous_stat = stats.order_by('-year', '-period').first()
+        previous_period_stat = stats.filter(
+            year=now.year - 1, period__range=(now.month - 1, now.month + 1)
+        ).order_by('-year', '-period').first()
     return {
         'person.token': person.get('token') if person else '',
         'person.name': person.get('full_name') if person else '',
@@ -530,21 +570,21 @@ def get_com_values(person, communication, company):
         'company.address_complete': company.get('address_complete') if company else '',
         'company.ov_url': company.get('virtual_office_url') or '' if company else '',
         
-        'contract.token': '\n'.join([contract.token for contract in communication.contracts.all()]) if communication.contracts.all() else [],
-        'contract.supply_address': '\n'.join([str(contract.supply_point_default.address) for contract in communication.contracts.all()]) if communication.contracts.all() else [],
-        'contract.persons': str(sum([contract.total_persons for contract in communication.contracts.all()])) if communication.contracts.all() else '',
-        'contract.previous_daily_consumption': communication.contracts.first().consumption_stats.order_by('-year', '-period').first().daily_consumption if communication.contracts.first() and communication.contracts.first().consumption_stats.exists() and communication.contracts.first().consumption_stats.order_by('-year', '-period').first() else '',
-        'contract.previous_period_consumption': communication.contracts.first().consumption_stats.filter(year=datetime.now().year-1, period__range=(datetime.now().month-1, datetime.now().month+1)).order_by('-year', '-period').first().daily_consumption if communication.contracts.first() and communication.contracts.first().consumption_stats.exists() and communication.contracts.first().consumption_stats.filter(year=datetime.now().year-1, period__range=(datetime.now().month-1, datetime.now().month+1)).order_by('-year', '-period').first() else '',
+        'contract.token': '\n'.join([contract.token for contract in contracts]) if contracts else [],
+        'contract.supply_address': '\n'.join([str(contract.supply_point_default.address) for contract in contracts]) if contracts else [],
+        'contract.persons': str(sum([contract.total_persons for contract in contracts])) if contracts else '',
+        'contract.previous_daily_consumption': previous_stat.daily_consumption if previous_stat else '',
+        'contract.previous_period_consumption': previous_period_stat.daily_consumption if previous_period_stat else '',
         
         'date.today': datetime.now().strftime('%d/%m/%y'),
         'communication.due_date': communication.due_date.strftime('%d/%m/%y') if communication.due_date else '',
         
-        'invoice.issue_date': communication.invoices.first().issue_date.strftime('%d/%m/%y') if communication.invoices and communication.invoices.first() and communication.invoices.first().issue_date else '',
-        'invoice.due_date': communication.invoices.first().due_date.strftime('%d/%m/%y') if communication.invoices and communication.invoices.first() and communication.invoices.first().due_date else '',
-        'invoice.send_at': communication.invoices.first().send_at.strftime('%d/%m/%y') if communication.invoices and communication.invoices.first() and communication.invoices.first().send_at else '',
-        'invoice.serie_final': '\n'.join([invoice.serie_final for invoice in communication.invoices.all()]) if communication.invoices.all() else [],
-        'invoice.consumption': f"{format_eu((int(sum(invoice.consumption or 0 for invoice in communication.invoices.all()))),0)} m3" if communication.invoices.all() else '',
-        'invoice.total': f"{format_eu(sum(invoice.left_to_pay or 0 for invoice in communication.invoices.all()))} €" if communication.invoices.all() else '',
+        'invoice.issue_date': first_invoice.issue_date.strftime('%d/%m/%y') if first_invoice and first_invoice.issue_date else '',
+        'invoice.due_date': first_invoice.due_date.strftime('%d/%m/%y') if first_invoice and first_invoice.due_date else '',
+        'invoice.send_at': first_invoice.send_at.strftime('%d/%m/%y') if first_invoice and first_invoice.send_at else '',
+        'invoice.serie_final': '\n'.join([invoice.serie_final for invoice in invoices]) if invoices else [],
+        'invoice.consumption': f"{format_eu((int(sum(invoice.consumption or 0 for invoice in invoices))),0)} m3" if invoices else '',
+        'invoice.total': f"{format_eu(sum(invoice.left_to_pay or 0 for invoice in invoices))} €" if invoices else '',
         
         'reading.data': '\n'.join([
             (
@@ -554,16 +594,16 @@ def get_com_values(person, communication, company):
                 f"{_('Consumption')}: {reading.calculated_value} m3"
                 f"{' - ' + _('Leak value') + ': ' + str(reading.leak_value) + ' m3' if reading.leak_value else ''}"
             )
-            for reading in communication.readings.all()
-        ]) if communication.readings.all() else '',
+            for reading in readings
+        ]) if readings else '',
    
-        'reading.meter_code': communication.readings.first().meter.code if communication.readings.first() and communication.readings.first().meter else '',
-        'reading.reading_value': str(int(communication.readings.first().reading_value)) if communication.readings.first() and communication.readings.first().reading_value else '',
-        'reading.reading_date': communication.readings.first().reading_date.strftime('%d/%m/%Y') if communication.readings.first() and communication.readings.first().reading_date else '',
-        'reading.calculated_value': str(int(communication.readings.first().calculated_value)) if communication.readings.first() and communication.readings.first().calculated_value else '',
-        'reading.leak_value': str(int(communication.readings.first().leak_value)) if communication.readings.first() and communication.readings.first().leak_value else '',
-        'reading.previous_reading_value': str(int(communication.readings.first().previous_reading.reading_value)) if communication.readings.first() and communication.readings.first().previous_reading and communication.readings.first().previous_reading.reading_value else '',
-        'reading.previous_reading_date': communication.readings.first().previous_reading.reading_date.strftime('%d/%m/%Y') if communication.readings.first() and communication.readings.first().previous_reading and communication.readings.first().previous_reading.reading_date else '',
+        'reading.meter_code': first_reading.meter.code if first_reading and first_reading.meter else '',
+        'reading.reading_value': str(int(first_reading.reading_value)) if first_reading and first_reading.reading_value else '',
+        'reading.reading_date': first_reading.reading_date.strftime('%d/%m/%Y') if first_reading and first_reading.reading_date else '',
+        'reading.calculated_value': str(int(first_reading.calculated_value)) if first_reading and first_reading.calculated_value else '',
+        'reading.leak_value': str(int(first_reading.leak_value)) if first_reading and first_reading.leak_value else '',
+        'reading.previous_reading_value': str(int(first_reading.previous_reading.reading_value)) if first_reading and first_reading.previous_reading and first_reading.previous_reading.reading_value else '',
+        'reading.previous_reading_date': first_reading.previous_reading.reading_date.strftime('%d/%m/%Y') if first_reading and first_reading.previous_reading and first_reading.previous_reading.reading_date else '',
 
         **_supply_cut_values(person, communication),
     }

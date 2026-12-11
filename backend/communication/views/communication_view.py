@@ -37,7 +37,7 @@ class CommunicationViewSet(viewsets.ModelViewSet):
       queryset = queryset.select_related(
         'person', 'status', 'process', 'use_type', 'user',
         'address', 'address__address', 'address__address__city',
-      ).annotate(has_multi_page_invoice=multi_page_invoice_exists())
+      ).prefetch_related('messages', 'process__messages').annotate(has_multi_page_invoice=multi_page_invoice_exists())
     return queryset
 
   def get_serializer_class(self):
