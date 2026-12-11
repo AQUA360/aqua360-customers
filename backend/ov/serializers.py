@@ -47,7 +47,7 @@ from coredata.models import (
     PersonContact,
     StreetNumberType,
 )
-from coredata.utils.iban_validator_utils import resolve_account_bic
+from coredata.utils.iban_validator_utils import mask_iban, resolve_account_bic
 from coredata.utils.iban_validator_utils import validate_iban as is_valid_iban
 from coredata.utils.person_dni_utils import normalize_person_dni, normalized_dni_expression
 from django.utils import timezone
@@ -156,12 +156,7 @@ class ContractSerializer(serializers.ModelSerializer):
 
     def get_iban(self, obj):
         iban = obj.payment.IBAN.iban if obj.payment and obj.payment.IBAN else None
-        if iban:
-            first_part = iban[:8]
-            last_part = iban[-8:]
-            masked_middle = "*" * (len(iban) - 16)
-            return f"{first_part}{masked_middle}{last_part}"
-        return ""
+        return mask_iban(iban) or ""
 
 
 class BillingDataOVSerializer(serializers.ModelSerializer):
@@ -267,12 +262,7 @@ class BillingDataOVSerializer(serializers.ModelSerializer):
 
     def get_iban(self, obj):
         iban = obj.payment.IBAN.iban if obj.payment and obj.payment.IBAN else None
-        if iban:
-            first_part = iban[:8]
-            last_part = iban[-8:]
-            masked_middle = "*" * (len(iban) - 16)
-            return f"{first_part}{masked_middle}{last_part}"
-        return ""
+        return mask_iban(iban) or ""
 
 
 class UpdateBillingDataOVSerializer(serializers.Serializer):
@@ -1074,23 +1064,6 @@ def _validated_procedure_iban(value):
     return iban
 
 
-def mask_iban(iban):
-    """
-    Mask an IBAN keeping only the first and last 8 characters, following the
-    convention documented for the OV API (8 primeros + asteriscos + 8 últimos).
-
-    Returns "" for a missing value so the field always serialises as a string.
-    Values of 16 characters or fewer are masked entirely: there is no room to
-    keep both ends without disclosing the whole account.
-    """
-    if not iban:
-        return ""
-    iban = str(iban)
-    if len(iban) <= 16:
-        return "*" * len(iban)
-    return f"{iban[:8]}{'*' * (len(iban) - 16)}{iban[-8:]}"
-
-
 def mask_dni(dni):
     """
     Emmascara un NIF/DNI seguint el criteri de l'AEPD: es deixen visibles les
@@ -1156,7 +1129,7 @@ class ContractDebitHolderOVSerializer(serializers.Serializer):
         return None
 
     def get_iban(self, obj):
-        return mask_iban(obj.iban)
+        return mask_iban(obj.iban) or ""
 
 
 class ContractListItemOVSerializer(serializers.Serializer):
@@ -1537,14 +1510,7 @@ class ContractFullDetailSerializer(serializers.ModelSerializer):
     def get_iban(self, obj):
         iban = self._iban(obj)
         iban_number = iban.iban if iban else None
-        if not iban_number:
-            return ""
-        if self.get_is_account_holder(obj):
-            return iban_number
-        first_part = iban_number[:8]
-        last_part = iban_number[-8:]
-        masked_middle = "*" * (len(iban_number) - 16)
-        return f"{first_part}{masked_middle}{last_part}"
+        return mask_iban(iban_number) or ""
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
