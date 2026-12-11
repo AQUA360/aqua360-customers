@@ -2202,7 +2202,7 @@ export default {
     clause_template: 'Modelo de cláusula',
     new_clause_template: 'Novo modelo de cláusula',
     clause_template_edit_notice: 'Os cambios só se aplicarán ás cláusulas que se asignen a partir de agora. As solicitudes e contratos existentes manterán o texto actual.',
-    editor_bold: 'Negrita',
+    editor_bold: 'Negra',
     editor_italic: 'Cursiva',
     editor_underline: 'Subliñado',
     editor_link: 'Ligazón',

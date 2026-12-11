@@ -49,7 +49,7 @@ const addLink = () => {
 // Bullet list: prefixes each selected line (or the current one) with "• ".
 const addList = () => {
   const { text, start, end } = selection();
-  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  const lineStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
   let lineEnd = text.indexOf('\n', end);
   if (lineEnd === -1) lineEnd = text.length;
   const block = text.slice(lineStart, lineEnd);

@@ -4,6 +4,7 @@ import { ref, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import H1Region from '~/components/atoms/H1Region.vue';
 import ClauseTextEditor from '~/components/molecules/ClauseTextEditor.vue';
+import { clauseToText } from '~/utils/clauseHtml';
 import { checkPermission } from '~/middleware/permission';
 import { useToast } from 'vue-toastification';
 const { t } = useI18n();
@@ -42,7 +43,7 @@ const deleteTemplate = async () => {
 };
 
 const save = async () => {
-  if (!title.value.trim() || !clause.value.trim()) {
+  if (!title.value.trim() || !clauseToText(clause.value)) {
     toast.error(t('common.required_fields'));
     return;
   }

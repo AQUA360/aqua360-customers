@@ -37,3 +37,13 @@ export const clauseToHtml = (value: string): string => {
   const doc = new DOMParser().parseFromString(value, 'text/html');
   return Array.from(doc.body.childNodes).map(renderNode).join('');
 };
+
+// Text a reader would see (no tags, no link URLs), with whitespace collapsed.
+export const clauseToText = (value: string): string => {
+  if (!value) return '';
+  if (typeof DOMParser === 'undefined') {
+    return value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  const doc = new DOMParser().parseFromString(clauseToHtml(value), 'text/html');
+  return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+};
