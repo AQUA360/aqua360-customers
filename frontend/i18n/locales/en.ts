@@ -1971,6 +1971,8 @@ export default {
     remittance_blocked_alert_title: 'Warning: invoices not sent to direct debit due to outstanding debt.',
     remittance_blocked_alert_detail: 'The billing process switched them to Bank Payment because the contract had unpaid invoices.',
     remittance_blocked_alert_count: 'Unpaid invoices not sent to direct debit',
+    missing_default_clauses_alert_detail: 'This contract is missing some of the clauses assigned to it by default. Please review it.',
+    missing_default_clauses_alert_list: 'Missing clauses',
     invoices_view: 'Invoices view',
     invoices_view_periods: 'By period',
     invoices_view_list: 'All',

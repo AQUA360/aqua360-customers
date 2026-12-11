@@ -1971,6 +1971,8 @@ export default {
     remittance_blocked_alert_title: 'Aviso: facturas que non se domicilian por débeda pendente.',
     remittance_blocked_alert_detail: 'O proceso de facturación pasounas a Pagamento Bancario porque o contrato tiña facturas pendentes de cobro.',
     remittance_blocked_alert_count: 'Facturas pendentes non domiciliadas',
+    missing_default_clauses_alert_detail: 'A este contrato fáltanlle algunhas das cláusulas que ten asignadas por defecto. Revísao.',
+    missing_default_clauses_alert_list: 'Cláusulas que faltan',
     invoices_view: 'Vista das facturas',
     invoices_view_periods: 'Por períodos',
     invoices_view_list: 'Todas',
