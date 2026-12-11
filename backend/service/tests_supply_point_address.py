@@ -88,3 +88,19 @@ class SupplyPointAddressDictTests(TestCase):
         self.assertEqual(created.address.street_number, self.street_number)
         self.assertEqual(created.property, self.property)
         self.assertEqual(created.cluster_nozzle.cluster, self.cluster)
+
+    def test_editar_amb_nucli_massa_llarg_no_desvincula_l_adreca(self):
+        from rest_framework.exceptions import ValidationError
+
+        payload = {'address_data': {
+            'street': {'street_id': self.street.id}, 'street_number': {'street_number_id': self.street_number.id},
+            'city': self.city.id, 'province': None, 'country': None, 'nucli': 'x' * 256,
+        }}
+        serializer = SupplyPointSerializer(self.supply_point, data=payload, context=self.context, partial=True)
+        serializer.is_valid(raise_exception=True)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        self.supply_point.refresh_from_db()
+        self.assertEqual(self.supply_point.address_id, self.address.id)

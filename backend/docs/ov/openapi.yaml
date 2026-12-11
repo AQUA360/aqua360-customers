@@ -101,7 +101,7 @@ info:
 
     ## Notas generales
 
-    - Los IBAN devueltos en las respuestas aparecen enmascarados (8 primeros caracteres + asteriscos + 8 últimos). Excepción: `/ov/contract/{token}/` y `/ov/contract-detail/` devuelven el IBAN sin enmascarar cuando se envía el parámetro de consulta `dni` y este coincide con el titular de la cuenta de domiciliación (en ese caso `is_account_holder` es `true`); sin `dni`, las claves `is_account_holder`, `is_holder` e `is_payer` no aparecen en la respuesta.
+    - Los IBAN devueltos en las respuestas aparecen siempre enmascarados: 6 asteriscos fijos + los 4 últimos caracteres (p. ej. `******3324`), con independencia de la longitud; ningún endpoint devuelve el IBAN completo, tampoco al titular de la cuenta. Sin el parámetro de consulta `dni`, en `/ov/contract/{token}/`, `/ov/contract/by-nic/{nic}/` y `/ov/contract-detail/` las claves `is_account_holder`, `is_holder` e `is_payer` no aparecen en la respuesta.
     - Los campos booleanos expuestos como texto (`smart_metering`, `paper_invoice`) usan los valores `"true"` o `"false"`.
     - DNI bloqueados: los DNI genéricos que comparten muchas personas (de momento `99999999R`) no se aceptan en ningún endpoint. Tras normalizarlos (sin espacios, puntos ni guiones y en mayúsculas), el parámetro de consulta `dni` responde `400` con `{"error": "DNI not allowed"}` antes de cualquier consulta, también donde es opcional; en los cuerpos de los trámites y del cambio de IBAN (`holder_dni`, `iban_holder_dni`, `nif`, `dni`) responde `400` con el error `DNI not allowed.` en el campo correspondiente.
     - El listado de facturas (`/ov/invoices/`) excluye las pre-facturas (estado con token `1`).
@@ -203,9 +203,8 @@ paths:
         `400` si falta `contract_token`; `404` si el contrato no existe.
 
         Igual que en `/ov/contract/{token}/`, el parámetro opcional `dni`
-        desenmascara el IBAN cuando coincide con el titular de la cuenta de
-        domiciliación y expone `is_account_holder`, `is_holder` e `is_payer`
-        cuando se envía.
+        expone `is_account_holder`, `is_holder` e `is_payer` cuando se envía
+        (el IBAN va siempre enmascarado).
       operationId: getContractDetail
       security:
         - tokenAuth: []
@@ -242,7 +241,7 @@ paths:
                 email: anna.garcia@example.com
                 invoice_language: es
                 phone1: "600000000"
-                iban: "ES12***************7890"
+                iban: "******3324"
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
                 status:
                   token: "1"
@@ -288,7 +287,7 @@ paths:
                 phone1: "600123456"
                 phone2: ""
                 payment_type: DOM
-                iban: "ES123456********56789012"
+                iban: "******3324"
                 holder_name: Anna Garcia
                 has_sepa_document: false
         "400":
@@ -345,7 +344,7 @@ paths:
                   phone1: "600123456"
                   phone2: "600654321"
                   payment_type: DOM
-                  iban: "ES123456********56789012"
+                  iban: "******3324"
                   holder_name: Anna Garcia
                   has_sepa_document: false
         "400":
@@ -423,7 +422,7 @@ paths:
                   phone1: "600123456"
                   phone2: ""
                   payment_type: DOM
-                  iban: "ES123456********56789012"
+                  iban: "******3324"
                   holder_name: Anna Garcia
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -472,7 +471,7 @@ paths:
                 phone1: "600123456"
                 phone2: ""
                 payment_type: DOM
-                iban: "ES123456********56789012"
+                iban: "******3324"
                 holder_name: Anna Garcia
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
         "400":
@@ -563,6 +562,7 @@ paths:
                     door: B
                     stair: null
                     building: null
+                    nucli: null
                     attention_to: null
                     is_billing: true
                     is_active: true
@@ -1094,7 +1094,7 @@ paths:
                   province: Barcelona
                   country: España
                 direct_debit_account:
-                  iban: "ES912100********00051332"
+                  iban: "******3324"
                   nombre: Maria Garcia
                   dni: "***4567**"
                 tariffs:
@@ -2063,7 +2063,7 @@ paths:
                     direct_debit_holder:
                       dni: "12345678A"
                       nombre: Anna Garcia
-                      iban: "ES912345********45678901"
+                      iban: "******3324"
                     allowed_actions:
                       - consultar_datos_facturacion
                       - actualizar_iban
@@ -2177,6 +2177,71 @@ paths:
         y `S` son equivalentes); sus tokens (y el de la
         finca de cada uno) se devuelven en `supply_points`. Orden: calle,
         número, sufijo, escalera, piso y puerta.
+
+        **Tarifas y paquetes del punto.** Cada punto lleva `current_tariffs`
+        (las tarifas periódicas activas de su contrato de referencia, con el formato
+        de las `water_tariffs` de `/ov/dictionary/contract-request-types/`; son
+        las que hereda el nuevo contrato en un cambio de titular; el alta
+        (`POST /ov/procedures/contract/`) usa las tarifas periódicas del paquete,
+        no estas),
+        `change_of_name_procedure_types` (paquetes de cambio de titular),
+        `reconnection_procedure_type` y `registration_procedure_type`, para que el cliente no tenga que
+        elegir uno del diccionario. Los paquetes tienen el formato de
+        `/ov/dictionary/contract-request-types/` (solo los activos, mismo
+        orden por `name`) pero sin `water_tariffs`: el agua se hereda del
+        contrato anterior y se consulta en `current_tariffs`. En los paquetes de
+        este endpoint, el `name` de cada tarifa de cambio de titular es el
+        nombre completo que muestra la pantalla de paquetes: producto,
+        " - " y nombre de la tarifa (p. ej. `CONTADOR - ALTA PUNTO SUMINISTRO - 30 mm`).
+
+        Se tienen en cuenta los contratos del punto. Si tiene alguno activo, es
+        el activo más reciente; si no (punto de baja), el más reciente
+        (`registration_date` más reciente, los que no tienen fecha al final, y
+        a igualdad el `id` más alto). `current_tariffs` son sus tarifas
+        periódicas activas para ese punto (las de otros puntos del mismo
+        contrato y las inactivas no cuentan). Un punto que nunca ha tenido
+        contrato no recibe ningún paquete (el alta y la primera contratación se
+        tramitan en la oficina), igual que uno con alguna solicitud de contrato
+        abierta (activa y ni finalizada ni cancelada):
+        `change_of_name_procedure_types: []`, `reconnection_procedure_type: null`
+        y `registration_procedure_type: null` (trámite manual).
+        `current_tariffs` se devuelve igualmente. Un punto activo sin tarifas
+        activas tampoco recibe paquetes.
+
+        _Tipo de punto de suministro:_ un paquete solo se ofrece a los puntos
+        de los tipos que tiene marcados (`SupplyPoint.type`). Un paquete sin
+        ningún tipo no se ofrece nunca, y un punto sin tipo no recibe ningún
+        paquete. Así se dejan fuera, por configuración, los paquetes que la
+        Oficina Virtual no debe ofrecer (herencias...); los tipos distinguen
+        también el paquete doméstico del no doméstico.
+
+        _Punto de baja_ (tiene contratos pero ninguno activo): no recibe cambio
+        de titular ni reenganche. `registration_procedure_type` es el paquete
+        de alta, según la edad del contador actual del punto (12 años; manda
+        la fecha de instalación y, si no hay, el año de fabricación): con un
+        contador de menos de 12 años, el paquete marcado con el tipo del
+        punto que no es de cambio de titular ni de reenganche y no tiene ningún
+        calibre marcado (alta sin contador); con 12 años o más, el que tiene
+        marcado el calibre del contador. Solo se devuelve si el candidato es
+        exactamente uno; con ninguno o varios, sin contador o sin ninguna fecha,
+        `null` (lo resuelve la oficina). En los puntos activos es siempre
+        `null`.
+
+        _Cambio de titular:_ todos los paquetes activos de cambio de nombre
+        que pasan la restricción de tipo. Cada elemento solo lleva `token`,
+        `name`, `has_persons`, `change_of_name_tariffs` y
+        `change_of_name_price`.
+
+        _Reenganche:_ un paquete es «de reenganche» si alguna de sus tarifas
+        de alta es `is_supply_reopen_fee`. Estos paquetes nunca son candidatos
+        de cuota ni de cambio de titular. `reconnection_procedure_type` (con
+        la forma del paquete de alta) se devuelve cuando el punto tiene un
+        corte abierto (corte activo, indefinido —motivo no temporal— y no en
+        revisión) y hay exactamente un paquete de reenganche activo que pasa
+        la restricción de tipo; si no, `null`. Es solo informativo: el alta
+        (`POST /ov/procedures/contract/`) rechaza con 400 los paquetes de
+        reenganche, porque no cierra el corte ni genera la orden de
+        restablecimiento; el reenganche se tramita en la oficina.
       operationId: listSupplyPointAddresses
       security:
         - tokenAuth: []
@@ -2214,11 +2279,50 @@ paths:
                     floor: 2n
                     door: 1a
                     address_extra: null
+                    nucli: null
                     postal_code: "08001"
                     city: Barcelona
                     supply_points:
                       - token: SP-001
                         property_token: PR-001
+                        current_tariffs:
+                          - token: water-domestic
+                            name: Agua doméstica
+                        change_of_name_procedure_types:
+                          - token: change-of-name-domestic
+                            name: Cambio de titularidad - Compraventa
+                            has_persons: true
+                            change_of_name_tariffs:
+                              - token: change-of-name-fee
+                                name: CONTADOR - PRECINTADO
+                                type_price: fixed
+                                price: 4.77
+                            change_of_name_price: 4.77
+                        reconnection_procedure_type: null
+                        registration_procedure_type: null
+                      - token: SP-002
+                        property_token: PR-002
+                        current_tariffs: []
+                        change_of_name_procedure_types: []
+                        reconnection_procedure_type: null
+                        registration_procedure_type: null
+                      - token: SP-003
+                        property_token: PR-003
+                        current_tariffs:
+                          - token: water-domestic
+                            name: Agua doméstica
+                        change_of_name_procedure_types: []
+                        reconnection_procedure_type:
+                          token: reconnection
+                          name: Reenganche
+                          has_persons: false
+                          registration_tariffs:
+                            - token: reopen-fee
+                              name: SERVICIOS - REENGANCHE
+                              type_price: fixed
+                              price: 30
+                          registration_price: 30
+                        registration_procedure_type: null
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2254,10 +2358,9 @@ paths:
         corresponde al titular de la cuenta de domiciliación (misma comprobación
         que `is_account_holder`).
 
-        Excepción a la nota general sobre IBAN: en este endpoint el campo `iban`
-        se devuelve sin enmascarar solo si se envía `dni` y este coincide con el
-        titular de la cuenta; en cualquier otro caso aparece enmascarado
-        (8 primeros caracteres + asteriscos + 8 últimos).
+        El campo `iban` aparece siempre enmascarado (6 asteriscos + los 4
+        últimos caracteres), también cuando `dni` coincide con el titular de la
+        cuenta.
       operationId: getContractDetailByToken
       security:
         - tokenAuth: []
@@ -2300,7 +2403,7 @@ paths:
                 is_holder: true
                 is_payer: true
                 holder_address: "C/ de Mallorca, 45, 2-1, 08013 Barcelona"
-                iban: "ES12345678901234567890"
+                iban: "******7890"
                 status:
                   token: "1"
                   name: Activo
@@ -2343,9 +2446,8 @@ paths:
         clave explícita `contract_token` (con el mismo valor que `token`), que
         la frontend reutiliza en `?contract_token=` del resto de endpoints.
         Igual que en `/ov/contract/{token}/`, el parámetro opcional `dni`
-        desenmascara el IBAN cuando coincide con el titular de la cuenta de
-        domiciliación y expone `is_account_holder`, `is_holder` e `is_payer`
-        (solo se incluyen si se envía `dni`), además del objeto `status`.
+        expone `is_account_holder`, `is_holder` e `is_payer`
+        (solo se incluyen si se envía `dni`; el IBAN va siempre enmascarado), además del objeto `status`.
 
         Un `404` significa que el NIC no existe o no está asociado a ningún
         contrato: la frontend muestra el mensaje «NIC inexistente».
@@ -2373,7 +2475,7 @@ paths:
                 holder_name: Anna Garcia
                 city: Barcelona
                 postal_code: "08110"
-                iban: "ES12***************7890"
+                iban: "******3324"
                 status:
                   token: "1"
                   name: Activo
@@ -2553,7 +2655,7 @@ paths:
                 supply_point:
                   token: "1234/1234"
                 payment:
-                  iban: ES912100********051332
+                  iban: "******1332"
                 created_at: "2026-10-26T09:30:00Z"
         "400":
           description: |
@@ -3799,8 +3901,8 @@ components:
         DNI/NIF del solicitante. En `/ov/contract/{token}/`, en
         `/ov/contract/by-nic/{nic}/` y en `/ov/contract-detail/` determina las
         banderas `is_account_holder`, `is_holder` e `is_payer` (solo se evalúan
-        y se incluyen en la respuesta cuando se envía) y desenmascara el IBAN
-        cuando coincide con el titular de la cuenta de domiciliación.
+        y se incluyen en la respuesta cuando se envía). No afecta al IBAN, que
+        siempre se devuelve enmascarado.
       schema:
         type: string
       example: "12345678A"
@@ -4347,6 +4449,10 @@ components:
         building:
           type: string
           nullable: true
+        nucli:
+          type: string
+          nullable: true
+          description: Núcleo o población menor del municipio (texto libre). Sale siempre, `null` si está vacío
         attention_to:
           type: string
           nullable: true
@@ -4640,6 +4746,11 @@ components:
           type: number
           format: double
           description: Importe pendiente de pago (`left_to_pay`)
+        total_amount:
+          type: number
+          format: double
+          nullable: true
+          description: Importe total de la factura (`total_final`)
         invoice_status:
           type: string
           description: Nombre del estado de la factura
@@ -5115,7 +5226,7 @@ components:
           properties:
             iban:
               type: string
-              description: IBAN enmascarado (8 primeros + asteriscos + 8 últimos); vacío si no hay cuenta
+              description: IBAN enmascarado (6 asteriscos + 4 últimos); vacío si no hay cuenta
         created_at:
           type: string
           format: date-time
@@ -5681,7 +5792,7 @@ components:
           description: Nombre del titular de la cuenta bancaria (`PersonBank.name`)
         iban:
           type: string
-          description: IBAN enmascarado (8 primeros caracteres + asteriscos + 8 últimos)
+          description: IBAN enmascarado (6 asteriscos + 4 últimos caracteres)
 
     ContractFullDetail:
       description: |
@@ -5839,7 +5950,7 @@ components:
           description: Dirección postal del titular del contrato (`PersonAddress` con `is_billing` activo); no confundir con `supply_point_address`, que es la dirección del punto de suministro
         iban:
           type: string
-          description: IBAN de la cuenta de domiciliación. Se devuelve sin enmascarar solo cuando se envía el parámetro `dni` y este coincide con el titular de la cuenta (es decir, `is_account_holder` es `true`); en cualquier otro caso aparece enmascarado (8 primeros caracteres + asteriscos + 8 últimos)
+          description: IBAN de la cuenta de domiciliación, siempre enmascarado (6 asteriscos + 4 últimos caracteres), también cuando `is_account_holder` es `true`
 
     ContractByNic:
       description: |
@@ -6009,8 +6120,8 @@ components:
           properties:
             iban:
               type: string
-              description: IBAN enmascarado (8 primeros + asteriscos + 8 últimos)
-              example: "ES912100********00051332"
+              description: IBAN enmascarado (6 asteriscos + 4 últimos)
+              example: "******1332"
             nombre:
               type: string
               nullable: true
@@ -6616,6 +6727,11 @@ components:
           type: string
           nullable: true
           description: Ampliación de la dirección (local, bar...)
+        nucli:
+          type: string
+          nullable: true
+          description: Núcleo o población menor del municipio (texto libre). Sale siempre, `null` si está vacío
+          example: null
         postal_code:
           type: string
           nullable: true
@@ -6635,6 +6751,10 @@ components:
             type: object
             required:
               - token
+              - current_tariffs
+              - change_of_name_procedure_types
+              - reconnection_procedure_type
+              - registration_procedure_type
             properties:
               token:
                 type: string
@@ -6651,6 +6771,112 @@ components:
                   - $ref: "#/components/schemas/SupplyPointType"
                 nullable: true
                 description: Tipo del punto `{token, name}`; `null` si no tiene
+              current_tariffs:
+                type: array
+                description: |
+                  Tarifas periódicas activas del contrato de referencia del punto
+                  (activo más reciente o, si es de baja, el último), con el formato de las `water_tariffs`
+                  del diccionario de tipos de solicitud (`token` y `name`).
+                  Son las que hereda el nuevo contrato en un cambio de titular;
+                  el alta usa las tarifas periódicas del paquete. `[]`
+                  sin contrato o sin tarifas activas. Se devuelven aunque
+                  los paquetes salgan vacíos.
+                items:
+                  $ref: "#/components/schemas/DictionaryItem"
+              change_of_name_procedure_types:
+                type: array
+                description: |
+                  Paquetes de cambio de titular que tienen marcado el tipo
+                  del punto de suministro, solo con tarifas e importe de
+                  cambio de nombre. `[]` si no hay, si el punto no ha tenido
+                  nunca contrato o si no tiene tipo.
+                items:
+                  $ref: "#/components/schemas/ProcedureChangeOfNamePackageItem"
+              reconnection_procedure_type:
+                type: object
+                nullable: true
+                description: |
+                  Paquete de reenganche del punto, con `token`, `name`,
+                  `has_persons`, `registration_tariffs` y `registration_price`.
+                  Solo con un corte abierto (activo, indefinido y no en
+                  revisión) y exactamente un paquete de reenganche activo
+                  (alguna tarifa de alta `is_supply_reopen_fee`) que tenga
+                  marcado el tipo del punto; si no, `null`.
+                allOf:
+                  - $ref: "#/components/schemas/ProcedurePackageItem"
+              registration_procedure_type:
+                type: object
+                nullable: true
+                description: |
+                  Paquete de alta de un punto de baja, con `token`, `name`,
+                  `has_persons`, `registration_tariffs` y `registration_price`.
+                  Según la edad y el calibre del contador actual del punto
+                  (menos de 12 años: paquete sin calibre marcado; 12 años o
+                  más: paquete que tiene marcado el calibre del contador), con
+                  el tipo del punto marcado y sin ser de cambio de titular ni
+                  de reenganche. `null` si los candidatos no son exactamente
+                  uno, si no hay contador o fecha, y siempre en los puntos
+                  activos.
+                allOf:
+                  - $ref: "#/components/schemas/ProcedurePackageItem"
+
+    ProcedurePackageItem:
+      type: object
+      nullable: true
+      description: |
+        Paquete de reenganche de un punto en `/ov/addresses/`: solo `token`, `name`,
+        `has_persons`, `registration_tariffs` y `registration_price`; sin
+        `change_of_name_*` ni `water_tariffs`.
+      required:
+        - token
+        - name
+        - has_persons
+        - registration_tariffs
+        - registration_price
+      properties:
+        token:
+          type: string
+          example: domestic
+        name:
+          type: string
+          example: Doméstico
+        has_persons:
+          type: boolean
+        registration_tariffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContractRequestTypeTariff"
+        registration_price:
+          type: number
+          format: float
+          nullable: true
+
+    ProcedureChangeOfNamePackageItem:
+      type: object
+      description: |
+        Paquete de cambio de titular de un punto en `/ov/addresses/`: sin
+        `registration_tariffs`, `registration_price` ni `water_tariffs`.
+      required:
+        - token
+        - name
+        - has_persons
+        - change_of_name_tariffs
+        - change_of_name_price
+      properties:
+        token:
+          type: string
+        name:
+          type: string
+        has_persons:
+          type: boolean
+        change_of_name_tariffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContractRequestTypeTariff"
+        change_of_name_price:
+          type: number
+          format: float
+          nullable: true
 
     SupplyPointAddressListResponse:
       type: object

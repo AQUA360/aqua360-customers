@@ -90,10 +90,15 @@ from service.models import (
     Company,
     Exploitation,
     Meter,
+    MeterCaliber,
     Property,
     Route,
     RoutePosition,
+    SupplyCut,
+    SupplyCutCause,
+    SupplyCutStatus,
     SupplyPoint,
+    SupplyPointStatus,
     SupplyPointType,
 )
 from ov.parsers import LimitedJSONParser, RequestBodyTooLarge
@@ -530,6 +535,30 @@ class ContractDetailRoleFlagsTests(TestCase):
         self.assertEqual(response.data["status"], {"token": "1", "name": "Activo"})
         self.assertTrue(response.data["is_holder"])
         self.assertFalse(response.data["is_payer"])
+
+    def test_iban_is_always_masked_even_for_the_account_holder(self):
+        full = self.person_bank.iban
+        urls = (
+            (reverse("contract-ov"), {"contract_token": PLAIN_TOKEN}),
+            (reverse("contract-detail-by-token-ov", kwargs={"token": PLAIN_TOKEN}), {}),
+            (reverse("contract-by-nic-ov", kwargs={"nic": NIC}), {}),
+        )
+        for url, params in urls:
+            for dni in (None, PAYER_DNI):
+                with self.subTest(url=url, dni=dni):
+                    query = dict(params)
+                    if dni:
+                        query["dni"] = dni
+                    response = self.client.get(url, query)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.data["iban"], "******7890")
+                    self.assertNotIn(full, response.content.decode())
+
+    def test_contract_list_never_returns_the_full_iban(self):
+        response = self.client.get(reverse("contracts-ov"), {"dni": PAYER_DNI})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(self.person_bank.iban, response.content.decode())
 
     def test_contract_list_adds_status_object(self):
         response = self.client.get(
@@ -3316,6 +3345,16 @@ class PropertiesOVTests(TestCase):
         self.assertEqual(response.status_code, 401)
 
 
+# Claus de tarifes i paquets que porta cada punt de `/ov/addresses/` quan no
+# n'hi ha cap
+NO_PROCEDURE_INFO = {
+    "current_tariffs": [],
+    "change_of_name_procedure_types": [],
+    "reconnection_procedure_type": None,
+    "registration_procedure_type": None,
+}
+
+
 class AddressesOVTests(TestCase):
     """`GET /ov/addresses/?search=` — autocompletat d'adreces dels punts de
     subministrament amb escala, pis i porta, sense duplicats, amb el sufix
@@ -3430,6 +3469,77 @@ class AddressesOVTests(TestCase):
     def _addresses(self, response):
         return [item["address"] for item in response.data["results"]]
 
+    def test_nucli_surt_sempre_i_separa_els_grups(self):
+        from coredata.models import Address
+
+        base = self.address_2n1a
+        with_nucli = Address.objects.create(
+            street=base.street, street_number=base.street_number, city=base.city,
+            country=base.country, postal_code=base.postal_code,
+            stair="A", floor="2n", door="1a", nucli="Nucli Alt",
+        )
+        SupplyPoint.objects.create(token="SP-ADDR-NUCLI", address=with_nucli)
+
+        response = self._search("Major 21 2n")
+
+        self.assertEqual(response.status_code, 200)
+        results = response.data["results"]
+        # Mateixa adreça visible excepte el nucli: dos grups, no un de fusionat
+        self.assertEqual(len(results), 2)
+        by_nucli = {item["nucli"]: item for item in results}
+        self.assertEqual(set(by_nucli), {None, "Nucli Alt"})
+        self.assertEqual(
+            by_nucli["Nucli Alt"]["address"],
+            "C. Major, 21 Esc. A 2n-1a, Nucli Alt, Vilanova",
+        )
+        self.assertEqual(
+            [sp["token"] for sp in by_nucli["Nucli Alt"]["supply_points"]],
+            ["SP-ADDR-NUCLI"],
+        )
+
+    def test_nucli_buit_amb_tabulador_i_null_son_el_mateix_grup(self):
+        from coredata.models import Address
+
+        base = self.address_2n1a
+        values = dict(
+            street=base.street, street_number=base.street_number, city=base.city,
+            country=base.country, postal_code=base.postal_code, stair="Q", floor="8z", door="9",
+        )
+        sp_null = Address.objects.create(nucli=None, **values)
+        sp_tab = Address.objects.create(nucli="\t", **values)
+        sp_vt = Address.objects.create(nucli="\v", **values)
+        sp_ff = Address.objects.create(nucli=" \f ", **values)
+        SupplyPoint.objects.create(token="SP-ADDR-NULL", address=sp_null)
+        SupplyPoint.objects.create(token="SP-ADDR-TAB", address=sp_tab)
+        SupplyPoint.objects.create(token="SP-ADDR-VT", address=sp_vt)
+        SupplyPoint.objects.create(token="SP-ADDR-FF", address=sp_ff)
+
+        response = self._search("Major 21 8z")
+
+        self.assertEqual(response.status_code, 200)
+        results = response.data["results"]
+        self.assertEqual(len(results), 1)
+        self.assertIsNone(results[0]["nucli"])
+        self.assertEqual(
+            sorted(sp["token"] for sp in results[0]["supply_points"]),
+            ["SP-ADDR-FF", "SP-ADDR-NULL", "SP-ADDR-TAB", "SP-ADDR-VT"],
+        )
+
+    def test_cerca_per_nucli(self):
+        from coredata.models import Address
+
+        base = self.address_2n1a
+        with_nucli = Address.objects.create(
+            street=base.street, street_number=base.street_number, city=base.city,
+            country=base.country, postal_code=base.postal_code,
+            stair="Z", floor="9", door="9", nucli="Pedania Exemple",
+        )
+        SupplyPoint.objects.create(token="SP-ADDR-NUCLI2", address=with_nucli)
+
+        response = self._search("Pedania")
+
+        self.assertEqual([item["nucli"] for item in response.data["results"]], ["Pedania Exemple"])
+
     def test_returns_formatted_address_atomic_fields_and_supply_points(self):
         response = self._search("Major 21 2n")
 
@@ -3448,6 +3558,7 @@ class AddressesOVTests(TestCase):
                     "floor": "2n",
                     "door": "1a",
                     "address_extra": None,
+                    "nucli": None,
                     "postal_code": "08800",
                     "city": "Vilanova",
                     "supply_points": [
@@ -3455,6 +3566,7 @@ class AddressesOVTests(TestCase):
                             "token": "SP-ADDR-1",
                             "property_token": "PR-ADDR-1",
                             "type": None,
+                            **NO_PROCEDURE_INFO,
                         }
                     ],
                 }
@@ -3473,12 +3585,19 @@ class AddressesOVTests(TestCase):
                     "token": "SP-ADDR-2",
                     "property_token": "PR-ADDR-1",
                     "type": None,
+                    **NO_PROCEDURE_INFO,
                 },
-                {"token": "SP-ADDR-3", "property_token": None, "type": None},
+                {
+                    "token": "SP-ADDR-3",
+                    "property_token": None,
+                    "type": None,
+                    **NO_PROCEDURE_INFO,
+                },
                 {
                     "token": "SP-ADDR-5",
                     "property_token": "PR-ADDR-2",
                     "type": None,
+                    **NO_PROCEDURE_INFO,
                 },
             ],
         )
@@ -3662,6 +3781,854 @@ class AddressesOVTests(TestCase):
             200,
         )
 
+    # --- Tarifes actuals i paquets de cada punt ---
+
+    def _setup_packages(self):
+        """Paquets d'alta (que l'OV no ofereix mai) i de canvi de titular per
+        tipus de punt, amb tarifes periòdiques que no condicionen la
+        resolució."""
+        def rate(token, **fields):
+            return PriceRate.objects.create(token=token, name=token, **fields)
+
+        self.rate_a1, self.rate_a2 = rate("PT-A1"), rate("PT-A2")
+        self.rate_b1, self.rate_b2 = rate("PT-B1"), rate("PT-B2")
+        self.rate_shared = rate("PT-SH")
+        self.rate_off = rate("PT-OFF", is_active=False)
+        self.rate_other = rate("PT-OTHER")
+        self.family_a = [self.rate_a1, self.rate_a2, self.rate_shared]
+        self.family_b = [self.rate_b1, self.rate_b2, self.rate_shared]
+
+        self.type_1 = SupplyPointType.objects.create(token="T1", name="Tipus 1")
+        self.type_2 = SupplyPointType.objects.create(token="T2", name="Tipus 2")
+        self.type_3 = SupplyPointType.objects.create(token="T3", name="Tipus 3")
+        change_order_type = OrderType.objects.create(token="OT-CH", name="Canvi")
+
+        def package(token, rates, point_types=(), change=False, **fields):
+            request_type = ContractRequestType.objects.create(
+                token=token, name=token, **fields
+            )
+            request_type.price_rates.set(rates)
+            request_type.supply_point_types.set(point_types)
+            if change:
+                request_type.change_of_name_order_types.set([change_order_type])
+            return request_type
+
+        # Les tarifes periòdiques del paquet no intervenen en la resolució
+        self.a_1 = package("PK-A-1", self.family_a, [self.type_1])
+        self.a_2 = package("PK-A-2", self.family_b, [self.type_2])
+        # Sense tipus de punt: no s'ofereix mai
+        self.a_exempt = package("PK-A-EX", self.family_a, [self.type_1])
+        self.a_change = package(
+            "PK-A-CH", self.family_a, [self.type_1, self.type_2], change=True
+        )
+        self.a_inactive = package(
+            "PK-A-OFF", self.family_a, [self.type_1], is_active=False
+        )
+
+        for token, value in (
+            ("contract_request_finalize_token", "3"),
+            ("contract_request_cancel_token", "-1"),
+            ("contract_terminated_status", "-1"),
+            ("contract_active_token", "1"),
+        ):
+            ConfigProject.objects.get_or_create(
+                token=token, defaults={"value": value}
+            )
+        self.status_active = ContractStatus.objects.create(token="1", name="Actiu")
+        self.status_terminated = ContractStatus.objects.get_or_create(
+            token="-1", defaults={"name": "Baixa"}
+        )[0]
+        self.request_draft = ContractRequestStatus.objects.get_or_create(
+            token="1", defaults={"name": "Esborrany"}
+        )[0]
+        self.request_finalized = ContractRequestStatus.objects.get_or_create(
+            token="3", defaults={"name": "Finalitzat"}
+        )[0]
+        self.request_cancelled = ContractRequestStatus.objects.get_or_create(
+            token="-1", defaults={"name": "Cancel·lat"}
+        )[0]
+
+    def _point(self, token="SP-ADDR-1"):
+        return SupplyPoint.objects.get(token=token)
+
+    def _set_type(self, point_type, token="SP-ADDR-1"):
+        SupplyPoint.objects.filter(token=token).update(type=point_type)
+
+    def _contract(self, token, supply_point, rates, **fields):
+        """Contracte del punt amb una `ContractPriceRate` activa per tarifa
+        (una tarifa pot ser una parella (tarifa, punt) per a un altre punt)."""
+        fields.setdefault("status", self.status_active)
+        contract = Contract.objects.create(
+            token=token, supply_point_default=supply_point, **fields
+        )
+        for rate in rates:
+            rate_point = supply_point
+            if isinstance(rate, tuple):
+                rate, rate_point = rate
+            contract.price_rates.add(
+                ContractPriceRate.objects.create(
+                    supply_point=rate_point, price_rate=rate, is_active=True
+                )
+            )
+        return contract
+
+    def _info(self, term="Major 21 2n", index=0):
+        response = self._search(term)
+        self.assertEqual(response.status_code, 200)
+        return response.data["results"][0]["supply_points"][index]
+
+    def _tokens(self, key, **kwargs):
+        return [package["token"] for package in self._info(**kwargs)[key]]
+
+    def _change_of_name(self, **kwargs):
+        return self._tokens("change_of_name_procedure_types", **kwargs)
+
+    def _tariff_tokens(self, **kwargs):
+        return [tariff["token"] for tariff in self._info(**kwargs)["current_tariffs"]]
+
+    def test_change_of_name_lists_every_reason(self):
+        self._setup_packages()
+        second_change = ContractRequestType.objects.create(
+            token="PK-A-CH2", name="PK-A-CH2"
+        )
+        second_change.price_rates.set(self.family_a)
+        second_change.supply_point_types.set([self.type_1])
+        second_change.change_of_name_order_types.set(
+            self.a_change.change_of_name_order_types.all()
+        )
+        self._contract("CT-PT-CH2", self._point(), self.family_a)
+        self._set_type(self.type_1)
+
+        info = self._info()
+        self.assertEqual(
+            sorted(package["token"] for package in info["change_of_name_procedure_types"]),
+            ["PK-A-CH", "PK-A-CH2"],
+        )
+
+    def test_package_tariff_name_is_product_and_tariff_name(self):
+        self._setup_packages()
+        self._contract("CT-PT-NM", self._point(), self.family_a)
+        self._set_type(self.type_1)
+        product = Product.objects.create(name="CONTADOR")
+        rate = PriceRate.objects.create(
+            token="PT-NAMED", name="ALTA - 40 mm", product=product
+        )
+        no_product = PriceRate.objects.create(token="PT-NOPROD", name="Sense")
+        general = PriceRate.objects.create(
+            token="PT-GEN", name="GENERAL", product=product
+        )
+        self.a_change.change_of_name_registration_price_rates.set(
+            [rate, no_product, general]
+        )
+
+        info = self._info()
+
+        change = {
+            package["token"]: package for package in info["change_of_name_procedure_types"]
+        }["PK-A-CH"]
+        self.assertEqual(
+            {t["token"]: t["name"] for t in change["change_of_name_tariffs"]},
+            {
+                "PT-NAMED": "CONTADOR - ALTA - 40 mm",
+                "PT-NOPROD": "Sense",
+                "PT-GEN": "CONTADOR - GENERAL",
+            },
+        )
+
+    def test_packages_do_not_repeat_the_water_tariffs(self):
+        self._setup_packages()
+        self._contract("CT-PT-NW", self._point(), self.family_a)
+        self._set_type(self.type_1)
+
+        info = self._info()
+        self.assertTrue(info["change_of_name_procedure_types"])
+        for package in info["change_of_name_procedure_types"]:
+            self.assertNotIn("water_tariffs", package)
+            self.assertNotIn("registration_tariffs", package)
+            self.assertEqual(
+                set(package),
+                {
+                    "token", "name", "has_persons", "change_of_name_tariffs",
+                    "change_of_name_price",
+                },
+            )
+
+    def test_point_without_contract_has_nothing(self):
+        self._setup_packages()
+
+        info = self._info()
+        self.assertEqual(
+            {key: info[key] for key in NO_PROCEDURE_INFO}, NO_PROCEDURE_INFO
+        )
+
+    def test_current_tariffs_are_the_active_ones_of_the_point(self):
+        self._setup_packages()
+        other_point = self._point("SP-ADDR-6")
+        contract = self._contract(
+            "CT-PT-1",
+            self._point(),
+            [self.rate_a1, self.rate_a2, self.rate_off, (self.rate_b1, other_point)],
+        )
+        contract.price_rates.add(
+            ContractPriceRate.objects.create(
+                supply_point=self._point(),
+                price_rate=self.rate_shared,
+                is_active=False,
+            )
+        )
+
+        tariffs = self._info()["current_tariffs"]
+
+        self.assertEqual(
+            [(tariff["token"], tariff["name"]) for tariff in tariffs],
+            [("PT-A1", "PT-A1"), ("PT-A2", "PT-A2")],
+        )
+
+    def test_current_tariffs_have_the_dictionary_water_tariff_format(self):
+        self._setup_packages()
+        self._contract("CT-PT-FMT", self._point(), [self.rate_a1])
+        dictionary = self.client.get(
+            reverse("contract-request-types-dictionary-ov")
+        ).data
+        water_tariff = next(
+            tariff
+            for item in dictionary
+            for tariff in item["water_tariffs"]
+            if tariff["token"] == "PT-A1"
+        )
+
+        self.assertEqual(self._info()["current_tariffs"], [water_tariff])
+
+    def _free_package(self, token, point_types=(), change=False, **fields):
+        """Paquet sense tarifes periòdiques; `point_types` buit = sense
+        restricció de tipus."""
+        request_type = ContractRequestType.objects.create(
+            token=token, name=token, **fields
+        )
+        request_type.supply_point_types.set(point_types)
+        if change:
+            request_type.change_of_name_order_types.set(
+                OrderType.objects.filter(token="OT-CH")
+            )
+        return request_type
+
+    def test_matching_restricted_package_is_offered(self):
+        self._setup_packages()
+        self._contract("CT-PT-3", self._point(), self.family_a)
+        self._set_type(self.type_1)
+
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+
+    def test_restricted_package_of_another_type_is_not_offered(self):
+        self._setup_packages()
+        self._contract("CT-PT-4", self._point(), self.family_a)
+        self._set_type(self.type_3)
+
+        self.assertEqual(self._change_of_name(), [])
+
+    def test_package_without_types_is_never_offered(self):
+        self._setup_packages()
+        self._free_package("PK-FREE-CH", change=True)
+        self._contract("CT-PT-7", self._point(), self.family_a)
+
+        # Cap tipus de punt rep un paquet sense tipus, ni un punt sense tipus
+        for point_type in (self.type_3, None):
+            self._set_type(point_type)
+            self.assertEqual(self._change_of_name(), [])
+        # Els paquets amb el seu tipus marcat sí que surten
+        self._set_type(self.type_1)
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+
+    def test_point_without_type_gets_no_packages(self):
+        self._setup_packages()
+        self._contract("CT-PT-5", self._point(), self.family_a)
+
+        info = self._info()
+        self.assertEqual(info["change_of_name_procedure_types"], [])
+        self.assertEqual(len(info["current_tariffs"]), 3)
+
+    def test_change_of_name_is_filtered_by_point_type(self):
+        self._setup_packages()
+        self._contract("CT-PT-CH", self._point(), self.family_a)
+
+        self._set_type(self.type_2)
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+        self._set_type(self.type_3)
+        self.assertEqual(self._change_of_name(), [])
+        self._set_type(None)
+        self.assertEqual(self._change_of_name(), [])
+
+    def test_change_of_name_packages_do_not_return_registration_data(self):
+        self._setup_packages()
+        self._contract("CT-PT-CHF", self._point(), self.family_a)
+        self._set_type(self.type_1)
+        dictionary = {
+            item["token"]: item
+            for item in self.client.get(
+                reverse("contract-request-types-dictionary-ov")
+            ).data
+        }
+
+        package = self._info()["change_of_name_procedure_types"][0]
+
+        self.assertEqual(
+            set(package),
+            {
+                "token", "name", "has_persons", "change_of_name_tariffs",
+                "change_of_name_price",
+            },
+        )
+        self.assertEqual(
+            [(t["token"], t["type_price"], t["price"])
+             for t in package["change_of_name_tariffs"]],
+            [(t["token"], t["type_price"], t["price"])
+             for t in dictionary["PK-A-CH"]["change_of_name_tariffs"]],
+        )
+        self.assertEqual(
+            package["change_of_name_price"],
+            dictionary["PK-A-CH"]["change_of_name_price"],
+        )
+
+    def test_periodic_tariffs_of_the_package_do_not_matter(self):
+        self._setup_packages()
+        # El contracte només té una tarifa que cap paquet porta
+        self._contract("CT-PT-9", self._point(), [self.rate_other])
+        self._set_type(self.type_1)
+
+        info = self._info()
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+        self.assertEqual(
+            [tariff["token"] for tariff in info["current_tariffs"]], ["PT-OTHER"]
+        )
+
+    def test_package_without_periodic_tariffs_is_offered(self):
+        self._setup_packages()
+        self._free_package("PK-NO-WATER-CH", [self.type_3], change=True)
+        self._contract("CT-PT-NW2", self._point(), self.family_b)
+        self._set_type(self.type_3)
+
+        self.assertEqual(self._change_of_name(), ["PK-NO-WATER-CH"])
+
+    def test_contract_without_active_periodic_rates_has_nothing(self):
+        self._setup_packages()
+        self._contract("CT-PT-13", self._point(), [self.rate_off])
+        # Amb un tipus elegible, l'absència de tarifes actives és l'únic motiu
+        self._set_type(self.type_1)
+
+        info = self._info()
+        self.assertEqual(
+            {key: info[key] for key in NO_PROCEDURE_INFO}, NO_PROCEDURE_INFO
+        )
+
+    def test_packages_are_serialized_like_the_dictionary(self):
+        self._setup_packages()
+        self._contract("CT-PT-14", self._point(), self.family_a)
+        self._set_type(self.type_2)
+        dictionary = {
+            item["token"]: item
+            for item in self.client.get(
+                reverse("contract-request-types-dictionary-ov")
+            ).data
+        }
+
+        info = self._info()
+
+        self.assertEqual(
+            info["change_of_name_procedure_types"],
+            [
+                {
+                    key: value
+                    for key, value in dictionary["PK-A-CH"].items()
+                    if key not in (
+                        "water_tariffs", "registration_tariffs",
+                        "registration_price",
+                    )
+                }
+            ],
+        )
+
+    def test_latest_contract_is_used_when_all_are_terminated(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract(
+            "CT-PT-OLD", point, self.family_a, registration_date=date(2020, 1, 1),
+            status=self.status_terminated,
+        )
+        self._contract(
+            "CT-PT-NEW", point, self.family_b,
+            registration_date=date(2021, 1, 1), status=self.status_terminated,
+        )
+        self._set_type(self.type_1)
+
+        self.assertEqual(self._tariff_tokens(), ["PT-B1", "PT-B2", "PT-SH"])
+        # Un punt de baixa no rep canvi de titular
+        self.assertEqual(self._change_of_name(), [])
+
+    def test_active_contract_wins_over_a_newer_terminated_one(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract(
+            "CT-PT-ACT", point, self.family_a, registration_date=date(2020, 1, 1)
+        )
+        self._contract(
+            "CT-PT-TERM", point, self.family_b,
+            registration_date=date(2021, 1, 1), status=self.status_terminated,
+        )
+        self._set_type(self.type_1)
+
+        self.assertEqual(self._tariff_tokens(), ["PT-A1", "PT-A2", "PT-SH"])
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+
+    def test_contract_without_date_is_older_than_one_with_date(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract(
+            "CT-PT-DATED", point, self.family_b, registration_date=date(2019, 1, 1)
+        )
+        self._contract("CT-PT-UNDATED", point, self.family_a)
+        self._set_type(self.type_1)
+
+        self.assertEqual(self._tariff_tokens(), ["PT-B1", "PT-B2", "PT-SH"])
+
+    def test_contract_linked_through_supply_points_counts(self):
+        self._setup_packages()
+        point = self._point()
+        contract = self._contract("CT-PT-M2M", self._point("SP-ADDR-6"), [])
+        for rate in self.family_b:
+            contract.price_rates.add(
+                ContractPriceRate.objects.create(
+                    supply_point=point, price_rate=rate, is_active=True
+                )
+            )
+        contract.supply_points.set([point])
+        self._set_type(self.type_1)
+
+        self.assertEqual(self._tariff_tokens(), ["PT-B1", "PT-B2", "PT-SH"])
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+
+    def test_open_request_blocks_packages_but_not_current_tariffs(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-15", point, self.family_a)
+        self._set_type(self.type_1)
+        ContractRequest.objects.create(
+            token="RQ-PT-1", supply_point_default=point,
+            status=self.request_draft, is_active=True,
+        )
+
+        info = self._info()
+        self.assertEqual(info["change_of_name_procedure_types"], [])
+        self.assertEqual(len(info["current_tariffs"]), 3)
+
+    def test_open_request_linked_through_supply_points_blocks_packages(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-16", point, self.family_a)
+        self._set_type(self.type_1)
+        contract_request = ContractRequest.objects.create(
+            token="RQ-PT-2", status=self.request_draft, is_active=True
+        )
+        contract_request.supply_points.set([point])
+
+        self.assertEqual(self._change_of_name(), [])
+
+    def test_finalized_cancelled_or_inactive_request_does_not_block(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-17", point, self.family_a)
+        self._set_type(self.type_1)
+        for token, status, is_active in (
+            ("RQ-PT-FIN", self.request_finalized, True),
+            ("RQ-PT-CAN", self.request_cancelled, True),
+            ("RQ-PT-OFF", self.request_draft, False),
+        ):
+            ContractRequest.objects.create(
+                token=token, supply_point_default=point,
+                status=status, is_active=is_active,
+            )
+
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+
+    def test_number_of_queries_does_not_depend_on_the_number_of_points(self):
+        self._setup_packages()
+        self._contract("CT-PT-Q1", self._point("SP-ADDR-2"), self.family_a)
+        self._set_type(self.type_1, token="SP-ADDR-2")
+
+        with CaptureQueriesContext(connection) as one_point:
+            response = self._search("Major 21 1r")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"][0]["supply_points"]), 3)
+
+        # Mateixa adreça, ara amb diversos punts amb contracte, tipus,
+        # famílies i sol·licitud oberta diferents
+        self._contract("CT-PT-Q2", self._point("SP-ADDR-3"), self.family_b)
+        self._set_type(self.type_2, token="SP-ADDR-3")
+        self._contract("CT-PT-Q3", self._point("SP-ADDR-5"), [self.rate_shared])
+        ContractRequest.objects.create(
+            token="RQ-PT-Q", supply_point_default=self._point("SP-ADDR-5"),
+            status=self.request_draft, is_active=True,
+        )
+        with CaptureQueriesContext(connection) as several_points:
+            response = self._search("Major 21 1r")
+        points = response.data["results"][0]["supply_points"]
+        self.assertEqual(
+            [
+                [p["token"] for p in sp["change_of_name_procedure_types"]]
+                for sp in points
+            ],
+            [["PK-A-CH"], ["PK-A-CH"], []],
+        )
+        self.assertEqual(len(one_point), len(several_points))
+
+        # Una pàgina amb diverses adreces tampoc afegeix consultes
+        with CaptureQueriesContext(connection) as many_addresses:
+            self.assertEqual(self._search("Major").status_code, 200)
+        self.assertEqual(len(one_point), len(many_addresses))
+
+
+    # --- Alta d'un punt de baixa (edat i calibre del comptador) ---
+
+    def _registration_setup(self):
+        """Punt de baixa del tipus 1 amb un paquet d'alta sense calibre (alta
+        sense comptador), un per al calibre gran i un de canvi de titular."""
+        self._setup_packages()
+        self.caliber_small = MeterCaliber.objects.create(token="CAL-S", name="Petit")
+        self.caliber_big = MeterCaliber.objects.create(token="CAL-B", name="Gran")
+        self.reg_new = self._free_package("PK-REG-NEW", [self.type_1])
+        self.reg_old = self._free_package("PK-REG-OLD", [self.type_1])
+        self.reg_old.meter_calibers.set([self.caliber_big])
+        # Els paquets d'alta de `_setup_packages` no són candidats d'aquests casos
+        for package in (self.a_1, self.a_2, self.a_exempt):
+            package.supply_point_types.clear()
+        self._contract(
+            "CT-REG-1", self._point(), self.family_a, status=self.status_terminated
+        )
+        self._set_type(self.type_1)
+
+    def _meter(self, caliber=None, **fields):
+        meter = Meter.objects.create(token="MT-REG", caliber=caliber, **fields)
+        SupplyPoint.objects.filter(token="SP-ADDR-1").update(meter=meter)
+        return meter
+
+    def _registration(self):
+        package = self._info()["registration_procedure_type"]
+        return package["token"] if package else None
+
+    def test_active_point_has_no_registration_package(self):
+        self._registration_setup()
+        Contract.objects.update(status=self.status_active)
+        self._meter(installation_at=date.today())
+
+        info = self._info()
+        self.assertIsNone(info["registration_procedure_type"])
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+
+    def test_terminated_point_gets_no_change_of_name_nor_reconnection(self):
+        self._reconnection_setup()
+        Contract.objects.update(status=self.status_terminated)
+        self._cut()
+
+        info = self._info()
+        self.assertEqual(info["change_of_name_procedure_types"], [])
+        self.assertIsNone(info["reconnection_procedure_type"])
+        self.assertEqual(len(info["current_tariffs"]), 3)
+
+    def test_recent_meter_by_installation_date_gives_registration_without_meter(self):
+        self._registration_setup()
+        self._meter(
+            caliber=self.caliber_big,
+            installation_at=date.today() - timedelta(days=365 * 5),
+        )
+
+        info = self._info()
+        self.assertEqual(info["registration_procedure_type"]["token"], "PK-REG-NEW")
+        self.assertEqual(
+            set(info["registration_procedure_type"]),
+            {"token", "name", "has_persons", "registration_tariffs", "registration_price"},
+        )
+
+    def test_recent_meter_by_manufacturing_year(self):
+        self._registration_setup()
+        self._meter(manufacturing_year=date.today().year - 11)
+
+        self.assertEqual(self._registration(), "PK-REG-NEW")
+
+    def test_installation_date_wins_over_manufacturing_year(self):
+        self._registration_setup()
+        self._meter(
+            caliber=self.caliber_big,
+            installation_at=date.today() - timedelta(days=365 * 20),
+            manufacturing_year=date.today().year,
+        )
+
+        self.assertEqual(self._registration(), "PK-REG-OLD")
+
+    def test_old_meter_matches_the_package_of_its_caliber(self):
+        self._registration_setup()
+        self._meter(
+            caliber=self.caliber_big,
+            installation_at=date.today() - timedelta(days=365 * 13),
+        )
+        self.assertEqual(self._registration(), "PK-REG-OLD")
+
+    def test_old_meter_by_manufacturing_year(self):
+        self._registration_setup()
+        self._meter(caliber=self.caliber_big, manufacturing_year=date.today().year - 12)
+
+        self.assertEqual(self._registration(), "PK-REG-OLD")
+
+    def test_old_meter_with_other_caliber_gives_nothing(self):
+        self._registration_setup()
+        self._meter(
+            caliber=self.caliber_small,
+            installation_at=date.today() - timedelta(days=365 * 13),
+        )
+        self.assertIsNone(self._registration())
+
+    def test_old_meter_without_caliber_gives_nothing(self):
+        self._registration_setup()
+        self._meter(installation_at=date.today() - timedelta(days=365 * 13))
+
+        self.assertIsNone(self._registration())
+
+    def test_two_candidates_give_nothing(self):
+        self._registration_setup()
+        second_new = self._free_package("PK-REG-NEW2", [self.type_1])
+        self._meter(installation_at=date.today())
+        self.assertIsNone(self._registration())
+
+        second_new.delete()
+        second_old = self._free_package("PK-REG-OLD2", [self.type_1])
+        second_old.meter_calibers.set([self.caliber_big, self.caliber_small])
+        Meter.objects.update(
+            caliber=self.caliber_big,
+            installation_at=date.today() - timedelta(days=365 * 13),
+        )
+        self.assertIsNone(self._registration())
+
+    def test_package_without_usable_token_is_not_offered(self):
+        self._registration_setup()
+        self.reg_new.token = ""
+        self.reg_new.save()
+        self._meter(installation_at=date.today())
+
+        self.assertIsNone(self._registration())
+
+    def test_inactive_supply_point_gets_no_registration_package(self):
+        self._registration_setup()
+        self._meter(installation_at=date.today())
+        self.assertEqual(self._registration(), "PK-REG-NEW")
+        SupplyPoint.objects.filter(token="SP-ADDR-1").update(is_active=False)
+
+        self.assertIsNone(self._registration())
+
+    def test_no_candidate_gives_nothing(self):
+        self._registration_setup()
+        self.reg_new.delete()
+        self._meter(installation_at=date.today())
+
+        self.assertIsNone(self._registration())
+
+    def test_meter_without_dates_gives_nothing(self):
+        self._registration_setup()
+        self._meter(caliber=self.caliber_big)
+
+        self.assertIsNone(self._registration())
+
+    def test_point_without_meter_gives_nothing(self):
+        self._registration_setup()
+
+        self.assertIsNone(self._registration())
+
+    def test_registration_needs_the_package_marked_with_the_point_type(self):
+        self._registration_setup()
+        self._meter(installation_at=date.today())
+
+        # Tipus domèstic o no domèstic: només compta el tipus marcat
+        self._set_type(self.type_2)
+        self.assertIsNone(self._registration())
+        self.reg_new.supply_point_types.set([self.type_1, self.type_2])
+        self.assertEqual(self._registration(), "PK-REG-NEW")
+        self._set_type(self.type_3)
+        self.assertIsNone(self._registration())
+        self._set_type(None)
+        self.assertIsNone(self._registration())
+
+    def test_registration_ignores_change_of_name_and_reconnection_packages(self):
+        self._registration_setup()
+        self._meter(installation_at=date.today())
+        change = self._free_package("PK-REG-CH", [self.type_1], change=True)
+        reopen = PriceRate.objects.create(
+            token="PT-REG-REOPEN", name="Reenganxe", is_supply_reopen_fee=True
+        )
+        reconnection = self._free_package("PK-REG-RC", [self.type_1])
+        reconnection.registration_price_rates.set([reopen])
+
+        self.assertEqual(self._registration(), "PK-REG-NEW")
+        # El de canvi de titular tampoc compta amb calibre marcat
+        change.meter_calibers.set([self.caliber_big])
+        self.reg_old.delete()
+        Meter.objects.update(
+            caliber=self.caliber_big,
+            installation_at=date.today() - timedelta(days=365 * 13),
+        )
+        self.assertIsNone(self._registration())
+
+    def test_registration_does_not_depend_on_the_periodic_tariffs(self):
+        self._registration_setup()
+        ContractPriceRate.objects.all().delete()
+        self._meter(installation_at=date.today())
+
+        info = self._info()
+        self.assertEqual(info["current_tariffs"], [])
+        self.assertEqual(info["registration_procedure_type"]["token"], "PK-REG-NEW")
+
+    def test_open_request_blocks_registration(self):
+        self._registration_setup()
+        self._meter(installation_at=date.today())
+        ContractRequest.objects.create(
+            token="RQ-REG-1", supply_point_default=self._point(),
+            status=self.request_draft, is_active=True,
+        )
+
+        self.assertIsNone(self._registration())
+
+    def test_unmarked_inheritance_package_is_not_offered_to_active_points(self):
+        self._setup_packages()
+        # Herència: de canvi de titular però sense cap tipus de punt marcat
+        self._free_package("PK-INHERIT-CH", change=True)
+        self._contract("CT-INH-1", self._point(), self.family_a)
+        self._set_type(self.type_1)
+
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+
+    def test_queries_do_not_depend_on_the_number_of_points_with_meters(self):
+        self._registration_setup()
+        self._meter(installation_at=date.today())
+
+        def add_terminated_point_with_meter(token):
+            point = self._point(token)
+            self._contract(
+                f"CT-REG-{token}", point, self.family_a,
+                status=self.status_terminated,
+            )
+            meter = Meter.objects.create(
+                token=f"MT-{token}", caliber=self.caliber_big,
+                manufacturing_year=date.today().year - 20,
+            )
+            SupplyPoint.objects.filter(token=token).update(
+                meter=meter, type=self.type_1
+            )
+
+        # Les dues mesures ja tenen punts amb contracte i comptador
+        add_terminated_point_with_meter("SP-ADDR-2")
+        with CaptureQueriesContext(connection) as two_points:
+            response = self._search("Major 21 1r")
+        self.assertEqual(response.status_code, 200)
+
+        add_terminated_point_with_meter("SP-ADDR-3")
+        with CaptureQueriesContext(connection) as three_points:
+            response = self._search("Major 21 1r")
+        tokens = [
+            sp["registration_procedure_type"] and sp["registration_procedure_type"]["token"]
+            for sp in response.data["results"][0]["supply_points"]
+        ]
+        self.assertIn("PK-REG-OLD", tokens)
+        self.assertEqual(len(two_points), len(three_points))
+
+    # --- Primera contractació (estats del punt) i reenganxe ---
+
+    def _reconnection_setup(self):
+        self._setup_packages()
+        self.rate_reopen = PriceRate.objects.create(
+            token="PT-REOPEN", name="Reenganxe", is_supply_reopen_fee=True
+        )
+        self.reconnection = ContractRequestType.objects.create(
+            token="PK-RECON", name="PK-RECON"
+        )
+        self.reconnection.supply_point_types.set([self.type_1])
+        self.reconnection.registration_price_rates.set([self.rate_reopen])
+        self.cut_active = SupplyCutStatus.objects.create(token="1", name="Actiu")
+        self.cut_finished = SupplyCutStatus.objects.create(token="2", name="Acabat")
+        self.cause_open = SupplyCutCause.objects.create(
+            token="CA-OPEN", name="Impagament", is_temporary=False
+        )
+        self.cause_temporary = SupplyCutCause.objects.create(
+            token="CA-TMP", name="Obres", is_temporary=True
+        )
+        self._contract("CT-RC-1", self._point(), self.family_a)
+        self._set_type(self.type_1)
+
+    def _cut(self, status=None, cause=None, token="CUT-1", **fields):
+        cut = SupplyCut.objects.create(
+            token=token, status=status or self.cut_active,
+            cause=cause or self.cause_open, **fields,
+        )
+        cut.supply_points.add(self._point())
+        return cut
+
+    def test_open_cut_gives_reconnection_package(self):
+        self._reconnection_setup()
+        self._cut()
+
+        info = self._info()
+        reconnection = info["reconnection_procedure_type"]
+        self.assertEqual(reconnection["token"], "PK-RECON")
+        self.assertEqual(
+            set(reconnection),
+            {"token", "name", "has_persons", "registration_tariffs", "registration_price"},
+        )
+        self.assertEqual(
+            [tariff["token"] for tariff in reconnection["registration_tariffs"]],
+            ["PT-REOPEN"],
+        )
+
+    def test_reconnection_package_is_not_a_normal_candidate(self):
+        self._reconnection_setup()
+        change = ContractRequestType.objects.create(token="PK-RC-CH", name="RC-CH")
+        change.supply_point_types.set([self.type_1])
+        change.change_of_name_order_types.set(OrderType.objects.all())
+        change.registration_price_rates.set([self.rate_reopen])
+        self.assertNotIn("PK-RC-CH", self._change_of_name())
+        self.assertNotIn("PK-RECON", self._change_of_name())
+
+    def test_no_open_cut_gives_no_reconnection(self):
+        self._reconnection_setup()
+        self.assertIsNone(self._info()["reconnection_procedure_type"])
+        self._cut(status=self.cut_finished)
+        self.assertIsNone(self._info()["reconnection_procedure_type"])
+
+    def test_temporary_or_review_cut_gives_no_reconnection(self):
+        self._reconnection_setup()
+        self._cut(cause=self.cause_temporary)
+        self.assertIsNone(self._info()["reconnection_procedure_type"])
+        self._cut(token="CUT-2", requires_review=True)
+        self.assertIsNone(self._info()["reconnection_procedure_type"])
+        self._cut(token="CUT-3", is_active=False)
+        self.assertIsNone(self._info()["reconnection_procedure_type"])
+
+    def test_reconnection_respects_point_type_and_needs_a_single_package(self):
+        self._reconnection_setup()
+        self._cut()
+        self.reconnection.supply_point_types.set([self.type_2])
+        self.assertIsNone(self._info()["reconnection_procedure_type"])
+        self.reconnection.supply_point_types.set([self.type_1])
+        self.assertEqual(
+            self._info()["reconnection_procedure_type"]["token"], "PK-RECON"
+        )
+        second = ContractRequestType.objects.create(token="PK-RECON-2", name="R2")
+        second.supply_point_types.set([self.type_1])
+        second.registration_price_rates.set([self.rate_reopen])
+        self.assertIsNone(self._info()["reconnection_procedure_type"])
+
+    def test_no_cut_queries_without_reconnection_package(self):
+        self._setup_packages()
+        self._contract("CT-RC-2", self._point(), self.family_a)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(self._search("Major 21 2n").status_code, 200)
+        self.assertFalse(
+            [q for q in queries.captured_queries if "service_supplycut" in q["sql"]]
+        )
 
 class PersonDataOVTests(TestCase):
     """`GET /ov/person-data/?dni=` — dades de contacte de la persona
@@ -5552,6 +6519,59 @@ class ContractProcedureOVTests(TestCase):
             token=response.data["contract_request_token"]
         )
 
+    def test_package_without_periodic_tariffs_is_rejected(self):
+        quota = ContractRequestType.objects.create(
+            token="first-quota", name="Quota", is_active=True
+        )
+        quota.registration_price_rates.set([self.type_tariff])
+
+        response = self._post(procedure_type_token="first-quota")
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_reconnection_package_is_rejected_on_registration(self):
+        """El reenganxe només s'ofereix a /ov/addresses/: l'alta el rebutja,
+        sol o junt amb altres paquets, i no crea cap sol·licitud."""
+        reopen = PriceRate.objects.create(
+            token="TR-REOPEN", name="Reenganxe", is_active=True,
+            is_supply_reopen_fee=True,
+        )
+        reconnection = ContractRequestType.objects.create(
+            token="reconnection", name="Reenganxe", is_active=True
+        )
+        reconnection.registration_price_rates.set([reopen])
+        quota = ContractRequestType.objects.create(
+            token="first-quota", name="Quota", is_active=True
+        )
+        quota.registration_price_rates.set([self.type_tariff])
+        requests_before = ContractRequest.objects.count()
+
+        for tokens in (
+            "reconnection",
+            ["reconnection", "domestic"],
+            ["first-quota", "reconnection"],
+        ):
+            response = self._post(procedure_type_token=tokens)
+            self.assertEqual(response.status_code, 400, tokens)
+            self.assertIn("reconnection", response.json()["error"])
+
+        self.assertEqual(ContractRequest.objects.count(), requests_before)
+
+    def test_inactive_reopen_rate_does_not_block_registration(self):
+        """Una tarifa de reenganxe inactiva no fa que el paquet es rebutgi."""
+        reopen = PriceRate.objects.create(
+            token="TR-REOPEN-OFF", name="Reenganxe", is_active=False,
+            is_supply_reopen_fee=True,
+        )
+        package = ContractRequestType.objects.create(
+            token="old-reconnection", name="Antic", is_active=True
+        )
+        package.registration_price_rates.set([reopen, self.type_tariff])
+
+        response = self._post(procedure_type_token=["old-reconnection", "domestic"])
+
+        self.assertEqual(response.status_code, 201)
+
     def test_creates_draft_request_without_creating_contract(self):
         contract_count = Contract.objects.count()
 
@@ -5584,7 +6604,7 @@ class ContractProcedureOVTests(TestCase):
         self.assertEqual(response.data["supply_point"]["token"], "SP-1")
         self.assertEqual(
             response.data["payment"]["iban"],
-            "ES912100********00051332",
+            "******1332",
         )
 
     def test_language_is_stored_in_the_request(self):
@@ -9642,6 +10662,37 @@ class MaskDniTests(TestCase):
         self.assertEqual(mask_dni(""), "")
 
 
+class MaskIbanTests(TestCase):
+    def test_shows_six_asterisks_and_last_four(self):
+        from ov.serializers import mask_iban
+
+        self.assertEqual(mask_iban("ES9121000418450200051332"), "******1332")
+
+    def test_does_not_depend_on_length(self):
+        from ov.serializers import mask_iban
+
+        self.assertEqual(mask_iban("ES12345678901234567890"), "******7890")
+        self.assertEqual(mask_iban("AD1200012030200359100100"), "******0100")
+        self.assertEqual(mask_iban("MT84MALT011000012345MTLCAST001S"), "******001S")
+
+    def test_cleans_spaces_and_uppercases(self):
+        from ov.serializers import mask_iban
+
+        self.assertEqual(mask_iban("es91 2100 0418 4502 0005 1xyz"), "******1XYZ")
+
+    def test_shorter_than_four_is_fixed_asterisks_only(self):
+        from ov.serializers import mask_iban
+
+        self.assertEqual(mask_iban("123"), "******")
+        self.assertEqual(mask_iban("1234"), "******1234")
+
+    def test_empty_values_are_returned_as_they_are(self):
+        from ov.serializers import mask_iban
+
+        self.assertIsNone(mask_iban(None))
+        self.assertEqual(mask_iban(""), "")
+
+
 class InvoiceDirectDebitAccountTests(TestCase):
     """`direct_debit_account` al detall de factura: compte de cobrament
     d'aquella factura, amb el titular resolt pel pagador o pel IBAN."""
@@ -9713,6 +10764,10 @@ class InvoiceDirectDebitAccountTests(TestCase):
         self.assertIn("direct_debit_account", response.data)
         return response.data["direct_debit_account"]
 
+    def test_account_never_returns_the_full_iban(self):
+        invoice = self._invoice()
+        self.assertNotIn(self.IBAN_A, str(self._account(invoice)))
+
     def test_not_direct_debit_is_null(self):
         invoice = self._invoice(payment_type_token_final="CASH")
         self.assertIsNone(self._account(invoice))
@@ -9728,7 +10783,7 @@ class InvoiceDirectDebitAccountTests(TestCase):
         self.assertEqual(
             self._account(invoice),
             {
-                "iban": "ES912100********00051332",
+                "iban": "******1332",
                 "nombre": "Pagador Prova",
                 "dni": self.HOLDER_NIF,
             },
@@ -9756,7 +10811,7 @@ class InvoiceDirectDebitAccountTests(TestCase):
         PersonBank.objects.create(person=self.holder, iban=self.IBAN_B)
         invoice = self._invoice(payment_bank_final=self.IBAN_B)
         account = self._account(invoice)
-        self.assertEqual(account["iban"], "ES792100********23456789")
+        self.assertEqual(account["iban"], "******6789")
         self.assertEqual(account["nombre"], "Titular Prova")
         self.assertEqual(account["dni"], self.HOLDER_NIF)
 
@@ -9799,13 +10854,13 @@ class InvoiceDirectDebitAccountTests(TestCase):
         invoice = self._invoice(payment_bank_final=self.IBAN_C)
         self.assertEqual(
             self._account(invoice),
-            {"iban": "ES662100********34567891", "nombre": None, "dni": None},
+            {"iban": "******7891", "nombre": None, "dni": None},
         )
 
     def test_unknown_iban_leaves_holder_null(self):
         invoice = self._invoice(payment_bank_final=self.IBAN_C)
         account = self._account(invoice)
-        self.assertEqual(account["iban"], "ES662100********34567891")
+        self.assertEqual(account["iban"], "******7891")
         self.assertIsNone(account["nombre"])
         self.assertIsNone(account["dni"])
 
@@ -10390,6 +11445,20 @@ class UpdateIbanDirectDebitOVTests(TestCase):
             },
             format="json",
         )
+
+    def test_response_returns_the_iban_masked(self):
+        response = self._post()
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["data"]["iban"], "******2222")
+        self.assertNotIn(self.NEW_IBAN, response.content.decode())
+
+        response = self.client.get(
+            reverse("billing-data-ov"), {"contract_token": self.contract.token}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["iban"], "******2222")
+        self.assertNotIn(self.NEW_IBAN, response.content.decode())
 
     def _logs(self, field_name):
         from contract.models import ContractLog
