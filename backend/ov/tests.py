@@ -3445,6 +3445,49 @@ class AddressesOVTests(TestCase):
     def _addresses(self, response):
         return [item["address"] for item in response.data["results"]]
 
+    def test_nucli_surt_sempre_i_separa_els_grups(self):
+        from coredata.models import Address
+
+        base = self.address_2n1a
+        with_nucli = Address.objects.create(
+            street=base.street, street_number=base.street_number, city=base.city,
+            country=base.country, postal_code=base.postal_code,
+            stair="A", floor="2n", door="1a", nucli="Nucli Alt",
+        )
+        SupplyPoint.objects.create(token="SP-ADDR-NUCLI", address=with_nucli)
+
+        response = self._search("Major 21 2n")
+
+        self.assertEqual(response.status_code, 200)
+        results = response.data["results"]
+        # Mateixa adreça visible excepte el nucli: dos grups, no un de fusionat
+        self.assertEqual(len(results), 2)
+        by_nucli = {item["nucli"]: item for item in results}
+        self.assertEqual(set(by_nucli), {None, "Nucli Alt"})
+        self.assertEqual(
+            by_nucli["Nucli Alt"]["address"],
+            "C. Major, 21 Esc. A 2n-1a, Nucli Alt, Vilanova",
+        )
+        self.assertEqual(
+            [sp["token"] for sp in by_nucli["Nucli Alt"]["supply_points"]],
+            ["SP-ADDR-NUCLI"],
+        )
+
+    def test_cerca_per_nucli(self):
+        from coredata.models import Address
+
+        base = self.address_2n1a
+        with_nucli = Address.objects.create(
+            street=base.street, street_number=base.street_number, city=base.city,
+            country=base.country, postal_code=base.postal_code,
+            stair="Z", floor="9", door="9", nucli="Pedania Exemple",
+        )
+        SupplyPoint.objects.create(token="SP-ADDR-NUCLI2", address=with_nucli)
+
+        response = self._search("Pedania")
+
+        self.assertEqual([item["nucli"] for item in response.data["results"]], ["Pedania Exemple"])
+
     def test_returns_formatted_address_atomic_fields_and_supply_points(self):
         response = self._search("Major 21 2n")
 
@@ -3463,6 +3506,7 @@ class AddressesOVTests(TestCase):
                     "floor": "2n",
                     "door": "1a",
                     "address_extra": None,
+                    "nucli": None,
                     "postal_code": "08800",
                     "city": "Vilanova",
                     "supply_points": [

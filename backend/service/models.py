@@ -565,6 +565,11 @@ class Exploitation(models.Model):
     incasol_num = models.CharField(max_length=255, null=True, blank=True)
     logo = models.ImageField(upload_to=exploitation_logo_upload_to, null=True, blank=True)
     is_active = models.BooleanField(default=True)
+    # Mostra el camp «nucli» als formularis d'adreça. Desactivar-lo només l'amaga: el valor
+    # desat a les adreces es conserva.
+    nucli_enabled = models.BooleanField(default=False)
+    # Nom amb què es mostra el camp «nucli»; buit = el literal per defecte del frontend
+    nucli_label = models.CharField(max_length=255, blank=True, default='')
     
     class Meta:
         verbose_name = "Exploitation"

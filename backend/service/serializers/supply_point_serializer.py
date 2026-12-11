@@ -13,7 +13,10 @@ from contract.models import ContractStatus
 from coredata.models import Address, City, ConfigProject, Country, PostalCode, Province, Street, StreetNumber, StreetNumberType, StreetType
 from coredata.serializers import AddressSerializer
 from auth.serializers import UserMinimalSerializer
-from coredata.utils.address_utils import address_extra_filter, normalize_address_extra, resolve_street_number
+from coredata.utils.address_utils import (
+    address_extra_filter, find_address, get_or_create_address, normalize_address_extra, normalize_nucli,
+    nucli_filter, resolve_street_number,
+)
 from coredata.utils.name_utils import generate_token, check_token_exists
 from fraud.models import Fraud
 from service.utils.supply_point_service import supply_point_change_address, supply_point_change_connection, supply_point_change_meter, supply_point_change_property
@@ -574,10 +577,12 @@ class SupplyPointSerializer(serializers.ModelSerializer):
             address_data.pop('country')
             address_data.pop('street')
             address_data.pop('street_number')
+            # Nucli normalitzat (buit = sense nucli) perquè no se'n confongui la deduplicació
+            address_data['nucli'] = normalize_nucli(address_data.get('nucli'))
             
             
             try:
-                address, created = Address.objects.get_or_create(
+                address, created = get_or_create_address(
                     street = street,
                     street_number = street_number,
                     city = city,
@@ -587,7 +592,7 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                     )
             except Exception as e:
                 print(f"Error getting or creating address: {e}")
-                address = Address.objects.filter(street=street, street_number=street_number, **address_data).first()
+                address = find_address(street=street, street_number=street_number, **address_data)
             
             
         if connection_id:
@@ -742,9 +747,10 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                 clean_address_data = address_data.copy()
                 for key in ['city', 'province', 'country', 'street', 'street_number']:
                     clean_address_data.pop(key, None)
+                clean_address_data['nucli'] = normalize_nucli(clean_address_data.get('nucli'))
                 
                 try:
-                    address, created = Address.objects.get_or_create(
+                    address, created = get_or_create_address(
                         street = street,
                         street_number = street_number,
                         city = city,
@@ -753,14 +759,14 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                         **clean_address_data
                     )
                 except Exception as e:
-                    address = Address.objects.filter(
+                    address = find_address(
                         street=street, 
                         street_number=street_number, 
                         city=city,
                         province=province,
                         country=country,
                         **clean_address_data
-                    ).first()
+                    )
                 
                 instance.address = address
                 if previous_address != instance.address:
@@ -1284,9 +1290,10 @@ class SupplyPointSaveNozzleSerializer(serializers.ModelSerializer):
         door = address_data.get('door') or ''
         stair = address_data.get('stair') or ''
         address_extra = normalize_address_extra(address_data.get('address_extra'))
+        nucli = normalize_nucli(address_data.get('nucli'))
 
         # Create Address
-        if Address.objects.filter(address_extra_filter(address_extra),
+        if Address.objects.filter(address_extra_filter(address_extra), nucli_filter(nucli),
             street=street,
             street_number=street_number,
             city=city,
@@ -1298,7 +1305,7 @@ class SupplyPointSaveNozzleSerializer(serializers.ModelSerializer):
             door=door,
             stair=stair).exists():
             
-            address = Address.objects.filter(address_extra_filter(address_extra),
+            address = Address.objects.filter(address_extra_filter(address_extra), nucli_filter(nucli),
                 street=street,
                 street_number=street_number,
                 city=city,
@@ -1321,7 +1328,8 @@ class SupplyPointSaveNozzleSerializer(serializers.ModelSerializer):
                 floor=floor,
                 door=door,
                 stair=stair,
-                address_extra=address_extra
+                address_extra=address_extra,
+                nucli=nucli,
             )
         
         return address

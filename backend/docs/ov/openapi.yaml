@@ -563,6 +563,7 @@ paths:
                     door: B
                     stair: null
                     building: null
+                    nucli: null
                     attention_to: null
                     is_billing: true
                     is_active: true
@@ -2279,6 +2280,7 @@ paths:
                     floor: 2n
                     door: 1a
                     address_extra: null
+                    nucli: null
                     postal_code: "08001"
                     city: Barcelona
                     supply_points:
@@ -4450,6 +4452,10 @@ components:
         building:
           type: string
           nullable: true
+        nucli:
+          type: string
+          nullable: true
+          description: Núcleo o población menor del municipio (texto libre). Sale siempre, `null` si está vacío
         attention_to:
           type: string
           nullable: true
@@ -6719,6 +6725,11 @@ components:
           type: string
           nullable: true
           description: Ampliación de la dirección (local, bar...)
+        nucli:
+          type: string
+          nullable: true
+          description: Núcleo o población menor del municipio (texto libre). Sale siempre, `null` si está vacío
+          example: null
         postal_code:
           type: string
           nullable: true

@@ -20,7 +20,7 @@ from django.db.models import (
     When,
 )
 from django.db.models import prefetch_related_objects
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, NullIf, Trim
 from django.utils import translation, timezone
 from django.utils.dateparse import parse_date
 from django.utils.translation import gettext as _
@@ -2261,6 +2261,8 @@ _SUPPLY_POINT_ADDRESS_GROUP = {
     "g_floor": Coalesce("floor", Value("")),
     "g_door": Coalesce("door", Value("")),
     "g_extra": Coalesce("address_extra", Value(""), output_field=TextField()),
+    # Valor normalitzat (sense espais, buit = sense nucli): és el que mostra l'API
+    "g_nucli": Coalesce(NullIf(Trim("nucli"), Value("")), Value("")),
     "g_postal_code": Coalesce("postal_code", Value("")),
     "g_city": Coalesce("city__name", "city_name", Value("")),
     "g_country": F("country_id"),
@@ -2284,6 +2286,7 @@ def _supply_point_address_filters(token):
         "street__type__abbreviation",
         "street_number__number_suffix",
         "city__name",
+        "nucli",
         "postal_code",
         "stair",
         "floor",

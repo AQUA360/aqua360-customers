@@ -2,7 +2,9 @@ from rest_framework import serializers
 from django_filters import rest_framework as filters
 
 from coredata.models import Address, City, Province, Street, StreetNumber, StreetType, StreetNumberType, Country
-from coredata.utils.address_utils import address_extra_filter, normalize_address_extra, resolve_street_number
+from coredata.utils.address_utils import (
+    address_extra_filter, normalize_address_extra, normalize_nucli, nucli_filter, resolve_street_number,
+)
 from coredata.utils.name_utils import generate_token
 from service.serializers.supply_point_serializer import SupplyPointSaveNozzleSerializer, SupplyPointSerializer
 from service.utils.route_bulk_service import join_shared_route_position
@@ -255,8 +257,9 @@ class ClusterNozzleSaveSerializer(serializers.ModelSerializer):
 
         # Create Address
         address_extra = normalize_address_extra(address_data.get('address_extra'))
+        nucli = normalize_nucli(address_data.get('nucli'))
 
-        if Address.objects.filter(address_extra_filter(address_extra),
+        if Address.objects.filter(address_extra_filter(address_extra), nucli_filter(nucli),
             street=street,
             street_number=street_number,
             city=city,
@@ -268,7 +271,7 @@ class ClusterNozzleSaveSerializer(serializers.ModelSerializer):
             door=address_data.get('door', ''),
             stair=address_data.get('stair', '')).exists():
             
-            address = Address.objects.filter(address_extra_filter(address_extra),
+            address = Address.objects.filter(address_extra_filter(address_extra), nucli_filter(nucli),
                 street=street,
                 street_number=street_number,
                 city=city,
@@ -291,7 +294,8 @@ class ClusterNozzleSaveSerializer(serializers.ModelSerializer):
                 floor=address_data.get('floor', ''),
                 door=address_data.get('door', ''),
                 stair=address_data.get('stair', ''),
-                address_extra=address_extra
+                address_extra=address_extra,
+                nucli=nucli,
             )
         
         return address
