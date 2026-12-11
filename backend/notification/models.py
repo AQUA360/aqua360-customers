@@ -72,6 +72,9 @@ class IncidentType(models.Model):
     resolution_template = models.TextField(null=True, blank=True)
     receipt_text = models.TextField(null=True, blank=True)
     send_receipt = models.BooleanField(default=False)
+    # Gestió d'atenció al client (SAC): activa la data de reclamació, la referència de verificació,
+    # la primera resposta, el justificant i la valoració de l'abonat. Si no, és una gestió general o interna.
+    is_customer_service = models.BooleanField(default=False)
     # Mentre n'hi ha una d'oberta, el contracte es marca per no fer-hi ofertes comercials
     blocks_commercial = models.BooleanField(default=False)
     
@@ -290,6 +293,20 @@ class Incident(models.Model):
     closed_at = models.DateTimeField(null=True, blank=True)
     resolution = models.TextField(null=True, blank=True)
     
+    # Les quatre dates de la gestió: reclamació (la dona l'abonat), entrada al sistema (created_at),
+    # resolució (quan es resol realment) i tancament al sistema (closed_at)
+    claim_date = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    # Referència alfanumèrica no deduïble que consta als justificants, perquè no es pugui falsificar
+    # inventant-se el número de la incidència
+    reference = models.CharField(max_length=20, null=True, blank=True, unique=True)
+
+    # Valoració de l'abonat un cop resolta la gestió (1 a 5 estrelles)
+    rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    rating_comment = models.TextField(null=True, blank=True)
+    rated_at = models.DateTimeField(null=True, blank=True)
+
     # Justificant de registre (art. 12)
     receipt_document = models.ForeignKey(Document, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     receipt_sent_at = models.DateTimeField(null=True, blank=True)
@@ -357,6 +374,8 @@ class IncidentObservation(models.Model):
     observation = models.TextField(null=True, blank=True)
     status = models.ForeignKey(IncidentStatus, on_delete=models.SET_NULL, null=True, blank=True)
     status_name = models.CharField(max_length=255, null=True, blank=True)
+    # Interacció amb l'abonat (consta al justificant), a diferència de la nota interna
+    is_interaction = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
     

@@ -10,11 +10,14 @@ from django.db.models import Q
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from logger.models import LogIncidentChange
 from auth.permissions import PermissionManager
 from lecturapp.mixins import LecturappAuthMixin
 from notification.filters.incident_filter import IncidentFilter
 from notification.permissions import IncidentModelPermission
 from notification.serializers.incident_serializer import *
+from notification.serializers.incident_serializer import _log_value
 
 from ..models import Incident
 from coredata.models import ConfigProject
@@ -138,10 +141,25 @@ class IncidentViewSet(viewsets.ModelViewSet):
       from notification.utils.incident_timeline import build_timeline
       return Response(build_timeline(self.get_object(), request.user))
 
+  @action(detail=True, methods=['post'], url_path='generate-receipt')
+  def generate_receipt(self, request, pk=None):
+      """Primer pas: genera el justificant (PDF) sense enviar-lo, perquè es pugui revisar."""
+      from notification.utils.incident_utils import generate_receipt
+      incident = self.get_object()
+      try:
+          generate_receipt(incident)
+      except Exception:
+          logger.exception("Error generant el justificant de la incidència %s", incident.pk)
+          return Response({"error": "Error generating the receipt."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+      from notification.utils.incident_utils import recipient_email
+      return Response({"document_id": incident.receipt_document_id, "email": recipient_email(incident)})
+
   @action(detail=True, methods=['post'], url_path='send-receipt')
   def send_receipt(self, request, pk=None):
-      """Genera (i envia, si hi ha correu) el justificant de registre."""
+      """Segon pas: envia el justificant per correu. Cal confirmar-ho expressament (confirm=true)."""
       from notification.utils.incident_utils import ReceiptEmailError, send_receipt
+      if request.data.get('confirm') not in (True, 'true', 'True', '1', 1):
+          return Response({"error": "Sending the receipt must be confirmed."}, status=status.HTTP_400_BAD_REQUEST)
       incident = self.get_object()
       try:
           sent = send_receipt(incident)
@@ -153,6 +171,75 @@ class IncidentViewSet(viewsets.ModelViewSet):
           logger.exception("Error generant el justificant de la incidència %s", incident.pk)
           return Response({"error": "Error generating the receipt."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
       return Response({"sent": sent, "document_id": incident.receipt_document_id})
+
+  @action(detail=True, methods=['post'], url_path='resolve')
+  def resolve(self, request, pk=None):
+      """Escriu o corregeix la resolució sense editar tota la incidència."""
+      incident = self.get_object()
+      resolution = (request.data.get('resolution') or '').strip()
+      if not resolution:
+          return Response({"error": "The resolution is required."}, status=status.HTTP_400_BAD_REQUEST)
+      resolved_at = request.data.get('resolved_at')
+      if resolved_at:
+          try:
+              resolved_at = parse_datetime(str(resolved_at))
+          except ValueError:
+              resolved_at = None
+          if not resolved_at:
+              return Response({"error": "Invalid resolution date."}, status=status.HTTP_400_BAD_REQUEST)
+          if timezone.is_naive(resolved_at):
+              resolved_at = timezone.make_aware(resolved_at)
+      previous = {'resolution': incident.resolution, 'resolved_at': incident.resolved_at}
+      incident.resolution = resolution
+      incident.resolved_at = resolved_at or incident.resolved_at or timezone.now()
+      incident.save(update_fields=['resolution', 'resolved_at', 'updated_at'])
+      for field in ('resolution', 'resolved_at'):
+          new = getattr(incident, field)
+          if previous[field] != new:
+              LogIncidentChange.objects.create(
+                  object=incident, field=field, old_value=_log_value(previous[field]), new_value=_log_value(new),
+                  user=request.user,
+              )
+      return Response(IncidentSerializer(incident, context=self.get_serializer_context()).data)
+
+  @action(detail=True, methods=['post'], url_path='interaction')
+  def interaction(self, request, pk=None):
+      """Registra una interacció (el que s'escriu consta a l'informe i al justificant); la primera és la primera resposta."""
+      from notification.utils.incident_utils import is_customer_service, record_first_response
+      incident = self.get_object()
+      text = (request.data.get('observation') or '').strip()
+      if not text:
+          return Response({"error": "The interaction text is required."}, status=status.HTTP_400_BAD_REQUEST)
+      observation = IncidentObservation.objects.create(
+          incident=incident, observation=text, status=incident.status, is_interaction=True,
+          status_name=incident.status.name if incident.status else None, user=request.user,
+      )
+      if is_customer_service(incident):
+          record_first_response(incident)
+      return Response(IncidentObservationSerializer(observation).data, status=status.HTTP_201_CREATED)
+
+  @action(detail=True, methods=['post'], url_path='rate')
+  def rate(self, request, pk=None):
+      """Valoració de l'abonat (1 a 5 estrelles), un cop resolta la gestió d'atenció al client."""
+      from notification.utils.incident_utils import is_customer_service
+      incident = self.get_object()
+      if not is_customer_service(incident):
+          return Response({"error": "This type of management is not rated."}, status=status.HTTP_400_BAD_REQUEST)
+      if not (incident.resolved_at or incident.closed_at):
+          return Response({"error": "The management is not resolved yet."}, status=status.HTTP_400_BAD_REQUEST)
+      rating = request.data.get('rating')
+      if isinstance(rating, str) and rating.strip().isdigit():
+          try:
+              rating = int(rating)
+          except ValueError:
+              rating = None
+      if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
+          return Response({"error": "The rating must be between 1 and 5."}, status=status.HTTP_400_BAD_REQUEST)
+      incident.rating = rating
+      incident.rating_comment = (request.data.get('comment') or '').strip() or None
+      incident.rated_at = timezone.now()
+      incident.save(update_fields=['rating', 'rating_comment', 'rated_at', 'updated_at'])
+      return Response({"rating": incident.rating, "rating_comment": incident.rating_comment, "rated_at": incident.rated_at})
 
   def get_permissions(self):
       if self.action == 'permissions':

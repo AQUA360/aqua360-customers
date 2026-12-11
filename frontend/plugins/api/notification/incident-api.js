@@ -160,10 +160,23 @@ export default defineNuxtPlugin(nuxtApp => {
         return await $apiManager.fetch(`${apiHost}${entity}${id}/timeline/`, 'GET');
     };
 
-    // Genera i envia (si hi ha correu) el justificant de registre
-    const sendReceipt = async (id) => {
-        return await $apiManager.fetch(`${apiHost}${entity}${id}/send-receipt/`, 'POST');
+    // Primer pas: genera el justificant sense enviar-lo
+    const generateReceipt = async (id) => {
+        return await $apiManager.fetch(`${apiHost}${entity}${id}/generate-receipt/`, 'POST');
     };
+
+    // Segon pas: envia el justificant per correu (el servidor exigeix la confirmació)
+    const sendReceipt = async (id) => {
+        return await $apiManager.fetch(`${apiHost}${entity}${id}/send-receipt/`, 'POST', { confirm: true }, { 'Content-Type': 'application/json' });
+    };
+
+    const post = (id, action, data) =>
+        $apiManager.fetch(`${apiHost}${entity}${id}/${action}/`, 'POST', data, { 'Content-Type': 'application/json' });
+
+    // Resolució, interacció (primera resposta) i valoració de l'abonat
+    const resolve = (id, resolution, resolvedAt = null) => post(id, 'resolve', { resolution, resolved_at: resolvedAt });
+    const registerInteraction = (id, observation) => post(id, 'interaction', { observation });
+    const rate = (id, rating, comment) => post(id, 'rate', { rating, comment });
 
     const apiService = {
         getAll,
@@ -173,7 +186,11 @@ export default defineNuxtPlugin(nuxtApp => {
         exportExcel,
         deleteItem,
         getTimeline,
-        sendReceipt
+        generateReceipt,
+        sendReceipt,
+        resolve,
+        registerInteraction,
+        rate
     };
 
     nuxtApp.provide(provideName, apiService);

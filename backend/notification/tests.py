@@ -4,6 +4,8 @@ from unittest import mock
 from django.contrib.auth.models import Permission, User
 from django.test import TestCase, override_settings
 from django.utils import timezone, translation
+from django.utils.translation import gettext as _
+from django.conf import settings
 from rest_framework.test import APIClient
 
 from coredata.models import ConfigProject
@@ -942,3 +944,133 @@ class TestIncidentCustomerCommunications(IncidentTestBase):
         self.assertEqual(blocking_incident(contract), incident)
         Incident.objects.filter(pk=incident.pk).update(status=self.closed_status)
         self.assertIsNone(blocking_incident(contract))
+
+
+class TestIncidentSacLawChanges(IncidentTestBase):
+    """Referència de verificació, dates, resolució, interacció, valoració i enviament del justificant en dos passos."""
+
+    def setUp(self):
+        super().setUp()
+        self.business_type.is_customer_service = True
+        self.business_type.save()
+
+    def test_reference_is_unique_alphanumeric_and_read_only(self):
+        """Check that each incident gets a random alphanumeric reference that the client cannot set."""
+        first = self.incident(self.create_incident(reference='FALSE12345'))
+        second = self.incident(self.create_incident())
+        self.assertRegex(first.reference, r'^[A-HJ-NP-Z2-9]{10}$')
+        self.assertNotEqual(first.reference, 'FALSE12345')
+        self.assertNotEqual(first.reference, second.reference)
+
+    def test_claim_date_is_stored_and_resolution_sets_resolved_at(self):
+        """Check the claim date, that a resolution stamps the resolution date and closing the closing date."""
+        claim = timezone.now() - datetime.timedelta(days=3)
+        incident = self.incident(self.create_incident(claim_date=claim.isoformat()))
+        self.assertEqual(incident.claim_date, claim)
+        self.assertIsNone(incident.resolved_at)
+        response = self.client.post(f'{INCIDENT_URL}{incident.id}/resolve/', {'resolution': 'Resolt'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        incident.refresh_from_db()
+        self.assertEqual(incident.resolution, 'Resolt')
+        self.assertIsNotNone(incident.resolved_at)
+        self.assertIsNone(incident.closed_at)
+        self.client.patch(f'{INCIDENT_URL}{incident.id}/', {'status': self.closed_status.id}, format='json')
+        incident.refresh_from_db()
+        self.assertIsNotNone(incident.closed_at)
+
+    def test_resolve_requires_text(self):
+        """Check that an empty resolution is rejected."""
+        incident = self.incident(self.create_incident())
+        response = self.client.post(f'{INCIDENT_URL}{incident.id}/resolve/', {'resolution': '  '}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_interaction_records_observation_and_first_response_only_for_customer_service(self):
+        """Check that an interaction is saved as an observation and sets the first response on SAC types."""
+        sac = self.incident(self.create_incident())
+        response = self.client.post(f'{INCIDENT_URL}{sac.id}/interaction/', {'observation': 'Trucat'}, format='json')
+        self.assertEqual(response.status_code, 201)
+        sac.refresh_from_db()
+        self.assertIsNotNone(sac.first_response_at)
+        self.assertEqual(sac.observations.count(), 1)
+        general = self.incident(self.create_incident(type=self.natural_type.id))
+        self.client.post(f'{INCIDENT_URL}{general.id}/interaction/', {'observation': 'Nota'}, format='json')
+        general.refresh_from_db()
+        self.assertIsNone(general.first_response_at)
+
+    def test_rating_rules(self):
+        """Check that only resolved customer-service incidents can be rated, from 1 to 5."""
+        incident = self.incident(self.create_incident())
+        url = f'{INCIDENT_URL}{incident.id}/rate/'
+        self.assertEqual(self.client.post(url, {'rating': 4}, format='json').status_code, 400)
+        self.client.post(f'{INCIDENT_URL}{incident.id}/resolve/', {'resolution': 'Ok'}, format='json')
+        self.assertEqual(self.client.post(url, {'rating': 6}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(url, {'rating': 4, 'comment': 'Bé'}, format='json').status_code, 200)
+        incident.refresh_from_db()
+        self.assertEqual((incident.rating, incident.rating_comment), (4, 'Bé'))
+        self.assertIsNotNone(incident.rated_at)
+        general = self.incident(self.create_incident(type=self.natural_type.id))
+        self.client.post(f'{INCIDENT_URL}{general.id}/resolve/', {'resolution': 'Ok'}, format='json')
+        self.assertEqual(self.client.post(f'{INCIDENT_URL}{general.id}/rate/', {'rating': 4}, format='json').status_code, 400)
+
+    def test_send_receipt_needs_confirmation(self):
+        """Check that the receipt is only sent with an explicit confirmation."""
+        incident = self.incident(self.create_incident())
+        with mock.patch('notification.utils.incident_utils.send_receipt', return_value=True) as sender:
+            self.assertEqual(self.client.post(f'{INCIDENT_URL}{incident.id}/send-receipt/', {}, format='json').status_code, 400)
+            sender.assert_not_called()
+            response = self.client.post(f'{INCIDENT_URL}{incident.id}/send-receipt/', {'confirm': True}, format='json')
+            self.assertEqual(response.status_code, 200)
+            sender.assert_called_once()
+
+    def test_receipt_shows_reference_and_dates(self):
+        """Check that the receipt includes the verification code and the claim, resolution and closing dates."""
+        from notification.utils.incident_utils import build_receipt_html, format_reference
+        incident = self.incident(self.create_incident(claim_date=timezone.now().isoformat()))
+        self.client.post(f'{INCIDENT_URL}{incident.id}/resolve/', {'resolution': 'Ok'}, format='json')
+        incident.refresh_from_db()
+        html = build_receipt_html(incident)
+        self.assertIn(format_reference(incident.reference), html)
+        with translation.override(settings.LANGUAGE_CODE):
+            self.assertIn(str(_('Resolution date')), html)
+
+    def test_interaction_appears_on_receipt_but_internal_note_does_not(self):
+        """Check that the receipt timeline includes interactions but not internal observations."""
+        from notification.models import IncidentObservation
+        from notification.utils.incident_utils import build_receipt_html
+        incident = self.incident(self.create_incident())
+        self.client.post(f'{INCIDENT_URL}{incident.id}/interaction/', {'observation': 'TEXT-INTERACCIO'}, format='json')
+        IncidentObservation.objects.create(incident=incident, observation='NOTA-INTERNA', user=self.user)
+        html = build_receipt_html(incident)
+        self.assertIn('TEXT-INTERACCIO', html)
+        self.assertNotIn('NOTA-INTERNA', html)
+        IncidentObservation.objects.filter(observation='TEXT-INTERACCIO').update(is_active=False)
+        self.assertNotIn('TEXT-INTERACCIO', build_receipt_html(incident))
+
+    def test_rating_rejects_fractions_and_booleans(self):
+        """Check that only whole numbers from 1 to 5 are accepted as a rating."""
+        incident = self.incident(self.create_incident())
+        self.client.post(f'{INCIDENT_URL}{incident.id}/resolve/', {'resolution': 'Ok'}, format='json')
+        url = f'{INCIDENT_URL}{incident.id}/rate/'
+        for value in (4.9, True, '4.9', None, 0, '²'):
+            self.assertEqual(self.client.post(url, {'rating': value}, format='json').status_code, 400, value)
+        self.assertEqual(self.client.post(url, {'rating': '4'}, format='json').status_code, 200)
+
+    def test_resolve_rejects_invalid_date_and_logs_date_change(self):
+        """Check that an impossible date returns 400 and that a date-only change is logged."""
+        from logger.models import LogIncidentChange
+        incident = self.incident(self.create_incident())
+        url = f'{INCIDENT_URL}{incident.id}/resolve/'
+        self.assertEqual(self.client.post(url, {'resolution': 'Ok', 'resolved_at': '2026-02-30T10:00:00'}, format='json').status_code, 400)
+        self.client.post(url, {'resolution': 'Ok', 'resolved_at': '2026-02-27T10:00:00+01:00'}, format='json')
+        self.client.post(url, {'resolution': 'Ok', 'resolved_at': '2026-02-28T10:00:00+01:00'}, format='json')
+        self.assertEqual(LogIncidentChange.objects.filter(object_id=incident.id, field='resolved_at').count(), 2)
+
+    def test_change_actions_need_change_permission(self):
+        """Check that resolve, rate and interaction need change_incident, not just add_incident."""
+        incident = self.incident(self.create_incident())
+        adder = User.objects.create_user(username='nomesalta', password='x')
+        adder.user_permissions.add(*Permission.objects.filter(content_type__app_label='notification', codename__in=['add_incident', 'view_incident']))
+        client = APIClient()
+        client.force_authenticate(adder)
+        for action, payload in (('resolve', {'resolution': 'x'}), ('interaction', {'observation': 'x'}), ('rate', {'rating': 3})):
+            self.assertEqual(client.post(f'{INCIDENT_URL}{incident.id}/{action}/', payload, format='json').status_code, 403, action)
