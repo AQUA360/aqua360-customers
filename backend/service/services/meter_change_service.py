@@ -377,3 +377,154 @@ class MeterChangeService:
                     is_positive=False
                 )
                 add_to_estimated_bag(estimated_bag.id, -additional_estimated)
+
+class SupplyPointMeterModeError(Exception):
+    """No es pot posar el comptador fictici / «sense comptador» al punt."""
+
+    def __init__(self, code, message, status_code=400):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+
+
+METER_MODES = ('fictional', 'none')
+
+
+def _active_reading_batch_for_supply_point(supply_point):
+    """
+    Lot de lectures encara en curs (pendent de processar, processant o pendent) amb una
+    lectura activa d'aquest punt. Mateixos estats que fan servir els lots actius del punt.
+    """
+    status_tokens = list(ConfigProject.objects.filter(token__in=[
+        'reading_batch_pending_processing_token',
+        'reading_batch_processing_token',
+        'reading_batch_pending_token',
+    ]).values_list('value', flat=True))
+    if not status_tokens:
+        return None
+    reading = (
+        Reading.objects.filter(
+            supply_point_id=supply_point.pk,
+            is_active=True,
+            batch__isnull=False,
+            batch__is_active=True,
+            batch__status__token__in=status_tokens,
+        )
+        .select_related('batch')
+        .order_by('-batch__created_at')
+        .first()
+    )
+    return reading.batch if reading else None
+
+
+def _open_install_meter_order(supply_point, order_type):
+    """Ordre d'instal·lació de comptador encara oberta (no completada) del punt."""
+    from order.models import Order
+    orders = Order.objects.filter(
+        supply_point=supply_point, type=order_type, is_active=True, completed_at__isnull=True,
+    )
+    completed_token = ConfigProject.objects.filter(
+        token='order_status_completed_token',
+    ).values_list('value', flat=True).first()
+    if completed_token:
+        orders = orders.exclude(status__token=completed_token)
+    return orders.order_by('-id').first()
+
+
+def _create_install_meter_order(user, supply_point, order_type):
+    """
+    Ordre d'instal·lació de comptador d'un punt, sense contracte ni sol·licitud.
+    Token com el del pas 6 però amb el punt (SP<id>) en lloc de la sol·licitud (CR<id>).
+    """
+    from django.utils import timezone
+    from coredata.utils.name_utils import generate_token
+    from order.models import Order, OrderStatus
+    from order.utils.claim_request_order_service import get_order_type_initials
+
+    pending_token = ConfigProject.objects.filter(
+        token='order_status_pending_token',
+    ).values_list('value', flat=True).first()
+    order_status = (
+        OrderStatus.objects.filter(token=pending_token).first() if pending_token else None
+    ) or OrderStatus.objects.filter(is_default=True).first()
+
+    last_order = Order.objects.order_by('-id').first()
+    next_id = (last_order.id if last_order else 0) + 1
+    token = (
+        f"{timezone.localtime().strftime('%y%m%d')}/SP{supply_point.id}/"
+        f"{get_order_type_initials(order_type.token)}{f'{next_id:03d}'[-3:]}"
+    )
+    if Order.objects.filter(token=token).exists():
+        token = f"{token}-{generate_token(Order)}"
+
+    return Order.objects.create(
+        token=token,
+        type=order_type,
+        status=order_status,
+        supply_point=supply_point,
+        created_by=user if getattr(user, 'is_authenticated', False) else None,
+        description="Instal·lació de comptador d'un punt sense comptador.",
+    )
+
+
+def set_supply_point_meter_mode(user, supply_point_id, mode):
+    """
+    Posa a un punt SENSE comptador un comptador fictici (mode 'fictional') o, a més, crea
+    l'ordre d'instal·lació (mode 'none'), com el pas 6 de la sol·licitud de contracte però
+    sense contracte ni sol·licitud. Ha d'executar-se dins d'una transacció.
+
+    Retorna (punt, comptador fictici, ordre o None). Si ja hi ha una ordre
+    d'instal·lació oberta del punt, la reutilitza.
+    """
+    from order.models import OrderType
+    from order.services.change_meter import install_meter_order_type_token
+    from contract.utils.contract_service import _create_fictitious_meter
+
+    if mode not in METER_MODES:
+        raise SupplyPointMeterModeError('invalid_mode', "mode ha de ser 'fictional' o 'none'")
+
+    supply_point = SupplyPoint.objects.select_for_update().filter(id=supply_point_id).first()
+    if supply_point is None:
+        raise SupplyPointMeterModeError('supply_point_not_found', "El punt de subministrament no existeix.", 404)
+    if supply_point.meter_id:
+        raise SupplyPointMeterModeError(
+            'supply_point_has_meter',
+            "El punt de subministrament ja té comptador: no es pot posar un comptador fictici.",
+        )
+    if _active_reading_batch_for_supply_point(supply_point):
+        raise SupplyPointMeterModeError(
+            'active_reading_batch',
+            "El punt té un lot de lectures en curs: espereu que acabi per canviar el comptador.",
+            409,
+        )
+
+    order_type = None
+    if mode == 'none':
+        type_token = install_meter_order_type_token()
+        order_type = OrderType.objects.filter(token__iexact=type_token).first()
+        if order_type is None:
+            raise SupplyPointMeterModeError(
+                'install_order_type_missing',
+                "No existeix el tipus d'ordre d'instal·lació de comptador.",
+            )
+
+    no_meter_token = ConfigProject.objects.get(token='token_meter_status_no_meter').value
+    fictitious_meter = _create_fictitious_meter(MeterStatus.objects.get(token=no_meter_token))
+    supply_point.meter = fictitious_meter
+    supply_point.save()
+    supply_point_change_meter(
+        user, supply_point.id, None, fictitious_meter,
+        source='ui',
+        observation=(
+            "Comptador fictici assignat (sense comptador)" if mode == 'none'
+            else "Comptador fictici assignat"
+        ),
+    )
+
+    order = None
+    if mode == 'none':
+        order = _open_install_meter_order(supply_point, order_type) or _create_install_meter_order(
+            user, supply_point, order_type,
+        )
+    return supply_point, fictitious_meter, order
