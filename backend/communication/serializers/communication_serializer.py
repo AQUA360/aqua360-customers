@@ -133,7 +133,9 @@ class CommunicationListSerializer(serializers.ModelSerializer):
         return Communication.objects.filter(pk=obj.pk).filter(multi_page_invoice_exists()).exists()
     
     def get_message_subject(self, obj):
-        return obj.messages.first().subject if obj.messages.first() else None
+        # Amb el prefetch del llistat no fa cap consulta per fila
+        messages = sorted(obj.messages.all(), key=lambda message: message.id)
+        return messages[0].subject if messages else None
     
     def get_process_message_ids(self, obj):
         return [msg.id for msg in obj.process.messages.all()] if obj.process else []

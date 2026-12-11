@@ -1289,6 +1289,14 @@ export default {
     linked_incident: 'Incidencia vinculada',
     no_content: 'Sen contido',
     resend_digital_comms: 'Reenviar comunicacións dixitais rexeitadas',
+    type_sent: 'enviadas',
+    type_pending: 'pendentes',
+    type_rejected: 'rexeitadas',
+    type_send_pending: 'Enviar pendentes',
+    type_resend_rejected: 'Reenviar rexeitados',
+    type_download_letters: 'Descargar cartas',
+    type_download_xml: 'Descargar XML',
+    type_message: 'Mensaxe',
     rejected_communications: 'Comunicacións rexeitadas',
     select_attach_invoices: 'Selecciona se queres anexar facturas',
     attached_documents: 'Documentos anexos',
@@ -4607,6 +4615,7 @@ export default {
   },
   communication_process_actions: {
     already_running: 'Xa hai {count} proceso de comunicación en marcha para este corte. Agarda a que remate antes de iniciar outro.',
+    request_too_large: 'O proceso ten demasiados destinatarios para gardarse dunha vez ({count} destinatarios, {size} MB). Divide a busca en dous ou máis procesos máis pequenos.',
     confirm_existing_process: 'Xa hai {count} proceso de comunicación para este corte. Queres iniciar outro?',
   },
   confirmation_text_block:   {

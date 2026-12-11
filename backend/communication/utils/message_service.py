@@ -1,4 +1,5 @@
 import datetime
+import time
 from typing import List, Dict, Any
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -41,10 +42,24 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
         print(f"Error getting config data: {str(e)}")
         raise e
     
-    def update_progress(current, total, description):
-        if progress_recorder:
-            percent = progress_start + int((current / total) * (progress_end - progress_start))
-            progress_recorder.set_progress(percent, 100, description=description)
+    progress_state = {'percent': None, 'at': 0.0}
+
+    def update_progress(current, total, description, force=False):
+        if not progress_recorder:
+            return
+        percent = progress_start + int((current / total) * (progress_end - progress_start))
+        now = time.monotonic()
+        # Cada escriptura de progrés és un accés a Redis/BD: en bucles llargs es limita a una per segon.
+        if not force and (percent == progress_state['percent'] or now - progress_state['at'] < 1.0):
+            return
+        progress_state['percent'] = percent
+        progress_state['at'] = now
+        progress_recorder.set_progress(percent, 100, description=description)
+
+    def step_progress(frac_start, frac_end, current, count, description, force=False):
+        """Progrés dins d'una fase: ocupa el tram [frac_start, frac_end] de l'interval total."""
+        fraction = frac_start + (frac_end - frac_start) * (current / max(count, 1))
+        update_progress(fraction, 1, description, force)
     try:
         with transaction.atomic():
             def _as_id_list(values):
@@ -191,7 +206,7 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
 
             default_status = CommunicationStatus.objects.get(is_default=True)
             total_persons = len(serialized_persons)
-            update_progress(0, max(total_persons, 1), f"Preparant creació de {total_persons} comunicacions")
+            update_progress(0, 1, f"Preparant creació de {total_persons} comunicacions", force=True)
             
             email_token = ConfigProject.objects.get(token='message_type_email_token').value
             letter_token = ConfigProject.objects.get(token='message_type_letter_token').value
@@ -299,11 +314,11 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
                     })
                 
                 # Update progress for each person processed (first 60% of the range)
-                update_progress(idx + 1, total_persons, f"Preparant comunicacions ({idx + 1}/{total_persons})")
+                step_progress(0, 0.2, idx + 1, total_persons, f"Preparant comunicacions ({idx + 1}/{total_persons})")
             
             if communications_to_create:
                 # Bulk create takes about 20% of the time
-                update_progress(total_persons * 0.6, total_persons, "Creant comunicacions a la base de dades")
+                step_progress(0.2, 0.2, 0, 1, "Creant comunicacions a la base de dades", force=True)
                 created_communications = Communication.objects.bulk_create(communications_to_create)
                 
                 process_message_types = [msg_type.type for msg_type in process_used_types]
@@ -314,7 +329,9 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
                     if types:
                         comm.types.set(types)
                 
-                for comm, payload in zip(created_communications, communication_payloads):
+                total_created = len(created_communications)
+                for comm_idx, (comm, payload) in enumerate(zip(created_communications, communication_payloads)):
+                    step_progress(0.2, 0.35, comm_idx + 1, total_created, f"Assignant contractes ({comm_idx + 1}/{total_created})")
                     if payload.get('contract_ids'):
                         person_contracts = Contract.objects.filter(id__in=payload['contract_ids'])
                         comm.contracts.set(person_contracts)
@@ -457,6 +474,7 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
                 com_files = []
                 counter = 0
                 for index, comm in enumerate(created_communications):
+                    step_progress(0.35, 0.5, index + 1, total_created, f"Preparant fitxers adjunts ({index + 1}/{total_created})")
                     payload = communication_payloads[index] if index < len(communication_payloads) else {}
                     comm_tokens = set(filter(None, (comm.type_tokens or "").split(',')))
                     has_invoices = bool(payload.get('invoice_ids'))
@@ -531,7 +549,8 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
 
                 if (fixed_data and fixed_data == 'billing') or attach_invoices:
                     
-                    for comm, payload in zip(created_communications, communication_payloads):
+                    for comm_idx, (comm, payload) in enumerate(zip(created_communications, communication_payloads)):
+                        step_progress(0.5, 0.65, comm_idx + 1, total_created, f"Adjuntant factures ({comm_idx + 1}/{total_created})")
                         if payload.get('invoice_ids'):
                             person_invoices = Invoice.objects.filter(id__in=payload['invoice_ids'])
                             for invoice in person_invoices:
@@ -544,10 +563,6 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
                                 counter += 1
                                 # CREATE AND ADD ELECTRONIC INVOICE XML
                                 if comm.accounting_office:
-                                    try:
-                                        xml_data = generate_xml(None, invoice)  
-                                    except Exception as e:
-                                        raise Exception(f"Error generating XML for invoice {invoice.serie_final}: {e}")
                                     xml_file_name = f"{invoice.serie_final.replace('/', '_')}_{invoice.id}.xml"
                                     
                                     try:
@@ -560,6 +575,14 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
                                     except Exception as e:
                                         print(f"Error getting existing document for invoice {invoice.serie_final}: {e}")
                                         existing_document = None
+                                    # L'XML només es genera si no n'hi ha ja un: generar-lo costa uns segons
+                                    # per factura i abans es descartava quan el document ja existia.
+                                    xml_data = None
+                                    if not existing_document:
+                                        try:
+                                            xml_data = generate_xml(None, invoice)
+                                        except Exception as e:
+                                            raise Exception(f"Error generating XML for invoice {invoice.serie_final}: {e}")
                                     if existing_document:
                                         document_file = existing_document
                                     else:
@@ -598,7 +621,8 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
                 created_invoice_files = CommunicationFile.objects.bulk_create(invoice_com_files)
                 
                 
-                for comm, payload in zip(created_communications, communication_payloads):
+                for comm_idx, (comm, payload) in enumerate(zip(created_communications, communication_payloads)):
+                    step_progress(0.65, 0.75, comm_idx + 1, total_created, f"Vinculant factures i lectures ({comm_idx + 1}/{total_created})")
                     if (fixed_data and fixed_data == 'billing') or attach_invoices:
                         if payload.get('invoice_ids'):
                             invoices_to_attach = Invoice.objects.filter(
@@ -620,7 +644,9 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
                 # cos de la carta les necessita per resoldre els `%invoice.*`: la carta es
                 # deixa sense document i la renderitza `render_pending_letter_files()`.
                 if fixed_data not in ('claimrequest', 'sepa_payments', 'sepa_return'):
-                    for cr_comm_file in [cf for cf in created_files if getattr(cf, 'is_letter', False) and getattr(cf, 'file', None) is None]:
+                    letters_to_render = [cf for cf in created_files if getattr(cf, 'is_letter', False) and getattr(cf, 'file', None) is None]
+                    for letter_idx, cr_comm_file in enumerate(letters_to_render):
+                        step_progress(0.75, 0.85, letter_idx + 1, len(letters_to_render), f"Generant cartes ({letter_idx + 1}/{len(letters_to_render)})")
                         cr_comm_file.file = get_communication_file(cr_comm_file.id)
                         cr_comm_file.save()
                 
@@ -628,19 +654,15 @@ def create_comm_from_persons(user, persons, process, company_config, msg_name, m
                 email_comms = [comm for comm in created_communications if email_token in comm.type_tokens.split(',')]
                 
                 if email_comms:
-                    update_progress(total_persons * 0.9, total_persons, "Generant plantilles d'email")
+                    step_progress(0.85, 0.85, 0, 1, "Generant plantilles d'email", force=True)
                     
+                    company_cache = {}
                     for idx, comm in enumerate(email_comms):
                         if comm.messages.filter(type__token=email_token).exists():
-                            create_email_template(comm)
-                            if idx % 10 == 0 or idx == len(email_comms) - 1:  # Update every 10 emails and at the end
-                                update_progress(
-                                    total_persons * 0.9 + ((idx + 1) / len(email_comms)) * total_persons * 0.1,
-                                    total_persons,
-                                    f"Generant plantilles d'email ({idx + 1}/{len(email_comms)})"
-                                )
+                            create_email_template(comm, company_cache)
+                        step_progress(0.85, 1, idx + 1, len(email_comms), f"Generant plantilles d'email ({idx + 1}/{len(email_comms)})")
                 
-                update_progress(total_persons, total_persons, f"Comunicacions creades correctament ({len(created_communications)})")
+                update_progress(1, 1, f"Comunicacions creades correctament ({len(created_communications)})", force=True)
                 all_com_files_created = True
 
         """ if all_com_files_created:

@@ -1298,6 +1298,14 @@ export default {
     linked_incident: 'Incidència vinculada',
     no_content: 'Sense contingut',
     resend_digital_comms: 'Re-enviar comunicacions digitals rebutjades',
+    type_sent: 'enviades',
+    type_pending: 'pendents',
+    type_rejected: 'rebutjades',
+    type_send_pending: 'Enviar pendents',
+    type_resend_rejected: 'Reenviar rebutjats',
+    type_download_letters: 'Descarregar cartes',
+    type_download_xml: 'Descarregar XML',
+    type_message: 'Missatge',
     rejected_communications: 'Comunicacions rebutjades',
     select_attach_invoices: 'Selecciona si vols adjuntar factures',
     attached_documents: 'Documents adjunts',
@@ -4734,6 +4742,7 @@ export default {
   },
   communication_process_actions: {
     already_running: 'Ja hi ha {count} procés de comunicació en curs per a aquest tall. Espera que acabi abans d\'iniciar-ne un altre.',
+    request_too_large: 'El procés té massa destinataris per desar-se de cop ({count} destinataris, {size} MB). Divideix la cerca en dos o més processos més petits.',
     confirm_existing_process: 'Ja hi ha {count} procés de comunicació per a aquest tall. Vols iniciar-ne un altre?',
   },
   confirmation_text_block:   {

@@ -10,7 +10,7 @@ import PaymentRegion from './PaymentRegion.vue';
 import CommunicationProcessDetail from '../molecules/CommunicationProcessDetail.vue';
 import CommunicationProcessDownloadModal from '../molecules/CommunicationProcessDownloadModal.vue';
 import CommunicationRegenerateDocumentsModal from '../molecules/CommunicationRegenerateDocumentsModal.vue';
-import CommunicationMiniDetail from '../molecules/CommunicationMiniDetail.vue';
+import CommunicationProcessTypes from '../molecules/CommunicationProcessTypes.vue';
 import CommunicationRegion from './CommunicationRegion.vue';
 import CommunicationMessageEdit from '../molecules/CommunicationMessageEdit.vue';
 import MessagesVisualization from '../molecules/MessagesVisualization.vue';
@@ -49,7 +49,6 @@ const data = ref(null);
 const activeTab = ref('communications');
 const observationNumber = ref(0)
 const historyNumber = ref(0)
-const communicationNumber = ref(0)
 const generatingFiles = ref(false)
 const generationProgress = ref(0)
 const objectPermissions = ref(null);
@@ -65,9 +64,11 @@ const downloadEinvoicesTaskId = ref(null)
 const reloadChild = ref(false);
 const inZip = ref(false);
 
-const updateCommunicationCount = (count) => {
-  communicationNumber.value = count;
-}
+// Missatges que no són de cap tipus de comunicació del procés (els altres es veuen dins del seu tipus)
+const generalMessages = computed(() => {
+  const typeTokens = (data.value?.type_summary || []).map((type) => type.token);
+  return (data.value?.messages || []).filter((message) => !typeTokens.includes(message.type?.token));
+});
 
 const updateObservationCount = (count) => {
   observationNumber.value = count;
@@ -441,14 +442,6 @@ onMounted(async () => {
         <OptionsDropdown
           v-if="objectPermissions?.can_change && data.status?.token != processing_status_token && !updatingMessagesTaskId"
           id="CommunicationProcessRegionOptions">
-          <DropdownOption @click="sendMessages()">
-            <Icon name="fa6-solid:paper-plane" class="display-inline mr-2" />
-            {{ t('common.send') }} {{ t('contract_block.digital_comms') }}
-          </DropdownOption>
-          <DropdownOption @click="sendMessages(true)">
-            <Icon name="fa6-solid:paper-plane" class="display-inline mr-2" />
-            {{ t('customer_service_block.resend_digital_comms') }}
-          </DropdownOption>
           <DropdownOption :disabled="generatingFiles" @click="showRegenerateModal = true">
             <Icon name="fa6-solid:rotate" class="display-inline mr-2" />
             {{ t('customer_service_block.regenerate_documents') }}
@@ -490,10 +483,10 @@ onMounted(async () => {
             aria-current="page">
             <Icon name="fa6-solid:file-invoice" class="display-inline mr-2" />
             {{ $t("common.comms") }}
-            ({{ communicationNumber || 0 }})
+            ({{ data.communications?.length || 0 }})
           </a>
         </li>
-        <li v-if="data.messages.length > 0" class="me-2">
+        <li v-if="generalMessages.length > 0" class="me-2">
           <a href="#tab_messages" @click.prevent="setActiveTab('messages')"
             :class="{ 'text-sky-600 border-sky-600': activeTab === 'messages', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'messages' }"
             aria-current="page">
@@ -543,14 +536,12 @@ onMounted(async () => {
 
       <section v-show="activeTab === 'communications'" role="tabpanel" id="tab_communications"
         class="bg-white antialiased p-1">
-        <div class="overflow-y-auto" :style="{
-          minHeight: 'calc(100vh - 380px)',
-          maxHeight: 'calc(100vh - 380px)',
-        }">
-          <CommunicationMiniDetail :id="props.id" :reload="reloadChild" @update:count="updateCommunicationCount"
-            @show-detail="showDetail" :max_height="'calc(100vh - 380px)'"
-            :isSubRegion="data.status?.token == processing_status_token" />
-        </div>
+        <CommunicationProcessTypes :process-id="props.id" :data="data" :reload="reloadChild"
+          :can-act="!!objectPermissions?.can_change && data.status?.token != processing_status_token && !updatingMessagesTaskId"
+          :can-modify="!!objectPermissions?.can_change && data.status?.token != processing_status_token"
+          :is-processing="data.status?.token == processing_status_token"
+          @show-detail="showDetail" @open-download="showDownloadModal = true" @send="sendMessages()"
+          @send-returned="sendMessages(true)" @download-einvoices="downloadEinvoices()" />
       </section>
 
       <!-- Qui ha quedat fora del procés i per què, per avisar-los per un altre canal -->
@@ -577,7 +568,7 @@ onMounted(async () => {
       </section>
 
       <section v-show="activeTab === 'messages'" role="tabpanel" id="tab_messages" class="bg-white antialiased p-1">
-        <MessagesVisualization :messages="data.messages" @show-detail="showDetail"
+        <MessagesVisualization :messages="generalMessages" @show-detail="showDetail"
           :modify="objectPermissions?.can_change && data.status?.token != processing_status_token" />
       </section>
 

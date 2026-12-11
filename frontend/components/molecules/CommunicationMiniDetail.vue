@@ -37,6 +37,12 @@ const props = defineProps({
   exportFileName: {
     type: String,
     default: 'communications'
+  },
+  // Tipus de comunicació fix (el procés ja separa les comunicacions per tipus).
+  // Amb ell, la llista es mostra compacta i sense el filtre ni la columna de canal.
+  typeId: {
+    type: Number,
+    default: null
   }
 });
 const emit = defineEmits(['show-detail', 'update:count']);
@@ -44,6 +50,7 @@ const emit = defineEmits(['show-detail', 'update:count']);
 const { $CommunicationApiService, $ConfiglistApiService } = useNuxtApp();
 
 const loading = ref(false);
+const compact = computed(() => props.typeId !== null && props.typeId !== undefined);
 
 const selectedFilters = ref([]);
 const filter_status = ref([]);
@@ -125,7 +132,7 @@ const getData = async (skip_clear = false, targetPage = pagination.value.page) =
     const result = await $CommunicationApiService.getAll(
       searchQuery.value, [statuses.value], targetPage, null,
       false, props.id, props.person_ids, null,
-      [types.value], props.contract_id, null, false, onlyMultiPage.value, props.incident_id
+      [compact.value ? props.typeId : types.value], props.contract_id, null, false, onlyMultiPage.value, props.incident_id
     );
 
     if (skip_clear) localData.value = [];
@@ -206,7 +213,7 @@ const exportCommunications = (columns) => $CommunicationApiService.exportData(
   props.id ?? null,
   props.person_ids || [],
   null,
-  asFilterList(types.value),
+  asFilterList(compact.value ? props.typeId : types.value),
   props.contract_id,
   null,
   columns,
@@ -254,8 +261,12 @@ watch(() => props.item, (newVal) => {
 
 
 
-  <div class="h-content overflow-y-auto" :style="{ maxHeight: props.max_height }">
-    <div class="sticky top-0 z-10 bg-white border-b border-slate-200 px-4 py-2 grid grid-cols-[1fr,1fr] gap-x-2">
+  <!-- Compacte (detall del procés): alçada fixa, només les files fan scroll i la
+       cerca i la paginació queden sempre a la vista. -->
+  <div :class="compact ? 'flex flex-col overflow-hidden' : 'h-content overflow-y-auto'"
+    :style="compact ? { height: props.max_height } : { maxHeight: props.max_height }">
+    <div class="sticky top-0 z-10 bg-white border-b border-slate-200 px-4 py-2 grid grid-cols-[1fr,1fr] gap-x-2"
+      :class="{ 'shrink-0': compact }">
       <span class="input-group flex flex-start items-center gap-2 w-full">
         <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
         <input v-model="searchQuery" @input="handleSearch" id="communicationSearchInput" type="text" name="search"
@@ -289,7 +300,7 @@ watch(() => props.item, (newVal) => {
             <Icon name="fa6-solid:ruler-combined" class="text-md ml-2 mr-1" size="10px" />
           </template>
         </FilterSelect>
-        <FilterSelect :options="filter_types" :filters="selected_types" :multiple="false"
+        <FilterSelect v-if="!compact" :options="filter_types" :filters="selected_types" :multiple="false"
           :placeholder="t(`common.type`)" @update:modelValue="handleTypeChange($event)">
           <template #icon>
             <Icon name="fa6-solid:users" class="text-md ml-2 mr-1" size="10px" />
@@ -298,6 +309,7 @@ watch(() => props.item, (newVal) => {
 
       </div>
     </div>
+    <div :class="compact ? 'flex-1 min-h-0 overflow-y-auto' : ''">
     <div v-if="loading">
       <div class="p-4">
         <div class="flex justify-center items-center">
@@ -308,14 +320,53 @@ watch(() => props.item, (newVal) => {
     </div>
     <div v-else>
 
-      <div v-if="exportable && localData?.length > 0" class="flex justify-end mb-1">
-        <AtomsDownloadXlsxButton :rows="localData" :columns="exportColumns" :file-name="exportFileName"
+      <div v-if="exportable && localData?.length > 0" class="flex justify-end mb-1"
+        :class="{ 'px-2 pt-2': compact }">
+        <AtomsDownloadXlsxButton :outline="compact" :rows="localData" :columns="exportColumns" :file-name="exportFileName"
           :total-pages="pagination.totalPages" :server-export-fn="exportCommunications" />
       </div>
+      <!-- Llista compacta (detall d'un procés): tres columnes que caben a la regió estreta,
+           sense scroll horitzontal. -->
+      <div v-if="compact">
+        <template v-if="localData && localData.length > 0">
+          <div class="grid grid-cols-[96px_minmax(0,1fr)_110px] bg-gray-100 text-sm font-bold text-slate-900">
+            <span class="p-2">{{ t('common.identification') }}</span>
+            <span class="p-2">{{ t('customer_service_block.recipient') }}</span>
+            <span class="p-2">{{ t('common.status') }}</span>
+          </div>
+          <div v-for="item in localData" :key="item.id"
+            class="grid grid-cols-[96px_minmax(0,1fr)_110px] border-t text-sm hover:bg-gray-50"
+            :class="{ 'bg-yellow-50': item.id === selectedId }">
+            <div class="p-2 flex items-start gap-x-1 text-slate-500">
+              <button v-if="!props.isSubRegion" @click="showDetail('CommunicationRegion', item.id)"
+                class="text-start text-sky-500 underline">{{ item.token }}</button>
+              <span v-else>{{ item.token }}</span>
+              <AtomsRedirectButton :id="item.id" :path="'/communication/communications/'" />
+              <span v-if="item.has_multi_page_invoice" class="inline-flex shrink-0 cursor-help"
+                :title="t('billing_block.multi_page_invoices_help')" :aria-label="t('billing_block.multi_page_badge')">
+                <Icon name="fa6-solid:circle-exclamation" class="w-3.5 h-3.5 text-amber-500" />
+              </span>
+            </div>
+            <div class="p-2 min-w-0">
+              <p class="truncate text-slate-700">{{ item.person_name }}</p>
+              <p class="truncate text-xs text-slate-500">{{ item.used_address || item.used_email || '-' }}</p>
+              <p v-if="props.id && !item.message_ids.every(id => item.process_message_ids.includes(id))">
+                <AtomsColorBadge :value="t('customer_service_block.with_custom_msg')" color="green" class="truncate" />
+              </p>
+            </div>
+            <div class="p-2">
+              <AtomsColorBadge :value="item.status_name" :color="item.status_color" />
+              <p class="text-xs text-slate-500 mt-1">{{ item.sent_at ? formatDate(item.sent_at) : '' }}</p>
+            </div>
+          </div>
+        </template>
+        <div v-else class="text-slate-500 p-2">{{ t('customer_service_block.no_comms') }}</div>
+      </div>
+
       <!-- overflow-x-auto: if the viewport is narrower than the sum of the
            column tracks below, the table scrolls horizontally instead of
            squeezing every column. -->
-      <div class="overflow-x-auto">
+      <div v-else class="overflow-x-auto">
       <div v-if="localData && localData.length > 0" class="min-w-full text-sm text-slate-800 mt-2" :style="{
         minHeight: adjustedMaxHeight,
       }">
@@ -399,8 +450,10 @@ watch(() => props.item, (newVal) => {
       </div>
       </div>
     </div>
+    </div>
 
-    <div class="mt-2 sticky bottom-0 z-10 bg-white border-t border-slate-200 px-4 py-2">
+    <div class="sticky bottom-0 z-10 bg-white border-t border-slate-200 px-4 py-2"
+      :class="compact ? 'shrink-0' : 'mt-2'">
       <Pagination v-if="localData.length > 0" :pagination="pagination" @update:page="handlePageChange" />
     </div>
   </div>

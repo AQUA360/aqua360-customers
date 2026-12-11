@@ -1289,6 +1289,14 @@ export default {
     linked_incident: 'Linked incident',
     no_content: 'No content',
     resend_digital_comms: 'Resend rejected digital communications',
+    type_sent: 'sent',
+    type_pending: 'pending',
+    type_rejected: 'rejected',
+    type_send_pending: 'Send pending',
+    type_resend_rejected: 'Resend rejected',
+    type_download_letters: 'Download letters',
+    type_download_xml: 'Download XML',
+    type_message: 'Message',
     rejected_communications: 'Rejected communications',
     select_attach_invoices: 'Select whether you want to attach invoices',
     attached_documents: 'Attached documents',
@@ -4607,6 +4615,7 @@ export default {
   },
   communication_process_actions: {
     already_running: 'There is already {count} communication process in progress for this supply cut. Wait for it to finish before starting another one.',
+    request_too_large: 'The process has too many recipients to be saved at once ({count} recipients, {size} MB). Split the search into two or more smaller processes.',
     confirm_existing_process: 'There is already {count} communication process for this supply cut. Do you want to start another one?',
   },
   confirmation_text_block:   {
