@@ -49,12 +49,13 @@ const address = computed(() => {
 </script>
 
 <template>
-  <div role="row" class="grid grid-cols-2">
+  <div class="entity-detail">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t("common.code")' :value=data.token></FieldDetail>
     <FieldDetail :label='$t("service_block.short_install_date")' :value=formatDate(data.installation_at)><Time
         :time="data.installation_at"></Time></FieldDetail>
   </div>
-  <div role="row" class="grid grid-cols-2 items-center">
+  <div role="row" class="ed-row items-center">
     <FieldDetail :label='$t("address_block.address")' :value="address || data.address_complete"></FieldDetail>
     <FieldDetail :label='$t("common.status")' :value="data.status?.name || data.token" class="items-center">
       <span>
@@ -66,7 +67,7 @@ const address = computed(() => {
     </FieldDetail>
   </div>
 
-  <div role="row" class="grid grid-cols-2">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t("service_block.bulletin")' :value=data.report_file>
       <!-- /media/ exigeix el token: un enllaç directe no l'envia -->
       <a v-if="data.report_file" :href="data.report_file" class="text-left" @click.prevent="openAuthenticatedFileUrl(data.report_file).catch(() => {})">
@@ -77,12 +78,12 @@ const address = computed(() => {
     <FieldDetail :label='$t("common.water")' :value="data.is_potable ? $t('service_block.potable') : $t('service_block.no_potable')"></FieldDetail>
   </div>
 
-  <div role="row" class="grid grid-cols-2">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t("service_block.usage_destination")' :value="data.usage_destination?.toUpperCase()"></FieldDetail>
     <FieldDetail :label='$t("service_block.nozzles")' :value=String(data.nb_nozzles)></FieldDetail>
   </div>
 
-  <div role="row" class="grid grid-cols-2">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t("connection")'>
       <span v-if="isSubRegion && data.connection">{{ data.connection?.token }}</span>
       <div v-else-if="data.connection" class="flex gap-2">
@@ -112,5 +113,31 @@ const address = computed(() => {
   </div>
 
   <hr class="my-2" />
-
+  </div>
 </template>
+
+<style scoped>
+/*
+ * La fitxa s'adapta a l'amplada del panell on és (no de la finestra): en un panell estret,
+ * les files de dues columnes passen a una sola i els valors llargs salten de línia.
+ */
+.entity-detail {
+  container-type: inline-size;
+}
+
+.ed-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ed-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 560px) {
+  .ed-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

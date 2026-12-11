@@ -146,7 +146,7 @@ watch(() => props.nozzle?.destination, (newVal) => {
 </script>
 
 <template>
-  <div class="grid gap-2 items-center" :class="{ 'grid-cols-[3fr,1fr,75px,75px,1fr,1fr,2fr]': !props.defaultValues, 'grid-cols-[3fr,1fr,75px,75px,1fr,2fr]': props.defaultValues }">
+  <div class="grid gap-2 items-center" :class="{ 'grid-cols-[minmax(0,3fr),minmax(0,1fr),75px,75px,minmax(0,1fr),minmax(0,1fr),minmax(0,2fr)]': !props.defaultValues, 'grid-cols-[minmax(0,3fr),minmax(0,1fr),75px,75px,minmax(0,1fr),minmax(0,2fr)]': props.defaultValues }">
     <!-- <div v-if="!props.defaultValues">
       {{ nozzle.position }}.
     </div> -->
@@ -179,7 +179,7 @@ watch(() => props.nozzle?.destination, (newVal) => {
         <option v-for="status in statuses" :key="status.id" :value="status.id">{{ status.name }}</option>
       </select>
     </div>
-    <div class="relative h-full flex items-center justify-between gap-2" v-if="!props.defaultValues">
+    <div class="relative h-full min-w-0 flex items-center justify-between gap-2" v-if="!props.defaultValues">
       <div class="flex items-center gap-2">
         <div v-if="props.nozzle.supplyPoint?.id" class="flex flex-col">
           <div class="flex items-center gap-1">
