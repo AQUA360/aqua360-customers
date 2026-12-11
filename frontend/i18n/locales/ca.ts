@@ -1387,6 +1387,10 @@ export default {
     activate_connection: 'Marcar com a executada',
     activate_connection_confirmation: 'Esteu segur que voleu marcar com a executada aquesta escomesa?',
     convert_to_cluster: 'Convertir a Batería',
+    convert_to_individual: 'Convertir a individual',
+    convert_to_individual_confirmation: 'Esteu segur que voleu convertir aquesta bateria a escomesa individual? La bateria es donarà de baixa i els seus punts de subministrament quedaran com a individuals.',
+    convert_to_individual_error: 'No s\'ha pogut convertir l\'escomesa a individual.',
+    convert_to_individual_blocked: 'No es pot passar a individual: la bateria té {count} posicions ocupades (màxim 1).',
     convert_to_cluster_confirmation: 'Esteu segur que voleu convertir aquesta escomesa individual a batería?',
     convert_to_cluster_confirmation_supply_points: 'El punt de subministrament actual s\'assignarà automàticament a una boquilla.',
     available_supply_points: 'Punts de subministrament disponibles',
@@ -1981,6 +1985,8 @@ export default {
     remittance_blocked_alert_title: 'Avís: factures que no es domicilien per deute pendent.',
     remittance_blocked_alert_detail: 'El procés de facturació les ha passat a Pagament Bancari perquè el contracte tenia factures pendents de cobrar.',
     remittance_blocked_alert_count: 'Factures pendents no domiciliades',
+    missing_default_clauses_alert_detail: 'A aquest contracte li falten algunes de les clàusules que té assignades per defecte. Revisa-ho.',
+    missing_default_clauses_alert_list: 'Clàusules que falten',
     invoices_view: 'Vista de les factures',
     invoices_view_periods: 'Per períodes',
     invoices_view_list: 'Totes',
@@ -4436,6 +4442,7 @@ export default {
     annual: 'Anual (360 dies)'
   },
   warning_block:   {
+    warning_connection_invoice_pending: 'Aquesta escomesa té {count} factura(es) d\'alta d\'escomesa pendent(s) d\'abonar.',
     warning_missing_initial_reading: 'Falta la lectura inicial del nou contracte',
     warning_order_type_not_found: 'No s\'ha trobat el tipus d\'ordre',
     warning_order_reason_not_found: 'No s\'ha trobat el motiu d\'ordre',

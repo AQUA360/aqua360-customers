@@ -88,12 +88,13 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div role="row" class="grid grid-cols-2">
+  <div class="entity-detail">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t("common.identification")' :value=data.token></FieldDetail>
     <FieldDetail :label='$t("service_block.short_install_date")' :value=formatDate(data.installation_at)><Time
         :time="data.installation_at"></Time></FieldDetail>
   </div>
-  <div role="row" class="grid grid-cols-2">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t("common.status")' :value=data.status?.name>
       <AtomsColorBadge :color="data.status?.color" :value="data.status?.name"></AtomsColorBadge>
     </FieldDetail>
@@ -120,7 +121,7 @@ onMounted(async () => {
 
   <hr class="my-2" />
 
-  <div role="row" class="grid grid-cols-2">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t("common.usage_type")' :value=data.use_type?.name></FieldDetail>
     <FieldDetail :label='$t("exploitation")' :value='data.exploitation?.name || data.exploitation?.token'></FieldDetail>
     <FieldDetail :label='$t("service_block.gis_code")' :value=data.code_gis></FieldDetail>
@@ -130,7 +131,7 @@ onMounted(async () => {
 
   <hr class="my-2" />
 
-  <div role="row" class="grid grid-cols-2">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t("common.type")' :value=data.type?.name></FieldDetail>
     <FieldDetail :label='$t("service_block.supply_type")' :value="data.supply_type? data.supply_type.name : '-'"></FieldDetail>
     <FieldDetail :label='$t("service_block.valve_type")' :value=data.valve_type?.name></FieldDetail>
@@ -139,7 +140,7 @@ onMounted(async () => {
   </div>
 
   <hr class="my-2" />
-  <div role="row" class="grid grid-cols-2">
+  <div role="row" class="ed-row">
     <FieldDetail :label='$t(`service_block.installation_type`)' class="mr-3" :value=data.installation_type?.name></FieldDetail>
 
     <div v-if="data.installation_type?.token == clusterConnectionToken">
@@ -166,7 +167,7 @@ onMounted(async () => {
       </button>
     </div>
   </div>
-  <div role="row" class="grid grid-cols-2">
+  <div role="row" class="ed-row">
     <div v-if="data.status?.token != activeToken">
       <button class="button-primary"
         @click="changeConnectionStatus">
@@ -175,5 +176,31 @@ onMounted(async () => {
       </button>
     </div>
   </div>
-
+  </div>
 </template>
+
+<style scoped>
+/*
+ * La fitxa s'adapta a l'amplada del panell on és (no de la finestra): en un panell estret,
+ * les files de dues columnes passen a una sola i els valors llargs salten de línia.
+ */
+.entity-detail {
+  container-type: inline-size;
+}
+
+.ed-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ed-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 560px) {
+  .ed-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

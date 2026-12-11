@@ -1419,7 +1419,7 @@ watch(() => showDefaultValues.value, (newVal) => {
             }}</label>
         </div>
         <div> <!-- Default values zone -->
-          <div class="heading grid grid-cols-[3fr,1fr,75px,75px,1fr,2fr] gap-2">
+          <div class="heading grid grid-cols-[minmax(0,3fr),minmax(0,1fr),75px,75px,minmax(0,1fr),minmax(0,2fr)] gap-2">
             <span class="text-slate-500 pl-1">{{t('service_block.usage_destination')}}</span>
             <span class="text-slate-500 pl-1">{{t('common.type')}}</span>
             <span class="text-slate-500 pl-1">{{t('editor_block.column')}}</span>
@@ -1467,12 +1467,13 @@ watch(() => showDefaultValues.value, (newVal) => {
         </div>
       </div>
 
-      <div class="nozzle__list grid grid-cols-1 gap-1 mb-3">
+      <div class="nozzle__list overflow-x-auto mb-3">
+      <div class="grid grid-cols-1 gap-1 min-w-[640px]">
         <div class="flex w-full">
-          <div class="w-[30px]">
+          <div class="w-[50px] shrink-0">
             <span class="text-slate-500 pl-0">{{t('common.short_position')}}</span>
           </div>
-          <div class="heading grid grid-cols-[3fr,1fr,75px,75px,1fr,1fr,2fr] gap-2 w-full">
+          <div class="heading grid grid-cols-[minmax(0,3fr),minmax(0,1fr),75px,75px,minmax(0,1fr),minmax(0,1fr),minmax(0,2fr)] gap-2 w-full">
             <span class="text-slate-500 pl-1">{{t('service_block.usage_destination')}}</span>
             <span class="text-slate-500 pl-1">{{t('common.type')}}</span>
             <span class="text-slate-500 pl-1">{{t('editor_block.column')}}</span>
@@ -1487,7 +1488,7 @@ watch(() => showDefaultValues.value, (newVal) => {
           @end="onDraggableEnd" tag="div" :options="{ animation: 200 }">
           <template #item="{ element, index }">
             <div class="flex my-1 rounded" :class="{ 'bg-red-100': hasActiveCut(element) }">
-              <div class="w-[50px] handle-move cursor-move pt-2">
+              <div class="w-[50px] shrink-0 handle-move cursor-move pt-2">
                 {{ element.position }}.
                 <Icon v-if="hasActiveCut(element)" name="fa6-solid:droplet-slash" class="ml-1 text-red-600"
                   :title="t('service_block.active_supply_cut_warning')" />
@@ -1512,6 +1513,7 @@ watch(() => showDefaultValues.value, (newVal) => {
             <Icon name="fa6-solid:plus" class="text-slate-400" /> {{ $t('common.new_register') }}
           </button>
         </div>
+      </div>
       </div>
 
     </div>

@@ -1378,6 +1378,10 @@ export default {
     activate_connection: 'Mark as executed',
     activate_connection_confirmation: 'Are you sure you want to mark this connection as executed?',
     convert_to_cluster: 'Convert to cluster',
+    convert_to_individual: 'Convert to individual',
+    convert_to_individual_confirmation: 'Are you sure you want to convert this cluster to an individual connection? The cluster will be deactivated and its supply points will become individual.',
+    convert_to_individual_error: 'The connection could not be converted to individual.',
+    convert_to_individual_blocked: 'It cannot be converted to individual: the cluster has {count} occupied positions (maximum 1).',
     convert_to_cluster_confirmation: 'Are you sure you want to convert this individual connection to a cluster?',
     convert_to_cluster_confirmation_supply_points: 'The current supply point will be automatically assigned to a nozzle.',
     available_supply_points: 'Available supply points',
@@ -1972,6 +1976,8 @@ export default {
     remittance_blocked_alert_title: 'Warning: invoices not sent to direct debit due to outstanding debt.',
     remittance_blocked_alert_detail: 'The billing process switched them to Bank Payment because the contract had unpaid invoices.',
     remittance_blocked_alert_count: 'Unpaid invoices not sent to direct debit',
+    missing_default_clauses_alert_detail: 'This contract is missing some of the clauses assigned to it by default. Please review it.',
+    missing_default_clauses_alert_list: 'Missing clauses',
     invoices_view: 'Invoices view',
     invoices_view_periods: 'By period',
     invoices_view_list: 'All',
@@ -4311,6 +4317,7 @@ export default {
     annual: 'Annual (360 days)'
   },
   warning_block:   {
+    warning_connection_invoice_pending: 'This connection has {count} connection fee invoice(s) pending payment.',
     warning_missing_initial_reading: 'The new contract is missing its initial reading',
     warning_order_type_not_found: 'Order type not found',
     warning_order_reason_not_found: 'Order reason not found',

@@ -185,6 +185,28 @@ const convertToCluster = async () => {
   }
 };
 
+const MAX_OCCUPIED_POSITIONS_TO_INDIVIDUAL = 1;
+
+const isCluster = computed(() => connection.value?.installation_type?.token == 'cluster');
+const occupiedPositions = computed(() => connection.value?.occupied_positions ?? 0);
+const canConvertToIndividual = computed(() => occupiedPositions.value <= MAX_OCCUPIED_POSITIONS_TO_INDIVIDUAL);
+
+const convertToIndividual = async () => {
+  if (!canConvertToIndividual.value) return;
+  if (confirm(t('service_block.convert_to_individual_confirmation'))) {
+    try {
+      await $ConnectionApiService.convertToIndividual(connection.value.id);
+      toast.success(t('common.correct_save'));
+      return navigateTo(`/service/connections?action=showDetail&id=${connection.value.id}`);
+    }
+    catch(e) {
+      // El servidor també valida la condició: en mostra el motiu
+      toast.error(e?.response?._data?.error || e?.data?.error || t('service_block.convert_to_individual_error'));
+      console.error(e)
+    }
+  }
+};
+
 const getConnectionData = () => {
 
 
@@ -288,14 +310,14 @@ watch(() => props.connection, async (newVal) => {
   <div v-if="objectPermissions?.can_change" id="wrapper" class="text-base">
 
     <div v-if="loading">
-      <div class="rounded-b p-4 bg-white" :class="{'border border-gray-300': !isSubRegion}">
+      <div class="rounded-b" :class="{'p-4 bg-white': isSubRegion}">
         <div class="flex justify-center items-center">
           <Icon name="fa6-solid:spinner" class="animate-spin text-2xl text-slate-500" />
           <span class="ml-2">{{ $t('common.loading') }}...</span>
         </div>
       </div>
     </div>
-    <div v-else class="rounded-b p-4 bg-white" :class="{'border border-gray-300': !isSubRegion}">
+    <div v-else class="rounded-b" :class="{'p-4 bg-white': isSubRegion}">
       <div class="tab-content mb-6">
         <div class="grid grid-cols-2 gap-4">
           <div class="mb-4">
@@ -328,6 +350,15 @@ watch(() => props.connection, async (newVal) => {
             <button @click="convertToCluster" class="button-primary">
               <Icon name="fa6-solid:list" />&nbsp; {{ t('service_block.convert_to_cluster') }}
             </button>
+          </div>
+          <div v-if="connection && connection.id && isCluster" class="mb-4">
+            <label for="connection-type" class="block text-sm font-medium text-gray-700 mb-2">{{ $t('service_block.installation_type') }}</label>
+            <button @click="convertToIndividual" class="button-primary" :disabled="!canConvertToIndividual">
+              <Icon name="fa6-solid:list" />&nbsp; {{ t('service_block.convert_to_individual') }}
+            </button>
+            <p v-if="!canConvertToIndividual" class="mt-2 text-sm text-red-600">
+              {{ t('service_block.convert_to_individual_blocked', { count: occupiedPositions }) }}
+            </p>
           </div>
           <div v-if="showMunicipalityWarning" class="col-span-2 p-3 mb-4 text-amber-800 bg-amber-50 rounded-md border border-amber-200 flex items-center gap-2">
             <Icon name="fa6-solid:triangle-exclamation" class="text-amber-500 text-lg flex-shrink-0" />

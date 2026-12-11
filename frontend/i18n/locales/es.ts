@@ -1387,6 +1387,10 @@ export default {
     activate_connection: 'Marcar como ejecutada',
     activate_connection_confirmation: '¿Estás seguro de querer marcar como ejecutada esta acometida?',
     convert_to_cluster: 'Convertir a Batería',
+    convert_to_individual: 'Convertir a individual',
+    convert_to_individual_confirmation: '¿Estás seguro de que quieres convertir esta batería a acometida individual? La batería se dará de baja y sus puntos de suministro quedarán como individuales.',
+    convert_to_individual_error: 'No se ha podido convertir la acometida a individual.',
+    convert_to_individual_blocked: 'No se puede pasar a individual: la batería tiene {count} posiciones ocupadas (máximo 1).',
     convert_to_cluster_confirmation: '¿Estás seguro de que quieres convertir esta acometida individual a batería?',
     convert_to_cluster_confirmation_supply_points: 'El punto de suministro actual se asignará automáticamente a una boquilla.',
     available_supply_points: 'Puntos de suministro disponibles',
@@ -1981,6 +1985,8 @@ export default {
     remittance_blocked_alert_title: 'Aviso: facturas que no se domicilian por deuda pendiente.',
     remittance_blocked_alert_detail: 'El proceso de facturación las ha pasado a Pago Bancario porque el contrato tenía facturas pendientes de cobro.',
     remittance_blocked_alert_count: 'Facturas pendientes no domiciliadas',
+    missing_default_clauses_alert_detail: 'A este contrato le faltan algunas de las cláusulas que tiene asignadas por defecto. Revísalo.',
+    missing_default_clauses_alert_list: 'Cláusulas que faltan',
     invoices_view: 'Vista de las facturas',
     invoices_view_periods: 'Por periodos',
     invoices_view_list: 'Todas',
@@ -4436,6 +4442,7 @@ export default {
     annual: 'Anual (360 días)'
   },
   warning_block:   {
+    warning_connection_invoice_pending: 'Esta acometida tiene {count} factura(s) de alta de acometida pendiente(s) de abonar.',
     warning_missing_initial_reading: 'Falta la lectura inicial del nuevo contrato',
     warning_order_type_not_found: 'No se ha encontrado el tipo de orden',
     warning_order_reason_not_found: 'No se ha encontrado el motivo de orden',
