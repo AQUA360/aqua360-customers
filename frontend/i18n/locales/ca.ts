@@ -1388,7 +1388,7 @@ export default {
     activate_connection_confirmation: 'Esteu segur que voleu marcar com a executada aquesta escomesa?',
     convert_to_cluster: 'Convertir a Batería',
     convert_to_individual: 'Convertir a individual',
-    convert_to_individual_confirmation: 'Esteu segur que voleu convertir aquesta bateria a escomesa individual? Les boquilles es donaran de baixa i el punt de subministrament ocupat quedarà com a individual.',
+    convert_to_individual_confirmation: 'Esteu segur que voleu convertir aquesta bateria a escomesa individual? La bateria es donarà de baixa i els seus punts de subministrament quedaran com a individuals.',
     convert_to_individual_error: 'No s\'ha pogut convertir l\'escomesa a individual.',
     convert_to_individual_blocked: 'No es pot passar a individual: la bateria té {count} posicions ocupades (màxim 1).',
     convert_to_cluster_confirmation: 'Esteu segur que voleu convertir aquesta escomesa individual a batería?',

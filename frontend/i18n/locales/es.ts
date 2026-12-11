@@ -1388,7 +1388,7 @@ export default {
     activate_connection_confirmation: '¿Estás seguro de querer marcar como ejecutada esta acometida?',
     convert_to_cluster: 'Convertir a Batería',
     convert_to_individual: 'Convertir a individual',
-    convert_to_individual_confirmation: '¿Estás seguro de que quieres convertir esta batería a acometida individual? Las boquillas se darán de baja y el punto de suministro ocupado quedará como individual.',
+    convert_to_individual_confirmation: '¿Estás seguro de que quieres convertir esta batería a acometida individual? La batería se dará de baja y sus puntos de suministro quedarán como individuales.',
     convert_to_individual_error: 'No se ha podido convertir la acometida a individual.',
     convert_to_individual_blocked: 'No se puede pasar a individual: la batería tiene {count} posiciones ocupadas (máximo 1).',
     convert_to_cluster_confirmation: '¿Estás seguro de que quieres convertir esta acometida individual a batería?',

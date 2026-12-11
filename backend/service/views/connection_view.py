@@ -103,50 +103,53 @@ class ConnectionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['put'], url_path='convert-to-cluster')
     def convert_to_cluster(self, request, pk=None):
         connection = self.get_object()
-        
-        connection_supply_type = ConnectionInstallationType.objects.get(token='cluster')
-        connection.installation_type = connection_supply_type
-        connection.save()
-        
-        cluster_status = ClusterStatus.objects.get(is_default=True)
-        
-        # Cada punt de subministrament actiu té la seva boquilla (mínim una)
-        supply_points = list(connection.supply_points.filter(is_active=True).order_by('id'))
-        sp = supply_points[0] if supply_points else None
 
-        if sp:
-            postalCode, _ = PostalCode.objects.get_or_create(code=sp.address.postal_code)
+        # Tot o res: si falla la creació de la bateria, l'escomesa no canvia de tipus
+        with transaction.atomic():
+            connection.installation_type = ConnectionInstallationType.objects.get(token='cluster')
+            connection.save()
 
-            cluster = Cluster.objects.create(
-                token=connection.token,
-                connection=connection,
-                status=cluster_status,
-                nb_nozzles = len(supply_points),
-                address_street = sp.address.street if sp.address else None,
-                address_street_number = sp.address.street_number if sp.address else None,
-                address_postal_code = postalCode if postalCode else None,
-                address_city = sp.address.city if sp.address else None,
-                property = sp.property if sp.property else None
-            )
+            cluster_status = ClusterStatus.objects.get(is_default=True)
 
-            nozzle_status = ClusterNozzleStatus.objects.get(is_default=True)
-            nozzle_type = ClusterNozzleType.objects.get(is_default=True)
-            # Ubicació de bateria configurable; si no existeix, el punt conserva la que tenia
-            placement = self._get_cluster_placement()
+            # Cada punt de subministrament actiu té la seva boquilla (mínim una)
+            supply_points = list(connection.supply_points.filter(is_active=True).order_by('id'))
+            # L'adreça de la bateria és la del primer punt que en tingui (l'adreça és opcional)
+            sp = next((point for point in supply_points if point.address), supply_points[0] if supply_points else None)
 
-            for position, point in enumerate(supply_points, start=1):
-                point.cluster_nozzle = ClusterNozzle.objects.create(
-                    token=f'{connection.token}/{position}',
-                    cluster=cluster,
-                    status=nozzle_status,
-                    type=nozzle_type,
-                    position=position,
-                    col=position,
-                    row=1
+            if sp:
+                address = sp.address
+                postalCode = PostalCode.objects.get_or_create(code=address.postal_code)[0] if address else None
+
+                cluster = Cluster.objects.create(
+                    token=connection.token,
+                    connection=connection,
+                    status=cluster_status,
+                    nb_nozzles = len(supply_points),
+                    address_street = address.street if address else None,
+                    address_street_number = address.street_number if address else None,
+                    address_postal_code = postalCode,
+                    address_city = address.city if address else None,
+                    property = sp.property if sp.property else None
                 )
-                if placement:
-                    point.placement = placement
-                point.save()
+
+                nozzle_status = ClusterNozzleStatus.objects.get(is_default=True)
+                nozzle_type = ClusterNozzleType.objects.get(is_default=True)
+                # Ubicació de bateria configurable; si no existeix, el punt conserva la que tenia
+                placement = self._get_cluster_placement()
+
+                for position, point in enumerate(supply_points, start=1):
+                    point.cluster_nozzle = ClusterNozzle.objects.create(
+                        token=f'{connection.token}/{position}',
+                        cluster=cluster,
+                        status=nozzle_status,
+                        type=nozzle_type,
+                        position=position,
+                        col=position,
+                        row=1
+                    )
+                    if placement:
+                        point.placement = placement
+                    point.save()
 
         return Response({'message': 'Connection converted to cluster'}, status=status.HTTP_200_OK)
 
