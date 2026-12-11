@@ -24,8 +24,9 @@ El contenido de los documentos (campos, tipos y reglas) es el del [contrato de d
 
 ### Resumen
 
-- Una petición por documento (una factura, una rectificativa o un pago).
-- Los documentos de un lote de Aqua360 se envían uno a uno y el resultado se cierra en local con la respuesta de cada petición. No esperamos ningún webhook ni consultamos el estado del lote.
+- Aqua360 agrupa las facturas, rectificativas y pagos en lotes (hasta 1.000 documentos). Cada lote se envía a Odoo **en grupos de documentos**: por defecto 50 por petición, configurable.
+- Por cada grupo hacemos dos llamadas: una consulta para saber cuáles ya existen y un único `create` con los documentos nuevos (`vals_list` con varios elementos). Si un grupo falla, lo reenviamos documento a documento (ver «Si un grupo falla»).
+- El resultado de cada documento se cierra en local con las respuestas de Odoo. No esperamos ningún webhook ni consultamos el estado del lote: cada respuesta es síncrona.
 - Orden: primero facturas y rectificativas, después pagos.
 - No enviamos compromisos de pago en este perfil.
 
@@ -38,26 +39,28 @@ User-Agent: Aqua360-Customers/odoo-json2
 X-Odoo-Database: <base_de_datos>   # solo si nos la indicáis
 ```
 
-### Paso 1 — comprobar si el documento ya existe
+### Paso 1 — comprobar cuáles del grupo ya existen
 
 ```http
-POST /json/2/x_aqua_invoice/search
+POST /json/2/x_aqua_invoice/search_read
 ```
 
 ```json
 {
-  "domain": [["x_aqua_id", "=", "2026Q3-000123"]],
-  "limit": 1
+  "domain": [["x_aqua_id", "in", ["2026Q3-000123", "2026Q3-000124", "2026Q3-000125"]]],
+  "fields": ["x_aqua_id"]
 }
 ```
 
-Respuesta esperada: lista de ids, vacía si no existe (`[]`) o con el id si existe (`[42]`). Si existe, no volvemos a crear el documento y lo damos por recibido (`duplicate_ignored`). El modelo de pagos es `x_aqua_payment`.
+Respuesta esperada: una lista con los que ya existen, por ejemplo `[{"id": 42, "x_aqua_id": "2026Q3-000123"}]`, o `[]` si ninguno existe. Los que ya existen no se vuelven a crear y se dan por recibidos (`duplicate_ignored`). El modelo de pagos es `x_aqua_payment`. Si el grupo es de un solo documento, usamos `search` con `limit: 1`, que devuelve solo ids.
 
-### Paso 2 — crear el documento
+### Paso 2 — crear los documentos nuevos del grupo
 
 ```http
 POST /json/2/x_aqua_invoice/create
 ```
+
+El cuerpo lleva un elemento de `vals_list` por documento nuevo. Aquí, uno:
 
 ```json
 {
@@ -88,7 +91,13 @@ POST /json/2/x_aqua_invoice/create
 - La rectificativa usa el mismo modelo que la factura: `move_type` es `out_refund` y añade `reversed_aqua_id`.
 - Un pago va a `x_aqua_payment`, con el JSON de pago del contrato (`amount` negativo en una devolución; `reconcile.invoice_aqua_id` vacío si no hay factura).
 
-Respuesta esperada: la lista de ids creados, por ejemplo `[42]`. Si no recibimos un id, tratamos el documento como error.
+Respuesta esperada: la lista de ids creados **en el mismo orden** que `vals_list`, por ejemplo `[42, 43, 44]`. Si la lista no tiene tantos ids como documentos enviados, no damos el grupo por bueno y lo reenviamos documento a documento.
+
+### Si un grupo falla
+
+Cada llamada de Odoo es una transacción: si un documento del grupo falla, el `create` completo se deshace y no queda nada guardado. Entonces Aqua360 vuelve a procesar ese grupo **documento a documento** (con su consulta y su `create`), de modo que cada documento tiene su propio resultado: los correctos se crean y los incorrectos quedan con su mensaje de error. Dentro de un mismo lote, un `x_aqua_id` repetido se marca como error.
+
+Un grupo con un solo documento incorrecto cuesta, por tanto, hasta 50 llamadas más. Conviene que los errores de configuración (diario, producto, impuesto o modo de pago que faltan) se corrijan en Odoo antes de enviar un lote grande.
 
 ### Respuestas y errores
 
@@ -96,9 +105,9 @@ Todo código HTTP que no sea 2xx lo tratamos como error de ese documento; el res
 
 | Situación | Qué hacemos |
 |-----------|-------------|
-| 2xx con id | Documento creado |
-| `search` devuelve un id | `duplicate_ignored`, no se vuelve a crear |
-| 4xx / 5xx | Error del documento, con el mensaje de Odoo; se puede corregir y reenviar |
+| 2xx con los ids del grupo | Documentos creados |
+| La consulta devuelve un id | `duplicate_ignored`, no se vuelve a crear |
+| 4xx / 5xx en el `create` de un grupo | Se reenvía el grupo documento a documento; cada error queda con el mensaje de Odoo y se puede corregir y reenviar |
 | Sin respuesta (timeout) | Se puede repetir: el paso 1 evita duplicados |
 
 ---
@@ -107,7 +116,7 @@ Todo código HTTP que no sea 2xx lo tratamos como error de ese documento; el res
 
 ### 3.1 Usuario técnico y clave API
 
-- Un usuario dedicado a la integración, con los derechos mínimos: **leer y crear** en `x_aqua_invoice` y `x_aqua_payment`. Las llamadas se ejecutan con los permisos del dueño de la clave.
+- Un usuario dedicado a la integración, con los derechos mínimos: **leer y crear** en `x_aqua_invoice` y `x_aqua_payment` (la consulta de existentes usa `search_read`). Las llamadas se ejecutan con los permisos del dueño de la clave.
 - Una clave API de ese usuario (se muestra una sola vez al crearla, con caducidad limitada según la documentación de Odoo; hay que renovarla antes de que venza y comunicárnosla por un canal seguro).
 
 ### 3.2 Los dos modelos personalizados
@@ -167,7 +176,7 @@ curl -s -X POST "https://<instancia>/json/2/x_aqua_invoice/search" \
   -H "Content-Type: application/json" \
   -d '{"domain": [["x_aqua_id", "=", "PRUEBA-1"]], "limit": 1}'
 
-# 2. Crear una factura de prueba (lote.json con el cuerpo de la sección 2)
+# 2. Crear una factura de prueba (factura.json con el cuerpo de la sección 2)
 curl -s -X POST "https://<instancia>/json/2/x_aqua_invoice/create" \
   -H "Authorization: Bearer $ODOO_API_KEY" \
   -H "Content-Type: application/json" \
@@ -179,7 +188,9 @@ Casos que hay que probar, y qué esperamos:
 | Prueba | Resultado esperado |
 |--------|--------------------|
 | Factura correcta | `[id]` y factura creada en Odoo |
-| Mismo `x_aqua_id` otra vez | El `search` devuelve el id; no se duplica |
+| Mismo `x_aqua_id` otra vez | La consulta devuelve el id; no se duplica |
+| Grupo de varias facturas correctas | `[id1, id2, ...]` en el orden enviado, todas creadas |
+| Grupo con una factura incorrecta | El grupo no deja nada guardado; después se reenvía una a una y solo la incorrecta falla |
 | Modo de pago o diario inexistente | Error con mensaje claro; nada creado |
 | Totales que no cuadran | Error; nada creado |
 | Rectificativa con `reversed_aqua_id` | Abono enlazado con la factura original |
@@ -195,5 +206,6 @@ ODOO_TRANSPORT=json2
 ODOO_BASE_URL=https://<instancia>.odoo.com
 ODOO_API_KEY=            # la clave que nos comuniquéis, nunca en el repositorio
 ODOO_DATABASE=           # opcional: cabecera X-Odoo-Database
+ODOO_JSON2_BATCH_SIZE=50 # documentos por petición en los lotes
 ODOO_TIMEOUT=30
 ```

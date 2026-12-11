@@ -11,6 +11,7 @@ ODOO_TRANSPORT=json2
 ODOO_BASE_URL=https://<instancia>.odoo.com
 ODOO_API_KEY=
 ODOO_DATABASE=
+ODOO_JSON2_BATCH_SIZE=50
 ODOO_TIMEOUT=30
 ```
 
@@ -22,7 +23,7 @@ Autenticación en `json2`: cabecera `Authorization: Bearer <ODOO_API_KEY>`. La c
 
 ## Llamadas
 
-Una factura o un pago por petición (`vals_list` de un solo elemento), precedida de la consulta `search` de idempotencia. La rectificativa usa el mismo modelo que la factura; `move_type` (`out_invoice` / `out_refund`) va dentro del JSON. En cada línea, `product_id.company` lleva el `name` y el `vat` de la empresa del producto (`Product.company`).
+Un envío suelto (una factura o un pago) va en una petición (`vals_list` de un solo elemento), precedida de la consulta `search` de idempotencia. Los lotes se envían en grupos (ver «Lotes»). La rectificativa usa el mismo modelo que la factura; `move_type` (`out_invoice` / `out_refund`) va dentro del JSON. En cada línea, `product_id.company` lleva el `name` y el `vat` de la empresa del producto (`Product.company`).
 
 - `POST /json/2/x_aqua_invoice/create`
 - `POST /json/2/x_aqua_payment/create`
@@ -40,9 +41,13 @@ Una factura o un pago por petición (`vals_list` de un solo elemento), precedida
 
 `create` responde con la lista de ids de Odoo, por ejemplo `[42]`.
 
-Aqua360 no llama a `res.partner`, `account.move` ni `account.payment`. No hay webhook de resultados ni `GET /batch/{id}`: cada respuesta es síncrona. Los lotes de Aqua360 siguen agrupando el trabajo en local, hacen una llamada por documento y cierran el lote con ese resultado. El `endpoint` del tipo de lote (`/batch/invoices` o `/batch/payments`) solo indica si el documento es factura o pago; la ruta HTTP es la de arriba.
+Aqua360 no llama a `res.partner`, `account.move` ni `account.payment`. No hay webhook de resultados ni `GET /batch/{id}`: cada respuesta es síncrona. Los lotes de Aqua360 agrupan el trabajo en local y lo envían en grupos (ver «Lotes») y cierran el lote con ese resultado. El `endpoint` del tipo de lote (`/batch/invoices` o `/batch/payments`) solo indica si el documento es factura o pago; la ruta HTTP es la de arriba.
 
 Los compromisos de pago no se envían en este perfil.
+
+## Lotes
+
+Un lote de Aqua360 (hasta 1.000 documentos) se envía en grupos de `ODOO_JSON2_BATCH_SIZE` documentos (50 por defecto). Por grupo: una consulta `search_read` con los `x_aqua_id` (`in`) para detectar los que ya existen y un único `create` con los nuevos (`vals_list` con varios elementos; Odoo devuelve los ids en el mismo orden). Si el `create` falla o devuelve un número de ids distinto, el grupo se reprocesa documento a documento para que cada uno tenga su resultado. Guía completa para el proveedor: [`guia-integrador-json2.es.md`](guia-integrador-json2.es.md).
 
 ## Idempotencia
 
