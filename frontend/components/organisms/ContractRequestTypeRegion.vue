@@ -49,6 +49,7 @@ const variableTypeSelectedItems = ref([]);
 const orderTypeSelectedItems = ref([]);
 const changeOfNameOrderTypeSelectedItems = ref([]);
 const clauseTemplateSelectedItems = ref([]);
+const clauseTemplateDefaultItems = ref([]);
 const priceRateSelectedItems = ref([]);
 const registrationPriceRateSelectedItems = ref([]);
 const changeOfNamePriceRateSelectedItems = ref([]);
@@ -89,6 +90,7 @@ const initializeChangeOfNameOrderTypeSelectedItems = () => {
 const initializeClauseTemplateSelectedItems = () => {
   if (data.value && data.value.clause_templates) {
     clauseTemplateSelectedItems.value = data.value.clause_templates.map(v => v.id);
+    clauseTemplateDefaultItems.value = data.value.clause_templates.filter(v => v.is_default).map(v => v.id);
   }
 }
 
@@ -397,18 +399,20 @@ watch(changeOfNameOrderTypeSelectedItems, async (newItems, oldItems) => {
   emit('changed');
 });
 
-watch(clauseTemplateSelectedItems, async (newItems, oldItems) => {
+watch([clauseTemplateSelectedItems, clauseTemplateDefaultItems], async ([newItems, newDefaults], [oldItems, oldDefaults]) => {
   if (!objectPermissions.value.can_change) return;
   if (isSaving.value) return; // Evitar reaccions durant el guardat
 
   // Comprovar si hi ha canvis
-  const areDifferent = JSON.stringify(newItems) !== JSON.stringify(oldItems);
+  const areDifferent = JSON.stringify(newItems) !== JSON.stringify(oldItems)
+    || JSON.stringify(newDefaults) !== JSON.stringify(oldDefaults);
   if (!areDifferent) return;
 
   isSaving.value = true;
   const saveObject = {
     id: props.id,
-    clause_templates_ids: newItems
+    clause_templates_ids: newItems,
+    default_clause_templates_ids: newDefaults
   };
 
   try {
@@ -780,7 +784,7 @@ watch(priceRateSelectedItems, async (newItems, oldItems) => {
 
 
         <ClauseTemplateSelectMultiple v-if="showRegionDetailComponent === 'ClauseTemplateSelectMultiple'"
-          v-model="clauseTemplateSelectedItems" />
+          v-model="clauseTemplateSelectedItems" v-model:defaults="clauseTemplateDefaultItems" />
 
         <PriceRateSelectMultiple v-if="showRegionDetailComponent === 'RegistrationPriceRateSelectMultiple'"
           v-model="registrationPriceRateSelectedItems" :filter="priceRateFilter" :title="$t('contract_block.registration_price_rates')" />

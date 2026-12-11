@@ -881,6 +881,8 @@ const saveStep = async (stepIndex) => {
           // provisional clauses
           for (var i in item_saved.type.clause_templates) {
             var template = item_saved.type.clause_templates[i];
+            // Only the clauses marked as default for the type are added automatically
+            if (!template.is_default) continue;
             var save_clause = {
               "token": item_saved.id + '/' + template.token,
               "title": template.title,
