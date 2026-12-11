@@ -1984,6 +1984,8 @@ export default {
     remittance_blocked_alert_title: 'Avís: factures que no es domicilien per deute pendent.',
     remittance_blocked_alert_detail: 'El procés de facturació les ha passat a Pagament Bancari perquè el contracte tenia factures pendents de cobrar.',
     remittance_blocked_alert_count: 'Factures pendents no domiciliades',
+    missing_default_clauses_alert_detail: 'A aquest contracte li falten algunes de les clàusules que té assignades per defecte. Revisa-ho.',
+    missing_default_clauses_alert_list: 'Clàusules que falten',
     invoices_view: 'Vista de les factures',
     invoices_view_periods: 'Per períodes',
     invoices_view_list: 'Totes',
