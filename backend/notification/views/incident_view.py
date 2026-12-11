@@ -118,13 +118,19 @@ class IncidentViewSet(viewsets.ModelViewSet):
       try:
           # Obtenir els paràmetres del query string
           query_params = request.query_params.dict()
+          from notification.utils.incident_reports import FORMATS, REPORT_KINDS
+          report = query_params.get('report') or 'registry'
+          fmt = query_params.get('file_format') or 'xlsx'
+          if report not in REPORT_KINDS or fmt not in FORMATS:
+              return Response({"error": "Invalid report or format."}, status=status.HTTP_400_BAD_REQUEST)
           
           # La cua d'exportacions deixa constància de qui exporta, quan i amb quins filtres
           from documentmanager.utils.export_jobs import enqueue_export, export_job_response
           from notification.tasks import export_incidents_csv_task
           job = enqueue_export(
-              request, export_incidents_csv_task, kind='incidents', name="Incidències",
-              args=[query_params], kwargs={'user_id': request.user.id}, params=query_params,
+              request, export_incidents_csv_task, kind='incidents', name="Incidències" if report == 'registry' else f"Incidències: {report}",
+              args=[query_params], kwargs={'user_id': request.user.id, 'report': report, 'fmt': fmt},
+              params=query_params,
           )
           return Response(export_job_response(job), status=status.HTTP_202_ACCEPTED)
           

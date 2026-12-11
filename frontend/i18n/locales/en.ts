@@ -342,6 +342,19 @@ export default {
     receipt_unknown: 'Could not confirm whether the receipt was generated. Check it before trying again.',
     commercial_block: 'No commercial offers'
   },
+  incident_reports: {
+    title: 'Audit reports',
+    help: 'Reports use the list filters. If you set dates, only managements registered in that period are counted.',
+    from: 'Registered from',
+    to: 'Registered until',
+    registry: 'Claims register',
+    tracking: 'Follow-up (status, owners and actions)',
+    deadlines: 'Deadlines (first response, resolution and closing)',
+    compliance: 'Deadline compliance',
+    indicators: 'Indicators (volume, type, channel and status)',
+    satisfaction: 'Customer satisfaction',
+    traceability: 'Document traceability',
+  },
   incident_settings: {
     is_customer_service: 'Customer service (SAC): claim date, receipt, first response and rating',
     title: 'Incidents: customer service management',
