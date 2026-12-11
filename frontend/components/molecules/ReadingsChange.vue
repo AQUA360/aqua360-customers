@@ -841,7 +841,13 @@ const recalculateNewReadingsConsumption = async (keep_calculated_value = false, 
             }
         }
 
-        if (!r.is_control) checkPeriodData(r, previous_reading, previous_readings, next_reading, previous_previous_reading);
+        // Com el servidor: una lectura existent que conserva la data no es torna a validar.
+        const keepsDate = og_reading && og_reading.reading_date == r.reading_date;
+        if (keepsDate) {
+            r.within_period = false;
+        } else if (!r.is_control) {
+            checkPeriodData(r, previous_reading, previous_readings, next_reading, previous_previous_reading);
+        }
         // console.log("total estimated bag", total_estimated_bag.value);
         if (r.is_estimated) {
             r.estimated_used = 0;
@@ -945,7 +951,7 @@ const isTooCloseToOtherReading = (reading) => {
     const periodDays = period_data.value?.period_days || 90;
     const date = new Date(`${reading.reading_date}T00:00:00`);
     const regular = pairedReadings.value
-        .map(pair => pair.modified)
+        .map(pair => pair.modified || pair.original)
         .filter(r => r && !readingsToDelete.value.includes(r.id) && !r.is_control && !r.is_initial && !r.is_close
             && r.reading_date && r.reading_value != null && r.reading_value !== ''
             && (r.meter_id || r.meter?.id) === reading.meter_id)
@@ -1314,9 +1320,14 @@ const checkPeriodData = (reading, previous_reading, previous_readings, next_read
                 }
             }
         }
-        if (next_reading && !isTerminationReading(next_reading) && next_reading.consumption_days &&
-            next_reading.consumption_days < periodDays &&
-            (periodDays - next_reading.consumption_days) / periodDays > 0.2 &&
+        // Separació amb la lectura següent a partir de les dates finals: el seu consumption_days
+        // pot ser encara del recàlcul anterior.
+        const nextDays = next_reading && next_reading.reading_date && reading.reading_date
+            ? Math.round((new Date(`${next_reading.reading_date}T00:00:00`) - new Date(`${reading.reading_date}T00:00:00`)) / 86400000)
+            : null;
+        if (next_reading && !isTerminationReading(next_reading) && nextDays &&
+            nextDays < periodDays &&
+            (periodDays - nextDays) / periodDays > 0.2 &&
             !previous_previous_reading?.is_initial && !previous_reading.is_close && !next_reading.is_close) {
             // console.log("next_reading", next_reading);
             reading.within_period = true;

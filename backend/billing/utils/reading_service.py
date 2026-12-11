@@ -2046,18 +2046,23 @@ def percent_difference(num1, num2):
     return None
 
 
-def copy_new_reading_to_all(new_reading, has_future_reading):
+def get_copy_target_contracts(supply_point, reading_contract, reading_date):
+  """Contractes actius del punt on es copia una lectura nova amb add_to_all."""
   active_contract = ContractStatus.objects.get(token=ConfigProject.objects.get(token='contract_active_token').value)
-  reading_contract = new_reading.contract
-  contracts = Contract.objects.filter(supply_points__in=[new_reading.supply_point], status=active_contract)
+  contracts = Contract.objects.filter(supply_points__in=[supply_point], status=active_contract)
   if reading_contract:
     contracts = contracts.exclude(id=reading_contract.id)
   # No es copia al contracte de sortida d'un canvi de titular (baixa iniciada amb l'alta
   # nova ja en vigor al punt): la lectura és del titular nou i es facturaria dues vegades.
   from billing.utils.pending_termination_service import outgoing_contract_ids_for_supply_point
-  outgoing_ids = outgoing_contract_ids_for_supply_point(new_reading.supply_point, new_reading.reading_date)
+  outgoing_ids = outgoing_contract_ids_for_supply_point(supply_point, reading_date)
   if outgoing_ids:
     contracts = contracts.exclude(id__in=outgoing_ids)
+  return contracts
+
+
+def copy_new_reading_to_all(new_reading, has_future_reading):
+  contracts = get_copy_target_contracts(new_reading.supply_point, new_reading.contract, new_reading.reading_date)
 
   for contract in contracts:
     try:
@@ -2419,7 +2424,10 @@ def find_overlapping_modified_readings(readings_data, readings_to_update, readin
   Les lectures de control, inicials i de tancament no compten, i una lectura que ja
   tenia aquesta data no es considera nova (no es bloqueja l'edició de dades antigues).
   """
-  replaced_ids = {str(i) for i in (readings_to_update or [])} | {str(i) for i in (readings_to_delete or [])}
+  # Només les lectures esborrades queden fora de la cerca: una lectura de readings_to_update que
+  # no porta cap element al desament no es substitueix i continua activa. Les que sí que hi
+  # van estan representades pel seu element (payload_ids).
+  replaced_ids = {str(i) for i in (readings_to_delete or [])}
   payload_ids = {str(item.get('id')) for data in readings_data for item in data.get('readings', []) if item.get('id')}
   existing = {str(r.id): r for r in Reading.objects.filter(id__in=[i for i in payload_ids if i.lstrip('-').isdigit() and int(i) > 0])}
   conflicts = set()
@@ -2451,7 +2459,55 @@ def find_overlapping_modified_readings(readings_data, readings_to_update, readin
       ).exclude(id__in=[int(i) for i in replaced_ids | payload_ids if str(i).isdigit()])
       if same_payload or in_db.exists():
         conflicts.add(str(item['reading_date']))
+
+  conflicts.update(_find_copy_recipient_overlaps(readings_data, readings_to_delete, payload_ids, existing))
   return sorted(conflicts)
+
+
+def _find_copy_recipient_overlaps(readings_data, readings_to_delete, payload_ids, existing):
+  """
+  Dates que acabarien duplicades en altres contractes quan el desament copia o replica una
+  lectura: les lectures noves amb add_to_all es creen a tots els contractes actius del
+  comptador, i les modificades es repliquen al seu grup de còpies (copied_from). Es comprova
+  l'estat resultant de cada destinatari abans de qualsevol escriptura.
+  """
+  deleted_ids = {int(i) for i in (readings_to_delete or []) if str(i).isdigit()}
+  conflicts = set()
+
+  def has_reading(contract_id, meter_id, reading_date, exclude_ids=()):
+    return Reading.objects.filter(
+      contract_id=contract_id, meter_id=meter_id or None, reading_date=reading_date,
+      is_control=False, is_initial=False, is_close=False, is_active=True,
+      reading_value__isnull=False,
+    ).exclude(id__in=list(deleted_ids) + list(exclude_ids)).exists()
+
+  active_token = ConfigProject.objects.filter(token='contract_active_token').values_list('value', flat=True).first()
+  payload_int_ids = {int(i) for i in payload_ids if str(i).lstrip('-').isdigit() and int(i) > 0}
+
+  for data in readings_data:
+    for item in data.get('readings', []):
+      if item.get('is_control') or item.get('is_initial') or item.get('is_close'):
+        continue
+      if not item.get('reading_date') or item.get('reading_value') in (None, ''):
+        continue
+      item_id = str(item.get('id', ''))
+      current = existing.get(item_id)
+      if current is None:
+        # Lectura nova: amb add_to_all es crea a la resta de contractes actius del comptador.
+        if not item.get('add_to_all') or not item.get('meter_id') or not active_token:
+          continue
+        recipients = Contract.objects.filter(
+          supply_points__meter__id=item['meter_id'], status__token=active_token,
+        ).exclude(id=data.get('contract_id')).distinct()
+        for recipient in recipients:
+          if has_reading(recipient.id, item['meter_id'], item['reading_date']):
+            conflicts.add(str(item['reading_date']))
+      elif str(current.reading_date) != str(item['reading_date']):
+        # Data canviada: es replica a les còpies que no tenen element propi al desament.
+        for copy in get_reading_copy_group(current).exclude(id__in=payload_int_ids):
+          if has_reading(copy.contract_id, item.get('meter_id'), item['reading_date'], exclude_ids=[copy.id]):
+            conflicts.add(str(item['reading_date']))
+  return conflicts
 
 
 # Marge de check_billing_period: una lectura és massa propera si és a menys del 80 % del període.
@@ -2465,7 +2521,8 @@ def find_too_close_modified_readings(readings_data, readings_to_update, readings
   lectura): a menys del 80 % del període del facturador. Només compten les lectures normals del mateix punt,
   contracte i comptador; les de control, inicials, de tancament i la de la baixa no.
   """
-  replaced_ids = {int(i) for i in list(readings_to_update or []) + list(readings_to_delete or []) if str(i).isdigit()}
+  # Com a find_overlapping_modified_readings: només les esborrades queden fora de la cerca.
+  replaced_ids = {int(i) for i in (readings_to_delete or []) if str(i).isdigit()}
   payload_ids = {int(item['id']) for data in readings_data for item in data.get('readings', []) if str(item.get('id', '')).isdigit()}
   existing = {r.id: r for r in Reading.objects.filter(id__in=payload_ids)}
 
@@ -2480,9 +2537,11 @@ def find_too_close_modified_readings(readings_data, readings_to_update, readings
 
   too_close = set()
   for data in readings_data:
-    contract = Contract.objects.filter(id=data.get('contract_id')).select_related('supply_point_default').first()
+    # El facturador és el del punt que es modifica, no el predeterminat del contracte.
+    supply_point = SupplyPoint.objects.filter(id=data.get('supply_point_id')).first()
     try:
-      biller = effective_route(contract.supply_point_default).biller if contract else None
+      route = effective_route(supply_point) if supply_point else None
+      biller = route.biller if route else None
     except Exception:
       biller = None
     # Sense facturador (o amb una periodicitat desconeguda) es compta un trimestre, com
@@ -2499,8 +2558,12 @@ def find_too_close_modified_readings(readings_data, readings_to_update, readings
     items = [item for item in data.get('readings', []) if counts(item)]
     for meter_id in {str(item.get('meter_id')) for item in items}:
       meter_items = [item for item in items if str(item.get('meter_id')) == meter_id]
-      points = [(as_date(item['reading_date']), item) for item in meter_items]
-      excluded = replaced_ids | payload_ids
+      # Les lectures de la baixa no compten ni com a candidates ni com a veïnes.
+      def is_terminated(item):
+        item_id = item.get('id')
+        return str(item_id).isdigit() and int(item_id) in terminated_ids
+      points = [(as_date(item['reading_date']), item) for item in meter_items if not is_terminated(item)]
+      excluded = replaced_ids | payload_ids | terminated_ids
       db_readings = Reading.objects.filter(
         supply_point_id=data.get('supply_point_id'), contract_id=data.get('contract_id'),
         meter_id=meter_id if meter_id not in ('None', '') else None,
@@ -2523,9 +2586,6 @@ def find_too_close_modified_readings(readings_data, readings_to_update, readings
           if other_index < 0 or other_index >= len(points):
             continue
           other_date = dates[other_index]
-          earlier_index = min(index, other_index)
-          if earlier_index == 0:
-            continue  # la primera lectura normal no té període anterior que comprovar
           days = abs((reading_date - other_date).days)
           if (period_days - days) / period_days > BILLING_PERIOD_MIN_FRACTION_GAP:
             too_close.add(str(reading_date))
