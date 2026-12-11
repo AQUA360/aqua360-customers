@@ -2454,21 +2454,20 @@ def find_overlapping_modified_readings(readings_data, readings_to_update, readin
   return sorted(conflicts)
 
 
+# Marge de check_billing_period: una lectura és massa propera si és a menys del 80 % del període.
+BILLING_PERIOD_MIN_FRACTION_GAP = 0.2
+
+
 def find_too_close_modified_readings(readings_data, readings_to_update, readings_to_delete=None):
   """
   Dates de lectures noves o amb la data canviada de "modificar lectures" massa properes a
-  la lectura anterior o a la següent: mateix criteri que la pantalla (within_period): menys
-  dies que el període del facturador i que el límit configurat
-  (reading_estimate_limit_percentage). Només compten les lectures normals del mateix punt,
+  la lectura anterior o a la següent: mateix criteri que check_billing_period (afegir una
+  lectura): a menys del 80 % del període del facturador. Només compten les lectures normals del mateix punt,
   contracte i comptador; les de control, inicials, de tancament i la de la baixa no.
   """
   replaced_ids = {int(i) for i in list(readings_to_update or []) + list(readings_to_delete or []) if str(i).isdigit()}
   payload_ids = {int(item['id']) for data in readings_data for item in data.get('readings', []) if str(item.get('id', '')).isdigit()}
   existing = {r.id: r for r in Reading.objects.filter(id__in=payload_ids)}
-  try:
-    limit = int(ConfigProject.objects.get(token='reading_estimate_limit_percentage').value)
-  except (ConfigProject.DoesNotExist, ValueError):
-    limit = 33
 
   def counts(item):
     return (
@@ -2528,7 +2527,7 @@ def find_too_close_modified_readings(readings_data, readings_to_update, readings
           if earlier_index == 0:
             continue  # la primera lectura normal no té període anterior que comprovar
           days = abs((reading_date - other_date).days)
-          if days < period_days and ((period_days - days) / (period_days * 2)) * 100 > limit:
+          if (period_days - days) / period_days > BILLING_PERIOD_MIN_FRACTION_GAP:
             too_close.add(str(reading_date))
   return sorted(too_close)
 
@@ -2918,8 +2917,10 @@ def check_billing_period(reading_date, supply_point, meter, contract, previous_r
   #   print("readings do not have period")
   #   return True
   
-  biller = effective_route(supply_point).biller
-  billing_period_days = PERIOD_MONTHS_MAP[biller.period_type] if biller else 90
+  # Un punt sense ruta (o sense facturador) compta un trimestre, com l'estimació.
+  route = effective_route(supply_point)
+  biller = route.biller if route else None
+  billing_period_days = PERIOD_MONTHS_MAP.get(biller.period_type, 90) if biller else 90
   
   reading_date = reading_date
   prev_reading_date = previous_reading.reading_date

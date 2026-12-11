@@ -10,6 +10,7 @@ from rest_framework import serializers
 
 from billing.serializers.reading_serializer import ReadingSaveSerializer
 from billing.utils.reading_service import (
+    check_billing_period,
     find_overlapping_modified_readings,
     find_too_close_modified_readings,
     find_same_date_reading,
@@ -255,3 +256,21 @@ class TestModifiedReadingsTooClose(OverlapBase):
         near_b = self._reading(9, 101)
         data = self._payload(self._item(10, 100, id=near_a.id), self._item(9, 101, id=near_b.id))
         self.assertEqual(find_too_close_modified_readings(data, []), [])
+
+
+class TestBillingPeriodWithoutRoute(OverlapBase):
+    def test_point_without_route_uses_default_period(self):
+        """Sense ruta ni facturador es compta un trimestre en lloc de fallar."""
+        previous = self._reading(100, 80)
+        self._reading(200, 50)
+        with patch('billing.utils.reading_service.effective_route', return_value=None):
+            too_close = check_billing_period(
+                self.today - timedelta(days=50), self.supply_point, self.new_meter,
+                self.contract, previous,
+            )
+            far = check_billing_period(
+                self.today - timedelta(days=5), self.supply_point, self.new_meter,
+                self.contract, previous,
+            )
+        self.assertFalse(too_close)
+        self.assertTrue(far)
