@@ -229,7 +229,10 @@ class IncidentViewSet(viewsets.ModelViewSet):
           return Response({"error": "The management is not resolved yet."}, status=status.HTTP_400_BAD_REQUEST)
       rating = request.data.get('rating')
       if isinstance(rating, str) and rating.strip().isdigit():
-          rating = int(rating)
+          try:
+              rating = int(rating)
+          except ValueError:
+              rating = None
       if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
           return Response({"error": "The rating must be between 1 and 5."}, status=status.HTTP_400_BAD_REQUEST)
       incident.rating = rating

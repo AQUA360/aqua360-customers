@@ -1024,13 +1024,15 @@ class TestIncidentSacLawChanges(IncidentTestBase):
         html = build_receipt_html(incident)
         self.assertIn('TEXT-INTERACCIO', html)
         self.assertNotIn('NOTA-INTERNA', html)
+        IncidentObservation.objects.filter(observation='TEXT-INTERACCIO').update(is_active=False)
+        self.assertNotIn('TEXT-INTERACCIO', build_receipt_html(incident))
 
     def test_rating_rejects_fractions_and_booleans(self):
         """Check that only whole numbers from 1 to 5 are accepted as a rating."""
         incident = self.incident(self.create_incident())
         self.client.post(f'{INCIDENT_URL}{incident.id}/resolve/', {'resolution': 'Ok'}, format='json')
         url = f'{INCIDENT_URL}{incident.id}/rate/'
-        for value in (4.9, True, '4.9', None, 0):
+        for value in (4.9, True, '4.9', None, 0, '²'):
             self.assertEqual(self.client.post(url, {'rating': value}, format='json').status_code, 400, value)
         self.assertEqual(self.client.post(url, {'rating': '4'}, format='json').status_code, 200)
 

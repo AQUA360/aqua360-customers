@@ -190,13 +190,16 @@ const getData = async () => {
   }
   pending.value = true;
   error.value = null;
+  const requestedId = props.id;
   try {
-    const result = await $IncidentApiService.getDetail(props.id);
+    const result = await $IncidentApiService.getDetail(requestedId);
+    // Una resposta d'una incidència anterior no ha de substituir la que s'està veient
+    if (requestedId !== props.id) return;
     data.value = result;
   } catch (err) {
-    error.value = err;
+    if (requestedId === props.id) error.value = err;
   } finally {
-    pending.value = false;
+    if (requestedId === props.id) pending.value = false;
   }
 }
 
