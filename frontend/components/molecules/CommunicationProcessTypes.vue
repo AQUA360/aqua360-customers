@@ -64,7 +64,8 @@ const actions = computed(() => {
   if (type.token === 'letter') {
     return [{ key: 'download', label: t('customer_service_block.type_download_letters'), primary: true, event: 'open-download' }];
   }
-  if (type.token === 'email') {
+  // Correu i SMS comparteixen l'enviament de pendents i el reintent de rebutjats
+  if (type.token === 'email' || type.token === 'sms') {
     return [
       { key: 'send', label: t('customer_service_block.type_send_pending'), primary: true, event: 'send', disabled: type.pending === 0 },
       { key: 'resend', label: t('customer_service_block.type_resend_rejected'), primary: false, event: 'send-returned', disabled: type.rejected === 0 },
@@ -77,7 +78,7 @@ const actions = computed(() => {
 });
 
 // Missatge del procés que correspon al tipus seleccionat
-const message = computed(() => (props.data?.messages || []).find((item) => item.type?.token === selected.value?.token));
+const messages = computed(() => (props.data?.messages || []).filter((item) => item.type?.token === selected.value?.token));
 const showMessage = ref(false);
 watch(selectedId, () => { showMessage.value = false; });
 </script>
@@ -128,13 +129,13 @@ watch(selectedId, () => { showMessage.value = false; });
       </div>
 
       <!-- Missatge d'aquest tipus (plegable) -->
-      <div v-if="message" class="mt-2 border-l-2 border-sky-500 bg-sky-50 rounded px-3 py-2">
+      <div v-if="messages.length" class="mt-2 border-l-2 border-sky-500 bg-sky-50 rounded px-3 py-2">
         <button type="button" class="w-full flex items-center justify-between text-sm font-medium text-sky-800"
           :aria-expanded="showMessage" @click="showMessage = !showMessage">
-          <span class="truncate">{{ t('customer_service_block.type_message') }}: {{ message.subject }}</span>
+          <span class="truncate">{{ t('customer_service_block.type_message') }}: {{ messages[0].subject }}<template v-if="messages.length > 1"> (+{{ messages.length - 1 }})</template></span>
           <Icon :name="showMessage ? 'fa6-solid:chevron-up' : 'fa6-solid:chevron-down'" class="text-xs shrink-0 ml-2" />
         </button>
-        <MessagesVisualization v-if="showMessage" :messages="[message]" :modify="canModify"
+        <MessagesVisualization v-if="showMessage" :messages="messages" :modify="canModify"
           @show-detail="(component, id) => emit('show-detail', component, id)" />
       </div>
 

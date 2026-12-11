@@ -98,20 +98,22 @@ class SmtpConnectionReuseTests(SimpleTestCase):
         _send_via_smtp(['to@example.com'], 'Assumpte', '<p>Hola</p>', 'from@example.com', [], config, config_email)
 
     def _patches(self):
+        """Es manté el backend SMTP de Django i els missatges reals: només se substitueix el transport."""
         from contextlib import ExitStack
         stack = ExitStack()
         stack.enter_context(patch('communication.utils.communication_service._skip_send_in_test_env', return_value=False))
         stack.enter_context(patch('communication.utils.communication_service.get_smtp_config_email', side_effect=lambda config, email: email))
         stack.enter_context(patch('communication.utils.communication_service.resolve_smtp_password', return_value='secret'))
-        self.backend_class = stack.enter_context(patch('django.core.mail.backends.smtp.EmailBackend'))
-        self.message_class = stack.enter_context(patch('communication.utils.communication_service.EmailMultiAlternatives'))
+        self.smtp_class = stack.enter_context(patch('smtplib.SMTP'))
+        self.smtp = self.smtp_class.return_value
         self.addCleanup(stack.close)
 
     def test_without_scope_each_email_opens_its_own_connection(self):
         self._patches()
         self._send()
         self._send()
-        self.assertEqual(self.backend_class.call_count, 2)
+        self.assertEqual(self.smtp_class.call_count, 2)
+        self.assertEqual(self.smtp.login.call_count, 2)
 
     def test_scope_shares_the_connection_and_closes_it_once(self):
         from communication.utils.communication_service import reuse_smtp_connections
@@ -120,18 +122,20 @@ class SmtpConnectionReuseTests(SimpleTestCase):
             self._send()
             self._send()
             self._send()
-        self.assertEqual(self.backend_class.call_count, 1)
-        self.backend_class.return_value.close.assert_called_once()
+        self.assertEqual(self.smtp_class.call_count, 1)
+        self.assertEqual(self.smtp.login.call_count, 1)
+        self.assertEqual(self.smtp.sendmail.call_count, 3)
+        self.smtp.quit.assert_called_once()
 
     def test_scope_keeps_one_connection_per_account(self):
         from communication.utils.communication_service import reuse_smtp_connections
         self._patches()
-        self.backend_class.side_effect = lambda **kwargs: MagicMock()
+        self.smtp_class.side_effect = lambda *args, **kwargs: MagicMock()
         with reuse_smtp_connections():
             self._send('a@example.com')
             self._send('b@example.com')
             self._send('a@example.com')
-        self.assertEqual(self.backend_class.call_count, 2)
+        self.assertEqual(self.smtp_class.call_count, 2)
 
     def test_scope_closes_connections_when_the_block_fails(self):
         from communication.utils.communication_service import reuse_smtp_connections
@@ -140,25 +144,26 @@ class SmtpConnectionReuseTests(SimpleTestCase):
             with reuse_smtp_connections():
                 self._send()
                 raise RuntimeError('boom')
-        self.backend_class.return_value.close.assert_called_once()
+        self.smtp.quit.assert_called_once()
         self._send()  # fora del bloc, torna a obrir-ne una de nova
-        self.assertEqual(self.backend_class.call_count, 2)
+        self.assertEqual(self.smtp_class.call_count, 2)
 
     def test_dropped_shared_connection_is_reopened_once(self):
         import smtplib
         from communication.utils.communication_service import reuse_smtp_connections
         self._patches()
-        message = self.message_class.return_value
+        self.smtp.sendmail.side_effect = [None, smtplib.SMTPServerDisconnected('timeout'), None]
         with reuse_smtp_connections():
             self._send()
-            message.send.side_effect = [smtplib.SMTPServerDisconnected('timeout'), None]
             self._send()
-        self.assertEqual(message.send.call_count, 3)
+        self.assertEqual(self.smtp.sendmail.call_count, 3)
+        self.assertEqual(self.smtp_class.call_count, 2)  # la inicial i la reoberta
+        self.assertEqual(self.smtp.login.call_count, 2)
 
     def test_dropped_fresh_connection_still_fails(self):
         import smtplib
         self._patches()
-        self.message_class.return_value.send.side_effect = smtplib.SMTPServerDisconnected('down')
+        self.smtp.sendmail.side_effect = smtplib.SMTPServerDisconnected('down')
         with self.assertRaises(smtplib.SMTPServerDisconnected):
             self._send()
 

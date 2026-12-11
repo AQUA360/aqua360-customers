@@ -29,7 +29,7 @@ from contract.models import ContractRequest
 from coredata.utils.test_environment import neutralize_sepa_tree
 from coredata.models import Bank, ConfigProject, Country, Person, PersonContact
 from coredata.utils.other_utils import round_ceil
-from documentmanager.utils.main_utils import download_document, upload_document
+from documentmanager.utils.main_utils import upload_document
 from documentmanager.utils.hdd_service import upload_to_hdd
 from service.models import Company, CompanyBank, Exploitation
 from billing.tasks import generate_and_upload_xml, generate_invoice_pdf
@@ -217,18 +217,6 @@ def get_einvoice_invoice_reference(invoice):
     concepte de la transferència podem identificar l'ingrés al banc.
     """
     return f"FRA. {invoice.serie_final}."
-
-
-def _read_stored_invoice_pdf(invoice):
-    """Bytes of the stored invoice PDF, or None if it is missing or unreadable."""
-    document = getattr(invoice, 'invoice_file', None)
-    if not document:
-        return None
-    try:
-        data = download_document(document).content
-    except Exception:
-        return None
-    return data if data and data[:4] == b'%PDF' else None
 
 
 def generate_xml(payment, invoice_inst=None):
@@ -647,12 +635,10 @@ def generate_xml(payment, invoice_inst=None):
     ET.SubElement(attachment, "AttachmentFormat").text = "pdf"
     ET.SubElement(attachment, "AttachmentEncoding").text = "BASE64"
     ET.SubElement(attachment, "AttachmentDescription").text = f"{invoice.serie_final.replace('/', '')}.pdf"
-    # Attach the raw PDF (no ZIP compression). Reuse the stored invoice PDF
-    # (the same one sent in the communication); only render it if missing.
-    pdf_bytes = _read_stored_invoice_pdf(invoice)
-    if pdf_bytes is None:
-        _, _, pdf_buffer = generate_report_invoice_pdf(invoice, None, None, False)
-        pdf_bytes = pdf_buffer.getvalue()
+    # Attach the raw PDF (no ZIP compression). It is always rendered from the current invoice data:
+    # the stored PDF could be stale if the invoice lines were edited afterwards.
+    _, _, pdf_buffer = generate_report_invoice_pdf(invoice, None, None, False)
+    pdf_bytes = pdf_buffer.getvalue()
     ET.SubElement(attachment, "AttachmentData").text = base64.b64encode(pdf_bytes).decode('utf-8')
     
     additional_information = get_einvoice_invoice_reference(invoice)

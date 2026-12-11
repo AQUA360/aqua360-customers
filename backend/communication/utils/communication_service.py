@@ -1019,6 +1019,10 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
     )
     if connections is not None:
       connections[connection_key] = backend
+  if connections is not None:
+    # Django tanca la connexió després de cada enviament si no l'ha trobada oberta: cal obrir-la
+    # explícitament perquè els correus de la tanda la comparteixin.
+    backend.open()
 
   msg = EmailMultiAlternatives(
       subject=subject,
@@ -1043,6 +1047,7 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
     if not reused:
       raise
     backend.close()
+    backend.open()
     msg.send()
 
 

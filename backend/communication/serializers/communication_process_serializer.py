@@ -29,6 +29,10 @@ def communication_type_summary(process):
     """
     sent_token = ConfigProject.objects.filter(token='communication_status_sent_token').values_list('value', flat=True).first()
     rejected_token = ConfigProject.objects.filter(token='communication_status_rejected_token').values_list('value', flat=True).first()
+    # Pendents: només les que encara esperen enviament (estat per defecte). Les entregades compten com a
+    # enviades; les anul·lades, retornades i absents només entren al total.
+    pending_token = CommunicationStatus.objects.filter(is_default=True).values_list('token', flat=True).first()
+    delivered_token = '3'
     rows = (
         process.communications.filter(is_active=True, types__isnull=False)
         .values('types__id', 'types__token', 'types__name', 'types__position', 'status__token')
@@ -44,11 +48,12 @@ def communication_type_summary(process):
             'total': 0, 'sent': 0, 'rejected': 0, 'pending': 0,
         })
         entry['total'] += row['n']
-        if sent_token is not None and row['status__token'] == sent_token:
+        status_token = row['status__token']
+        if status_token == delivered_token or (sent_token is not None and status_token == sent_token):
             entry['sent'] += row['n']
-        elif rejected_token is not None and row['status__token'] == rejected_token:
+        elif rejected_token is not None and status_token == rejected_token:
             entry['rejected'] += row['n']
-        else:
+        elif pending_token is not None and status_token == pending_token:
             entry['pending'] += row['n']
     return sorted(summary.values(), key=lambda e: (e['position'], e['id']))
 
@@ -222,7 +227,7 @@ class CommunicationProcessListSerializer(serializers.ModelSerializer):
     def get_total_communications(self, obj):
         return obj.communications.filter(is_active=True).count()
     def get_total_sent_communications(self, obj):
-        return obj.communications.filter(status__token=ConfigProject.objects.get(token='communication_status_sent_token').value).count()
+        return obj.communications.filter(is_active=True, status__token=ConfigProject.objects.get(token='communication_status_sent_token').value).count()
     def get_readings_exploitation(self, obj):
         if obj.readings.exists():
             return obj.readings.first().supply_point.connection.exploitation.name

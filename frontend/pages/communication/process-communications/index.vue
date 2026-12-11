@@ -395,8 +395,9 @@ const tableColumns = computed(() => [
       </template>
 
       <template #cell-communications="{ item }">
-        <abbr :title="`${item.total_sent_communications} / ${item.total_communications} ${$t('customer_service_block.type_sent')}`"
-          class="no-underline">{{ item.total_communications }}</abbr>
+        <span :title="`${item.total_sent_communications} / ${item.total_communications} ${$t('customer_service_block.type_sent')}`">
+          {{ item.total_sent_communications }} / {{ item.total_communications }}
+        </span>
       </template>
 
       <template #cell-status="{ item }">
