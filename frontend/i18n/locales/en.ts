@@ -4360,6 +4360,7 @@ export default {
     warning_error_estimate: 'The reading could not be estimated. The contract is new or already has a reading recorded for this period.',
     warning_reading_before_contract: 'The reading date cannot be earlier than the contract creation date.',
     warning_reading_duplicate: 'A reading with this date already exists.',
+    warning_reading_too_close_to_period: 'The reading is too close to another one within the same period.',
     warning_reading_before_estimated: 'The reading date cannot be earlier than the last actual reading if it is estimated.',
     warning_reading_unallowed_to_estimated: 'Reading not estimated due to a new contract or a conflict within the current period',
     warning_leak_value_too_high: 'The leak cannot exceed the consumption',

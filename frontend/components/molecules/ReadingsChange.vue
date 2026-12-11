@@ -938,6 +938,28 @@ const visiblePairedReadings = computed(() =>
 );
 
 
+// Marge mínim entre dues lectures: mateix criteri que el servidor (check_billing_period).
+// Una lectura és massa propera si és a menys del 80 % del període de la lectura anterior o
+// de la següent (sense facturador es compta un període de 90 dies).
+const isTooCloseToOtherReading = (reading) => {
+    const periodDays = period_data.value?.period_days || 90;
+    const date = new Date(`${reading.reading_date}T00:00:00`);
+    const regular = pairedReadings.value
+        .map(pair => pair.modified)
+        .filter(r => r && !readingsToDelete.value.includes(r.id) && !r.is_control && !r.is_initial && !r.is_close
+            && r.reading_date && r.reading_value != null && r.reading_value !== ''
+            && (r.meter_id || r.meter?.id) === reading.meter_id)
+        .map(r => new Date(`${r.reading_date}T00:00:00`))
+        .sort((a, b) => a - b);
+    // El parell només es comprova si la més antiga té una lectura normal anterior (la primera no té període anterior).
+    return regular.some((other) => {
+        const earlier = other < date ? other : date;
+        if (!regular.some(r => r < earlier)) return false;
+        const days = Math.abs(Math.round((date - other) / 86400000));
+        return (periodDays - days) / periodDays > 0.2;
+    });
+};
+
 const checkContractDate = (reading) => {
     wrongReadingDate.value = '';
     if (reading && reading.reading_date) {
@@ -956,6 +978,8 @@ const checkContractDate = (reading) => {
                 ) {
                     wrongReadingDate.value = 'warning_reading_duplicate';
                     reading.reading_date = null;
+                } else if (!addedIsControl.value && !addedIsClose.value && isTooCloseToOtherReading(reading)) {
+                    wrongReadingDate.value = 'warning_reading_too_close_to_period';
                 }
             }
         }
@@ -1276,7 +1300,7 @@ const addReadingsToList = async () => {
 
 const checkPeriodData = (reading, previous_reading, previous_readings, next_reading, previous_previous_reading) => {
     reading.within_period = false;
-    if (!period_data.value || period_data.value?.period_days == null || !period_data.value?.period_days) return;
+    const periodDays = period_data.value?.period_days || 90;
     if (reading.is_initial) return;
     if (reading.is_control) return;
     if (reading.is_close) return;
@@ -1285,14 +1309,14 @@ const checkPeriodData = (reading, previous_reading, previous_readings, next_read
     try {
         if (previous_readings.length > 0 && previous_readings.filter(r => !r.is_initial).filter(r => !r.is_control).length > 0) {
             if (!previous_previous_reading?.is_initial && !previous_reading.is_close && !reading.is_close && !(previous_previous_reading && previous_previous_reading.is_close && !previous_reading.invoice)) {
-                if (reading.consumption_days < period_data.value?.period_days && (((period_data.value?.period_days - reading.consumption_days) / (period_data.value?.period_days * 2)) * 100) > period_data.value?.limit) {
+                if (reading.consumption_days < periodDays && (periodDays - reading.consumption_days) / periodDays > 0.2) {
                     reading.within_period = true;
                 }
             }
         }
         if (next_reading && !isTerminationReading(next_reading) && next_reading.consumption_days &&
-            next_reading.consumption_days < period_data.value?.period_days &&
-            (((period_data.value?.period_days - next_reading.consumption_days) / (period_data.value?.period_days * 2)) * 100) > period_data.value?.limit &&
+            next_reading.consumption_days < periodDays &&
+            (periodDays - next_reading.consumption_days) / periodDays > 0.2 &&
             !previous_previous_reading?.is_initial && !previous_reading.is_close && !next_reading.is_close) {
             // console.log("next_reading", next_reading);
             reading.within_period = true;
