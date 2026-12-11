@@ -4746,6 +4746,7 @@ components:
         total_amount:
           type: number
           format: double
+          nullable: true
           description: Importe total de la factura (`total_final`)
         invoice_status:
           type: string
