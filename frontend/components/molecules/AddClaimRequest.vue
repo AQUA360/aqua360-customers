@@ -14,6 +14,7 @@ const { $ClaimRequestApiService, $ConfiglistApiService } = useNuxtApp();
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
+const searchInputEl = ref(null);
 const searchInput = ref('');
 const filter_status = ref([]);
 const selectedFilters = ref([]);
@@ -107,7 +108,7 @@ const getData = async (page = pagination.value.page) => {
     });
 
     nextTick(() => {
-      document.getElementById('searchInput')?.focus();
+      searchInputEl.value?.focus();
     });
   } catch (err) {
     error.value = err;
@@ -239,7 +240,7 @@ watch(() => props.selected_items, (newValue) => {
 
       <span class="input-group flex items-center gap-2 w-64">
         <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
-        <input v-model="searchInput" id="searchInput" type="text" name="search"
+        <input ref="searchInputEl" v-model="searchInput" id="searchInput" type="text" name="search"
           :placeholder="$t('dashboard.search')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
           autocomplete="off" />
       </span>
