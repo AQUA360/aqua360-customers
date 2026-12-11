@@ -18,6 +18,7 @@ from django.utils.translation import gettext as _
 from contract.filters.contract_request_filter import ContractRequestFilter
 from contract.middleware import set_current_user
 from contract.permissions import ContractRequestPermission, ContractRequestReadPermission, required_permission_class
+from contract.utils.default_clauses import apply_default_clauses
 from contract.models import (ContractRequest, ContractDocumentationType, ContractRequestDocumentation)
 from contract.serializers.contract_request_serializer import (ContractRequestSerializer, ContractRequestSaveSerializer, ContractRequestListSerializer)
 from contract.utils.contract_service import contract_create
@@ -91,6 +92,8 @@ class ContractRequestViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
         instance = serializer.instance
+        # The default clauses of the type are added on creation, before building the response
+        apply_default_clauses(instance)
         read_serializer = ContractRequestSerializer(instance, context=self.get_serializer_context())
         headers = self.get_success_headers(read_serializer.data)
         return Response(read_serializer.data, status=status.HTTP_201_CREATED, headers=headers, content_type='application/json')

@@ -878,18 +878,7 @@ const saveStep = async (stepIndex) => {
         // En aquest moment, agafem informació del tipus de contracte i li assignem ja al contract_request
         if (item_saved.type && item_saved.type.order_types) {
 
-          // provisional clauses
-          for (var i in item_saved.type.clause_templates) {
-            var template = item_saved.type.clause_templates[i];
-            var save_clause = {
-              "token": item_saved.id + '/' + template.token,
-              "title": template.title,
-              "clause": template.clause,
-              "contract_request": item_saved.id,
-              "template": template.id
-            }
-            await $ContractClausesApiService.save(save_clause);
-          } // endfor
+          // The default clauses of the type are added by the backend when the request is created
 
           // save request provisional data
 

@@ -49,6 +49,11 @@ const variableTypeSelectedItems = ref([]);
 const orderTypeSelectedItems = ref([]);
 const changeOfNameOrderTypeSelectedItems = ref([]);
 const clauseTemplateSelectedItems = ref([]);
+const clauseTemplateDefaultItems = ref([]);
+// Last clause selection known by the server, and a flag for changes made while a save is running
+let lastSavedClauses = null;
+let clauseChangePending = false;
+const clausesState = () => JSON.stringify([clauseTemplateSelectedItems.value, clauseTemplateDefaultItems.value]);
 const priceRateSelectedItems = ref([]);
 const registrationPriceRateSelectedItems = ref([]);
 const changeOfNamePriceRateSelectedItems = ref([]);
@@ -89,6 +94,8 @@ const initializeChangeOfNameOrderTypeSelectedItems = () => {
 const initializeClauseTemplateSelectedItems = () => {
   if (data.value && data.value.clause_templates) {
     clauseTemplateSelectedItems.value = data.value.clause_templates.map(v => v.id);
+    clauseTemplateDefaultItems.value = data.value.clause_templates.filter(v => v.is_default).map(v => v.id);
+    lastSavedClauses = clausesState();
   }
 }
 
@@ -397,26 +404,31 @@ watch(changeOfNameOrderTypeSelectedItems, async (newItems, oldItems) => {
   emit('changed');
 });
 
-watch(clauseTemplateSelectedItems, async (newItems, oldItems) => {
+watch([clauseTemplateSelectedItems, clauseTemplateDefaultItems], async () => {
   if (!objectPermissions.value.can_change) return;
-  if (isSaving.value) return; // Evitar reaccions durant el guardat
-
-  // Comprovar si hi ha canvis
-  const areDifferent = JSON.stringify(newItems) !== JSON.stringify(oldItems);
-  if (!areDifferent) return;
+  // Nothing new compared to what the server already has
+  if (clausesState() === lastSavedClauses) return;
+  // A save is running: keep the latest change and save it when the current one ends
+  if (isSaving.value) {
+    clauseChangePending = true;
+    return;
+  }
 
   isSaving.value = true;
-  const saveObject = {
-    id: props.id,
-    clause_templates_ids: newItems
-  };
-
   try {
-    await $ContractRequestTypeApiService.save(saveObject);
+    do {
+      clauseChangePending = false;
+      const state = clausesState();
+      await $ContractRequestTypeApiService.save({
+        id: props.id,
+        clause_templates_ids: clauseTemplateSelectedItems.value,
+        default_clause_templates_ids: clauseTemplateDefaultItems.value
+      });
+      lastSavedClauses = state;
+    } while (clauseChangePending && clausesState() !== lastSavedClauses);
     await getData(); // Actualitzar les dades després de guardar
   } catch (err) {
     console.error('Error al guardar les clàusules:', err);
-    // Opcional: Mostrar un missatge d'error a l'usuari
   } finally {
     isSaving.value = false;
   }
@@ -780,7 +792,7 @@ watch(priceRateSelectedItems, async (newItems, oldItems) => {
 
 
         <ClauseTemplateSelectMultiple v-if="showRegionDetailComponent === 'ClauseTemplateSelectMultiple'"
-          v-model="clauseTemplateSelectedItems" />
+          v-model="clauseTemplateSelectedItems" v-model:defaults="clauseTemplateDefaultItems" />
 
         <PriceRateSelectMultiple v-if="showRegionDetailComponent === 'RegistrationPriceRateSelectMultiple'"
           v-model="registrationPriceRateSelectedItems" :filter="priceRateFilter" :title="$t('contract_block.registration_price_rates')" />
