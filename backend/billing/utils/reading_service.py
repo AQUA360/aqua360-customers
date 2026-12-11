@@ -2454,6 +2454,85 @@ def find_overlapping_modified_readings(readings_data, readings_to_update, readin
   return sorted(conflicts)
 
 
+def find_too_close_modified_readings(readings_data, readings_to_update, readings_to_delete=None):
+  """
+  Dates de lectures noves o amb la data canviada de "modificar lectures" massa properes a
+  la lectura anterior o a la següent: mateix criteri que la pantalla (within_period): menys
+  dies que el període del facturador i que el límit configurat
+  (reading_estimate_limit_percentage). Només compten les lectures normals del mateix punt,
+  contracte i comptador; les de control, inicials, de tancament i la de la baixa no.
+  """
+  replaced_ids = {int(i) for i in list(readings_to_update or []) + list(readings_to_delete or []) if str(i).isdigit()}
+  payload_ids = {int(item['id']) for data in readings_data for item in data.get('readings', []) if str(item.get('id', '')).isdigit()}
+  existing = {r.id: r for r in Reading.objects.filter(id__in=payload_ids)}
+  try:
+    limit = int(ConfigProject.objects.get(token='reading_estimate_limit_percentage').value)
+  except (ConfigProject.DoesNotExist, ValueError):
+    limit = 33
+
+  def counts(item):
+    return (
+      not item.get('is_control') and not item.get('is_initial') and not item.get('is_close')
+      and item.get('reading_date') and item.get('reading_value') not in (None, '')
+    )
+
+  def as_date(value):
+    return value if isinstance(value, datetime.date) else datetime.date.fromisoformat(str(value)[:10])
+
+  too_close = set()
+  for data in readings_data:
+    contract = Contract.objects.filter(id=data.get('contract_id')).select_related('supply_point_default').first()
+    try:
+      biller = effective_route(contract.supply_point_default).biller if contract else None
+    except Exception:
+      biller = None
+    # Sense facturador (o amb una periodicitat desconeguda) es compta un trimestre, com
+    # fan l'estimació i el control d'afegir lectures.
+    period_days = {
+      'trimestral': 90, 'semestral': 180, 'bimestral': 60,
+      'quadrimestral': 120, 'anual': 360, 'mensual': 30,
+    }.get(biller.period_type, 90) if biller else 90
+    terminated_ids = set(
+      Reading.objects.filter(contract_id=data.get('contract_id'), contract_termination_requests__isnull=False)
+      .values_list('id', flat=True)
+    )
+
+    items = [item for item in data.get('readings', []) if counts(item)]
+    for meter_id in {str(item.get('meter_id')) for item in items}:
+      meter_items = [item for item in items if str(item.get('meter_id')) == meter_id]
+      points = [(as_date(item['reading_date']), item) for item in meter_items]
+      excluded = replaced_ids | payload_ids
+      db_readings = Reading.objects.filter(
+        supply_point_id=data.get('supply_point_id'), contract_id=data.get('contract_id'),
+        meter_id=meter_id if meter_id not in ('None', '') else None,
+        is_control=False, is_initial=False, is_close=False, is_active=True,
+        reading_value__isnull=False,
+      ).exclude(id__in=excluded)
+      points += [(r.reading_date, None) for r in db_readings]
+      points.sort(key=lambda p: p[0])
+      dates = [p[0] for p in points]
+
+      for index, (reading_date, item) in enumerate(points):
+        if item is None:
+          continue
+        current = existing.get(int(item['id'])) if str(item.get('id', '')).isdigit() else None
+        if current and str(current.reading_date) == str(item['reading_date']):
+          continue
+        if current and current.id in terminated_ids:
+          continue
+        for other_index in (index - 1, index + 1):
+          if other_index < 0 or other_index >= len(points):
+            continue
+          other_date = dates[other_index]
+          earlier_index = min(index, other_index)
+          if earlier_index == 0:
+            continue  # la primera lectura normal no té període anterior que comprovar
+          days = abs((reading_date - other_date).days)
+          if days < period_days and ((period_days - days) / (period_days * 2)) * 100 > limit:
+            too_close.add(str(reading_date))
+  return sorted(too_close)
+
+
 def modify_existing_readings(readings_data, readings_to_update, readings_to_delete=None, user=None):
 
   # El servidor imposa que cap lectura en trepitgi una altra, encara que el frontend
@@ -2462,6 +2541,12 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
   if overlaps:
     return Response(
       {'error': _('Hi ha lectures que trepitgen una altra lectura amb la mateixa data: %(dates)s.') % {'dates': ', '.join(overlaps)}, 'status': 'error'},
+      status=status.HTTP_400_BAD_REQUEST,
+    )
+  too_close = find_too_close_modified_readings(readings_data or [], readings_to_update, readings_to_delete)
+  if too_close:
+    return Response(
+      {'error': _('Hi ha lectures massa properes a una altra dins el mateix període: %(dates)s.') % {'dates': ', '.join(too_close)}, 'status': 'error'},
       status=status.HTTP_400_BAD_REQUEST,
     )
 

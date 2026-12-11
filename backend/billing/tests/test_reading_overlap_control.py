@@ -1,4 +1,6 @@
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
@@ -9,6 +11,7 @@ from rest_framework import serializers
 from billing.serializers.reading_serializer import ReadingSaveSerializer
 from billing.utils.reading_service import (
     find_overlapping_modified_readings,
+    find_too_close_modified_readings,
     find_same_date_reading,
     get_estimated_reading,
     modify_existing_readings,
@@ -18,7 +21,7 @@ from coredata.models import ConfigProject, Person
 from service.models import Company, Meter, MeterStatus, SupplyPoint, SupplyPointStatus
 
 
-class TestReadingOverlapControl(TestCase):
+class OverlapBase(TestCase):
     """Una lectura nova no pot trepitjar-ne una altra (mateixa data, mateix contracte i comptador)."""
 
     @classmethod
@@ -82,6 +85,23 @@ class TestReadingOverlapControl(TestCase):
             self.today - timedelta(days=days_ago), **kwargs,
         )
 
+    def _payload(self, *items):
+        return [{
+            'supply_point_id': self.supply_point.id,
+            'contract_id': self.contract.id,
+            'readings': list(items),
+        }]
+
+    def _item(self, days_ago, value, **kwargs):
+        return {
+            'meter_id': self.new_meter.id,
+            'reading_date': str(self.today - timedelta(days=days_ago)),
+            'reading_value': value,
+            **kwargs,
+        }
+
+
+class TestReadingOverlapControl(OverlapBase):
     def test_finds_reading_with_same_date(self):
         """Una lectura amb valor a la mateixa data es detecta."""
         existing = self._reading(10, 100)
@@ -134,20 +154,6 @@ class TestReadingOverlapControl(TestCase):
             serializer.save()
         self.assertEqual(Reading.objects.count(), before)
 
-    def _payload(self, *items):
-        return [{
-            'supply_point_id': self.supply_point.id,
-            'contract_id': self.contract.id,
-            'readings': list(items),
-        }]
-
-    def _item(self, days_ago, value, **kwargs):
-        return {
-            'meter_id': self.new_meter.id,
-            'reading_date': str(self.today - timedelta(days=days_ago)),
-            'reading_value': value,
-            **kwargs,
-        }
 
     def test_modify_detects_new_reading_on_existing_date(self):
         """Una lectura nova de 'modificar lectures' amb la data d'una de la base es detecta."""
@@ -200,3 +206,52 @@ class TestReadingOverlapControl(TestCase):
         response = modify_existing_readings(self._payload(self._item(10, 110, id=-1)), [])
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Reading.objects.count(), before)
+
+
+@patch('billing.utils.reading_service.effective_route',
+       return_value=SimpleNamespace(biller=SimpleNamespace(period_type='trimestral')))
+class TestModifiedReadingsTooClose(OverlapBase):
+    """«Modificar lectures»: una lectura massa propera a una altra no es pot desar."""
+
+    def test_new_reading_one_day_after_another_is_too_close(self, _route):
+        self._reading(200, 50)
+        self._reading(100, 80)
+        self._reading(10, 100)
+        data = self._payload(self._item(9, 101, id=-1))
+        self.assertEqual(
+            find_too_close_modified_readings(data, []),
+            [str(self.today - timedelta(days=9))],
+        )
+
+    def test_new_reading_one_day_before_another_is_too_close(self, _route):
+        self._reading(200, 50)
+        self._reading(100, 80)
+        self._reading(10, 100)
+        data = self._payload(self._item(11, 99, id=-1))
+        self.assertEqual(
+            find_too_close_modified_readings(data, []),
+            [str(self.today - timedelta(days=11))],
+        )
+
+    def test_reading_a_period_away_is_allowed(self, _route):
+        self._reading(300, 50)
+        self._reading(200, 80)
+        data = self._payload(self._item(110, 101, id=-1))
+        self.assertEqual(find_too_close_modified_readings(data, []), [])
+
+    def test_modify_rejects_too_close_without_changes(self, _route):
+        self._reading(200, 50)
+        self._reading(100, 80)
+        self._reading(10, 100)
+        before = Reading.objects.count()
+        response = modify_existing_readings(self._payload(self._item(9, 101, id=-1)), [])
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Reading.objects.count(), before)
+
+    def test_unchanged_close_readings_do_not_block(self, _route):
+        self._reading(200, 50)
+        self._reading(100, 80)
+        near_a = self._reading(10, 100)
+        near_b = self._reading(9, 101)
+        data = self._payload(self._item(10, 100, id=near_a.id), self._item(9, 101, id=near_b.id))
+        self.assertEqual(find_too_close_modified_readings(data, []), [])
