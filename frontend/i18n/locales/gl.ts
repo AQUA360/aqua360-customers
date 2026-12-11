@@ -4362,6 +4362,7 @@ export default {
     warning_error_estimate: 'Non se puido estimar a lectura. O contrato é novo ou xa ten unha lectura rexistrada para este período.',
     warning_reading_before_contract: 'A data de lectura non pode ser anterior á data de creación do contrato.',
     warning_reading_duplicate: 'Xa existe unha lectura con esta data.',
+    warning_reading_too_close_to_period: 'A lectura está demasiado preto doutra dentro do mesmo período.',
     warning_reading_before_estimated: 'A data de lectura non pode ser anterior á última lectura real en caso de ser estimada.',
     warning_reading_unallowed_to_estimated: 'Lectura non estimada debido a contrato novo ou conflito dentro do período actual',
     warning_leak_value_too_high: 'A fuga non pode ser superior ao consumo',
