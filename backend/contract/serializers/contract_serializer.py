@@ -1396,7 +1396,9 @@ class ContractWithPaymentsSerializer(serializers.ModelSerializer):
         return representation
     
     def get_expired_invoices(self, obj):
-        from claimrequest.utils.claim_request_service import claimable_invoice_status_q
+        from claimrequest.utils.claim_request_service import (
+            claimable_invoice_status_q, closed_termination_not_claimable_q,
+        )
 
         invoice_filters = Q(contract=obj)
 
@@ -1413,9 +1415,6 @@ class ContractWithPaymentsSerializer(serializers.ModelSerializer):
 
         closed_tokens = self.context.get('closed_termination_tokens') or []
         if len(closed_tokens) >= 2:
-            invoices = invoices.exclude(
-                contract_termination__status__isnull=False,
-                contract_termination__status__token__in=closed_tokens,
-            )
+            invoices = invoices.exclude(closed_termination_not_claimable_q())
 
         return invoices.count()
