@@ -172,6 +172,21 @@ class SmtpConnectionReuseTests(SimpleTestCase):
                 self._send()
         self.assertEqual(self.smtp.sendmail.call_count, 2)  # cap reenviament: podria duplicar el correu
 
+    def test_failed_send_discards_the_shared_connection(self):
+        import smtplib
+        from communication.utils.communication_service import reuse_smtp_connections
+        self._patches()
+        self.smtp.sendmail.side_effect = [
+            smtplib.SMTPRecipientsRefused({'to@example.com': (550, b'User unknown')}), None,
+        ]
+        with reuse_smtp_connections():
+            with self.assertRaises(smtplib.SMTPRecipientsRefused):
+                self._send()
+            self._send()
+        self.assertEqual(self.smtp.sendmail.call_count, 2)  # el que falla no es repeteix
+        self.assertEqual(self.smtp_class.call_count, 2)  # el següent obre una sessió neta
+        self.smtp.noop.assert_not_called()  # la connexió descartada ni es comprova
+
     def test_dropped_fresh_connection_still_fails(self):
         import smtplib
         self._patches()

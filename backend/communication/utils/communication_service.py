@@ -1046,7 +1046,13 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
 
   # Sense reintent: si la connexió cau durant l'enviament no es pot saber si el servidor ja ha
   # acceptat el missatge, i repetir-lo podria enviar-lo dues vegades. L'error es propaga.
-  msg.send()
+  try:
+    msg.send()
+  except Exception:
+    if connections is not None:
+      # La sessió compartida pot haver quedat a mitges: el correu següent n'obrirà una de neta.
+      _drop_smtp_connection(backend)
+    raise
 
 
 def _smtp_connection_alive(backend):
@@ -1060,11 +1066,12 @@ def _smtp_connection_alive(backend):
 
 
 def _drop_smtp_connection(backend):
-  """Descarta una connexió SMTP morta sense fer QUIT (fallaria) perquè `open()` en creï una de nova."""
-  try:
-    backend.connection.close()
-  except Exception:
-    pass
+  """Descarta una connexió SMTP morta o a mitges sense fer QUIT perquè `open()` en creï una de nova."""
+  if backend.connection is not None:
+    try:
+      backend.connection.close()
+    except Exception:
+      pass
   backend.connection = None
 
 
