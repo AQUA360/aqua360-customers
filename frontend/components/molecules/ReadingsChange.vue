@@ -1669,10 +1669,6 @@ watch(() => props.estimated_bag, (newVal) => {
                         <div class="flex flex-wrap items-center gap-y-1 text-xs text-slate-600">
                             <span class="text-slate-500 text-sm pr-3">{{ $t('common.legend') }}</span>
                             <div class="inline-flex items-center gap-1.5 px-3">
-                                <Icon name="fa6-solid:hand-holding-droplet" class="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                <span class="font-medium">{{ $t('billing_block.use_estimated_bag') }}</span>
-                            </div>
-                            <div class="inline-flex items-center gap-1.5 px-3 border-l border-slate-300">
                                 <Icon name="fa6-solid:eye-dropper" class="h-3.5 w-3.5 text-slate-500 shrink-0" />
                                 <span class="font-medium">{{ $t('billing_block.keep_estimated') }}</span>
                             </div>
@@ -1900,30 +1896,6 @@ watch(() => props.estimated_bag, (newVal) => {
                                             <Icon
                                                 :name="readingsToKeepEstimated.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye-dropper'" />
                                             <span class="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-500 ease-in-out group-hover/act:ml-1 group-hover/act:grid-cols-[1fr] group-hover/act:opacity-100 group-focus-visible/act:ml-1 group-focus-visible/act:grid-cols-[1fr] group-focus-visible/act:opacity-100"><span class="min-w-0 overflow-hidden whitespace-nowrap text-xs font-medium">{{ readingsToKeepEstimated.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.keep_estimated') }}</span></span>
-                                        </button>
-                                    </div>
-
-                                    <div v-if="!readingsToPassToControl.includes(pair.modified.id) &&
-                                        !readingsToDelete.includes(pair.modified.id) &&
-                                        !readingsToKeepEstimated.includes(pair.modified.id) &&
-                                        total_estimated_bag > 0 &&
-                                        !pair.modified.is_estimated &&
-                                        !unmodified_readings.includes(pair.modified.id) &&
-                                        !isPendingBillingLastReading(pair.modified) &&
-                                        !isPendingBillingPreviousReading(pair.modified)"
-                                        class="flex gap-1">
-                                        <button
-                                            v-if="pair.original && !pair.original.is_control && !readingsToDelete.includes(pair.modified.id)"
-                                            @click="toggleAvoidUseEstimatedBagReading(pair.modified)"
-                                            class="group/act inline-flex items-center p-1 hover:bg-slate-100 rounded hover:text-sky-600 transition-colors"
-                                            :class="{
-                                                'text-sky-600 hover:text-sky-700': readingsToAvoidUseEstimatedBag.includes(pair.modified.id),
-                                                'text-slate-400 hover:text-sky-600': !readingsToAvoidUseEstimatedBag.includes(pair.modified.id),
-                                            }"
-                                            :title="readingsToAvoidUseEstimatedBag.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.use_estimated_bag')">
-                                            <Icon
-                                                :name="readingsToAvoidUseEstimatedBag.includes(pair.modified.id) ? 'fa6-solid:xmark' : 'fa6-solid:hand-holding-droplet'" />
-                                            <span class="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-500 ease-in-out group-hover/act:ml-1 group-hover/act:grid-cols-[1fr] group-hover/act:opacity-100 group-focus-visible/act:ml-1 group-focus-visible/act:grid-cols-[1fr] group-focus-visible/act:opacity-100"><span class="min-w-0 overflow-hidden whitespace-nowrap text-xs font-medium">{{ readingsToAvoidUseEstimatedBag.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.use_estimated_bag') }}</span></span>
                                         </button>
                                     </div>
 
