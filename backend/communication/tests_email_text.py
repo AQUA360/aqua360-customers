@@ -106,6 +106,7 @@ class SmtpConnectionReuseTests(SimpleTestCase):
         stack.enter_context(patch('communication.utils.communication_service.resolve_smtp_password', return_value='secret'))
         self.smtp_class = stack.enter_context(patch('smtplib.SMTP'))
         self.smtp = self.smtp_class.return_value
+        self.smtp.noop.return_value = (250, b'OK')
         self.addCleanup(stack.close)
 
     def test_without_scope_each_email_opens_its_own_connection(self):
@@ -148,17 +149,28 @@ class SmtpConnectionReuseTests(SimpleTestCase):
         self._send()  # fora del bloc, torna a obrir-ne una de nova
         self.assertEqual(self.smtp_class.call_count, 2)
 
-    def test_dropped_shared_connection_is_reopened_once(self):
+    def test_dropped_shared_connection_is_reopened_before_sending(self):
         import smtplib
         from communication.utils.communication_service import reuse_smtp_connections
         self._patches()
-        self.smtp.sendmail.side_effect = [None, smtplib.SMTPServerDisconnected('timeout'), None]
+        self.smtp.noop.side_effect = [smtplib.SMTPServerDisconnected('timeout')]
         with reuse_smtp_connections():
             self._send()
             self._send()
-        self.assertEqual(self.smtp.sendmail.call_count, 3)
+        self.assertEqual(self.smtp.sendmail.call_count, 2)
         self.assertEqual(self.smtp_class.call_count, 2)  # la inicial i la reoberta
         self.assertEqual(self.smtp.login.call_count, 2)
+
+    def test_disconnect_while_sending_is_not_retried(self):
+        import smtplib
+        from communication.utils.communication_service import reuse_smtp_connections
+        self._patches()
+        self.smtp.sendmail.side_effect = [None, smtplib.SMTPServerDisconnected('closed after DATA')]
+        with reuse_smtp_connections():
+            self._send()
+            with self.assertRaises(smtplib.SMTPServerDisconnected):
+                self._send()
+        self.assertEqual(self.smtp.sendmail.call_count, 2)  # cap reenviament: podria duplicar el correu
 
     def test_dropped_fresh_connection_still_fails(self):
         import smtplib

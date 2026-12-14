@@ -179,6 +179,8 @@ class CommunicationLetterCompanyTests(SimpleTestCase):
                         company_id=company_id, token=f'C{index}', total_persons=index,
                     )
                     contract.consumption_stats.exists.return_value = False
+                    contract.consumption_stats.order_by.return_value.first.return_value = None
+                    contract.consumption_stats.filter.return_value.order_by.return_value.first.return_value = None
                     contract.supply_point_default.connection = None
                     contracts.append(contract)
                 contract = contracts[0] if contracts else None
@@ -188,10 +190,14 @@ class CommunicationLetterCompanyTests(SimpleTestCase):
                 communication.contracts.first.return_value = contract
                 communication.contracts.select_related.return_value.first.return_value = contract
                 communication.contracts.all.return_value = contracts
+                # get_com_values llegeix els contractes d'un sol cop amb select_related(...).order_by('pk')
+                communication.contracts.select_related.return_value.order_by.return_value = contracts
                 communication.contracts.values_list.return_value = company_ids
                 for relation in (communication.invoices, communication.readings):
                     relation.first.return_value = None
                     relation.all.return_value = []
+                    relation.order_by.return_value = []
+                communication.readings.select_related.return_value.order_by.return_value = []
                 message = communication.messages.get.return_value
                 message.subject = '%company.name'
                 message.body = '%company.phone %company.email %company.address_complete %contract.token %contract.persons'
@@ -314,7 +320,7 @@ class CommunicationEmailCompanyTests(SimpleTestCase):
             mock('ConfigProject')
             mock('CompanySerializer', side_effect=lambda company: MagicMock(
                 data=self.contract_data if company is contract_company else self.config_data))
-            values = mock('get_com_values', side_effect=lambda person, comm, company: {'company.name': company['name']})
+            values = mock('get_com_values', side_effect=lambda person, comm, company, company_cache=None: {'company.name': company['name']})
             render = mock('render_to_string', return_value='<html></html>')
 
             if preview:

@@ -1019,6 +1019,10 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
     )
     if connections is not None:
       connections[connection_key] = backend
+  if reused and not _smtp_connection_alive(backend):
+    # El servidor ha tancat la connexió reaprofitada (temps d'inactivitat): es descarta abans
+    # d'enviar i se n'obre una de nova.
+    _drop_smtp_connection(backend)
   if connections is not None:
     # Django tanca la connexió després de cada enviament si no l'ha trobada oberta: cal obrir-la
     # explícitament perquè els correus de la tanda la comparteixin.
@@ -1040,15 +1044,28 @@ def _send_via_smtp(comm_emails, subject, html_content, from_email, document_file
     for file in document_files:
       msg.attach(file[0], file[1], attachment_mimetype(file[0]))
 
+  # Sense reintent: si la connexió cau durant l'enviament no es pot saber si el servidor ja ha
+  # acceptat el missatge, i repetir-lo podria enviar-lo dues vegades. L'error es propaga.
+  msg.send()
+
+
+def _smtp_connection_alive(backend):
+  """Si la connexió SMTP oberta del backend encara respon (NOOP)."""
+  if backend.connection is None:
+    return False
   try:
-    msg.send()
-  except smtplib.SMTPServerDisconnected:
-    # El servidor ha tancat la connexió reaprofitada (temps d'inactivitat): es torna a obrir i es reintenta un cop.
-    if not reused:
-      raise
-    backend.close()
-    backend.open()
-    msg.send()
+    return backend.connection.noop()[0] == 250
+  except (smtplib.SMTPException, OSError):
+    return False
+
+
+def _drop_smtp_connection(backend):
+  """Descarta una connexió SMTP morta sense fer QUIT (fallaria) perquè `open()` en creï una de nova."""
+  try:
+    backend.connection.close()
+  except Exception:
+    pass
+  backend.connection = None
 
 
 def _send_via_msgraph(comm_emails, subject, html_content, from_email, document_files, comm_config=None):

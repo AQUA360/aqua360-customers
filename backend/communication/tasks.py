@@ -795,13 +795,13 @@ def process_communication_creation_task(self, process_id, user_id, persons, comp
                 
                 if fixed_data and fixed_data == 'claimrequest':
                     print(f"Claim request found:")
-                    # Generate claim documents (70-90%)
+                    # Generate claim documents (70-80%)
                     claim_result = generate_claim_document_pdf_task(
                         communication_ids,
                         instance.id,
                         progress_recorder=progress_recorder,
                         progress_start=70,
-                        progress_end=90,
+                        progress_end=80,
                         claim_id=fixed_data_id,
                         attach_claim_documents=attach_claim_documents
                     )
@@ -810,18 +810,18 @@ def process_communication_creation_task(self, process_id, user_id, persons, comp
                         communication_ids,
                         progress_recorder=progress_recorder,
                         progress_start=70,
-                        progress_end=90,
+                        progress_end=80,
                         sepa_return_id=fixed_data_id,
                     )
                 elif fixed_data and fixed_data == 'sepa_payments':
                     print(f"sepa_payments found:")
-                    # Generate sepa_payments documents (70-90%)
+                    # Generate sepa_payments documents (70-80%)
                     billing_result = generate_sepa_payments_document_pdf_task(
                         communication_ids, 
                         instance.id,
                         progress_recorder=progress_recorder,
                         progress_start=70,
-                        progress_end=90,
+                        progress_end=80,
                         sepa_remittance_id=fixed_data_id
                     )
                 else:
@@ -836,10 +836,11 @@ def process_communication_creation_task(self, process_id, user_id, persons, comp
                                 
                 
                 # Les cartes pendents es renderitzen aqui, un cop els passos anteriors
-                # ja han adjuntat les factures a les comunicacions.
+                # ja han adjuntat les factures a les comunicacions. Documents 70-80 %, cartes
+                # 80-90 %: trams separats perquè el progrés no retrocedeixi.
                 def on_letter_progress(current, total):
                     progress_recorder.set_progress(
-                        70 + int((current / max(total, 1)) * 20), 100,
+                        80 + int((current / max(total, 1)) * 10), 100,
                         description=f"Generant cartes ({current}/{total})",
                     )
                 render_pending_letter_files(communication_ids, on_progress=on_letter_progress)

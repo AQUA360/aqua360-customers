@@ -21,18 +21,28 @@ class CommunicationProcessObservationSerializer(serializers.ModelSerializer):
         model = CommunicationProcessObservation
         fields = '__all__'
 
+# Estat «Entregada»: compta com a enviada.
+DELIVERED_STATUS_TOKEN = '3'
+
+
+def sent_status_tokens():
+    """Tokens dels estats que compten com a enviats: «Enviada» (configurat) i «Entregada».
+    El resum per tipus i el total d'enviades del procés fan servir el mateix criteri."""
+    sent_token = ConfigProject.objects.filter(token='communication_status_sent_token').values_list('value', flat=True).first()
+    return {token for token in (sent_token, DELIVERED_STATUS_TOKEN) if token is not None}
+
+
 def communication_type_summary(process):
     """Comunicacions del procés separades per tipus (carta, correu, ...) i estat.
 
     Cada tipus porta el total i el repartiment enviades / rebutjades / pendents,
     en l'ordre de posició del tipus.
     """
-    sent_token = ConfigProject.objects.filter(token='communication_status_sent_token').values_list('value', flat=True).first()
+    sent_tokens = sent_status_tokens()
     rejected_token = ConfigProject.objects.filter(token='communication_status_rejected_token').values_list('value', flat=True).first()
     # Pendents: només les que encara esperen enviament (estat per defecte). Les entregades compten com a
     # enviades; les anul·lades, retornades i absents només entren al total.
     pending_token = CommunicationStatus.objects.filter(is_default=True).values_list('token', flat=True).first()
-    delivered_token = '3'
     rows = (
         process.communications.filter(is_active=True, types__isnull=False)
         .values('types__id', 'types__token', 'types__name', 'types__position', 'status__token')
@@ -49,7 +59,7 @@ def communication_type_summary(process):
         })
         entry['total'] += row['n']
         status_token = row['status__token']
-        if status_token == delivered_token or (sent_token is not None and status_token == sent_token):
+        if status_token in sent_tokens:
             entry['sent'] += row['n']
         elif rejected_token is not None and status_token == rejected_token:
             entry['rejected'] += row['n']
@@ -227,7 +237,7 @@ class CommunicationProcessListSerializer(serializers.ModelSerializer):
     def get_total_communications(self, obj):
         return obj.communications.filter(is_active=True).count()
     def get_total_sent_communications(self, obj):
-        return obj.communications.filter(is_active=True, status__token=ConfigProject.objects.get(token='communication_status_sent_token').value).count()
+        return obj.communications.filter(is_active=True, status__token__in=sent_status_tokens()).count()
     def get_readings_exploitation(self, obj):
         if obj.readings.exists():
             return obj.readings.first().supply_point.connection.exploitation.name
