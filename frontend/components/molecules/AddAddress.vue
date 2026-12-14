@@ -16,7 +16,7 @@ const { $AddressApiService, $StreetApiService, $CatastroApiService, $Exploitatio
 const toast = useToast();
 const exploitationStore = useExploitationStore();
 // El nucli només es veu si l'explotació activa el té activat
-const { enabled: nucliEnabled, label: nucliLabel } = useNucli(() => exploitationStore.current);
+const { enabled: nucliEnabled, label: nucliLabel, defaultValue: nucliDefault } = useNucli(() => exploitationStore.current);
 
 const isLoading = ref(true);
 
@@ -198,7 +198,7 @@ const resetValues = async () => {
   stair.value = '';
   building.value = '';
   address_extra.value = '';
-  nucli.value = '';
+  nucli.value = nucliDefault.value;
   await setDefaultExploitationCity();
 }
 
@@ -705,6 +705,12 @@ const updateSelected = (e) => {
     street_type.value = e.id;
   }
 }
+
+// Si la configuració de l'explotació arriba després d'obrir el formulari, s'omple el nucli
+// per defecte només en una adreça nova i sempre que l'usuari no hi hagi escrit res
+watch(nucliDefault, (value) => {
+  if (!props.selectedAddress && !nucli.value) nucli.value = value;
+});
 
 watch(() => props.selectedAddress, () => {
   if (props.selectedAddress == null) resetValues();
