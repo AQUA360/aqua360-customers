@@ -29,6 +29,7 @@ from ..utils.supply_point_service import supply_point_activate, supply_point_cha
 from service.services.meter_change_service import (
     get_meter_assignments_elsewhere, is_reassign_confirmed, lock_meter, meter_assigned_response_data,
     pending_batch_for_meter_change_reading, release_meter_from_other_supply_points, set_meter_change_dates,
+    SupplyPointMeterModeError, set_supply_point_meter_mode,
 )
 from fraud.models import Fraud, FraudStatus
 from coredata.models import ConfigProject
@@ -211,6 +212,30 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
     
     
+    @action(detail=False, methods=['post'], url_path='set-meter-mode')
+    @transaction.atomic
+    def set_meter_mode(self, request):
+        """
+        Punt sense comptador: posa-hi un comptador fictici ('fictional') o, a més, crea
+        l'ordre d'instal·lació ('none'), com el pas 6 de la sol·licitud de contracte.
+        """
+        supply_point_id = request.data.get('supply_point_id')
+        mode = request.data.get('mode')
+        if not supply_point_id or not mode:
+            return Response({"error": "supply_point_id and mode are required"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            supply_point, meter, order = set_supply_point_meter_mode(request.user, supply_point_id, mode)
+        except SupplyPointMeterModeError as error:
+            return Response({"error": error.message, "code": error.code}, status=error.status_code)
+        data = SupplyPointSerializer(supply_point, context={'request': request}).data
+        return Response({
+            'supply_point': data,
+            'meter_id': meter.id,
+            'order_id': order.id if order else None,
+            'order_token': order.token if order else None,
+        })
+
+
     @action(detail=False, methods=['post'], url_path='save-meter-change')
     @transaction.atomic
     def save_meter_change(self, request):
@@ -487,7 +512,7 @@ class SupplyPointViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action == 'permissions':
             return [IsAuthenticated()]
-        elif self.action == 'update_meter':
+        elif self.action in ('update_meter', 'set_meter_mode'):
             return [IsAuthenticated(), CanChangeSupplyPointMeter()]
         elif self.action in ('bulk_update_property', 'set_route'):
             # Modifiquen punts existents: cal el permís de modificar (no el d'afegir).

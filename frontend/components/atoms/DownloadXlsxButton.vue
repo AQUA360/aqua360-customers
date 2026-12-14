@@ -47,6 +47,11 @@ const props = defineProps({
         type: Function,
         default: null,
     },
+    // Estil discret (vora sky i fons blanc) en lloc del botó verd. Per a llistes compactes.
+    outline: {
+        type: Boolean,
+        default: false,
+    },
     // Show only the icon, no label.
     iconOnly: {
         type: Boolean,
@@ -99,9 +104,12 @@ const download = async () => {
 </script>
 
 <template>
-    <button type="button" class="button-secondary" :disabled="isDisabled"
-        :class="{ 'opacity-60 cursor-not-allowed': isDisabled }" :title="buttonLabel" @click="download">
+    <button type="button" :disabled="isDisabled"
+        :class="[outline
+            ? 'inline-flex items-center gap-1.5 rounded border border-sky-500 bg-white px-2.5 py-1 text-sm font-semibold text-sky-600 transition-colors duration-150 enabled:hover:bg-sky-500 enabled:hover:text-white'
+            : 'button-secondary', { 'opacity-60 cursor-not-allowed': isDisabled }]"
+        :title="buttonLabel" @click="download">
         <Icon :name="exporting ? 'fa6-solid:spinner' : 'fa6-solid:file-excel'" :class="{ 'animate-spin': exporting }" />
-        <span v-if="!iconOnly" class="ml-1">{{ buttonLabel }}</span>
+        <span v-if="!iconOnly" :class="outline ? '' : 'ml-1'">{{ buttonLabel }}</span>
     </button>
 </template>

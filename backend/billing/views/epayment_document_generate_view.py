@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from billing.models import Invoice, InvoiceClass, InvoiceLineItem, InvoiceSerie, InvoiceStatus, Message, Payment, PaymentStatus
-from billing.serializers.invoice_serializer import InvoiceFullSerializer
+from billing.serializers.invoice_serializer import InvoiceElectronicTotalsSerializer, InvoiceFullSerializer
 from billing.serializers.payment_serializer import PaymentSEPASerializer
 from billing.signals import create_payment_invoice
 from billing.utils.payment_service import get_payment_SEPA_data
@@ -247,12 +247,13 @@ def generate_xml(payment, invoice_inst=None):
     bank_transfer_token = ConfigProject.objects.get(token='bank_transfer_token').value
     cash_token = ConfigProject.objects.get(token='cash_token').value
     
-    invoice_ser = InvoiceFullSerializer(invoice)
-    taxes = invoice_ser.data['taxes']
+    # Només els imports (no cal serialitzar tota la factura)
+    invoice_totals = InvoiceElectronicTotalsSerializer(invoice).data
+    taxes = invoice_totals['taxes']
     #add to taxes, '0.00': 'subtotal'
-    taxes_base = invoice_ser.data['taxes_base']
-    subtotal = invoice_ser.data['subtotal']
-    total = invoice_ser.data['total']
+    taxes_base = invoice_totals['taxes_base']
+    subtotal = invoice_totals['subtotal']
+    total = invoice_totals['total']
     total_taxes = sum(taxes_base.values())
     total_left = subtotal - total_taxes
     if total_left != 0:
@@ -634,9 +635,9 @@ def generate_xml(payment, invoice_inst=None):
     ET.SubElement(attachment, "AttachmentFormat").text = "pdf"
     ET.SubElement(attachment, "AttachmentEncoding").text = "BASE64"
     ET.SubElement(attachment, "AttachmentDescription").text = f"{invoice.serie_final.replace('/', '')}.pdf"
+    # Attach the raw PDF (no ZIP compression). It is always rendered from the current invoice data:
+    # the stored PDF could be stale if the invoice lines were edited afterwards.
     _, _, pdf_buffer = generate_report_invoice_pdf(invoice, None, None, False)
-
-    # Attach the raw PDF (no ZIP compression)
     pdf_bytes = pdf_buffer.getvalue()
     ET.SubElement(attachment, "AttachmentData").text = base64.b64encode(pdf_bytes).decode('utf-8')
     

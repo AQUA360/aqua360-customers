@@ -5757,3 +5757,11 @@ msgstr "Data de envío da remesa"
 #: statistics/utils/report_accounting_service.py
 msgid "Estat de la remesa"
 msgstr "Estado da remesa"
+
+#: billing/views/generate_invoice_budget_view.py
+msgid "The budget to convert into an invoice must be specified."
+msgstr "Hai que indicar o orzamento que se quere pasar a factura."
+
+#: billing/views/generate_invoice_budget_view.py
+msgid "The budget does not exist or does not belong to this connection request."
+msgstr "O orzamento non existe ou non pertence a esta solicitude de acometida."

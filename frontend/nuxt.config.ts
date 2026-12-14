@@ -152,6 +152,7 @@ export default defineNuxtConfig({
     '~/plugins/api/pricing/accounting-type-api.js',
     '~/plugins/api/pricing/accounting-cost-center-api.js',
     '~/plugins/api/pricing/accounting-config-api.js',
+    '~/plugins/api/pricing/stratya-api.js',
     '~/plugins/api/pricing/billing-range-api.js',
     '~/plugins/api/pricing/line-item-type-api.js',
     '~/plugins/api/pricing/line-item-api.js',

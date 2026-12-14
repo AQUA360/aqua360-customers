@@ -1,16 +1,22 @@
 from django_filters import rest_framework as filters
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import BooleanField, Exists, ExpressionWrapper, OuterRef, Q
 from functools import reduce
 from operator import and_
 from ..models import CANCELLED_STATUS_TOKEN, Communication
 
 def multi_page_invoice_exists():
-    """La comunicació porta alguna factura el PDF de la qual ocupa més d'una pàgina."""
+    """La comunicació porta alguna factura el PDF de la qual ocupa més d'una pàgina.
+
+    Dos Exists separats (factura directa o factura d'un fitxer actiu) en lloc d'un de
+    sol amb OR entre dues relacions: amb l'OR, PostgreSQL recorria tota la taula de
+    factures per cada comunicació del llistat i tardava segons per cada fila.
+    """
     from billing.models import Invoice
-    return Exists(Invoice.objects.filter(
-        Q(communications=OuterRef('pk')) | Q(files__communication=OuterRef('pk'), files__is_active=True),
-        pdf_page_count__gt=1,
+    direct = Exists(Invoice.objects.filter(communications=OuterRef('pk'), pdf_page_count__gt=1))
+    from_file = Exists(Invoice.objects.filter(
+        files__communication=OuterRef('pk'), files__is_active=True, pdf_page_count__gt=1,
     ))
+    return ExpressionWrapper(direct | from_file, output_field=BooleanField())
 
 
 class CommunicationFilter(filters.FilterSet):
