@@ -706,6 +706,12 @@ const updateSelected = (e) => {
   }
 }
 
+// Si la configuració de l'explotació arriba després d'obrir el formulari, s'omple el nucli
+// per defecte només en una adreça nova i sempre que l'usuari no hi hagi escrit res
+watch(nucliDefault, (value) => {
+  if (!props.selectedAddress && !nucli.value) nucli.value = value;
+});
+
 watch(() => props.selectedAddress, () => {
   if (props.selectedAddress == null) resetValues();
   else assignValues()
