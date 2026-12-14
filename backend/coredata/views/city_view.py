@@ -1,11 +1,12 @@
+from django.db.models import Prefetch
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter, SearchFilter
 
 from coredata.filters.city_filter import CityFilter
-from coredata.models import City
-from coredata.serializers import CitySerializer
+from coredata.models import City, PostalCode
+from coredata.serializers import CitySerializer, CityWithProvinceLightSerializer
 from pagination.large_pagination import LargeResultsSetPagination
 from coredata.permissions import AddressPermission
 class CityViewSet(viewsets.ModelViewSet):
@@ -31,6 +32,15 @@ class ProvinceCitiesViewSet(viewsets.ModelViewSet):
     filterset_class = CityFilter
     search_fields = ['province']
     pagination_class = LargeResultsSetPagination
+    def get_serializer_class(self):
+        # Només lectura: la resta d'accions conserven el serialitzador complet.
+        if self.action in ('list', 'retrieve'):
+            return CityWithProvinceLightSerializer
+        return CitySerializer
+
     def get_queryset(self):
         province_id = self.kwargs.get('id')
-        return City.objects.filter(province=province_id).order_by('name')
+        # Prefetch dels codis postals ordenats: evita consultes per municipi.
+        return City.objects.filter(province=province_id).select_related('province__country').order_by('name').prefetch_related(
+            Prefetch('postal_codes', queryset=PostalCode.objects.order_by('code', 'id'))
+        )
