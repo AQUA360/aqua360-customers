@@ -30,7 +30,14 @@ from pricing.utils.tax_service import tax_by_percent
 from billing.models import AppliedAdjustment, EstimatedBag, Payment, Reading, ReadingBatch, InvoiceType, InvoiceCategory, InvoiceStatus, InvoiceSerie, InvoiceClass, Invoice, InvoiceLineItem, PaymentStatus, InvoiceSequence
 from django.db.models import Q
 
-from coredata.utils.address_utils import get_address_complete_without_city, get_address_complete_with_city
+from coredata.utils.address_utils import (
+    get_address_city_name,
+    get_address_complete_with_city,
+    get_address_complete_without_city,
+    get_address_country_iso,
+    get_address_location,
+    get_address_province_name,
+)
 from billing.utils.connection_request_invoice import format_location, get_address_fields, get_connection_request_billing_address
 
 from billing.utils.adjustment_service import calc_consumption_responsible, get_contract_min_persons
@@ -1154,13 +1161,13 @@ def generate_consumption_invoice_multiple(
             'payer_token_final': payer_token_final,
             'customer_tlf_final': contract_base.person_contact_sms.first().phone if contract_base.person_contact_sms.count() > 0 else None,
             'customer_email_final': contract_base.person_contact_email.email if contract_base.person_contact_email else None,
-            "country_final": address.country.iso_code if address else "-",
+            "country_final": (get_address_country_iso(address) or "-") if address else "-",
             "customer_is_juridic": contract_base.holder.is_juridic,
             'address_final': get_address_complete_without_city(address) if address else "-",
             'postal_code_final': address.postal_code if address else None,
-            'city_final': address.city.name if address else None,
-            'province_final': address.province.name if address else None,
-            'location_final': f"{address.postal_code} {address.city}, {address.province} - {address.country}" if address else "-",
+            'city_final': get_address_city_name(address),
+            'province_final': get_address_province_name(address),
+            'location_final': get_address_location(address) if address else "-",
             'payment_type': payment_type_instance,
             'payment_type_final': payment_type_instance.name if payment_type_instance else "-",
             'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
@@ -1414,11 +1421,11 @@ def invoice_contract_generate(user, contract_request_id, title, payment_type, pa
                 'customer_tlf_final': contract.person_contact_sms.first().phone if contract.person_contact_sms.count() > 0 else None,
                 'customer_email_final': contract.person_contact_email.email if contract.person_contact_email else None,
                 'address_final': get_address_complete_without_city(address_billing.address) if address_billing else "-",
-                'location_final': f"{address_billing.address.postal_code} {address_billing.address.city}, {address_billing.address.province} - {address_billing.address.country}" if address_billing else "-",
+                'location_final': get_address_location(address_billing.address) if address_billing else "-",
                 'postal_code_final': address_billing.address.postal_code if address_billing else '-',
-                'city_final': address_billing.address.city.name if address_billing else '-',
-                'province_final': address_billing.address.province.name if address_billing else '-',
-                "country_final": address_billing.address.country.iso_code if address_billing else '-',
+                'city_final': get_address_city_name(address_billing.address) if address_billing else '-',
+                'province_final': get_address_province_name(address_billing.address) if address_billing else '-',
+                "country_final": (get_address_country_iso(address_billing.address) or "-") if address_billing else '-',
                 'payment_type': payment_type_instance,
                 'payment_type_final': payment_type_instance.name,
                 'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
@@ -1631,11 +1638,11 @@ def invoice_generate_return_bail(user, contract_request_id, title, payment_type,
                 'customer_tlf_final': contract.person_contact_sms.first().phone if contract.person_contact_sms.count() > 0 else None,
                 'customer_email_final': contract.person_contact_email.email if contract.person_contact_email else None,
                 'address_final': get_address_complete_without_city(address_billing.address) if address_billing else "-",
-                'location_final': f"{address_billing.address.postal_code} {address_billing.address.city}, {address_billing.address.province} - {address_billing.address.country}" if address_billing else "-",
+                'location_final': get_address_location(address_billing.address) if address_billing else "-",
                 'postal_code_final': address_billing.address.postal_code if address_billing else "-",
-                'city_final': address_billing.address.city.name if address_billing else "-",
-                'province_final': address_billing.address.province.name if address_billing else "-",
-                "country_final": address_billing.address.country.iso_code if address_billing else "-",
+                'city_final': get_address_city_name(address_billing.address) if address_billing else "-",
+                'province_final': get_address_province_name(address_billing.address) if address_billing else "-",
+                "country_final": (get_address_country_iso(address_billing.address) or "-") if address_billing else "-",
                 'payment_type': payment_type_instance,
                 'payment_type_final': payment_type_instance.name,
                 'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
@@ -2776,11 +2783,11 @@ def invoice_contract_termination_generate(
             'customer_tlf_final': phone_final,
             'customer_email_final': email_final,
             'address_final': get_address_complete_without_city(address) if address else "-",
-            'location_final': f"{address.postal_code} {address.city}, {address.province} - {address.country}" if address else "-",
+            'location_final': get_address_location(address) if address else "-",
             'postal_code_final': address.postal_code if address else None,
-            'city_final': address.city.name if address else None,
-            'province_final': address.province.name if address else None,
-            "country_final": address.country.iso_code if address else None,
+            'city_final': get_address_city_name(address),
+            'province_final': get_address_province_name(address),
+            "country_final": get_address_country_iso(address),
             'payment_type': payment_type_instance,
             'payment_type_final': payment_type_instance.name if payment_type_instance else "-",
             'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
@@ -2904,10 +2911,10 @@ def apply_holder_to_budget(invoice, person):
     if address:
         invoice.address_final = get_address_complete_without_city(address)
         invoice.postal_code_final = address.postal_code
-        invoice.city_final = address.city.name if address.city else None
-        invoice.province_final = address.province.name if address.province else None
+        invoice.city_final = get_address_city_name(address)
+        invoice.province_final = get_address_province_name(address)
         invoice.country_final = address.country.iso_code if address.country else "-"
-        invoice.location_final = f"{address.postal_code} {address.city}, {address.province} - {address.country}"
+        invoice.location_final = get_address_location(address)
 
     if payer_was_holder:
         invoice.payer_final = customer_name

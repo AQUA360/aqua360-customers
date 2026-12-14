@@ -209,8 +209,20 @@ const assignValues = async () => {
     } else {
       country.value = countries.value.find(country => country.code == props.selectedAddress.country);
     }
-    if (provinces.value.length == 0) await getProvinces()
-    if (props.selectedAddress.province != null) {
+    // Adreça d'un país que no és Espanya: ni província ni ciutat enllaçades, només el text desat.
+    // No es precarrega cap valor per defecte (els que ha posat getData per al país per defecte).
+    const isForeign = !!country.value?.iso_code && country.value.iso_code !== 'ES';
+    isDefaultCountry.value = !isForeign;
+    if (isForeign) {
+      province.value = null;
+      cities.value = [];
+      const savedCity = props.selectedAddress.city;
+      city.value = props.selectedAddress.city_name
+        || (typeof savedCity === 'string' ? savedCity : savedCity?.name)
+        || '';
+    }
+    if (!isForeign && provinces.value.length == 0) await getProvinces()
+    if (!isForeign && props.selectedAddress.province != null) {
       province.value = {
         code: props.selectedAddress.province?.id ? props.selectedAddress.province?.id : props.selectedAddress.province,
         label: props.selectedAddress.province_name? props.selectedAddress.province_name : props.selectedAddress.province.name
@@ -676,6 +688,7 @@ const handleSubRegionEvent = (event) => {
 
 const updateSelected = (e) => {
   if (e.entity == 'country') {
+    const wasDefaultCountry = isDefaultCountry.value;
     country.value = e.id;
     if (e.id.iso_code == 'ES') {
       isDefaultCountry.value = true;
@@ -684,6 +697,11 @@ const updateSelected = (e) => {
     else {
       isDefaultCountry.value = false;
       creating_street.value = true;
+    }
+    // En passar d'Espanya a un altre país (o al revés) no es conserva la ciutat ni la província
+    if (wasDefaultCountry !== isDefaultCountry.value) {
+      city.value = null;
+      province.value = null;
     }
     getProvinces();
   }
@@ -718,10 +736,6 @@ watch(() => props.selectedAddress, () => {
 });
 
 
-watch(isDefaultCountry, () => {
-  city.value = null;
-  province.value = null;
-});
 
 onMounted(() => {
   getData()

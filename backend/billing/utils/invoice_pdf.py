@@ -29,7 +29,11 @@ from django.db.models.signals import post_save
 from django.conf import settings
 from coredata.models import ConfigProject
 from coredata.serializers import AddressSerializer
-from coredata.utils.address_utils import get_address_complete_without_city, get_address_extra
+from coredata.utils.address_utils import (
+    get_address_city_name,
+    get_address_complete_without_city,
+    get_address_extra,
+)
 from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from coredata.utils.template_utils import resolve_document_language, resolve_template_path
 from documentmanager.utils.sign_certificate_service import sign_pdf
@@ -451,7 +455,7 @@ def generate(context, invoice, exploitation, temporary=False):
                 att_to = contract.address_contact.attention_to
                 physical_address = get_address_complete_without_city(contract.address_contact.address, include_extra=False) if contract.address_contact and contract.address_contact.address else None
                 physical_address_extra = get_address_extra(contract.address_contact.address)
-                physical_location = contract.address_contact.address.postal_code + ' ' + contract.address_contact.address.city.name if contract.address_contact and contract.address_contact.address else None
+                physical_location = ' '.join(filter(None, [contract.address_contact.address.postal_code, get_address_city_name(contract.address_contact.address)])) if contract.address_contact and contract.address_contact.address else None
                 physical_person = str(contract.address_contact.person) if contract.address_contact and contract.address_contact.person else None
             if not is_connection_request:
                 supply_address = AddressSerializer(contract.supply_point_default.address).data if contract.supply_point_default and contract.supply_point_default.address else None
@@ -479,7 +483,7 @@ def generate(context, invoice, exploitation, temporary=False):
         if not is_connection_request and not physical_address and contract.supply_point_default and contract.supply_point_default.address:
             physical_address = get_address_complete_without_city(contract.supply_point_default.address, include_extra=False)
             physical_address_extra = get_address_extra(contract.supply_point_default.address)
-            physical_location = contract.supply_point_default.address.postal_code + ' ' + contract.supply_point_default.address.city.name if contract.supply_point_default and contract.supply_point_default.address else None
+            physical_location = ' '.join(filter(None, [contract.supply_point_default.address.postal_code, get_address_city_name(contract.supply_point_default.address)])) if contract.supply_point_default and contract.supply_point_default.address else None
         
         if not physical_person:
             physical_person = invoice.customer_final
