@@ -243,7 +243,7 @@ onMounted(async () => {
       token: response.token,
       holder: response.holder.id,
       holder_token: response.holder.token,
-      holder_full_name: response.holder.name,
+      holder_full_name: response.holder.full_name,
     }
     setupData.value = {
       loading_invoices: false,
