@@ -70,7 +70,6 @@ from .views.exclude_reading_view import ExcludeReadingView
 from .views.exclude_billing_view import ExcludeBillingView
 from .views.invoice_generate_temporary_pdf_view import InvoiceGenerateTemporaryPDFView
 from .views.invoice_contract_generate_view import InvoiceContractGenerateView
-from .views.invoice_connection_generate_view import InvoiceConnectionGenerateView
 from .views.manage_new_budget_line_view import ManageNewBudgetLineView
 from .views.generate_invoice_budget_view import GenerateInvoiceBudgetView
 from .views.sepa_payment_document_generate_view import SEPAPaymentDocumentGenerateViewSet, SEPAPaymentInvoicesViewSet, SEPAPaymentAnomaliesViewSet, SEPAPaymentFilesPreviewViewSet, SEPAConceptPreviewViewSet, SEPAConceptConfigViewSet
@@ -218,7 +217,6 @@ urlpatterns = [
     #path('invoice/generate', InvoiceGenerateView.as_view(http_method_names=['put']), name='invoice-generate'),
     path('invoice/temporary-pdf/<int:id>/', InvoiceGenerateTemporaryPDFView.as_view(http_method_names=['get']), name='invoice-generate-temporary-pdf'),
     path('invoice/contract-generate/<int:contract_request_id>/', InvoiceContractGenerateView.as_view(http_method_names=['put']), name='invoice-contract-generate'),
-    path('invoice/connection-generate/<int:connection_request_id>/', InvoiceConnectionGenerateView.as_view(http_method_names=['put']), name='invoice-connection-generate'),
     path('manage-new-budget-line/', ManageNewBudgetLineView.as_view(http_method_names=['post']), name='manage-new-budget-line'),
     path('generate-invoice-budget/', GenerateInvoiceBudgetView.as_view(http_method_names=['post']), name='generate-invoice-budget'),
     path('sepa-document-generate/', SEPAPaymentDocumentGenerateViewSet.as_view(http_method_names=['put']), name='sepa-document-generate'),

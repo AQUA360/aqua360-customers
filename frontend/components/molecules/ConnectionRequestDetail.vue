@@ -176,6 +176,7 @@ const getInvoice = async () => {
     });
     if (invoices.value.length > 0) {
       await fetchFinalInvoiceTokens();
+      // Pot haver-hi diverses factures: aquí només indica si n'hi ha alguna de vigent.
       invoice.value = findFinalInvoice(invoices.value);
     } else {
       invoice.value = null;
@@ -380,8 +381,7 @@ watch(() => props.id, () => {
             </span>
           </div>
           <div v-for="inv in invoices" :key="inv.id" class="flex items-center gap-4 ">
-            <AtomsFieldDetail :label="invoice?.id == inv.id ? t('billing_block.final_invoice') :
-              isInvoice(inv) ? t('invoice') : t('common.budget_detail')" :value="inv.serie_final" />
+            <AtomsFieldDetail :label="isInvoice(inv) ? t('invoice') : t('common.budget_detail')" :value="inv.serie_final" />
             <AtomsColorBadge v-if="inv.status_name" :value="inv.status_name" :color="inv.status_color" />
             <div class="flex items-center gap-2">
               <button @click="showDetail('InvoiceView', inv.id)"

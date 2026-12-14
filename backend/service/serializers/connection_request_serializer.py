@@ -76,25 +76,32 @@ class ConnectionRequestSerializer(serializers.ModelSerializer):
     def get_invoices(self, obj):
         from billing.models import Invoice
         invoice_data = []
-        invoices = Invoice.objects.filter(connection_request=obj)
+        invoices = list(Invoice.objects.filter(connection_request=obj).select_related('status', 'type'))
         invoice_type_token = ConfigProject.objects.get(token='invoice_type_invoice_token').value
+        # Tokens de pressupost que ja s'han passat a factura (una sola consulta per a totes)
+        invoiced_budget_tokens = set(
+            Invoice.objects.filter(
+                budget_token__in=[i.token for i in invoices if i.token],
+                type__token=invoice_type_token,
+            ).values_list('budget_token', flat=True)
+        )
         for invoice in invoices:
-            has_invoice = Invoice.objects.filter(budget_token=invoice.token, type__token=invoice_type_token).order_by('-created_at').first()
+            has_invoice = invoice.token in invoiced_budget_tokens
             invoice_data.append({
                 'id': invoice.id,
                 'token': invoice.token,
                 'serie_final': invoice.serie_final,
                 'title_final': invoice.title_final,
                 'total_final': invoice.total_final,
-                'status_name': invoice.status.name,
-                'status_id': invoice.status.id,
-                'status_token': invoice.status.token,
-                'status_color': invoice.status.color,
-                'type_token': invoice.type.token,
+                'status_name': invoice.status.name if invoice.status else None,
+                'status_id': invoice.status.id if invoice.status else None,
+                'status_token': invoice.status.token if invoice.status else None,
+                'status_color': invoice.status.color if invoice.status else None,
+                'type_token': invoice.type.token if invoice.type else None,
                 'invoice_file_template': invoice.invoice_file_template is not None,
                 'invoice_file': invoice.invoice_file.id if invoice.invoice_file else None,
                 'budget_token': invoice.budget_token,
-                'has_invoice': has_invoice is not None,
+                'has_invoice': has_invoice,
                 'refactored_token': invoice.refactored_token
             })
         return invoice_data

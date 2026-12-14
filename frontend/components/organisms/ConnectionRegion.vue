@@ -10,6 +10,8 @@ import DropdownOption from '~/components/atoms/DropdownOption.vue';
 import ConnectionRequestRegion from './ConnectionRequestRegion.vue';
 import OrderRegion from '~/components/organisms/OrderRegion.vue';
 import OrderMiniDetail from '~/components/molecules/OrderMiniDetail.vue';
+import ConnectionInvoicesTab from '~/components/molecules/ConnectionInvoicesTab.vue';
+import InvoiceRegion from '~/components/organisms/InvoiceRegion.vue';
 import AppLoading from '~/components/atoms/AppLoading.vue';
 import { useToast } from 'vue-toastification';
 import { usePermissions } from '~/middleware/permission';
@@ -38,6 +40,7 @@ const activeTab = ref('observations');
 const observationNumber = ref(0)
 const documentNumber = ref(0)
 const ordersNumber = ref(0)
+const invoicesNumber = ref(0)
 
 const SubRegion = ref(props.isSubRegionOpen);
 
@@ -185,6 +188,12 @@ const closeSubRegion = function () {
               ordersNumber }})
             </a>
           </li>
+          <li class="me-2">
+            <a href="#tab_invoices" @click.prevent="setActiveTab('invoices')"
+              :class="{ 'text-sky-600 border-sky-600': activeTab === 'invoices', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'invoices' }">
+              <Icon name="fa6-solid:file-invoice" class="display-inline mr-2" /> {{ $t("invoices") }} ({{ invoicesNumber }})
+            </a>
+          </li>
         </AtomsTabs>
         <div id="tabpanels">
           <section v-show="activeTab === 'observations'" role="tabpanel" id="tab_observations"
@@ -200,6 +209,11 @@ const closeSubRegion = function () {
             class="bg-white antialiased py-3">
             <OrderMiniDetail :connection_id="props.id" :isSubRegion="isSubRegion" @show-detail="showDetail"
               @update:count="updateOrdersCount" />
+          </section>
+          <section v-show="activeTab === 'invoices'" role="tabpanel" id="tab_invoices"
+            class="bg-white antialiased py-3">
+            <ConnectionInvoicesTab :connectionId="props.id" :isSubRegion="isSubRegion" @show-detail="showDetail"
+              @update:count="invoicesNumber = $event" />
           </section>
         </div>
       </div>
@@ -222,6 +236,7 @@ const closeSubRegion = function () {
         <ConnectionRequestRegion v-if="showRegionDetailComponent == 'ConnectionRequestRegion'" :id="regionDetailId"
           @show-subregion="showSubRegion" @changed="getData" />
         <OrderRegion v-if="showRegionDetailComponent == 'OrderRegion'" :id="regionDetailId" :isSubRegion="true" />
+        <InvoiceRegion v-if="showRegionDetailComponent == 'InvoiceRegion' || showRegionDetailComponent == 'InvoiceView'" :id="regionDetailId" :isSubRegion="true" />
       </div>
     </div>
   </div>
