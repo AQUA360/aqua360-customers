@@ -144,3 +144,9 @@ class ManualForeignAddressTest(TestCase):
         self.assertIsNone(get_address_city_name(None))
         self.assertIsNone(get_address_province_name(None))
         self.assertIsNone(get_address_country_iso(None))
+
+    def test_country_iso_is_none_without_country(self):
+        # Sense país no s'ha de desar cap marcador («-»): la remesa SEPA l'escriuria com a país
+        address = Address.objects.create(postal_code='AD700', city_name='Escaldes-Engordany')
+
+        self.assertIsNone(get_address_country_iso(address))
