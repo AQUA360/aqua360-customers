@@ -131,7 +131,7 @@ class SmtpConnectionReuseTests(SimpleTestCase):
     def test_scope_keeps_one_connection_per_account(self):
         from communication.utils.communication_service import reuse_smtp_connections
         self._patches()
-        self.smtp_class.side_effect = lambda *args, **kwargs: MagicMock()
+        self.smtp_class.side_effect = lambda *args, **kwargs: MagicMock(**{'noop.return_value': (250, b'OK')})
         with reuse_smtp_connections():
             self._send('a@example.com')
             self._send('b@example.com')
