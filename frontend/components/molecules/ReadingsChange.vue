@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import AppLoading from '../atoms/AppLoading.vue';
+import ButtonHoverExpand from '../atoms/ButtonHoverExpand.vue';
 
 const { t } = useI18n();
 const toast = useToast();
