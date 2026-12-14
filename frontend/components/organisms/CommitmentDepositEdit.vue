@@ -241,8 +241,9 @@ onMounted(async () => {
     let contract_data = {
       id: response.id,
       token: response.token,
+      holder: response.holder.id,
       holder_token: response.holder.token,
-      holder_name: response.holder.name,
+      holder_full_name: response.holder.full_name,
     }
     setupData.value = {
       loading_invoices: false,
