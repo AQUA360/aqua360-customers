@@ -222,6 +222,15 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  const convertToIndividual = async (id) => {
+    const apiUrl = `${apiHost}${entity}${id}/convert-to-individual/`;
+    const response = await $apiManager.fetch(apiUrl, 'PUT', {}, { 'Content-Type': 'application/json' });
+    if (!response) {
+      throw new Error('Error convertToIndividual');
+    }
+    return response;
+  }
+
   const convertToCluster = async (id) => {
     const apiUrl = `${apiHost}${entity}${id}/convert-to-cluster/`;
     try {
@@ -247,7 +256,8 @@ export default defineNuxtPlugin(nuxtApp => {
     activate,
     remove,
     getPermissions,
-    convertToCluster
+    convertToCluster,
+    convertToIndividual
   };
 
   nuxtApp.provide(provideName, apiService);

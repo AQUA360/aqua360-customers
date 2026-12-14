@@ -22,3 +22,15 @@ def apply_default_clauses(contract_request):
             template=template,
         ))
     return created
+
+
+def missing_default_clauses(contract):
+    """Active default clause templates of the contract's type that the contract no longer has.
+
+    Clauses written by hand (without template) are not taken into account.
+    """
+    request_type = contract.contract_request_type
+    if not request_type:
+        return []
+    present = set(ContractClause.objects.filter(contract=contract, template__isnull=False).values_list('template_id', flat=True))
+    return list(request_type.default_clause_templates.filter(is_active=True).exclude(id__in=present).order_by('token'))

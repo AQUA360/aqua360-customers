@@ -5,8 +5,8 @@ from datetime import timedelta
 from rest_framework import serializers
 from django_filters import rest_framework as filters
 from django.db import transaction
-from django.db.models import F, Q, Max, Sum
-from billing.models import Payment, PaymentStatus, Reading, ReadingBatch, ReadingBatchStatus
+from django.db.models import Exists, F, OuterRef, Q, Max, Sum
+from billing.models import Invoice, Payment, PaymentStatus, Reading, ReadingBatch, ReadingBatchStatus
 from billing.serializers.estimated_bag_serializer import EstimatedBagMinimalSerializer, EstimatedBagSerializer
 from billing.serializers.value_objects_serializer import RemoteReadingAlertSerializer
 from contract.models import ContractStatus
@@ -74,6 +74,40 @@ def _supply_cut_alert(supply_point):
             'date_end': cut.date_end,
         }
     return None
+
+
+def _connection_invoice_alert(supply_point):
+    """Avís de factures d'alta d'escomesa pendents d'abonar per a l'escomesa del PP.
+    Compta les factures (no pressupostos ni anul·lades ni rectificades) de les sol·licituds
+    d'escomesa vigents (no rebutjades) amb algun pagament no pagat. Només retorna l'estat,
+    sense imports. Sense escomesa no fa cap consulta. Si falta alguna configuració, no avisa."""
+    if not supply_point.connection_id:
+        return None
+    tokens = dict(ConfigProject.objects.filter(token__in=[
+        'invoice_type_invoice_token',
+        'invoice_status_cancelled_token',
+        'payment_status_paid_token',
+    ]).values_list('token', 'value'))
+    if len(tokens) < 3:
+        return None
+    unpaid_payments = Payment.objects.filter(
+        invoice=OuterRef('pk'), is_active=True, is_excluded=False, is_duplicate=False, status__isnull=False,
+    ).exclude(status__token=tokens['payment_status_paid_token'])
+    pending_count = Invoice.objects.filter(
+        connection_request__connection_id=supply_point.connection_id,
+        connection_request__is_active=True,
+        is_active=True,
+        is_excluded=False,
+        is_suppressed=False,
+        type__token=tokens['invoice_type_invoice_token'],
+    ).exclude(
+        connection_request__status__token='-1'
+    ).exclude(
+        status__token=tokens['invoice_status_cancelled_token']
+    ).filter(
+        Q(return_token__isnull=True) | Q(return_token='')
+    ).filter(Exists(unpaid_payments)).count()
+    return {'pending_count': pending_count} if pending_count else None
 
 
 def _resolve_postal_code(value, city=None):
@@ -298,6 +332,7 @@ class SupplyPointSerializer(serializers.ModelSerializer):
     active_reading_batch = serializers.SerializerMethodField()
     contract_debt = serializers.SerializerMethodField()
     supply_cut_alert = serializers.SerializerMethodField()
+    connection_invoice_alert = serializers.SerializerMethodField()
 
     class Meta:
         model = SupplyPoint
@@ -305,6 +340,9 @@ class SupplyPointSerializer(serializers.ModelSerializer):
     
     def get_supply_cut_alert(self, obj):
         return _supply_cut_alert(obj)
+
+    def get_connection_invoice_alert(self, obj):
+        return _connection_invoice_alert(obj)
 
     def get_effective_route(self, obj):
         return serialize_effective_route(obj)

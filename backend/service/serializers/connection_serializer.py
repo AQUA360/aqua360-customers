@@ -52,6 +52,7 @@ class ConnectionSerializer(serializers.ModelSerializer):
         
         if instance.clusters.exists():
             representation['clusters'] = [{"id": cluster.id, "token": cluster.token} for cluster in instance.clusters.all()]
+            representation['occupied_positions'] = instance.occupied_positions_count()
         if instance.supply_points.exists():
             representation['supply_points'] = [{"id": sp.id, "token": sp.token} for sp in instance.supply_points.all()]
         

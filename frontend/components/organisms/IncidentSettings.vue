@@ -103,6 +103,7 @@ const saveType = async () => {
       escalation_after: numberOrNull(item.escalation_after),
       escalation_user: item.escalation_user?.code || null,
       escalation_group: item.escalation_group?.code || null,
+      is_customer_service: item.is_customer_service,
       send_receipt: item.send_receipt,
       receipt_text: item.receipt_text || null,
       resolution_template: item.resolution_template || null,
@@ -226,6 +227,7 @@ onMounted(getData);
           <label class="block text-sm text-slate-500 mb-1">{{ t('incident_settings.escalation_group') }}</label>
           <v-select v-model="selectedType.escalation_group" :options="groups" />
         </div>
+        <label class="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" v-model="selectedType.is_customer_service" /> {{ t('incident_settings.is_customer_service') }}</label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="selectedType.send_receipt" /> {{ t('incident_settings.send_receipt') }}</label>
         <label class="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" v-model="selectedType.blocks_commercial" /> {{ t('incident_settings.blocks_commercial') }}</label>
         <div class="col-span-2">

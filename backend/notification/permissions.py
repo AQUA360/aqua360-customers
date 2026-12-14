@@ -12,6 +12,14 @@ class IncidentModelPermission(DjangoModelViewPermissions):
         'contract.view_contract', 'coredata.view_person', 'billing.view_invoice',
         'billing.view_commitmentdeposit', 'order.view_order', 'communication.view_communication',
     )
+    # Accions POST que modifiquen una incidència existent: demanen el permís de canvi, no el d'alta
+    change_actions = ('resolve', 'rate', 'interaction')
+
+    def has_permission(self, request, view):
+        if getattr(view, 'action', None) in self.change_actions:
+            user = request.user
+            return bool(user and user.is_authenticated and user.has_perm('notification.change_incident'))
+        return super().has_permission(request, view)
 
 
 class IncidentPermission(permissions.BasePermission):

@@ -325,67 +325,185 @@ class OdooClient:
             accept_statuses={200, 202},
         )
 
+    @property
+    def json2_chunk_size(self) -> int:
+        try:
+            size = int(getattr(settings, "ODOO_JSON2_BATCH_SIZE", 50))
+        except (TypeError, ValueError):
+            size = 50
+        return max(size, 1)
+
+    @staticmethod
+    def _aqua_id_of(item) -> str:
+        if isinstance(item, dict) and item.get("aqua_id") is not None:
+            return str(item.get("aqua_id"))
+        return ""
+
+    def _json2_process_one(self, model, item, *, item_object_type) -> dict:
+        """Un document sol: search per x_aqua_id i, si no hi és, create."""
+        aqua_id = self._aqua_id_of(item)
+        try:
+            existing_id = self._json2_find_existing(
+                model, aqua_id, object_type=item_object_type
+            )
+            if existing_id is not None:
+                return {
+                    "aqua_id": aqua_id,
+                    "odoo_id": existing_id,
+                    "status": "duplicate_ignored",
+                    "message": None,
+                }
+            response = self._post(
+                f"/json/2/{model}/create",
+                wrap_json2_vals(item if isinstance(item, dict) else {}),
+                object_type=item_object_type,
+                object_id=aqua_id,
+            )
+            odoo_id = _odoo_id_from_create_response(response["payload"])
+            if odoo_id is None:
+                raise OdooApiError("Odoo no ha retornat l'ID del document creat.")
+            return {
+                "aqua_id": aqua_id,
+                "odoo_id": odoo_id,
+                "status": "ok",
+                "message": None,
+            }
+        except OdooApiError as exc:
+            return {
+                "aqua_id": aqua_id,
+                "odoo_id": None,
+                "status": "error",
+                "message": str(exc),
+            }
+
+    def _json2_existing_ids(self, model, aqua_ids, *, object_type) -> dict:
+        """{x_aqua_id: id d'Odoo} dels que ja existeixen (una sola consulta)."""
+        aqua_ids = [a for a in aqua_ids if a]
+        if not aqua_ids:
+            return {}
+        result = self._post(
+            f"/json/2/{model}/search_read",
+            {"domain": [["x_aqua_id", "in", aqua_ids]], "fields": ["x_aqua_id"]},
+            object_type=object_type,
+            object_id=f"{len(aqua_ids)} documents",
+        )
+        rows = result["payload"]
+        if not isinstance(rows, list):
+            return {}
+        return {
+            str(row.get("x_aqua_id")): row.get("id")
+            for row in rows
+            if isinstance(row, dict) and row.get("id") is not None
+        }
+
+    def _json2_process_chunk(self, model, chunk, *, item_object_type) -> list:
+        """
+        Un grup de documents: una consulta d'existents i un sol create amb tots
+        els nous. Cada crida d'Odoo és una transacció: si un document falla,
+        el create del grup no desa res i es reenvia document a document, de
+        manera que cada un té el seu resultat i el seu error.
+        """
+        if len(chunk) == 1:
+            return [
+                self._json2_process_one(
+                    model, chunk[0], item_object_type=item_object_type
+                )
+            ]
+
+        aqua_ids = [self._aqua_id_of(item) for item in chunk]
+        try:
+            existing = self._json2_existing_ids(
+                model, aqua_ids, object_type=item_object_type
+            )
+        except OdooApiError:
+            return [
+                self._json2_process_one(model, item, item_object_type=item_object_type)
+                for item in chunk
+            ]
+
+        rows = [None] * len(chunk)
+        to_create = []
+        seen = set()
+        for index, (item, aqua_id) in enumerate(zip(chunk, aqua_ids)):
+            if aqua_id and aqua_id in existing:
+                rows[index] = {
+                    "aqua_id": aqua_id,
+                    "odoo_id": existing[aqua_id],
+                    "status": "duplicate_ignored",
+                    "message": None,
+                }
+            elif aqua_id and aqua_id in seen:
+                rows[index] = {
+                    "aqua_id": aqua_id,
+                    "odoo_id": None,
+                    "status": "error",
+                    "message": "aqua_id repetit dins el mateix lot.",
+                }
+            else:
+                if aqua_id:
+                    seen.add(aqua_id)
+                to_create.append(index)
+
+        if to_create:
+            vals_list = [
+                wrap_json2_vals(chunk[i] if isinstance(chunk[i], dict) else {})[
+                    "vals_list"
+                ][0]
+                for i in to_create
+            ]
+            created_ids = None
+            try:
+                response = self._post(
+                    f"/json/2/{model}/create",
+                    {"vals_list": vals_list},
+                    object_type=item_object_type,
+                    object_id=f"{len(vals_list)} documents",
+                )
+                payload = response["payload"]
+                if isinstance(payload, list) and len(payload) == len(to_create):
+                    created_ids = payload
+            except OdooApiError:
+                created_ids = None
+
+            if created_ids is not None:
+                for index, odoo_id in zip(to_create, created_ids):
+                    rows[index] = {
+                        "aqua_id": aqua_ids[index],
+                        "odoo_id": odoo_id,
+                        "status": "ok",
+                        "message": None,
+                    }
+            else:
+                # Un document ha fallat (o la resposta no quadra): un a un.
+                for index in to_create:
+                    rows[index] = self._json2_process_one(
+                        model, chunk[index], item_object_type=item_object_type
+                    )
+        return rows
+
     def _push_batch_json2(self, batch_id, items, *, endpoint, object_type):
         if not self.api_key:
             raise OdooApiError(
                 "ODOO_API_KEY no està configurat per al transport json2."
             )
         model = json2_model_for_batch(endpoint, object_type)
-        create_endpoint = f"/json/2/{model}/create"
         item_object_type = (
             "payment_movement" if model == JSON2_PAYMENT_MODEL else "invoice"
         )
+        size = self.json2_chunk_size
         results = []
-        ok = 0
-        duplicate = 0
-        error = 0
-        for item in items:
-            aqua_id = ""
-            if isinstance(item, dict) and item.get("aqua_id") is not None:
-                aqua_id = str(item.get("aqua_id"))
-            try:
-                existing_id = self._json2_find_existing(
-                    model, aqua_id, object_type=item_object_type
+        for start in range(0, len(items), size):
+            results.extend(
+                self._json2_process_chunk(
+                    model,
+                    items[start : start + size],
+                    item_object_type=item_object_type,
                 )
-                if existing_id is not None:
-                    results.append(
-                        {
-                            "aqua_id": aqua_id,
-                            "odoo_id": existing_id,
-                            "status": "duplicate_ignored",
-                            "message": None,
-                        }
-                    )
-                    duplicate += 1
-                    continue
-                response = self._post(
-                    create_endpoint,
-                    wrap_json2_vals(item if isinstance(item, dict) else {}),
-                    object_type=item_object_type,
-                    object_id=aqua_id,
-                )
-                odoo_id = _odoo_id_from_create_response(response["payload"])
-                if odoo_id is None:
-                    raise OdooApiError("Odoo no ha retornat l'ID del document creat.")
-                results.append(
-                    {
-                        "aqua_id": aqua_id,
-                        "odoo_id": odoo_id,
-                        "status": "ok",
-                        "message": None,
-                    }
-                )
-                ok += 1
-            except OdooApiError as exc:
-                results.append(
-                    {
-                        "aqua_id": aqua_id,
-                        "odoo_id": None,
-                        "status": "error",
-                        "message": str(exc),
-                    }
-                )
-                error += 1
+            )
+
+        counts = {"ok": 0, "duplicate_ignored": 0, "error": 0}
+        for row in results:
+            counts[row["status"]] += 1
 
         now = timezone.now().isoformat()
         return {
@@ -398,9 +516,9 @@ class OdooClient:
                 "finished_at": now,
                 "summary": {
                     "total": len(items),
-                    "ok": ok,
-                    "duplicate_ignored": duplicate,
-                    "error": error,
+                    "ok": counts["ok"],
+                    "duplicate_ignored": counts["duplicate_ignored"],
+                    "error": counts["error"],
                     "pending": 0,
                 },
                 "results": results,
