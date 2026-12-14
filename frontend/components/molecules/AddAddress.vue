@@ -783,7 +783,10 @@ onMounted(() => {
       </div>
       <div class="mb-2">
         <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('address_block.postal_code') }} *</label>
-        <input maxlength="10" type="text" v-model="postal_code" v-numeric-only
+        <!-- A Espanya el codi postal és només numèric; a la resta de països pot dur lletres (AD700, L-1234...) -->
+        <input v-if="isDefaultCountry" maxlength="10" type="text" v-model="postal_code" v-numeric-only
+          :class="{ 'invalid': attemptedSave && postal_code == '' }" class="input" />
+        <input v-else maxlength="10" type="text" v-model="postal_code"
           :class="{ 'invalid': attemptedSave && postal_code == '' }" class="input" />
       </div>
       <hr class="mb-2 col-span-2" />
