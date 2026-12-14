@@ -39,6 +39,11 @@ class InvoiceFilter(filters.FilterSet):
         field_name='connection_request__id',
         lookup_expr='exact'
     )
+    # Factures de totes les sol·licituds d'una mateixa escomesa (una escomesa en pot tenir diverses)
+    connection_request_connection = filters.CharFilter(
+        field_name='connection_request__connection__id',
+        lookup_expr='exact'
+    )
     is_invoice = filters.BooleanFilter(
         field_name='is_invoice',
         method='filter_is_invoice'
@@ -97,7 +102,7 @@ class InvoiceFilter(filters.FilterSet):
         fields = [
             'search', 'contract', 'contract_with_request', 'period_year',
             'contract_request', 'is_invoice',
-            'origin', 'connection_request', 'status', 'expired',
+            'origin', 'connection_request', 'connection_request_connection', 'status', 'expired',
             'billing', 'alert', 'holder', 'serie', 'exploitation', 
             'contract_null', 'payment_bank_final', 'left_to_pay',
             'total_final', 

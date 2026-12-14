@@ -236,6 +236,8 @@ const finalInvoice = ref(null)
 const finalInvoiceId = ref(null)
 const { invoiceTypeToken, cancelStatusToken, droppedStatusToken, paidStatusToken, fetchFinalInvoiceTokens, isInvoice, isVoidedInvoice, findFinalInvoice } = useFinalInvoiceTokens();
 const redoBudget = ref(false)
+// Una sol·licitud d'escomesa pot tenir diversos pressupostos i factures lliures: no n'hi ha cap de "final".
+const isConnectionRequest = computed(() => props.entity === 'connection_request')
 
 const showWarning = ref(false)
 const showRedoOptions = ref(false)
@@ -476,7 +478,7 @@ const getData = async (load = true) => {
 
       }
 
-      finalInvoice.value = findFinalInvoice(invoices.value)
+      finalInvoice.value = isConnectionRequest.value ? null : findFinalInvoice(invoices.value)
     }
 
     if (props.in_invoice) {
@@ -713,7 +715,8 @@ const ensureRedoHolderSelected = () => {
 
 const returnBeforeRedoRef = ref(null)
 
-const generateInvoice = async () => {
+// En una sol·licitud d'escomesa es passa a factura el pressupost triat (budgetArg).
+const generateInvoice = async (budgetArg = null) => {
   // La factura copia el titular del pressupost: un titular nou s'ha d'aplicar regenerant-lo.
   if (holderPendingRegen.value) {
     toast.warning(t('billing_block.regenerate_budget_holder'))
@@ -728,7 +731,7 @@ const generateInvoice = async () => {
 
   if (!confirm(t("confirmation_text_block.confirm_budget_invoice"))) return
 
-  let budget = invoices.value.find(invoice => !isInvoice(invoice))
+  let budget = budgetArg || invoices.value.find(invoice => !isInvoice(invoice))
   
   loading.value = true;
   try {
@@ -765,7 +768,7 @@ const generateInvoice = async () => {
   }
 }
 
-const regenBudget = async () => {
+const regenBudget = async (budgetArg = null) => {
   entity.value = props.entity
   object_id.value = props.object_id
   if (props.in_invoice) {
@@ -783,7 +786,7 @@ const regenBudget = async () => {
   showRegionComponent.value = null;
   regionDetailId.value = null;
   redoBudget.value = true
-  let budget = invoices.value.find(invoice => !isInvoice(invoice))
+  let budget = budgetArg || invoices.value.find(invoice => !isInvoice(invoice))
   if (budget) {
     showDetail('BudgetEdit', budget.id)
   } else {
@@ -933,7 +936,7 @@ const refresh = async (close = false, invoice = null) => {
       invoices.value.push(invoice);
     }
 
-    if (isFinal) {
+    if (isFinal && !isConnectionRequest.value) {
       finalInvoice.value = invoice;
     }
 
@@ -1469,7 +1472,7 @@ watch(() => props.object_id, () => {
       <fieldset id="invoice_budget__box"class="w-[95%] mb-4 border border-gray-300 rounded-lg p-4 mx-5">
         <legend v-if="invoices &&invoices.length === 0" class="font-medium text-gray-700 px-3">
           {{ $t('billing_block.budget_generate') }}</legend>
-        <legend v-else-if="invoices &&invoices.length > 0 && !finalInvoice" class="font-medium text-gray-700 px-3">{{
+        <legend v-else-if="invoices &&invoices.length > 0 && !finalInvoice && !isConnectionRequest" class="font-medium text-gray-700 px-3">{{
           $t('billing_block.invoice_generate') }}</legend>
         <legend v-else class="font-medium text-gray-700 px-3">{{ $t('billing_block.budget_invoice') }}</legend>
         <div class="px-3" v-if="invoices">
@@ -1494,7 +1497,7 @@ watch(() => props.object_id, () => {
               class="flex items-center my-auto justify-center w-9 h-9">
               <!-- <button @click="showDetail(finalInvoice ? 'InvoiceEdit' : 'BudgetEdit', invoice.id)" -->
               <button @click="showDetail(isInvoice(invoice) && !isVoidedInvoice(invoice)
-                ? 'BudgetEdit' : finalInvoice ? 'InvoiceEdit' : 'BudgetEdit', invoice.id)"
+                ? 'BudgetEdit' : (finalInvoice || (isConnectionRequest && isInvoice(invoice))) ? 'InvoiceEdit' : 'BudgetEdit', invoice.id)"
                 class="rounded-full w-6 h-6 border border-orange-500 bg-white m-auto p-auto hover:bg-orange-100 flex items-center">
                 <Icon class="text-orange-500 m-auto" :name="!finalInvoice && !isInvoice(invoice) && !isVoidedInvoice(invoice) ?
                   'fa6-solid:pencil' : finalInvoice ? 'fa6-solid:eye' : 'fa6-solid:pencil'" />
@@ -1526,22 +1529,31 @@ watch(() => props.object_id, () => {
                 <Icon name="fa6-solid:trash" class="text-orange-500 m-auto" />
               </button>
             </abbr>
+            <div v-if="isConnectionRequest && !isInvoice(invoice) && !isVoidedInvoice(invoice)"
+              class="col-span-full flex gap-3">
+              <ButtonOutline class="my-2" @click="regenBudget(invoice)">
+                {{ $t('billing_block.budget_generate_again') }}
+              </ButtonOutline>
+              <ButtonOutline class="my-2" @click="generateInvoice(invoice)">
+                {{ $t('billing_block.invoice_generate') }}
+              </ButtonOutline>
+            </div>
           </div>
 
         </div>
 
         <div>
-          <ButtonOutline v-if="invoices && invoices.length === 0"
+          <ButtonOutline v-if="invoices && (invoices.length === 0 || isConnectionRequest)"
             :disabled="(props.individual && !selectedCustom?.type)" class="my-2"
             @click="generateBudget">
             {{ $t('billing_block.budget_generate') }}
           </ButtonOutline>
-          <div v-if="invoices && invoices.length > 0 && !finalInvoice" class="gap-5">
-            <ButtonOutline class="my-2 flex items-center gap-3" @click="regenBudget">
+          <div v-if="invoices && invoices.length > 0 && !finalInvoice && !isConnectionRequest" class="gap-5">
+            <ButtonOutline class="my-2 flex items-center gap-3" @click="regenBudget()">
               <!-- <Icon name="fa6-solid:arrows-rotate" class="m-auto text-blue-600" /> -->
               {{ $t('billing_block.budget_generate_again') }}
             </ButtonOutline>
-            <ButtonOutline class="my-2" @click="generateInvoice">
+            <ButtonOutline class="my-2" @click="generateInvoice()">
               {{ $t('billing_block.invoice_generate') }}
             </ButtonOutline>
             <!-- <abbr v-if="data.invoices.length > 0 && !finalInvoice" :title="t('Torna a generar el pressupost')">

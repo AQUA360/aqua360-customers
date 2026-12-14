@@ -25,7 +25,6 @@ from billing.utils.invoice_service import (
     pass_budget_to_invoice,
     apply_holder_to_budget,
     invoice_contract_termination_generate,
-    invoice_connection_generate,
     invoice_contract_generate,
     generate_empty_invoice,
     TerminationCloseReadingMissingError,
@@ -212,11 +211,15 @@ class GenerateInvoiceBudgetView(APIView):
             connection_request = ConnectionRequest.objects.get(id=object_id)
             
             if not is_budget:
+                # Una sol·licitud pot tenir diversos pressupostos: cal dir quin es passa a factura.
+                budget_id = request.data.get('budget_id')
+                if not budget_id:
+                    return Response({'error': _("The budget to convert into an invoice must be specified.")}, status=status.HTTP_400_BAD_REQUEST)
+                budget_type_token = ConfigProject.objects.get(token='invoice_type_budget_token').value
                 try:
-                    budget = Invoice.objects.get(connection_request=connection_request)
-                except:
-                    budget = Invoice.objects.filter(connection_request=connection_request).first()
-                print("passing from budget to invoice")
+                    budget = Invoice.objects.get(id=budget_id, connection_request=connection_request, type__token=budget_type_token)
+                except (Invoice.DoesNotExist, ValueError, TypeError):
+                    return Response({'error': _("The budget does not exist or does not belong to this connection request.")}, status=status.HTTP_400_BAD_REQUEST)
                 invoice = pass_budget_to_invoice(budget)
             else:
                 """ payment_data = {

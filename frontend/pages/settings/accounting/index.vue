@@ -10,6 +10,7 @@ import AccountingCostCentersRegion from '~/components/molecules/AccountingCostCe
 import AccountingConfigRegion from '~/components/molecules/AccountingConfigRegion.vue';
 import AccountingPricingsBox from '~/components/organisms/AccountingPricingsBox.vue';
 import AccountingSyncCatalog from '~/components/organisms/AccountingSyncCatalog.vue';
+import AccountingProviderStructure from '~/components/organisms/AccountingProviderStructure.vue';
 import EditAccountingPricing from '~/components/organisms/EditAccountingPricing.vue';
 import { checkPermission } from '~/middleware/permission';
 
@@ -176,6 +177,9 @@ onMounted(async () => {
           @edit="(id) => openReferenceRegion('EditAccountingPricing', id)" />
 
         <AccountingSyncCatalog :exploitation-id="activeExploitationTab" />
+
+        <!-- Només es mostra si el servidor porta un plugin d'ERP configurat -->
+        <AccountingProviderStructure />
       </div>
     </template>
   </div>
