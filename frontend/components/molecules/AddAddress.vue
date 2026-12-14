@@ -21,6 +21,9 @@ const { enabled: nucliEnabled, label: nucliLabel } = useNucli(() => exploitation
 const isLoading = ref(true);
 
 var exploitations = null
+// Municipis ja baixats per província: evita repetir la mateixa crida (p. ex. en modificar una
+// adreça de la província per defecte). Només guarda respostes correctes i viu amb el component.
+const citiesByProvinceCache = new Map()
 
 const streetQuery = ref('');
 const selectedStreet = ref(null);
@@ -152,11 +155,18 @@ const setDefaultExploitationCity = async () => {
 
 const getData = async () => {
   loading.value = true;
-  await getExploitations();
-  await getCountries();
-  await getProvinces();
-  await getCities();
-  await getStreetTypes();
+  // Els tipus de via no depenen de país/província/municipi: es baixen en paral·lel.
+  // La cadena país -> província -> municipi continua en ordre (cada pas depèn de l'anterior).
+  await Promise.all([
+    (async () => {
+      // Només es necessiten les explotacions quan es limita a les seves ubicacions
+      if (props.onlyExploitation) await getExploitations();
+      await getCountries();
+      await getProvinces();
+      await getCities();
+    })(),
+    getStreetTypes(),
+  ]);
 
   if (props.selectedAddress) {
     await assignValues()
@@ -446,7 +456,12 @@ const getCities = async () => {
       loading_cities.value = false;
       return;
     }
-    const result = await $AddressApiService.getCitiesByProvince(province.value?.code);
+    const provinceCode = province.value?.code;
+    let result = provinceCode ? citiesByProvinceCache.get(provinceCode) : null;
+    if (!result) {
+      result = await $AddressApiService.getCitiesByProvince(provinceCode);
+      if (provinceCode) citiesByProvinceCache.set(provinceCode, result);
+    }
     result.results.forEach(city => {
       cities.value.push({
         label: city.name,
