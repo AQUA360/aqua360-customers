@@ -569,6 +569,26 @@ export default defineNuxtPlugin(nuxtApp => {
       return response;
     }
 
+    // Una pàgina de les factures i pressupostos d'una sol·licitud d'escomesa.
+    const getConnectionRequestInvoicesPage = async (connectionRequestId, page = 1) => {
+      const apiUrl = `${apiHost}${entity}?connection_request=${connectionRequestId}&page=${page}`;
+      const response = await $apiManager.fetch(apiUrl, 'GET');
+      if (!response || !Array.isArray(response.results)) {
+        throw new Error('Error estructura `results` no trobat');
+      }
+      return response;
+    }
+
+    // Una pàgina de les factures i pressupostos de les sol·licituds d'una escomesa.
+    const getConnectionInvoicesPage = async (connectionId, page = 1) => {
+      const apiUrl = `${apiHost}${entity}?connection_request_connection=${connectionId}&page=${page}`;
+      const response = await $apiManager.fetch(apiUrl, 'GET');
+      if (!response || !Array.isArray(response.results)) {
+        throw new Error('Error estructura `results` no trobat');
+      }
+      return response;
+    }
+
     // Every invoice of one billed-period year (all pages: the tab groups them by month).
     const getContractInvoicesByPeriodYear = async (contractId, year, isInvoice = true) => {
       const results = [];
@@ -964,6 +984,8 @@ export default defineNuxtPlugin(nuxtApp => {
       getContractInvoicesByPeriodYear,
       getContractInvoicesPage,
       getConnectionRequestInvoice,
+      getConnectionRequestInvoicesPage,
+      getConnectionInvoicesPage,
       getInvoiceLineItems,
       getConnectionInvoice,
       getExpiredInvoices,

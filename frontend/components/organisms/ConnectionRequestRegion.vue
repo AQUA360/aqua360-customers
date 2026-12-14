@@ -10,6 +10,7 @@ import DropdownOption from '~/components/atoms/DropdownOption.vue';
 import ChangeStatus from '~/components/molecules/ChangeStatus.vue';
 import AddInvoiceBudget from '~/components/molecules/AddInvoiceBudget.vue';
 import OrderMiniDetail from '~/components/molecules/OrderMiniDetail.vue';
+import ConnectionInvoicesTab from '~/components/molecules/ConnectionInvoicesTab.vue';
 import ConnectionRequestDetail from '~/components/molecules/ConnectionRequestDetail.vue';
 import ConnectionRequestDocumentsData from '~/components/molecules/ConnectionRequestDocumentsData.vue';
 import OrderRegion from '~/components/organisms/OrderRegion.vue';
@@ -39,6 +40,7 @@ const activeTab = ref('observations');
 const observationNumber = ref(0)
 const logNumber = ref(0)
 const ordersNumber = ref(0)
+const invoicesNumber = ref(0)
 const documentNumber = ref(0)
 
 const objectPermissions = ref(null);
@@ -257,6 +259,12 @@ const newOrder = () => {
           </a>
         </li>
         <li class="me-2">
+          <a href="#tab_invoices" @click.prevent="setActiveTab('invoices')"
+            :class="{ 'text-sky-600 border-sky-600': activeTab === 'invoices', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'invoices' }">
+            <Icon name="fa6-solid:file-invoice" class="display-inline mr-2" /> {{ $t("invoices") }} ({{ invoicesNumber }})
+          </a>
+        </li>
+        <li class="me-2">
           <a href="#tab_documents" @click.prevent="setActiveTab('documents')"
             :class="{ 'text-sky-600 border-sky-600': activeTab === 'documents', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'documents' }">
             <Icon name="fa6-solid:file" class="display-inline mr-2" /> {{ $t("common.docs") }} ({{ documentNumber }})
@@ -284,6 +292,10 @@ const newOrder = () => {
           </div>
           <OrderMiniDetail :connection_request_id="props.id" @show-detail="showDetail" @update:count="updateOrdersCount"
             :isSubRegion="isSubRegion" />
+        </section>
+        <section v-show="activeTab === 'invoices'" role="tabpanel" id="tab_invoices" class="bg-white antialiased">
+          <ConnectionInvoicesTab v-if="data" :connectionRequestId="props.id" :reload="reload" :isSubRegion="isSubRegion"
+            @show-detail="showDetail" @update:count="invoicesNumber = $event" />
         </section>
         <section v-show="activeTab === 'documents'" role="tabpanel" id="tab_documents" class="bg-white antialiased pt-2">
           <ConnectionRequestDocumentsData v-if="data" :request="data" :readonly="!objectPermissions?.can_change"
