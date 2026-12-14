@@ -164,6 +164,8 @@ const saveSupplyPoint = async () => {
     stair: props.destination?.stair || selected_address.value?.stair || null,
     floor: props.destination?.floor || selected_address.value?.floor || null,
     address_extra: props.destination?.address_extra || selected_address.value?.address_extra || null,
+    // El nucli no s'edita aquí: es conserva el de l'adreça seleccionada
+    nucli: selected_address.value?.nucli || null,
     street: {
       ...selected_address.value.street,
       street_id: selected_address.value.street.id,

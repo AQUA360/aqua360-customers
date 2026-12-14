@@ -73,7 +73,9 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
 
         # Resoldre els pagaments abans de desar: el post_save de ClaimRequest ja
         # crea els passos, i un ValidationError posterior deixaria la gestió buida.
-        from claimrequest.utils.claim_request_service import is_claimable_contract, resolve_invoice_contract
+        from claimrequest.utils.claim_request_service import (
+            change_of_name_contract_ids, is_claimable_contract, resolve_invoice_contract,
+        )
 
         claimable_payments = []
         payment_status_paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
@@ -85,13 +87,17 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
                         invoice__contract__id__in=ignore_contract_ids).select_related(
                             'status', 'invoice', 'invoice__contract', 'invoice__contract__status')
             ignored_contract_ids = set(ignore_contract_ids or [])
-            for payment in payments:
-                contract = resolve_invoice_contract(payment.invoice)
+            payments = list(payments)
+            payment_contracts = [resolve_invoice_contract(payment.invoice) for payment in payments]
+            change_of_name_ids = change_of_name_contract_ids(
+                [contract.id for contract in payment_contracts if contract]
+            )
+            for payment, contract in zip(payments, payment_contracts):
                 # Garantia al servidor, no només a la pantalla: sense contracte
                 # reclamable (sol·licitud sense contracte, contracte de baixa o
                 # esborrat) el deute no entra a la gestió, perquè després no se li
-                # podria comunicar res.
-                if not is_claimable_contract(contract, active_contract_token):
+                # podria comunicar res. Els canvis de nom finalitzats sí que es reclamen.
+                if not is_claimable_contract(contract, active_contract_token, change_of_name_ids):
                     continue
                 if contract.id in ignored_contract_ids:
                     continue
@@ -101,7 +107,7 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
 
         if payment_ids and not claimable_payments:
             raise serializers.ValidationError(
-                "Cap dels pagaments triats es pot reclamar: el contracte no està d'alta, no existeix "
+                "Cap dels pagaments triats es pot reclamar: el contracte no està d'alta (ni és un canvi de nom finalitzat), no existeix "
                 "o el titular té un procés d'insolvència obert."
             )
 

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ title }}</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin-left: 1.8cm;
+            margin-right: 1.8cm;
+            margin-top: 1.5cm;
+            margin-bottom: 3.8cm;
+
+            @frame footer_frame {
+                -pdf-frame-content: footer_content;
+                left: 51pt;
+                width: 493pt;
+                bottom: 14pt;
+                height: 90pt;
+            }
+        }
+
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #222; }
+        h1 { font-size: 13pt; margin: 0; }
+        h2 { font-size: 10pt; margin: 14px 0 4px 0; }
+        p { margin: 4px 0; }
+        table { width: 100%; }
+        td, th { padding: 3px 6px 3px 0; vertical-align: top; }
+        th { text-align: left; font-size: 8pt; color: #555; border-bottom: 1px solid #bbb; }
+        .header { border-bottom: 2px solid {{ color }}; padding-bottom: 6px; margin-bottom: 8px; }
+        .logo img { height: 40px; width: auto; }
+        .label { color: #555; width: 17%; }
+        .muted { color: #555; }
+        .small { font-size: 8pt; }
+        .timeline td { border-bottom: 1px solid #e2e2e2; }
+        .footer { border-top: 1px solid #bbb; padding-top: 4px; }
+        .footer p { font-size: 6pt; line-height: 8pt; color: #555; margin: 2px 0; }
+    </style>
+</head>
+<body>
+    <table class="header">
+        <tr>
+            <td class="logo" width="25%">{% if exploitation_logo %}<img src="{{ exploitation_logo }}">{% endif %}</td>
+            <td align="center" width="50%"><h1>{{ title }}</h1><p class="muted">{{ reference_label }}: <b>{{ reference }}</b></p></td>
+            <td class="logo" width="25%" align="right">{% if company_logo %}<img src="{{ company_logo }}">{% endif %}</td>
+        </tr>
+    </table>
+
+    {% if intro %}<p>{{ intro|linebreaksbr }}</p>{% endif %}
+
+    <table>
+        {% for label_1, value_1, label_2, value_2 in rows %}
+        <tr>
+            <td class="label">{{ label_1 }}</td><td width="33%">{{ value_1|linebreaksbr }}</td>
+            <td class="label">{{ label_2 }}</td><td width="33%">{{ value_2|linebreaksbr }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    <table>
+        {% for label, value in wide_rows %}
+        <tr><td class="label" style="width: 17%;">{{ label }}</td><td>{{ value|linebreaksbr }}</td></tr>
+        {% endfor %}
+    </table>
+
+    {% if resolution %}<h2>{{ resolution_label }}</h2><p>{{ resolution|linebreaksbr }}</p>{% endif %}
+
+    {% if timeline %}
+    <h2>{{ timeline_label }}</h2>
+    <table class="timeline">
+        <tr><th width="20%">{{ date_label }}</th><th width="25%">{{ event_label }}</th><th>{{ detail_label }}</th></tr>
+        {% for event in timeline %}
+        <tr><td>{{ event.date }}</td><td>{{ event.title }}</td><td>{{ event.detail|default:""|linebreaksbr }}</td></tr>
+        {% endfor %}
+    </table>
+    {% endif %}
+
+    <div id="footer_content" class="footer">
+        <p>{{ footer }}</p>
+        {% if footer_text %}<p>{{ footer_text|linebreaksbr }}</p>{% endif %}
+        {% if data_protection_law_text %}<p>{{ data_protection_law_text|linebreaksbr }}</p>{% endif %}
+    </div>
+</body>
+</html>

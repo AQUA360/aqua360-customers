@@ -5,15 +5,18 @@ from datetime import timedelta
 from rest_framework import serializers
 from django_filters import rest_framework as filters
 from django.db import transaction
-from django.db.models import F, Q, Max, Sum
-from billing.models import Payment, PaymentStatus, Reading, ReadingBatch, ReadingBatchStatus
+from django.db.models import Exists, F, OuterRef, Q, Max, Sum
+from billing.models import Invoice, Payment, PaymentStatus, Reading, ReadingBatch, ReadingBatchStatus
 from billing.serializers.estimated_bag_serializer import EstimatedBagMinimalSerializer, EstimatedBagSerializer
 from billing.serializers.value_objects_serializer import RemoteReadingAlertSerializer
 from contract.models import ContractStatus
 from coredata.models import Address, City, ConfigProject, Country, PostalCode, Province, Street, StreetNumber, StreetNumberType, StreetType
 from coredata.serializers import AddressSerializer
 from auth.serializers import UserMinimalSerializer
-from coredata.utils.address_utils import address_extra_filter, normalize_address_extra, resolve_street_number
+from coredata.utils.address_utils import (
+    address_extra_filter, find_address, get_or_create_address, normalize_address_extra, clean_nucli,
+    nucli_filter, resolve_street_number,
+)
 from coredata.utils.name_utils import generate_token, check_token_exists
 from fraud.models import Fraud
 from service.utils.supply_point_service import supply_point_change_address, supply_point_change_connection, supply_point_change_meter, supply_point_change_property
@@ -71,6 +74,40 @@ def _supply_cut_alert(supply_point):
             'date_end': cut.date_end,
         }
     return None
+
+
+def _connection_invoice_alert(supply_point):
+    """Avís de factures d'alta d'escomesa pendents d'abonar per a l'escomesa del PP.
+    Compta les factures (no pressupostos ni anul·lades ni rectificades) de les sol·licituds
+    d'escomesa vigents (no rebutjades) amb algun pagament no pagat. Només retorna l'estat,
+    sense imports. Sense escomesa no fa cap consulta. Si falta alguna configuració, no avisa."""
+    if not supply_point.connection_id:
+        return None
+    tokens = dict(ConfigProject.objects.filter(token__in=[
+        'invoice_type_invoice_token',
+        'invoice_status_cancelled_token',
+        'payment_status_paid_token',
+    ]).values_list('token', 'value'))
+    if len(tokens) < 3:
+        return None
+    unpaid_payments = Payment.objects.filter(
+        invoice=OuterRef('pk'), is_active=True, is_excluded=False, is_duplicate=False, status__isnull=False,
+    ).exclude(status__token=tokens['payment_status_paid_token'])
+    pending_count = Invoice.objects.filter(
+        connection_request__connection_id=supply_point.connection_id,
+        connection_request__is_active=True,
+        is_active=True,
+        is_excluded=False,
+        is_suppressed=False,
+        type__token=tokens['invoice_type_invoice_token'],
+    ).exclude(
+        connection_request__status__token='-1'
+    ).exclude(
+        status__token=tokens['invoice_status_cancelled_token']
+    ).filter(
+        Q(return_token__isnull=True) | Q(return_token='')
+    ).filter(Exists(unpaid_payments)).count()
+    return {'pending_count': pending_count} if pending_count else None
 
 
 def _resolve_postal_code(value, city=None):
@@ -295,6 +332,7 @@ class SupplyPointSerializer(serializers.ModelSerializer):
     active_reading_batch = serializers.SerializerMethodField()
     contract_debt = serializers.SerializerMethodField()
     supply_cut_alert = serializers.SerializerMethodField()
+    connection_invoice_alert = serializers.SerializerMethodField()
 
     class Meta:
         model = SupplyPoint
@@ -302,6 +340,9 @@ class SupplyPointSerializer(serializers.ModelSerializer):
     
     def get_supply_cut_alert(self, obj):
         return _supply_cut_alert(obj)
+
+    def get_connection_invoice_alert(self, obj):
+        return _connection_invoice_alert(obj)
 
     def get_effective_route(self, obj):
         return serialize_effective_route(obj)
@@ -574,10 +615,12 @@ class SupplyPointSerializer(serializers.ModelSerializer):
             address_data.pop('country')
             address_data.pop('street')
             address_data.pop('street_number')
+            # Nucli normalitzat (buit = sense nucli) perquè no se'n confongui la deduplicació
+            address_data['nucli'] = clean_nucli(address_data.get('nucli'))
             
             
             try:
-                address, created = Address.objects.get_or_create(
+                address, created = get_or_create_address(
                     street = street,
                     street_number = street_number,
                     city = city,
@@ -587,7 +630,7 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                     )
             except Exception as e:
                 print(f"Error getting or creating address: {e}")
-                address = Address.objects.filter(street=street, street_number=street_number, **address_data).first()
+                address = find_address(street=street, street_number=street_number, **address_data)
             
             
         if connection_id:
@@ -731,6 +774,9 @@ class SupplyPointSerializer(serializers.ModelSerializer):
         address_data = validated_data.pop('address_data', None)
         if address_data is not None:
             previous_address = instance.address
+            # Validat abans del try: un nucli massa llarg ha de retornar un error i no passar pel fallback
+            if isinstance(address_data, dict) and 'nucli' in address_data:
+                clean_nucli(address_data.get('nucli'))
             try:
                 street = Street.objects.get(id=address_data['street']['street_id'])
                 street_number = StreetNumber.objects.get(id=address_data['street_number']['street_number_id'])
@@ -742,9 +788,10 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                 clean_address_data = address_data.copy()
                 for key in ['city', 'province', 'country', 'street', 'street_number']:
                     clean_address_data.pop(key, None)
+                clean_address_data['nucli'] = clean_nucli(clean_address_data.get('nucli'))
                 
                 try:
-                    address, created = Address.objects.get_or_create(
+                    address, created = get_or_create_address(
                         street = street,
                         street_number = street_number,
                         city = city,
@@ -753,14 +800,14 @@ class SupplyPointSerializer(serializers.ModelSerializer):
                         **clean_address_data
                     )
                 except Exception as e:
-                    address = Address.objects.filter(
+                    address = find_address(
                         street=street, 
                         street_number=street_number, 
                         city=city,
                         province=province,
                         country=country,
                         **clean_address_data
-                    ).first()
+                    )
                 
                 instance.address = address
                 if previous_address != instance.address:
@@ -1284,9 +1331,10 @@ class SupplyPointSaveNozzleSerializer(serializers.ModelSerializer):
         door = address_data.get('door') or ''
         stair = address_data.get('stair') or ''
         address_extra = normalize_address_extra(address_data.get('address_extra'))
+        nucli = clean_nucli(address_data.get('nucli'))
 
         # Create Address
-        if Address.objects.filter(address_extra_filter(address_extra),
+        if Address.objects.filter(address_extra_filter(address_extra), nucli_filter(nucli),
             street=street,
             street_number=street_number,
             city=city,
@@ -1298,7 +1346,7 @@ class SupplyPointSaveNozzleSerializer(serializers.ModelSerializer):
             door=door,
             stair=stair).exists():
             
-            address = Address.objects.filter(address_extra_filter(address_extra),
+            address = Address.objects.filter(address_extra_filter(address_extra), nucli_filter(nucli),
                 street=street,
                 street_number=street_number,
                 city=city,
@@ -1321,7 +1369,8 @@ class SupplyPointSaveNozzleSerializer(serializers.ModelSerializer):
                 floor=floor,
                 door=door,
                 stair=stair,
-                address_extra=address_extra
+                address_extra=address_extra,
+                nucli=nucli,
             )
         
         return address

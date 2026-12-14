@@ -12,6 +12,7 @@ const { $BillingApiService, $ConfigProjectApiService, $ConfiglistApiService } = 
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
+const searchInputEl = ref(null);
 const searchInput = ref('');
 const filter_status = ref([]);
 const selectedFilters = ref([]);
@@ -82,7 +83,7 @@ const getData = async (searchQuery = searchInput.value, filters = selectedFilter
     });
 
     nextTick(() => {
-      document.getElementById('searchInput').focus();
+      searchInputEl.value?.focus();
     });
   } catch (err) {
     error.value = err;
@@ -185,7 +186,7 @@ const handleSubRegionEvent = (event) => {
 
       <span class="input-group flex flex-start items-center gap-2 w-80">
         <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
-        <input v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
+        <input ref="searchInputEl" v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
           :placeholder="$t('dashboard.search')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
           autocomplete="off" />
       </span>

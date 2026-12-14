@@ -420,6 +420,174 @@ class ConfigProjectPermissionTests(TestCase):
         self.assertFalse(self.client.get('/auth/permission/my-permissions/').data['can_edit_config_project'])
 
 
+class AddressNucliTests(TestCase):
+    """El nucli va entre l'adreça (amb l'ampliació) i la localitat."""
+
+    def setUp(self):
+        from coredata.models import Street, StreetNumber, StreetNumberType
+
+        self.spain = Country.objects.create(name='Espanya', iso_code='ES')
+        self.city = City.objects.create(token='T1', name='Ciutat')
+        self.street = Street.objects.create(name='Carrer Major')
+        number_type = StreetNumberType.objects.get_or_create(type='N', defaults={'description': 'N'})[0]
+        self.street_number = StreetNumber.objects.create(street=self.street, number_type=number_type, number=5)
+
+    def _address(self, **fields):
+        from coredata.models import Address
+
+        return Address.objects.create(street=self.street, street_number=self.street_number, city=self.city,
+                                      country=self.spain, building='Edifici', floor='2', door='1', **fields)
+
+    def test_str_i_address_search_inclouen_el_nucli_abans_de_la_ciutat(self):
+        address = self._address(nucli=' Nucli Alt ')
+
+        self.assertEqual(str(address), 'Carrer Major, 5 Edifici 2-1, Nucli Alt, Ciutat')
+        self.assertEqual(address.address_search, 'Carrer Major, 5 Edifici 2-1, Nucli Alt, Ciutat')
+
+    def test_str_amb_ampliacio_i_nucli(self):
+        address = self._address(address_extra='Bar', nucli='Nucli Alt')
+
+        self.assertEqual(str(address), 'Carrer Major, 5 Edifici 2-1, Bar, Nucli Alt, Ciutat')
+
+    def test_str_sense_nucli_no_canvia(self):
+        self.assertEqual(str(self._address()), 'Carrer Major, 5 Edifici 2-1, Ciutat')
+        self.assertEqual(str(self._address(nucli='  ')), 'Carrer Major, 5 Edifici 2-1, Ciutat')
+
+    def test_str_estranger_posa_el_nucli_abans_del_codi_postal(self):
+        address = self._address(nucli='Nucli Alt', postal_code='75001')
+        address.country = Country(name='França', iso_code='FR')
+
+        self.assertEqual(str(address), 'Carrer Major, 5 Edifici 2-1 - Nucli Alt - 75001 - Ciutat - França')
+
+    def test_adreca_postal_inclou_el_nucli(self):
+        from coredata.utils.address_utils import get_address_complete_with_city, get_address_nucli
+
+        address = self._address(nucli='Nucli Alt', address_extra='Bar')
+
+        self.assertEqual(
+            get_address_complete_with_city(address), 'Carrer Major, 5 Edifici  2-1, Bar, Nucli Alt, Ciutat'
+        )
+        self.assertEqual(get_address_nucli(address), 'Nucli Alt')
+        self.assertIsNone(get_address_nucli(self._address(nucli=' ')))
+        self.assertIsNone(get_address_nucli(None))
+
+    def test_adreca_postal_estrangera_inclou_el_nucli(self):
+        from coredata.utils.address_utils import get_address_complete_with_city
+
+        address = self._address(nucli='Nucli Alt')
+        address.country = Country(name='França', iso_code='FR')
+        address.postal_code = '75001'
+
+        self.assertEqual(
+            get_address_complete_with_city(address), 'Carrer Major, 5  2-1 - Nucli Alt - 75001 - Ciutat - França'
+        )
+
+    def test_filtre_de_nucli_coincideix_amb_null_i_buit(self):
+        from coredata.models import Address
+        from coredata.utils.address_utils import normalize_nucli, nucli_filter
+
+        empty = self._address(nucli='')
+        blank = self._address(nucli=' \t')
+        null = self._address()
+        with_nucli = self._address(nucli=' Nucli.\n')
+        self._address(nucli='Altre')
+
+        self.assertEqual(normalize_nucli(' Nucli '), 'Nucli')
+        self.assertIsNone(normalize_nucli('  '))
+        self.assertEqual(
+            set(Address.objects.filter(nucli_filter(None)).values_list('id', flat=True)),
+            {empty.id, blank.id, null.id},
+        )
+        self.assertEqual(
+            list(Address.objects.filter(nucli_filter('Nucli.')).values_list('id', flat=True)),
+            [with_nucli.id],
+        )
+
+    def test_opscript_recalcula_address_search_nomes_amb_nucli(self):
+        import importlib
+
+        from coredata.models import Address
+
+        address = self._address(nucli='Nucli Alt')
+        untouched = self._address()
+        Address.objects.filter(id__in=[address.id, untouched.id]).update(address_search='antiga')
+
+        importlib.import_module('coredata.opscripts.0008_refresh_address_search_with_nucli').run()
+
+        address.refresh_from_db()
+        untouched.refresh_from_db()
+        self.assertEqual(address.address_search, 'Carrer Major, 5 Edifici 2-1, Nucli Alt, Ciutat')
+        self.assertEqual(untouched.address_search, 'antiga')
+
+    def test_serializer_d_adreca_no_reutilitza_adreces_amb_un_altre_nucli(self):
+        from coredata.models import Address
+        from coredata.serializers import AddressSerializer
+
+        def save(**extra):
+            serializer = AddressSerializer(data={
+                'street': self.street.id, 'street_number': self.street_number.id, 'city': self.city.id,
+                'postal_code': '00000', **extra,
+            })
+            serializer.is_valid(raise_exception=True)
+            return serializer.save()
+
+        with_nucli = save(nucli=' Nucli Alt ')
+        without = save()
+
+        self.assertEqual(with_nucli.nucli, 'Nucli Alt')
+        self.assertNotEqual(with_nucli.id, without.id)
+        self.assertIsNone(without.nucli)
+        self.assertEqual(save(nucli='Nucli Alt').id, with_nucli.id)
+        self.assertEqual(save(nucli='  ').id, without.id)
+        self.assertEqual(Address.objects.count(), 2)
+
+    def test_update_d_adreca_normalitza_el_nucli(self):
+        from coredata.serializers import AddressSerializer
+
+        address = self._address()
+        serializer = AddressSerializer(address, data={'nucli': '  Nucli Alt '}, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        address.refresh_from_db()
+        self.assertEqual(address.nucli, 'Nucli Alt')
+
+        serializer = AddressSerializer(address, data={'nucli': '   '}, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        address.refresh_from_db()
+        self.assertIsNone(address.nucli)
+
+    def test_serializer_reutilitza_l_adreca_amb_nucli_buit_o_amb_espais(self):
+        from coredata.models import Address
+        from coredata.serializers import AddressSerializer
+
+        legacy = self._address(nucli='  ')
+        serializer = AddressSerializer(data={
+            'street': self.street.id, 'street_number': self.street_number.id, 'city': self.city.id,
+            'country': self.spain.id, 'building': 'Edifici', 'floor': '2', 'door': '1',
+        })
+        serializer.is_valid(raise_exception=True)
+
+        self.assertEqual(serializer.save().id, legacy.id)
+        self.assertEqual(Address.objects.count(), 1)
+
+    def test_serializer_d_adreca_rebutja_un_nucli_massa_llarg(self):
+        from coredata.serializers import AddressSerializer
+
+        serializer = AddressSerializer(data={
+            'street': self.street.id, 'street_number': self.street_number.id, 'city': self.city.id,
+            'nucli': 'x' * 256,
+        })
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('nucli', serializer.errors)
+
+    def test_api_d_adreca_exposa_el_nucli(self):
+        from coredata.serializers import AddressSerializer
+
+        self.assertEqual(AddressSerializer(self._address(nucli='Nucli Alt')).data['nucli'], 'Nucli Alt')
+
+
 class AddressExtraTests(TestCase):
     """L'ampliació surt a l'adreça completa i postal sense substituir l'edifici."""
 

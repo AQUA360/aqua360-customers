@@ -61,3 +61,60 @@ class AddressExtraSerializerTests(TestCase):
 
                     self.assertEqual(create_address(self._address_data('')).id, existing.id)
                     self.assertEqual(create_address(self._address_data(None)).id, existing.id)
+
+
+class AddressNucliSerializerTests(TestCase):
+    """Dues adreces que només difereixen pel nucli no es fusionen."""
+
+    setUp = AddressExtraSerializerTests.setUp
+    _address_data = AddressExtraSerializerTests._address_data
+    _creators = AddressExtraSerializerTests._creators
+
+    def _data(self, nucli):
+        data = self._address_data()
+        data['nucli'] = nucli
+        return data
+
+    def test_nuclis_diferents_creen_adreces_diferents(self):
+        for create_address in self._creators():
+            with self.subTest(create_address=create_address.__qualname__):
+                Address.objects.all().delete()
+                none = create_address(self._data(None))
+                alt = create_address(self._data('Nucli Alt'))
+                other = create_address(self._data('Altre Nucli'))
+
+                self.assertEqual(len({none.id, alt.id, other.id}), 3)
+                self.assertEqual(create_address(self._data('Nucli Alt')).id, alt.id)
+                self.assertEqual(create_address(self._data('  ')).id, none.id)
+
+    def test_nucli_es_desa_sense_espais(self):
+        for create_address in self._creators():
+            with self.subTest(create_address=create_address.__qualname__):
+                Address.objects.all().delete()
+
+                self.assertEqual(create_address(self._data('  Nucli Alt \n')).nucli, 'Nucli Alt')
+
+    def test_sense_nucli_reutilitza_null_i_buit(self):
+        for create_address in self._creators():
+            for stored in (None, '', '  '):
+                with self.subTest(create_address=create_address.__qualname__, stored=stored):
+                    Address.objects.all().delete()
+                    existing = Address.objects.create(
+                        street=self.street, street_number=self.street_number, city=self.city,
+                        postal_code='', building='', floor='', door='', stair='', nucli=stored,
+                    )
+
+                    self.assertEqual(create_address(self._data(None)).id, existing.id)
+
+    def test_nucli_massa_llarg_es_rebutja_sense_crear_cap_adreca(self):
+        from rest_framework.exceptions import ValidationError
+
+        for create_address in self._creators():
+            with self.subTest(create_address=create_address.__qualname__):
+                Address.objects.all().delete()
+
+                with self.assertRaises(ValidationError):
+                    create_address(self._data('x' * 256))
+
+                self.assertEqual(Address.objects.count(), 0)
+                self.assertEqual(create_address(self._data('x' * 255)).nucli, 'x' * 255)

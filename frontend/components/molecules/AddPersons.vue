@@ -14,6 +14,7 @@ const { t } = useI18n();
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
+const searchInputEl = ref(null);
 const searchInput = ref('');
 const sortBy = ref(null);
 const sortDesc = ref(false);
@@ -80,7 +81,7 @@ const getData = async (searchQuery = searchInput.value, page = pagination.value.
     });
 
     nextTick(() => {
-      document.getElementById('searchInput')?.focus();
+      searchInputEl.value?.focus();
     });
   } catch (err) {
     error.value = err;
@@ -152,7 +153,7 @@ watch(() => props.show, () => {
 
       <span class="input-group flex flex-start items-center gap-2 w-80">
         <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
-        <input v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
+        <input ref="searchInputEl" v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
           :placeholder="$t('dashboard.search')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
           autocomplete="off" />
       </span>

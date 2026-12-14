@@ -16,6 +16,7 @@ const emit = defineEmits(['close']);
 const pending = ref(false);
 const error = ref(null);
 const items = ref([]);
+const searchInputEl = ref(null);
 const searchQuery = ref('');
 const pagination = ref({
     page: 1,
@@ -40,8 +41,7 @@ const getData = async (load = true, page = 1, searchQuery = '') => {
         });
 
         nextTick(() => {
-            const searchEl = document.getElementById('searchInput');
-            searchEl?.focus();
+            searchInputEl.value?.focus();
         });
     } catch (err) {
         error.value = err;
@@ -93,7 +93,7 @@ watch([searchQuery], () => {
 
             <span class="input-group flex flex-start items-center gap-2 w-80 mt-3">
                 <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
-                <input v-model="searchQuery" @input="handleSearch(false)" id="searchInput" type="text" name="search"
+                <input ref="searchInputEl" v-model="searchQuery" @input="handleSearch(false)" id="searchInput" type="text" name="search"
                     :placeholder="$t('dashboard.search')"
                     class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0" autocomplete="off" />
             </span>

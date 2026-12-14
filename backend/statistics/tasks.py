@@ -420,7 +420,9 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
     generate_social_tariff_evolution_report, generate_claim_response_time_report,
     generate_management_volume_report
   )
-  from statistics.utils.report_accounting_service import generate_general_accounting_report
+  from statistics.utils.report_accounting_service import (
+    generate_general_accounting_report, generate_accounting_traceability_report,
+  )
   from statistics.utils.report_billing_by_zone_service import generate_billing_by_zone_report
   from statistics.utils.report_incident_compliance_service import generate_incident_compliance_report
   from statistics.utils.report_factdeta_service import generate_factdeta_report
@@ -480,6 +482,7 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
     'wincen_export_report': generate_wincen_export_report,
     'incasol_liquidation_report': generate_incasol_liquidation_report,
     'general_accounting_report': generate_general_accounting_report,
+    'accounting_traceability_report': generate_accounting_traceability_report,
     'daily_activity_summary_report': generate_daily_activity_summary_report,
     'billing_by_zone_report': generate_billing_by_zone_report,
     'factdeta_report': generate_factdeta_report,

@@ -33,6 +33,8 @@ import SupplyMeterChange from '../molecules/SupplyMeterChange.vue';
 import SupplyPointMeterHistory from '../molecules/SupplyPointMeterHistory.vue';
 import AppLoading from '~/components/atoms/AppLoading.vue';
 import InvoiceRegion from './InvoiceRegion.vue';
+import OrderMiniDetail from '../molecules/OrderMiniDetail.vue';
+import OrderRegion from './OrderRegion.vue';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -62,6 +64,9 @@ const meterChangeNumber = ref(0)
 const meterHistoryRef = ref(null)
 const fraudNumber = ref(0)
 const supplyCutNumber = ref(0)
+const orderNumber = ref(0)
+// Estable entre renders perquè OrderMiniDetail no recarregui en cada render del pare
+const orderSupplyPointIds = computed(() => props.id ? [props.id] : [])
 const objectPermissions = ref(null);
 const forceToken = ref(null)
 const contractableToken = ref(null)
@@ -108,6 +113,10 @@ const updateFraudCount = (num) => {
 
 const updateSupplyCutCount = (num) => {
   supplyCutNumber.value = num;
+}
+
+const updateOrderCount = (num) => {
+  orderNumber.value = num;
 }
 
 const getPermissions = async () => {
@@ -479,6 +488,13 @@ const showMap = () => {
             </a>
           </li>
           <li class="me-2">
+            <a href="#tab_orders" @click.prevent="setActiveTab('orders')"
+              :class="{ 'text-sky-600 border-sky-600': activeTab === 'orders', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'orders' }">
+              <Icon name="fa6-solid:screwdriver-wrench" class="display-inline mr-2" /> {{ $t('work_orders') }} ({{
+                orderNumber }})
+            </a>
+          </li>
+          <li class="me-2">
             <a href="#tab_contracts" @click.prevent="setActiveTab('contracts')"
               :class="{ 'text-sky-600 border-sky-600': activeTab === 'contracts', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'contracts' }">
               <Icon name="fa6-solid:address-card" class="display-inline mr-2" /> {{ $t('common.contracts') }} ({{
@@ -539,6 +555,13 @@ const showMap = () => {
             class="bg-white antialiased">
             <SupplyCutMiniDetail :id="props.id" :isSubRegion="isSubRegion" @show-detail="showDetail"
               @update:count="updateSupplyCutCount" />
+          </section>
+
+          <section v-show="activeTab === 'orders'" role="tabpanel" id="tab_orders" class="bg-white antialiased">
+            <div class="h-content max-h-[40vh] overflow-y-auto mb-10">
+              <OrderMiniDetail :supply_point_ids="orderSupplyPointIds" :isSubRegion="isSubRegion"
+                @show-detail="showDetail" @update:count="updateOrderCount" />
+            </div>
           </section>
 
           <section v-if="activeTab === 'readings'" role="tabpanel" id="tab_readings" class="bg-white antialiased">
@@ -670,6 +693,9 @@ const showMap = () => {
 
         <SupplyMeterChange v-if="showRegionDetailComponent === 'SupplyMeterChange'" :id="props.id"
           :meter_id="data.meter?.id" :data="data" @save="handleStatusChanged" />
+
+        <OrderRegion v-if="showRegionDetailComponent === 'OrderRegion'" :id="parseInt(regionDetailId)"
+          :isSubRegion="true" />
 
         <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'" :id="regionDetailId" :isSubRegion="true" />
       </div>

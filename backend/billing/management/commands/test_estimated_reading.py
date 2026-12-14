@@ -153,6 +153,11 @@ class Command(BaseCommand):
         try:
             reading = get_estimated_reading_minimal_object(supply_point, contract, target_date, batch)
             
+            if reading is None:
+                self.stdout.write(self.style.WARNING(
+                    "No s'ha creat cap lectura estimada (data massa propera a una altra lectura o ja existent)."))
+                return
+
             # Mostrar el resultat
             self.stdout.write(f"\n{'='*60}")
             self.stdout.write("RESULTAT:")

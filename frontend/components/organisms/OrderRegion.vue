@@ -414,7 +414,7 @@ const handleChangeMeterApplied = () => {
             <a href="#tab_incident" @click.prevent="setActiveTab('incident')"
               :class="{ 'text-sky-600 border-sky-600': activeTab === 'incident', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'incident' }"
               class="inline-flex items-center justify-center p-2 md:p-4 border-b-2 rounded-t-lg group text-sm md:text-base" aria-current="page">
-              <Icon name="fa6-solid:bug" class="display-inline mr-1 md:mr-2" />
+              <Icon name="fa6-solid:clipboard-list" class="display-inline mr-1 md:mr-2" />
               <span class="whitespace-nowrap">{{ $t("common.incidents") }} ({{
                 data.related_incidents || 0 }})</span>
             </a>

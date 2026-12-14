@@ -16,6 +16,7 @@ from .utils.person_bank_utils import fill_holder_dni, resolve_holder_dni
 from .utils.person_dni_utils import GENERIC_PERSON_TOKENS, normalize_person_dni, person_dni_exists
 from .utils.phone_utils import is_mobile_phone
 from coredata.utils.person_list_queryset import person_debt_amounts_by_person_id
+from coredata.utils.address_utils import find_address, get_or_create_address, normalize_nucli
 
 
 class IdentificationTypeSerializer(serializers.ModelSerializer):
@@ -445,18 +446,22 @@ class AddressSerializer(serializers.ModelSerializer):
             validated_data['province'] = None
             validated_data['province_name'] = province_input
 
+        # El nucli entra sempre al filtre (buit = sense nucli): si no, una adreça sense nucli
+        # reutilitzaria una amb nucli que només en difereix per aquest camp
+        validated_data['nucli'] = normalize_nucli(validated_data.get('nucli'))
+
         try:
-            address, created = Address.objects.get_or_create(
+            address, created = get_or_create_address(
                 street=street,
                 street_number=street_number,
                 **validated_data
             )
         except:
-            address = Address.objects.filter(
+            address = find_address(
                 street=street,
                 street_number=street_number,
                 **validated_data
-            ).first()
+            )
 
         return address
 
@@ -554,6 +559,10 @@ class AddressSerializer(serializers.ModelSerializer):
             else:
                 instance.province = None
                 instance.province_name = province_input
+
+        # Igual que a create: el nucli es desa sense espais i buit = sense nucli
+        if 'nucli' in validated_data:
+            validated_data['nucli'] = normalize_nucli(validated_data['nucli'])
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)

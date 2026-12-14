@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from contract.models import Contract
+from coredata.utils.iban_validator_utils import mask_iban
 
 class BillingDataOVSerializer(serializers.ModelSerializer):
     nif = serializers.CharField(source='holder.token', read_only=True)
@@ -14,7 +15,7 @@ class BillingDataOVSerializer(serializers.ModelSerializer):
     phone1 = serializers.SerializerMethodField()
     phone2 = serializers.SerializerMethodField()
     payment_type = serializers.CharField(source='payment.type.token', read_only=True)
-    iban = serializers.CharField(source='payment.IBAN.iban', read_only=True)
+    iban = serializers.SerializerMethodField()
     
     class Meta:
         model = Contract
@@ -52,3 +53,7 @@ class BillingDataOVSerializer(serializers.ModelSerializer):
     
     def get_invoice_language(self, obj):
         return 'ca'
+
+    def get_iban(self, obj):
+        iban = obj.payment.IBAN.iban if obj.payment and obj.payment.IBAN else None
+        return mask_iban(iban)

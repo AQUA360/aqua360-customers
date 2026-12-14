@@ -440,6 +440,11 @@ def get_estimated_reading_minimal_object(
   if is_gauge:
     calc_val = int(last_reading.calculated_value) if last_reading and last_reading.calculated_value is not None else 0
   
+  # Mai una estimada que trepitgi una lectura ja existent a la mateixa data.
+  if find_same_date_reading(supply_point, supply_point.meter, contract, final_date,
+                            exclude_id=None if is_new else existing_reading.id):
+    return None
+
   if not create_reading:
     
     return {
@@ -1967,6 +1972,11 @@ def get_estimated_reading(
 
   origin_label = f"{_('Estimada')} ({source})" if not is_gauge else supply_point.meter.status.name
 
+  # Mai una estimada que trepitgi una lectura ja existent a la mateixa data.
+  if find_same_date_reading(supply_point, supply_point.meter, contract, final_date,
+                            exclude_id=None if is_new else existing_reading.id):
+    return None
+
   if not create_reading:
     return {
       'reading_date': final_date,
@@ -2036,18 +2046,23 @@ def percent_difference(num1, num2):
     return None
 
 
-def copy_new_reading_to_all(new_reading, has_future_reading):
+def get_copy_target_contracts(supply_point, reading_contract, reading_date):
+  """Contractes actius del punt on es copia una lectura nova amb add_to_all."""
   active_contract = ContractStatus.objects.get(token=ConfigProject.objects.get(token='contract_active_token').value)
-  reading_contract = new_reading.contract
-  contracts = Contract.objects.filter(supply_points__in=[new_reading.supply_point], status=active_contract)
+  contracts = Contract.objects.filter(supply_points__in=[supply_point], status=active_contract)
   if reading_contract:
     contracts = contracts.exclude(id=reading_contract.id)
   # No es copia al contracte de sortida d'un canvi de titular (baixa iniciada amb l'alta
   # nova ja en vigor al punt): la lectura és del titular nou i es facturaria dues vegades.
   from billing.utils.pending_termination_service import outgoing_contract_ids_for_supply_point
-  outgoing_ids = outgoing_contract_ids_for_supply_point(new_reading.supply_point, new_reading.reading_date)
+  outgoing_ids = outgoing_contract_ids_for_supply_point(supply_point, reading_date)
   if outgoing_ids:
     contracts = contracts.exclude(id__in=outgoing_ids)
+  return contracts
+
+
+def copy_new_reading_to_all(new_reading, has_future_reading):
+  contracts = get_copy_target_contracts(new_reading.supply_point, new_reading.contract, new_reading.reading_date)
 
   for contract in contracts:
     try:
@@ -2401,8 +2416,199 @@ def _pending_batch_for_manual_reading(meter, reading_date, is_estimated=False, i
   return pending_manual_batch_for_reading(meter, reading_date)
 
 
+def find_overlapping_modified_readings(readings_data, readings_to_update, readings_to_delete=None):
+  """
+  Dates de les lectures noves o amb la data canviada de "modificar lectures" que
+  trepitgen una altra lectura (mateix punt, contracte i comptador i mateixa data), ja
+  sigui una del mateix desat o una de la base de dades que no se substitueix ni s'esborra.
+  Les lectures de control, inicials i de tancament no compten, i una lectura que ja
+  tenia aquesta data no es considera nova (no es bloqueja l'edició de dades antigues).
+  """
+  # Només les lectures esborrades queden fora de la cerca: una lectura de readings_to_update que
+  # no porta cap element al desament no es substitueix i continua activa. Les que sí que hi
+  # van estan representades pel seu element (payload_ids).
+  replaced_ids = {str(i) for i in (readings_to_delete or [])}
+  payload_ids = {str(item.get('id')) for data in readings_data for item in data.get('readings', []) if item.get('id')}
+  existing = {str(r.id): r for r in Reading.objects.filter(id__in=[i for i in payload_ids if i.lstrip('-').isdigit() and int(i) > 0])}
+  conflicts = set()
+
+  def counts(item):
+    return (
+      not item.get('is_control') and not item.get('is_initial') and not item.get('is_close')
+      and item.get('reading_date') and item.get('reading_value') not in (None, '')
+    )
+
+  for data in readings_data:
+    items = [item for item in data.get('readings', []) if counts(item)]
+    for item in items:
+      current = existing.get(str(item.get('id')))
+      if current and str(current.reading_date) == str(item['reading_date']):
+        continue
+      key = (str(item.get('meter_id')), str(item['reading_date']))
+      same_payload = [
+        other for other in items
+        if other is not item and (str(other.get('meter_id')), str(other['reading_date'])) == key
+      ]
+      in_db = Reading.objects.filter(
+        supply_point_id=data.get('supply_point_id'),
+        contract_id=data.get('contract_id'),
+        meter_id=item.get('meter_id') or None,
+        reading_date=item['reading_date'],
+        is_control=False, is_initial=False, is_close=False, is_active=True,
+        reading_value__isnull=False,
+      ).exclude(id__in=[int(i) for i in replaced_ids | payload_ids if str(i).isdigit()])
+      if same_payload or in_db.exists():
+        conflicts.add(str(item['reading_date']))
+
+  conflicts.update(_find_copy_recipient_overlaps(readings_data, readings_to_delete, payload_ids, existing))
+  return sorted(conflicts)
+
+
+def _find_copy_recipient_overlaps(readings_data, readings_to_delete, payload_ids, existing):
+  """
+  Dates que acabarien duplicades en altres contractes quan el desament copia o replica una
+  lectura: les lectures noves amb add_to_all es creen a tots els contractes actius del
+  comptador, i les modificades es repliquen al seu grup de còpies (copied_from). Es comprova
+  l'estat resultant de cada destinatari abans de qualsevol escriptura.
+  """
+  deleted_ids = {int(i) for i in (readings_to_delete or []) if str(i).isdigit()}
+  conflicts = set()
+
+  def has_reading(contract_id, meter_id, reading_date, exclude_ids=()):
+    return Reading.objects.filter(
+      contract_id=contract_id, meter_id=meter_id or None, reading_date=reading_date,
+      is_control=False, is_initial=False, is_close=False, is_active=True,
+      reading_value__isnull=False,
+    ).exclude(id__in=list(deleted_ids) + list(exclude_ids)).exists()
+
+  active_token = ConfigProject.objects.filter(token='contract_active_token').values_list('value', flat=True).first()
+  payload_int_ids = {int(i) for i in payload_ids if str(i).lstrip('-').isdigit() and int(i) > 0}
+
+  for data in readings_data:
+    for item in data.get('readings', []):
+      if item.get('is_control') or item.get('is_initial') or item.get('is_close'):
+        continue
+      if not item.get('reading_date') or item.get('reading_value') in (None, ''):
+        continue
+      item_id = str(item.get('id', ''))
+      current = existing.get(item_id)
+      if current is None:
+        # Lectura nova: amb add_to_all es crea a la resta de contractes actius del comptador.
+        if not item.get('add_to_all') or not item.get('meter_id') or not active_token:
+          continue
+        recipients = Contract.objects.filter(
+          supply_points__meter__id=item['meter_id'], status__token=active_token,
+        ).exclude(id=data.get('contract_id')).distinct()
+        for recipient in recipients:
+          if has_reading(recipient.id, item['meter_id'], item['reading_date']):
+            conflicts.add(str(item['reading_date']))
+      elif str(current.reading_date) != str(item['reading_date']):
+        # Data canviada: es replica a les còpies que no tenen element propi al desament.
+        for copy in get_reading_copy_group(current).exclude(id__in=payload_int_ids):
+          if has_reading(copy.contract_id, item.get('meter_id'), item['reading_date'], exclude_ids=[copy.id]):
+            conflicts.add(str(item['reading_date']))
+  return conflicts
+
+
+# Marge de check_billing_period: una lectura és massa propera si és a menys del 80 % del període.
+BILLING_PERIOD_MIN_FRACTION_GAP = 0.2
+
+
+def find_too_close_modified_readings(readings_data, readings_to_update, readings_to_delete=None):
+  """
+  Dates de lectures noves o amb la data canviada de "modificar lectures" massa properes a
+  la lectura anterior o a la següent: mateix criteri que check_billing_period (afegir una
+  lectura): a menys del 80 % del període del facturador. Només compten les lectures normals del mateix punt,
+  contracte i comptador; les de control, inicials, de tancament i la de la baixa no.
+  """
+  # Com a find_overlapping_modified_readings: només les esborrades queden fora de la cerca.
+  replaced_ids = {int(i) for i in (readings_to_delete or []) if str(i).isdigit()}
+  payload_ids = {int(item['id']) for data in readings_data for item in data.get('readings', []) if str(item.get('id', '')).isdigit()}
+  existing = {r.id: r for r in Reading.objects.filter(id__in=payload_ids)}
+
+  def counts(item):
+    return (
+      not item.get('is_control') and not item.get('is_initial') and not item.get('is_close')
+      and item.get('reading_date') and item.get('reading_value') not in (None, '')
+    )
+
+  def as_date(value):
+    return value if isinstance(value, datetime.date) else datetime.date.fromisoformat(str(value)[:10])
+
+  too_close = set()
+  for data in readings_data:
+    # El facturador és el del punt que es modifica, no el predeterminat del contracte.
+    supply_point = SupplyPoint.objects.filter(id=data.get('supply_point_id')).first()
+    try:
+      route = effective_route(supply_point) if supply_point else None
+      biller = route.biller if route else None
+    except Exception:
+      biller = None
+    # Sense facturador (o amb una periodicitat desconeguda) es compta un trimestre, com
+    # fan l'estimació i el control d'afegir lectures.
+    period_days = {
+      'trimestral': 90, 'semestral': 180, 'bimestral': 60,
+      'quadrimestral': 120, 'anual': 360, 'mensual': 30,
+    }.get(biller.period_type, 90) if biller else 90
+    terminated_ids = set(
+      Reading.objects.filter(contract_id=data.get('contract_id'), contract_termination_requests__isnull=False)
+      .values_list('id', flat=True)
+    )
+
+    items = [item for item in data.get('readings', []) if counts(item)]
+    for meter_id in {str(item.get('meter_id')) for item in items}:
+      meter_items = [item for item in items if str(item.get('meter_id')) == meter_id]
+      # Les lectures de la baixa no compten ni com a candidates ni com a veïnes.
+      def is_terminated(item):
+        item_id = item.get('id')
+        return str(item_id).isdigit() and int(item_id) in terminated_ids
+      points = [(as_date(item['reading_date']), item) for item in meter_items if not is_terminated(item)]
+      excluded = replaced_ids | payload_ids | terminated_ids
+      db_readings = Reading.objects.filter(
+        supply_point_id=data.get('supply_point_id'), contract_id=data.get('contract_id'),
+        meter_id=meter_id if meter_id not in ('None', '') else None,
+        is_control=False, is_initial=False, is_close=False, is_active=True,
+        reading_value__isnull=False,
+      ).exclude(id__in=excluded)
+      points += [(r.reading_date, None) for r in db_readings]
+      points.sort(key=lambda p: p[0])
+      dates = [p[0] for p in points]
+
+      for index, (reading_date, item) in enumerate(points):
+        if item is None:
+          continue
+        current = existing.get(int(item['id'])) if str(item.get('id', '')).isdigit() else None
+        if current and str(current.reading_date) == str(item['reading_date']):
+          continue
+        if current and current.id in terminated_ids:
+          continue
+        for other_index in (index - 1, index + 1):
+          if other_index < 0 or other_index >= len(points):
+            continue
+          other_date = dates[other_index]
+          days = abs((reading_date - other_date).days)
+          if (period_days - days) / period_days > BILLING_PERIOD_MIN_FRACTION_GAP:
+            too_close.add(str(reading_date))
+  return sorted(too_close)
+
+
 def modify_existing_readings(readings_data, readings_to_update, readings_to_delete=None, user=None):
-  
+
+  # El servidor imposa que cap lectura en trepitgi una altra, encara que el frontend
+  # no ho hagi detectat (p. ex. en canviar la data d'una lectura ja afegida al bloc).
+  overlaps = find_overlapping_modified_readings(readings_data or [], readings_to_update, readings_to_delete)
+  if overlaps:
+    return Response(
+      {'error': _('Hi ha lectures que trepitgen una altra lectura amb la mateixa data: %(dates)s.') % {'dates': ', '.join(overlaps)}, 'status': 'error'},
+      status=status.HTTP_400_BAD_REQUEST,
+    )
+  too_close = find_too_close_modified_readings(readings_data or [], readings_to_update, readings_to_delete)
+  if too_close:
+    return Response(
+      {'error': _('Hi ha lectures massa properes a una altra dins el mateix període: %(dates)s.') % {'dates': ', '.join(too_close)}, 'status': 'error'},
+      status=status.HTTP_400_BAD_REQUEST,
+    )
+
   if readings_to_delete:
     Reading.objects.filter(id__in=readings_to_delete).update(is_active=False, is_control=True, batch=None, billing=None)
     
@@ -2697,6 +2903,28 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
       raise e
   return Response({'status': 'ok'}, status=status.HTTP_200_OK)
 
+def find_same_date_reading(supply_point, meter, contract, reading_date, exclude_id=None):
+  """
+  Lectura real ja existent amb la mateixa data per al mateix punt, comptador i contracte.
+  Una lectura nova mai pot trepitjar-la (check_billing_period només mira les anteriors i
+  les posteriors, no la mateixa data). Els controls i les lectures esborrades no compten.
+  """
+  if not reading_date or not supply_point:
+    return None
+  readings = Reading.objects.filter(
+    supply_point=supply_point,
+    meter=meter,
+    contract=contract,
+    reading_date=reading_date,
+    is_control=False,
+    is_active=True,
+    reading_value__isnull=False,
+  )
+  if exclude_id:
+    readings = readings.exclude(id=exclude_id)
+  return readings.first()
+
+
 def check_billing_period(reading_date, supply_point, meter, contract, previous_reading, is_termination=False):
   """ 
   if closest related billing period to this reading, check previous reading and
@@ -2749,8 +2977,10 @@ def check_billing_period(reading_date, supply_point, meter, contract, previous_r
   #   print("readings do not have period")
   #   return True
   
-  biller = effective_route(supply_point).biller
-  billing_period_days = PERIOD_MONTHS_MAP[biller.period_type] if biller else 90
+  # Un punt sense ruta (o sense facturador) compta un trimestre, com l'estimació.
+  route = effective_route(supply_point)
+  biller = route.biller if route else None
+  billing_period_days = PERIOD_MONTHS_MAP.get(biller.period_type, 90) if biller else 90
   
   reading_date = reading_date
   prev_reading_date = previous_reading.reading_date
