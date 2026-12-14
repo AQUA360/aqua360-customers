@@ -10,6 +10,7 @@ from billing.models import Invoice, InvoiceLineItem, PaymentMovement
 from contract.models import Contract, ContractUseType, PaymentType
 from coredata.models import Bank, ConfigProject
 from coredata.utils.other_utils import round_ceil
+from pricing.utils.accounting_signals import SOURCE_DAILY_DOCUMENT, emit_accounting_lines
 from pricing.models import (
     AccountingConcept,
     AccountingConfig,
@@ -3675,8 +3676,24 @@ def generate_general_accounting(request):
     )
 
     if document_format == 'csv':
-        return generate_accounting_csv(lines, date, accounting_config), 'csv'
-    return generate_accounting_xml(lines, date, accounting_config), 'xml'
+        content_file = generate_accounting_csv(lines, date, accounting_config)
+    else:
+        content_file = generate_accounting_xml(lines, date, accounting_config)
+
+    # Només els documents diaris avisen els plugins; un informe manual no envia res.
+    # Després de generar el fitxer: si l'exportació falla, no s'envia res.
+    if request.data.get('source') == SOURCE_DAILY_DOCUMENT:
+        emit_accounting_lines(
+            lines,
+            _line_debt_have,
+            start_date=start_date,
+            end_date=end_date,
+            exploitation_id=request_exploitation_id,
+            daily_document_token=request.data.get('daily_document_token'),
+            daily_document_name=request.data.get('name'),
+        )
+
+    return content_file, document_format
 
 
 def _merge_related_ids(incoming_ids, related_manager):
