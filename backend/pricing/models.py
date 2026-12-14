@@ -29,11 +29,19 @@ class ProductOrigin(models.Model):
         ('altres', 'Altres'),
         ('escomesa', 'Escomesa'),
         ('subministrament', 'Subministrament'),
+        ('fianca', 'Fiança'),
     ]
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     token = models.CharField(choices=TYPE_CHOICES, default='aigua')
     name = models.CharField(max_length=255, null=True, blank=True)
+    # Sèrie amb què es numeren les factures d'aquest origen en confirmar-les
+    # (el comptador és per prefix de sèrie, així que cada sèrie té el seu).
+    # Sense sèrie, la factura segueix la sèrie ordinària de sempre.
+    invoice_serie = models.ForeignKey(
+        'billing.InvoiceSerie', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='origins',
+    )
     
     def __str__(self):
         return self.name

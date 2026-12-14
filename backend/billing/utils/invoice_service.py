@@ -6,6 +6,7 @@ import math
 import os
 import time
 from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_date
+from billing.utils.invoice_serie_origin import get_bail_origin
 from coredata.utils.other_utils import round_ceil
 from django.conf import settings
 from django.db.models.signals import post_save, pre_save
@@ -1600,7 +1601,7 @@ def invoice_generate_return_bail(user, contract_request_id, title, payment_type,
             is_invoice = invoice_type_token == ConfigProject.objects.get(token='invoice_type_invoice_token').value
             invoice_type = InvoiceType.objects.get(token=ConfigProject.objects.get(token=invoice_type_token).value)
             invoice_class = InvoiceClass.objects.get(token='OO') 
-            origin = ProductOrigin.objects.get(token=ConfigProject.objects.get(token='origin_contract_token').value)
+            origin = get_bail_origin() or ProductOrigin.objects.get(token=ConfigProject.objects.get(token='origin_contract_token').value)
             status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_pending_token').value)
             
             serie = InvoiceSerie.objects.get(token=ConfigProject.objects.get(token='token_pre_invoice_serie').value)

@@ -8,6 +8,7 @@ import ConfigList from '../../components/organisms/ConfigList.vue';
 import VariableTypeEdit from '../../components/organisms/VariableTypeEdit.vue';
 import OrderReasonEdit from '../../components/organisms/OrderReasonEdit.vue';
 import BailTypeEdit from '../../components/organisms/BailTypeEdit.vue';
+import InvoiceSerieByOriginEdit from '../../components/organisms/InvoiceSerieByOriginEdit.vue';
 import BankConfigList from '~/components/organisms/BankConfigList.vue';
 import IncidentSettings from '~/components/organisms/IncidentSettings.vue';
 import AccountValuesRegion from '~/components/molecules/AccountValuesRegion.vue';
@@ -76,6 +77,19 @@ const isAcaOrg = computed(() => {
   );
   return String(item?.value ?? '').trim().toLowerCase() === 'aca';
 });
+// Les instal·lacions amb numeració pròpia (fitxers personalitzats) amaguen la sèrie per origen.
+const serieByOriginDisabled = ref(false);
+const loadSerieByOriginDisabled = async () => {
+  try {
+    const { $apiManager } = useNuxtApp();
+    const response = await $apiManager.fetch(
+      useRuntimeConfig().public.apiHost + '/coredata/config-project/invoice_serie_by_origin_disabled/value/', 'GET');
+    serieByOriginDisabled.value = String(response?.value ?? '').toLowerCase() === 'true';
+  } catch (error) {
+    serieByOriginDisabled.value = false;
+  }
+};
+loadSerieByOriginDisabled();
 const getConfigProject = async () => {
   const response = await $ConfigProjectApiService.getAll();
   config_projects.value = Array.isArray(response) ? response : [];
@@ -260,6 +274,7 @@ const settingsSections = computed(() => {
         list(lbl('commitment_deposit', 'common.statuses'), 'billing/commitment-deposit-status', true, false, true, true),
         list(lbl('claim_block.commitment_payments', 'common.statuses'), 'billing/payment-commitment-status', true, false, true, true),
         list(lbl('invoices', 'billing_block.series'), 'billing/invoice-serie', false, false, false, true),
+        ...(serieByOriginDisabled.value ? [] : [region(lbl('invoices', 'billing_block.series_by_origin'), 'InvoiceSerieByOrigin')]),
         list(lbl('invoices', 'common.type'), 'billing/invoice-type', false, false, false, true),
         list(lbl('invoices', 'billing_block.alerts'), 'billing/invoice-warnings', false, false, false, true),
         list(lbl('invoices', 'common.return_reason'), 'billing/reject-motive', false, false, false, true),
@@ -492,6 +507,7 @@ getConfigProject();
         <VariableTypeEdit v-if="RegionActive == 'VariableType'" />
         <OrderReasonEdit v-if="RegionActive == 'OrderReason'" />
         <BailTypeEdit v-if="RegionActive == 'BailType'" />
+        <InvoiceSerieByOriginEdit v-if="RegionActive == 'InvoiceSerieByOrigin'" />
         <BankConfigList v-if="RegionActive == 'Bank'" />
         <IncidentSettings v-if="RegionActive == 'IncidentSettings'" />
         <AccountValuesRegion v-if="RegionActive == 'AccountValues'" @close="toggleRegion(false)" />
