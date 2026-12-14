@@ -14,6 +14,7 @@ const { t } = useI18n();
 const toast = useToast();
 const { $LineItemTypeApiService } = useNuxtApp();
 
+const open = ref(false);
 const loading = ref(true);
 const columns = ref([]);
 const rows = ref([]);
@@ -104,9 +105,9 @@ watch(() => props.exploitationId, () => {
 
 <template>
   <section class="mt-8 overflow-hidden rounded-md border bg-white" style="--accent: #0f766e; --accent-soft: #99f6e4; border-color: var(--accent-soft)">
-    <header class="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3" style="border-color: var(--accent-soft)">
+    <header class="flex flex-wrap items-center justify-between gap-3 px-4 py-3" :class="{ 'border-b': open }" style="border-color: var(--accent-soft)">
       <div class="flex min-w-0 items-center gap-2.5">
-        <span class="shrink-0 font-mono text-[11px] font-bold tracking-[0.14em]" style="color: var(--accent)">04</span>
+        <span class="shrink-0 font-mono text-[11px] font-bold tracking-[0.14em]" style="color: var(--accent)">06</span>
         <div class="relative flex size-9 shrink-0 items-center justify-center">
           <span class="absolute left-0 top-0 h-2 w-2 border-l border-t border-teal-200" />
           <span class="absolute right-0 top-0 h-2 w-2 border-r border-t border-teal-200" />
@@ -127,7 +128,7 @@ watch(() => props.exploitationId, () => {
       <div class="flex shrink-0 items-center gap-2">
         <form role="search" class="flex min-w-0 items-center gap-1.5 rounded-md border bg-white px-2.5 py-1.5" style="border-color: var(--accent-soft)" @submit.prevent>
           <Icon name="fa6-solid:magnifying-glass" class="size-3 shrink-0" style="color: var(--accent)" />
-          <input v-model="searchQuery" type="text" :placeholder="t('dashboard.search')"
+          <input v-model="searchQuery" type="text" @input="open = true" :placeholder="t('dashboard.search')"
             class="w-32 bg-transparent text-[11px] text-sky-950 placeholder:text-slate-400 focus:outline-none sm:w-48"
             autocomplete="off" />
         </form>
@@ -157,9 +158,16 @@ watch(() => props.exploitationId, () => {
             </button>
           </div>
         </div>
+        <button type="button" :aria-expanded="open" :title="open ? t('pricing_block.section_collapse') : t('pricing_block.section_expand')"
+          :aria-label="open ? t('pricing_block.section_collapse') : t('pricing_block.section_expand')"
+          class="inline-flex size-7 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-white"
+          @click="open = !open">
+          <Icon name="fa6-solid:chevron-down" class="size-3 transition-transform" :class="{ 'rotate-180': open }" />
+        </button>
       </div>
     </header>
 
+    <div v-show="open">
     <p class="px-4 py-2 font-mono text-[10px] tracking-widest text-slate-500">
       {{ loading ? '—' : t('pricing_block.accounting_sync_count', { count: String(visibleRows.length).padStart(2, '0') }) }}
       <span v-if="!loading && searchQuery.trim() && visibleRows.length !== rows.length">
@@ -196,6 +204,7 @@ watch(() => props.exploitationId, () => {
           </tr>
         </tbody>
       </table>
+    </div>
     </div>
   </section>
 </template>

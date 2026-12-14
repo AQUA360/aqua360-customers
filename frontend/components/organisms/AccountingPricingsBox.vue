@@ -314,7 +314,7 @@ defineExpose({
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="my-auto mr-1 shrink-0 font-mono text-[11px] font-bold tracking-[0.14em]"
             style="color: var(--accent-soft)">
-            03
+            05
           </span>
           <div class="relative flex size-9 shrink-0 items-center justify-center">
             <span class="absolute left-0 top-0 h-2 w-2 border-l border-t border-sky-200" />
