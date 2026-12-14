@@ -17,7 +17,9 @@ from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.serializers.company_serializer import CompanySerializer
 
 from documentmanager.utils.main_utils import upload_document
-from billing.views.contract_sepa_pdf_view import _company_from_contract, _contact_info, _debtor_address
+from billing.views.contract_sepa_pdf_view import (
+    _company_from_contract, _contact_info, _debtor_address, _supply_point_address,
+)
 from billing.permissions import CanViewSepaDocuments
 from coredata.utils.pdf_utils import save_temporary_pdf
 from coredata.utils.template_utils import (
@@ -134,6 +136,7 @@ class SepaPDFDownloadViewSet(APIView):
                                      'now_date': now_date, 'company': company or '', 
                                      'city': city or '', 'holder': holder or '', 
                                      'holder_address': billing_address or '',
+                                     'sp_address': _supply_point_address(contract_request, context),
                                      'debtor_address': _debtor_address(billing_address),
                                      # La referència del mandat ha de ser la que la remesa envia com a MndtId
                                      'mandate_reference': general_payment.mandate_id if general_payment else None,
