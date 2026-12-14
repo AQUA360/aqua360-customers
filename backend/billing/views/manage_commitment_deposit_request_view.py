@@ -100,6 +100,14 @@ class ManageCommitmentDepositRequestViewSet(APIView):
                         print("contract_request_id: ", contract_request_id)
                     except:
                         contract_request_id = None
+                    # Si la pantalla no envia el nom o l'id del titular, s'agafen del contracte
+                    if contract_instance and contract_instance.holder and not (holder['name'] and holder['id'] and holder['token']):
+                        contract_holder = contract_instance.holder
+                        holder = {
+                            'id': holder['id'] or contract_holder.id,
+                            'token': holder['token'] or contract_holder.token,
+                            'name': holder['name'] or str(contract_holder).strip(),
+                        }
                     filters &= ~Q(status__in=[paid_invoice_status, pending_invoice_status, commitment_invoice_status, invoice_status_cancelled, payoff_invoice_status, dropped_invoice_status])
                     filters &= ~Q(payments__remittances__id__isnull=False, payments__remittances__sent_at__isnull=True)
                     contract_filters = Q(contract__id=selected_contract.get('id'))
