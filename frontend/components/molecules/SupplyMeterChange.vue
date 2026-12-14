@@ -274,7 +274,7 @@ onMounted(async () => {
           {{ $t('service_block.new_meter') }}
         </label>
         <div v-if="!meter_id && !selectedMeter" class="mt-2">
-          <MeterModeButtons :disabled="savingMode || saving" :can-create-meter="!!meterPermissions?.can_change"
+          <MeterModeButtons :disabled="savingMode || saving" :can-create-meter="!!meterPermissions?.can_add"
             @fictional="setMeterMode('fictional')" @without-meter="setMeterMode('none')"
             @new-meter="showCreateMeter" />
         </div>
@@ -419,7 +419,7 @@ onMounted(async () => {
       <div class="px-10">
         <AddMeters v-if="showRegionDetailComponent === 'AddMeters'" :selected_items="showMeters" :multiple="false"
           @item-clicked="setMeter" />
-        <MeterEdit v-if="showRegionDetailComponent === 'CreateMeter'" :supply_point="data" :isSubRegion="true"
+        <MeterEdit v-if="showRegionDetailComponent === 'CreateMeter'" :isSubRegion="true"
           @created="handleMeterCreated" />
         <ReadingDetail v-if="showRegionDetailComponent === 'ReadingDetail'" :meter_id="regionDetailId"
           :isSubRegion="true" />

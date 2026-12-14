@@ -23,6 +23,7 @@ class SupplyPointMeterModeTest(TestCase):
             ('token_meter_status_no_meter', 'NO_METER'),
             ('order_status_pending_token', 'PENDING'),
             ('order_status_completed_token', 'COMPLETED'),
+            ('order_status_cancelled_token', 'CANCELLED'),
             ('reading_batch_pending_token', 'RB_PENDING'),
             ('reading_batch_processing_token', 'RB_PROCESSING'),
             ('reading_batch_pending_processing_token', 'RB_PENDING_PROC'),
@@ -33,6 +34,7 @@ class SupplyPointMeterModeTest(TestCase):
         cls.status_other, _ = MeterStatus.objects.get_or_create(token='OTHER', defaults={'name': 'Altre'})
         cls.pending, _ = OrderStatus.objects.get_or_create(token='PENDING', defaults={'name': 'Pendent'})
         cls.completed, _ = OrderStatus.objects.get_or_create(token='COMPLETED', defaults={'name': 'Completada'})
+        cls.cancelled, _ = OrderStatus.objects.get_or_create(token='CANCELLED', defaults={'name': 'Cancel·lada'})
         cls.install_type, _ = OrderType.objects.get_or_create(token='install_meter', defaults={'name': 'Instal·lació'})
         cls.batch_status, _ = ReadingBatchStatus.objects.get_or_create(token='RB_PENDING', defaults={'name': 'Pendent'})
         cls.done_batch_status, _ = ReadingBatchStatus.objects.get_or_create(token='RB_DONE', defaults={'name': 'Fet'})
@@ -106,6 +108,18 @@ class SupplyPointMeterModeTest(TestCase):
         response = self._post('none')
 
         self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Order.objects.count(), 2)
+
+    def test_none_ignores_cancelled_installation_order(self):
+        # Una ordre cancel·lada pot seguir activa i sense data de completada: no s'ha de reutilitzar.
+        cancelled = Order.objects.create(
+            token='CANC-1', type=self.install_type, status=self.cancelled, supply_point=self.sp,
+        )
+
+        response = self._post('none')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotEqual(response.data['order_id'], cancelled.id)
         self.assertEqual(Order.objects.count(), 2)
 
     def test_supply_point_with_meter_is_rejected(self):

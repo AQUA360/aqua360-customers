@@ -419,7 +419,7 @@ def _active_reading_batch_for_supply_point(supply_point):
 
 
 def _open_install_meter_order(supply_point, order_type):
-    """Ordre d'instal·lació de comptador encara oberta (no completada) del punt."""
+    """Ordre d'instal·lació de comptador encara oberta (ni completada ni cancel·lada) del punt."""
     from order.models import Order
     orders = Order.objects.filter(
         supply_point=supply_point, type=order_type, is_active=True, completed_at__isnull=True,
@@ -429,6 +429,11 @@ def _open_install_meter_order(supply_point, order_type):
     ).values_list('value', flat=True).first()
     if completed_token:
         orders = orders.exclude(status__token=completed_token)
+    cancelled_token = ConfigProject.objects.filter(
+        token='order_status_cancelled_token',
+    ).values_list('value', flat=True).first()
+    if cancelled_token:
+        orders = orders.exclude(status__token=cancelled_token)
     return orders.order_by('-id').first()
 
 
