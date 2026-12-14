@@ -1886,32 +1886,24 @@ watch(() => props.estimated_bag, (newVal) => {
 
                                     <div class="float-right ml-2 flex items-center gap-1">
                                     <div class="flex gap-1">
-                                        <button v-if="pair.original && pair.original.is_estimated &&
+                                        <ButtonHoverExpand v-if="pair.original && pair.original.is_estimated &&
                                             !readingsToDelete.includes(pair.modified.id) &&
                                             !readingsToPassToControl.includes(pair.modified.id) &&
                                             !isPendingBillingLastReading(pair.modified)"
                                             @click="toggleKeepEstimatedReading(pair.modified)"
-                                            class="group/act inline-flex items-center p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-sky-600 transition-colors"
-                                            :title="readingsToKeepEstimated.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.keep_estimated')">
-                                            <Icon
-                                                :name="readingsToKeepEstimated.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye-dropper'" />
-                                            <span class="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-500 ease-in-out group-hover/act:ml-1 group-hover/act:grid-cols-[1fr] group-hover/act:opacity-100 group-focus-visible/act:ml-1 group-focus-visible/act:grid-cols-[1fr] group-focus-visible/act:opacity-100"><span class="min-w-0 overflow-hidden whitespace-nowrap text-xs font-medium">{{ readingsToKeepEstimated.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.keep_estimated') }}</span></span>
-                                        </button>
+                                            :icon="readingsToKeepEstimated.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye-dropper'"
+                                            :label="readingsToKeepEstimated.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.keep_estimated')" />
                                     </div>
 
                                     <div v-if="!readingsToKeepEstimated.includes(pair.modified.id) &&
                                         !isPendingBillingLastReading(pair.modified) &&
                                         !isPendingBillingPreviousReading(pair.modified)"
                                         class="flex gap-1">
-                                        <button
+                                        <ButtonHoverExpand
                                             v-if="pair.original && !pair.original.is_control && !readingsToDelete.includes(pair.modified.id)"
                                             @click="togglePassToControlReading(pair.modified)"
-                                            class="group/act inline-flex items-center p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-sky-600 transition-colors"
-                                            :title="readingsToPassToControl.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.pass_to_control')">
-                                            <Icon
-                                                :name="readingsToPassToControl.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye'" />
-                                            <span class="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-500 ease-in-out group-hover/act:ml-1 group-hover/act:grid-cols-[1fr] group-hover/act:opacity-100 group-focus-visible/act:ml-1 group-focus-visible/act:grid-cols-[1fr] group-focus-visible/act:opacity-100"><span class="min-w-0 overflow-hidden whitespace-nowrap text-xs font-medium">{{ readingsToPassToControl.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.pass_to_control') }}</span></span>
-                                        </button>
+                                            :icon="readingsToPassToControl.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye'"
+                                            :label="readingsToPassToControl.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.pass_to_control')" />
                                     </div>
                                     <div v-if="!readingsToPassToControl.includes(pair.modified.id) &&
                                         !readingsToKeepEstimated.includes(pair.modified.id) &&
