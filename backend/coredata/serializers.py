@@ -257,6 +257,30 @@ class CitySerializer(serializers.ModelSerializer):
         model = City
         fields = '__all__'
 
+class PostalCodeLightSerializer(serializers.ModelSerializer):
+    """Codi postal sense la llista de municipis (M2M): els mateixos camps que
+    PostalCodeSerializer menys `cities`, que paga una consulta per codi."""
+    class Meta:
+        model = PostalCode
+        exclude = ['cities']
+
+
+class CityLightSerializer(serializers.ModelSerializer):
+    """Municipi amb la província com a PK (sense niuar) i codis postals lleugers.
+    Pensat per a llistes que ja filtren per província; cal prefetch de postal_codes."""
+    postal_codes = PostalCodeLightSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = City
+        fields = '__all__'
+
+
+class CityWithProvinceLightSerializer(CityLightSerializer):
+    """Com CityLightSerializer però amb província i país niuats (mateix JSON que CitySerializer
+    per a aquests camps) i els codis postals lleugers. Cal select_related('province__country')."""
+    province = ProvinceSerializer(read_only=True)
+
+
 class CityMinimalSerializer(serializers.ModelSerializer):
     class Meta:
         model = City

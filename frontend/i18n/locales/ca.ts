@@ -3170,6 +3170,7 @@ export default {
     control_reading: 'Lectura de control',
     close_reading: 'Lectura de tancament',
     short_control_reading: 'Control',
+    pass_to_control: 'Passar a control',
     reading_copies_tooltip: 'Lectura compartida amb {count} contracte(s) més: {contracts}',
     show_control_readings: 'Mostrar lectures de control',
     processed_readings: 'Lectures processades',

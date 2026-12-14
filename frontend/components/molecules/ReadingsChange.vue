@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import AppLoading from '../atoms/AppLoading.vue';
+import ButtonHoverExpand from '../atoms/ButtonHoverExpand.vue';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -1666,36 +1667,19 @@ watch(() => props.estimated_bag, (newVal) => {
                         </label>
                     </div>
                     <div class="flex flex-wrap items-center gap-x-2">
-                        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                            <span class="text-slate-500 text-sm">{{ $t('common.actions') }}</span>
-                            <div
-                                class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
-                                <Icon name="fa6-solid:hand-holding-droplet"
-                                    class="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                <span class="font-medium">
-                                    {{ $t('billing_block.use_estimated_bag') }}
-                                </span>
-                            </div>
-                            <div
-                                class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
+                        <div class="flex flex-wrap items-center gap-y-1 text-xs text-slate-600">
+                            <span class="text-slate-500 text-sm pr-3">{{ $t('common.legend') }}</span>
+                            <div class="inline-flex items-center gap-1.5 px-3">
                                 <Icon name="fa6-solid:eye-dropper" class="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                <span class="font-medium">
-                                    {{ $t('billing_block.keep_estimated') }}
-                                </span>
+                                <span class="font-medium">{{ $t('billing_block.keep_estimated') }}</span>
                             </div>
-                            <div
-                                class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
+                            <div class="inline-flex items-center gap-1.5 px-3 border-l border-slate-300">
                                 <Icon name="fa6-solid:eye" class="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                <span class="font-medium">
-                                    {{ $t('billing_block.control_reading') }}
-                                </span>
+                                <span class="font-medium">{{ $t('billing_block.pass_to_control') }}</span>
                             </div>
-                            <div
-                                class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
+                            <div class="inline-flex items-center gap-1.5 px-3 border-l border-slate-300">
                                 <Icon name="fa6-solid:trash-can" class="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                <span class="font-medium">
-                                    {{ $t('common.delete') }}
-                                </span>
+                                <span class="font-medium">{{ $t('common.delete') }}</span>
                             </div>
                         </div>
                     </div>
@@ -1901,72 +1885,39 @@ watch(() => props.estimated_bag, (newVal) => {
                                         'border-slate-200': !readingsToDelete.includes(pair.modified.id) && !pair.modified.within_period
                                     }">
 
-                                    <div class="absolute top-1 flex gap-1" :class="{
-                                        'right-14': !readingsToKeepEstimated.includes(pair.modified.id),
-                                        'right-2': readingsToKeepEstimated.includes(pair.modified.id),
-                                    }">
-                                        <button v-if="pair.original && pair.original.is_estimated &&
+                                    <div class="float-right ml-2 flex items-center gap-1">
+                                    <div class="flex gap-1">
+                                        <ButtonHoverExpand v-if="pair.original && pair.original.is_estimated &&
                                             !readingsToDelete.includes(pair.modified.id) &&
                                             !readingsToPassToControl.includes(pair.modified.id) &&
                                             !isPendingBillingLastReading(pair.modified)"
                                             @click="toggleKeepEstimatedReading(pair.modified)"
-                                            class="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-red-500 transition-colors"
-                                            :title="readingsToKeepEstimated.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.keep_estimated')">
-                                            <Icon
-                                                :name="readingsToKeepEstimated.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye-dropper'" />
-                                        </button>
-                                    </div>
-
-                                    <div v-if="!readingsToPassToControl.includes(pair.modified.id) &&
-                                        !readingsToDelete.includes(pair.modified.id) &&
-                                        !readingsToKeepEstimated.includes(pair.modified.id) &&
-                                        total_estimated_bag > 0 &&
-                                        !pair.modified.is_estimated &&
-                                        !unmodified_readings.includes(pair.modified.id) &&
-                                        !isPendingBillingLastReading(pair.modified) &&
-                                        !isPendingBillingPreviousReading(pair.modified)"
-                                        class="absolute top-1 flex gap-1 right-20">
-                                        <button
-                                            v-if="pair.original && !pair.original.is_control && !readingsToDelete.includes(pair.modified.id)"
-                                            @click="toggleAvoidUseEstimatedBagReading(pair.modified)"
-                                            class="p-1 hover:bg-slate-100 rounded hover:text-red-500 transition-colors"
-                                            :class="{
-                                                'text-red-500 hover:text-red-600': readingsToAvoidUseEstimatedBag.includes(pair.modified.id),
-                                                'text-slate-400 hover:text-slate-500': !readingsToAvoidUseEstimatedBag.includes(pair.modified.id),
-                                            }"
-                                            :title="readingsToAvoidUseEstimatedBag.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.use_estimated_bag')">
-                                            <Icon
-                                                :name="readingsToAvoidUseEstimatedBag.includes(pair.modified.id) ? 'fa6-solid:xmark' : 'fa6-solid:hand-holding-droplet'" />
-                                        </button>
+                                            :icon="readingsToKeepEstimated.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye-dropper'"
+                                            :label="readingsToKeepEstimated.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.keep_estimated')" />
                                     </div>
 
                                     <div v-if="!readingsToKeepEstimated.includes(pair.modified.id) &&
                                         !isPendingBillingLastReading(pair.modified) &&
                                         !isPendingBillingPreviousReading(pair.modified)"
-                                        class="absolute top-1 flex gap-1" :class="{
-                                            'right-8': !readingsToPassToControl.includes(pair.modified.id),
-                                            'right-2': readingsToPassToControl.includes(pair.modified.id),
-                                        }">
-                                        <button
+                                        class="flex gap-1">
+                                        <ButtonHoverExpand
                                             v-if="pair.original && !pair.original.is_control && !readingsToDelete.includes(pair.modified.id)"
                                             @click="togglePassToControlReading(pair.modified)"
-                                            class="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-red-500 transition-colors"
-                                            :title="readingsToPassToControl.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.short_control_reading')">
-                                            <Icon
-                                                :name="readingsToPassToControl.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye'" />
-                                        </button>
+                                            :icon="readingsToPassToControl.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:eye'"
+                                            :label="readingsToPassToControl.includes(pair.modified.id) ? $t('common.restore') : $t('billing_block.pass_to_control')" />
                                     </div>
                                     <div v-if="!readingsToPassToControl.includes(pair.modified.id) &&
                                         !readingsToKeepEstimated.includes(pair.modified.id) &&
                                         !isPendingBillingLastReading(pair.modified) &&
                                         !isPendingBillingPreviousReading(pair.modified)"
-                                        class="absolute top-1 right-2 flex gap-1">
+                                        class="flex gap-1">
                                         <button @click="toggleDeleteReading(pair.modified.id)"
                                             class="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-red-500 transition-colors"
                                             :title="readingsToDelete.includes(pair.modified.id) ? $t('common.restore') : $t('common.delete')">
                                             <Icon
                                                 :name="readingsToDelete.includes(pair.modified.id) ? 'fa6-solid:rotate-left' : 'fa6-solid:trash-can'" />
                                         </button>
+                                    </div>
                                     </div>
                                     <div>
                                         <div v-if="readingsToDelete.includes(pair.modified.id)" class="w-full mb-1">
@@ -2010,7 +1961,7 @@ watch(() => props.estimated_bag, (newVal) => {
                                             <Icon name="fa6-solid:triangle-exclamation" class="shrink-0" />
                                             {{ $t('warning_block.warning_linked_readings_modified', { count: linkedReadingsCount(pair) }) }}
                                         </div>
-                                        <div class="flex items-start gap-2 grid grid-cols-4 mr-5">
+                                        <div class="flex items-start gap-2 grid grid-cols-4 mr-5 clear-both">
 
                                             <div>
                                                 <span class="inline-flex items-center gap-x-1 text-xs text-slate-500">
