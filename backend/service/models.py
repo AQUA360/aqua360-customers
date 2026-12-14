@@ -701,7 +701,15 @@ class Connection(models.Model):
     class Meta:
         verbose_name = "Connection"
         verbose_name_plural = "Connections"
-        
+
+    def occupied_positions_count(self):
+        """Posicions (boquilles) de les bateries actives de l'escomesa que tenen algun punt de subministrament actiu."""
+        return ClusterNozzle.objects.filter(
+            cluster__connection=self,
+            cluster__is_active=True,
+            supply_points__is_active=True,
+        ).distinct().count()
+
     def __str__(self):
         if self.token:
             return self.token

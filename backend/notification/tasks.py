@@ -1,12 +1,16 @@
 import datetime
 
+import logging
+
 from celery import shared_task
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+logger = logging.getLogger(__name__)
+
 
 @shared_task
-def export_incidents_csv_task(query_params, user_id=None):
+def export_incidents_csv_task(query_params, user_id=None, report='registry', fmt='xlsx'):
     try:
         from notification.models import Incident
         from notification.filters.incident_filter import IncidentFilter
@@ -28,9 +32,14 @@ def export_incidents_csv_task(query_params, user_id=None):
         )
         filtered = filterset.qs
         
-        csv_bytes = build_incident_export_csv_bytes(filtered, query_params=query_params, user=user)
-        
-        filename = f"incidents_export_{timezone.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+        if report == 'registry' and fmt == 'xlsx':
+            csv_bytes, extension = build_incident_export_csv_bytes(filtered, query_params=query_params, user=user), 'xlsx'
+        else:
+            from notification.utils.incident_reports import render_report
+            csv_bytes, extension = render_report(report, fmt, filtered, user=user, query_params=query_params)
+
+        prefix = 'incidents_export' if report == 'registry' else f'incidents_{report}'
+        filename = f"{prefix}_{timezone.now().strftime('%Y%m%d_%H%M%S')}.{extension}"
         service = settings.DOCUMENT_MANAGER_SERVICES.get("statistics", "hdd")
         content_file = ContentFile(csv_bytes, name=filename)
         
@@ -52,10 +61,12 @@ def export_incidents_csv_task(query_params, user_id=None):
             "document_id": document.id,
             "filename": filename
         }
-    except Exception as e:
+    except Exception:
+        # El detall de l'error només al registre: el resultat de la tasca el veu l'usuari
+        logger.exception("Error generating incidents export")
         return {
             "status": "error",
-            "message": f"Error generating incidents export: {str(e)}"
+            "message": "Error generating incidents export"
         }
 
 

@@ -258,7 +258,7 @@ const deleteContract = () => {
         </li>
         <DropdownOption :name="t('customer_service_block.new_incident')"
             @click="showDetail('IncidentEdit', contract.id)">
-            <Icon name="fa6-solid:bug" class="display-inline mr-2" /> {{
+            <Icon name="fa6-solid:clipboard-list" class="display-inline mr-2" /> {{
                 t('customer_service_block.new_incident') }}
         </DropdownOption>
         <DropdownOption :name="`${t('common.add')} ${t('dashboard.task')}`"

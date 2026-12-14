@@ -371,7 +371,7 @@ const tabDefinitions = computed(() => {
     { key: 'billing_reading', icon: 'fa6-solid:list', label: t('readings') },
     { key: 'invoices', icon: 'fa6-solid:file-invoice', label: t('invoices'), count: props.invoices_count || 0 },
     { key: 'payments', icon: 'fa6-solid:money-bill-wave', label: t('contract_block.payments_tab'), count: paymentsCount.value },
-    { key: 'incident', icon: 'fa6-solid:bug', label: t('common.incidents'), count: props.incidentNumber },
+    { key: 'incident', icon: 'fa6-solid:clipboard-list', label: t('common.incidents'), count: props.incidentNumber },
     { key: 'communication', icon: 'fa6-solid:envelope', label: t('common.comms'), count: props.communicationNumber },
     { key: 'tasks', icon: 'fa6-solid:calendar', label: t('dashboard.tasks'), count: countOf(contract.calendar_tasks) },
     {
@@ -781,7 +781,7 @@ const groupedPriceRates = computed(() => {
     <section v-show="activeTab === 'incident'" role="tabpanel" id="tab_incident" class="bg-white antialiased">
       <div v-if="canChange" class="flex justify-end mt-2 mb-4">
         <button @click="showDetail('IncidentEdit', contract.id)" class="button-primary !px-2.5 !py-1 text-xs">
-          <Icon name="fa6-solid:bug" />
+          <Icon name="fa6-solid:clipboard-list" />
           <span class="ml-1">{{ t('customer_service_block.new_incident') }}</span>
         </button>
       </div>

@@ -46,6 +46,8 @@ const selectedChannel = ref(null);
 const contactEmail = ref('');
 const dueAt = ref('');
 const firstResponseAt = ref('');
+const claimDate = ref('');
+const loadedClaimDate = ref('');
 const resolution = ref('');
 
 // Valors carregats: només s'envien els camps que l'usuari modifica (el camp de data
@@ -86,6 +88,8 @@ const getData = async () => {
       contactEmail.value = detail.contact_email || '';
       dueAt.value = toLocalInput(detail.due_at);
       firstResponseAt.value = toLocalInput(detail.first_response_at);
+      claimDate.value = toLocalInput(detail.claim_date);
+      loadedClaimDate.value = claimDate.value;
       resolution.value = detail.resolution || '';
       selectedSupplyCut.value = detail.supply_cut;
       loadedTypeId.value = detail.type?.id || null;
@@ -276,6 +280,9 @@ const save = async () => {
       channel: selectedChannel.value ? selectedChannel.value.code : null,
       contact_email: contactEmail.value || null,
     };
+    if (!props.id || claimDate.value !== loadedClaimDate.value) {
+      save_data.claim_date = fromLocalInput(claimDate.value);
+    }
     if (props.id) {
       if (resolution.value !== loadedResolution.value) {
         save_data.resolution = resolution.value;
@@ -376,6 +383,11 @@ watch(() => props.id, async () => {
           <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('incident_block.contact_email') }}</label>
           <input type="email" v-model="contactEmail" class="input" />
           <p class="text-xs text-slate-400 mt-1">{{ t('incident_block.contact_email_help') }}</p>
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('incident_block.claim_date') }}</label>
+          <input type="datetime-local" v-model="claimDate" class="input" />
         </div>
 
         <div v-if="props.id" class="mb-4">
