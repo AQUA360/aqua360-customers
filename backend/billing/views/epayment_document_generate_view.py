@@ -415,7 +415,7 @@ def generate_xml(payment, invoice_inst=None):
     ET.SubElement(addressInSpainAC, "Address")  #WHICH ADDRESS TO USE?
     ET.SubElement(addressInSpainAC, "PostCode").text = contract.address_contact.address.postal_code if contract and contract.address_contact else invoice.postal_code_final
     ET.SubElement(addressInSpainAC, "Town").text = contract.address_contact.address.city.name.upper() if contract and contract.address_contact else invoice.city_final.upper()
-    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else invoice.province_final.upper()
+    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else (invoice.province_final or "").upper()
     ET.SubElement(addressInSpainAC, "CountryCode").text = "ESP"
     # CHECK LATER WHAT IS THIS INFORMATION
     ET.SubElement(administrativeCentreF, "CentreDescription")
@@ -430,7 +430,7 @@ def generate_xml(payment, invoice_inst=None):
     ET.SubElement(addressInSpainAC, "Address") #WHICH ADDRESS TO USE?
     ET.SubElement(addressInSpainAC, "PostCode").text = contract.address_contact.address.postal_code if contract and contract.address_contact else invoice.postal_code_final
     ET.SubElement(addressInSpainAC, "Town").text = contract.address_contact.address.city.name.upper() if contract and contract.address_contact else invoice.city_final.upper()
-    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else invoice.province_final.upper()
+    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else (invoice.province_final or "").upper()
     ET.SubElement(addressInSpainAC, "CountryCode").text = "ESP"
     ET.SubElement(administrativeCentreR, "CentreDescription").text
     #
@@ -444,7 +444,7 @@ def generate_xml(payment, invoice_inst=None):
     ET.SubElement(addressInSpainAC, "Address") #WHICH ADDRESS TO USE?   
     ET.SubElement(addressInSpainAC, "PostCode").text = contract.address_contact.address.postal_code if contract and contract.address_contact else invoice.postal_code_final
     ET.SubElement(addressInSpainAC, "Town").text = contract.address_contact.address.city.name.upper() if contract and contract.address_contact else invoice.city_final.upper()
-    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else invoice.province_final.upper()
+    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else (invoice.province_final or "").upper()
     ET.SubElement(addressInSpainAC, "CountryCode").text = "ESP"
     ET.SubElement(administrativeCentreR, "CentreDescription")
     
@@ -470,8 +470,8 @@ def generate_xml(payment, invoice_inst=None):
     else:
         overseasAddressAC = ET.SubElement(legalEntityBP, "OverseasAddress")
         ET.SubElement(overseasAddressAC, "Address").text = invoice.address_final.upper()
-        ET.SubElement(overseasAddressAC, "PostCodeAndTown").text = f"{invoice.postal_code_final} {invoice.city_final.upper()}".upper()
-        ET.SubElement(overseasAddressAC, "Province").text = invoice.province_final.upper()
+        ET.SubElement(overseasAddressAC, "PostCodeAndTown").text = f"{invoice.postal_code_final} {invoice.city_final or ''}".upper()
+        ET.SubElement(overseasAddressAC, "Province").text = (invoice.province_final or "").upper()
         ET.SubElement(overseasAddressAC, "CountryCode").text = country.iso_code
     # end if
     #

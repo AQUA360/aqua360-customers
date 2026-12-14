@@ -33,6 +33,8 @@ const creating_street = ref(false);
 const selectedItem = ref([]);
 
 const postal_code = ref('')
+// Província en text d'una adreça fora d'Espanya: no es mostra, però es conserva en desar
+const foreignProvinceName = ref(null)
 const country = ref(null)
 const province = ref(null)
 const city = ref(null)
@@ -225,6 +227,10 @@ const assignValues = async () => {
     isDefaultCountry.value = !isForeign;
     if (isForeign) {
       province.value = null;
+      const savedProvince = props.selectedAddress.province;
+      foreignProvinceName.value = props.selectedAddress.province_name
+        || (typeof savedProvince === 'string' ? savedProvince : savedProvince?.name)
+        || null;
       cities.value = [];
       const savedCity = props.selectedAddress.city;
       city.value = props.selectedAddress.city_name
@@ -573,8 +579,8 @@ const save = async () => {
         number_type_type: streetNumberType.value,
       },
       country: country.value.code,
-      province: isDefaultCountry.value ? province.value?.code : null,
-      province_name: isDefaultCountry.value ? province.value?.label : null,
+      province: isDefaultCountry.value ? province.value?.code : foreignProvinceName.value,
+      province_name: isDefaultCountry.value ? province.value?.label : foreignProvinceName.value,
       city: !isManualCity.value ? city.value.code : city.value,
       city_name: !isManualCity.value ? city.value.label : city.value,
       floor: floor.value,
@@ -717,6 +723,9 @@ const updateSelected = (e) => {
     if (wasDefaultCountry !== isDefaultCountry.value) {
       city.value = null;
       province.value = null;
+      foreignProvinceName.value = null;
+      // Espanya només admet codis postals numèrics: es descarta el que tingui lletres
+      if (isDefaultCountry.value && !/^\d*$/.test(postal_code.value || '')) postal_code.value = '';
     }
     getProvinces();
   }
