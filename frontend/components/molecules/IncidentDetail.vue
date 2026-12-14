@@ -139,8 +139,15 @@ watch(() => props.id, (newId, oldId) => {
           {{ $t('incident_block.paused') }}
         </span>
       </FieldDetail>
+      <FieldDetail v-if="localData.reference" :label='$t("incident_block.reference")'
+        :value="`${localData.reference.slice(0, 5)}-${localData.reference.slice(5)}`" />
+      <FieldDetail :label='$t("incident_block.claim_date")'
+        :value="localData.claim_date ? formatDateTime(localData.claim_date) : '-'" />
+      <FieldDetail :label='$t("incident_block.entry_date")' :value="formatDateTime(localData.created_at)" />
       <FieldDetail :label='$t("incident_block.first_response")'
         :value="localData.first_response_at ? formatDateTime(localData.first_response_at) : '-'" />
+      <FieldDetail :label='$t("incident_block.resolved_at")'
+        :value="localData.resolved_at ? formatDateTime(localData.resolved_at) : '-'" />
       <FieldDetail v-if="localData.closed_at" :label='$t("incident_block.closed_at")'>
         {{ formatDateTime(localData.closed_at) }}
         <span v-if="localData.closed_on_time !== null" class="ml-2 text-xs px-2 py-0.5 rounded-full"
@@ -157,8 +164,17 @@ watch(() => props.id, (newId, oldId) => {
       <FieldDetail :label='$t("common.description")' class="col-span-2">
         <p class="whitespace-pre-line border border-gray-300 bg-gray-50 p-2 rounded-md">{{ localData.description }}</p>
       </FieldDetail>
-      <FieldDetail v-if="localData.resolution" :label='$t("incident_block.resolution")' class="col-span-2">
-        <p class="whitespace-pre-line border border-gray-300 bg-gray-50 p-2 rounded-md">{{ localData.resolution }}</p>
+      <FieldDetail :label='$t("incident_block.resolution")' class="col-span-2">
+        <p v-if="localData.resolution" class="whitespace-pre-line border border-gray-300 bg-gray-50 p-2 rounded-md">{{ localData.resolution }}</p>
+        <p v-else class="text-slate-400">{{ $t('incident_block.no_resolution') }}</p>
+      </FieldDetail>
+      <FieldDetail v-if="localData.type?.is_customer_service && (localData.resolved_at || localData.closed_at)"
+        :label='$t("incident_block.rating")' class="col-span-2">
+        <template v-if="localData.rating">
+          <span class="text-amber-400 text-lg" :title="$t('incident_block.stars', { n: localData.rating })">{{ '★'.repeat(localData.rating) }}<span class="text-slate-300">{{ '★'.repeat(5 - localData.rating) }}</span></span>
+          <span v-if="localData.rating_comment" class="ml-2 text-slate-600">{{ localData.rating_comment }}</span>
+        </template>
+        <span v-else class="text-slate-400">{{ $t('incident_block.not_rated') }}</span>
       </FieldDetail>
 
       <hr class="my-2 col-span-2" />

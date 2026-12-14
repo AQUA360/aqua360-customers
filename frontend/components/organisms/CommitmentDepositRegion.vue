@@ -376,7 +376,7 @@ onMounted(async () => {
           </DropdownOption>
           <DropdownOption :name="t('customer_service_block.new_incident')"
             @click="showDetail('IncidentEdit', props.id)">
-            <Icon name="fa6-solid:bug" class="display-inline mr-2" /> {{ t('customer_service_block.new_incident') }}
+            <Icon name="fa6-solid:clipboard-list" class="display-inline mr-2" /> {{ t('customer_service_block.new_incident') }}
           </DropdownOption>
           <DropdownOption
             :disabled="data.status.token != cancelStatusDepositToken || data.remaining_to_share == 0 || !allowChanges"
@@ -451,7 +451,7 @@ onMounted(async () => {
           <a href="#tab_incident" @click.prevent="setActiveTab('incident')"
             :class="{ 'text-sky-600 border-sky-600': activeTab === 'incident', 'hover:text-gray-600 hover:border-gray-300': activeTab !== 'incident' }"
             aria-current="page">
-            <Icon name="fa6-solid:bug" class="display-inline mr-2" />
+            <Icon name="fa6-solid:clipboard-list" class="display-inline mr-2" />
             {{ $t("common.incidents") }} ({{ data.incidents || 0 }})
           </a>
         </li>

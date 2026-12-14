@@ -249,7 +249,14 @@ const handleSubRegionEvent = (event) => {
 const exporting = ref(false);
 const exportTaskId = ref(null);
 
-const startExport = async () => {
+// Informes d'evidències per a l'avaluació i l'auditoria (Excel i PDF), amb els filtres de la llista
+const showReports = ref(false);
+const reportFrom = ref('');
+const reportTo = ref('');
+const reportKinds = ['registry', 'tracking', 'deadlines', 'compliance', 'indicators', 'satisfaction', 'traceability'];
+
+const startExport = async (report = 'registry', fileFormat = 'xlsx') => {
+  showReports.value = false;
   exporting.value = true;
   try {
     const response = await $IncidentApiService.exportExcel(
@@ -258,7 +265,8 @@ const startExport = async () => {
       types.value,
       onlyAssignedToMe.value,
       onlyOverdue.value,
-      onlyOutOfTerm.value
+      onlyOutOfTerm.value,
+      { report, fileFormat, createdFrom: reportFrom.value, createdTo: reportTo.value }
     );
     if (response && response.task_id) {
       exportTaskId.value = response.task_id;
@@ -287,7 +295,7 @@ const handleExportSuccess = async () => {
       const link = document.createElement('a');
       const fileUrl = URL.createObjectURL(file);
       link.href = fileUrl;
-      link.download = result?.filename || 'incidents_export.xlsx';
+      link.download = result?.filename || 'incidents_export';
       link.click();
       setTimeout(() => {
         window.URL.revokeObjectURL(fileUrl);
@@ -337,11 +345,34 @@ const tableColumns = computed(() => [
           :task-id="exportTaskId"
           @refresh="handleExportSuccess"
         />
-        <button v-else-if="permissions?.can_view" class="button-secondary flex items-center gap-2" :disabled="exporting" @click="startExport">
+        <button v-else-if="permissions?.can_view" class="button-secondary flex items-center gap-2" :disabled="exporting" @click="startExport()">
           <Icon v-if="exporting" name="fa6-solid:spinner" class="animate-spin" />
           <Icon v-else name="fa6-solid:file-excel" />
           {{ t('common.export') || 'Exportar' }}
         </button>
+        <div v-if="permissions?.can_view && !exportTaskId" class="relative">
+          <button class="button-secondary flex items-center gap-2" :disabled="exporting" @click="showReports = !showReports">
+            <Icon name="fa6-solid:file-pdf" /> {{ t('incident_reports.title') }}
+          </button>
+          <div v-if="showReports" class="absolute right-0 mt-1 z-40 w-[28rem] bg-white border border-slate-200 rounded-md shadow-lg p-3">
+            <p class="text-xs text-slate-500 mb-2">{{ t('incident_reports.help') }}</p>
+            <div class="grid grid-cols-2 gap-2 mb-3">
+              <label class="text-xs text-slate-500">{{ t('incident_reports.from') }}
+                <input type="date" v-model="reportFrom" class="input" />
+              </label>
+              <label class="text-xs text-slate-500">{{ t('incident_reports.to') }}
+                <input type="date" v-model="reportTo" class="input" />
+              </label>
+            </div>
+            <div v-for="kind in reportKinds" :key="kind" class="flex items-center justify-between py-1 border-t border-slate-100">
+              <span class="text-sm">{{ t(`incident_reports.${kind}`) }}</span>
+              <span class="flex gap-2">
+                <button class="text-sky-600 underline text-sm" @click="startExport(kind, 'pdf')">PDF</button>
+                <button class="text-sky-600 underline text-sm" @click="startExport(kind, 'xlsx')">Excel</button>
+              </span>
+            </div>
+          </div>
+        </div>
         <button v-if="permissions?.can_add" class="button-primary" @click="openEdit()">
           {{ t('customer_service_block.new_incident') }}
         </button>
