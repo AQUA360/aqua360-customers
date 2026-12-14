@@ -16,7 +16,7 @@ const { $AddressApiService, $StreetApiService, $CatastroApiService, $Exploitatio
 const toast = useToast();
 const exploitationStore = useExploitationStore();
 // El nucli només es veu si l'explotació activa el té activat
-const { enabled: nucliEnabled, label: nucliLabel } = useNucli(() => exploitationStore.current);
+const { enabled: nucliEnabled, label: nucliLabel, defaultValue: nucliDefault } = useNucli(() => exploitationStore.current);
 
 const isLoading = ref(true);
 
@@ -198,7 +198,7 @@ const resetValues = async () => {
   stair.value = '';
   building.value = '';
   address_extra.value = '';
-  nucli.value = '';
+  nucli.value = nucliDefault.value;
   await setDefaultExploitationCity();
 }
 
