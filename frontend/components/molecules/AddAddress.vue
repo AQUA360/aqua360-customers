@@ -152,11 +152,14 @@ const setDefaultExploitationCity = async () => {
 
 const getData = async () => {
   loading.value = true;
-  await getExploitations();
-  await getCountries();
+  // Peticions independents en paral·lel. Les explotacions només calen amb onlyExploitation
+  // (és l'únic cas en què països, províncies i ciutats surten d'elles).
+  await Promise.all([
+    props.onlyExploitation ? getExploitations().then(getCountries) : getCountries(),
+    getStreetTypes(),
+  ]);
   await getProvinces();
   await getCities();
-  await getStreetTypes();
 
   if (props.selectedAddress) {
     await assignValues()
