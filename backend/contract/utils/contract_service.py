@@ -20,6 +20,7 @@ from pricing.models import LineItemType
 from contract.models import BailStatus, Contract, ContractDataChange, ContractRepresentative, ContractRequestStatus, ContractRequestType, ContractStatus, ContractRequest, Bail, BailType, ContractRequestRepresentative, ContractTerminationRequest, ContractTerminationStatus, PaymentType, PiggyBank, PiggyBankMovement, Variable, ContractClause, ContractRequestDocumentation, Bonification
 from coredata.models import Bank, ConfigProject, Country, Person, PersonBank, PersonContact
 from django.utils import timezone
+from contract.utils.contract_request_payment_service import contract_request_payment_block_errors
 from datetime import datetime
 
 from service.models import Meter, MeterStatus, SupplyPointStatus
@@ -126,6 +127,14 @@ def _rename_old_contract_and_get_reused_token(contract_request):
     return base_token, termination_request
 
 
+class ContractRequestUnpaidInvoiceError(Exception):
+    """La sol·licitud té una factura sense cobrar i el paràmetre impedeix crear el contracte."""
+
+    def __init__(self, errors):
+        self.errors = list(errors)
+        super().__init__(" ".join(self.errors))
+
+
 # Create Contract from ContractRequest
 def contract_create(user, contract_request_id):
     # select_for_update bloqueja la fila del ContractRequest fins al commit: si dues
@@ -136,6 +145,10 @@ def contract_create(user, contract_request_id):
         existing_contract = contract_request.contract.first()
         if existing_contract:
             return existing_contract
+        # Abans de qualsevol escriptura: si l'exigeix el paràmetre, la factura s'ha d'haver cobrat.
+        errors = contract_request_payment_block_errors(contract_request)
+        if errors:
+            raise ContractRequestUnpaidInvoiceError(errors)
         return _contract_create_locked(user, contract_request)
 
 

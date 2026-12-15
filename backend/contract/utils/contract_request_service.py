@@ -655,4 +655,8 @@ def contract_request_validate_data(contract_request):
             if doc_type.id not in delivered_type_ids and token not in delivered_tokens:
                 errors.append(_("Falta el document obligatori: %(name)s.") % {'name': doc_type.name or doc_type.token})
 
+    # 8. Factura de la sol·licitud cobrada (només si el paràmetre ho exigeix).
+    from contract.utils.contract_request_payment_service import contract_request_payment_block_errors
+    errors.extend(contract_request_payment_block_errors(contract_request))
+
     return errors
