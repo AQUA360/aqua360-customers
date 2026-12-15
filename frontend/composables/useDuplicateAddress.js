@@ -20,6 +20,7 @@ export function useDuplicateAddress(service, params, delay = 400) {
       clear();
       return;
     }
+    clear(); // no mostrar els duplicats de l'adreça anterior mentre es consulta la nova
     timer = setTimeout(async () => {
       try {
         const result = await service.checkDuplicateAddress(value);

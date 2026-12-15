@@ -250,7 +250,8 @@ const loadData = async () => {
 // Avís d'adreça repetida (no bloqueja desar): adreça en edició o la ja desada a la sol·licitud
 const duplicateParams = computed(() => {
   const idOf = (v) => (v && typeof v === 'object' ? v.id : v) || null;
-  const editing = address_data.value?.streetId;
+  // Hi ha edició encara que l'adreça sigui incompleta (streetId nul): llavors no es consulta res
+  const editing = !!address_data.value && 'streetId' in address_data.value;
   return {
     street: editing ? address_data.value.streetId : idOf(props.request?.address_street),
     street_number: editing ? address_data.value.streetNumberId : idOf(props.request?.address_street_number),

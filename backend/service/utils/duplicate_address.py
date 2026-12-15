@@ -26,12 +26,6 @@ def _text_filter(field, value):
     return Q(**{f'{field}__isnull': True}) | Q(**{f'{field}__regex': r'^\s*$'})
 
 
-def _blank_or(field, value):
-    if value is None:
-        return Q(**{f'{field}__isnull': True}) | Q(**{field: ''})
-    return Q(**{field: value})
-
-
 def _matching_number_ids(street_number):
     """Ids dels números iguals a l'indicat: el mateix id i els que tenen els mateixos valors."""
     filters = Q(street_id=street_number.street_id, number_type_id=street_number.number_type_id)
@@ -42,7 +36,7 @@ def _matching_number_ids(street_number):
         if field in ('number', 'number_end'):
             filters &= Q(**{field: value}) if value is not None else Q(**{f'{field}__isnull': True})
         else:
-            filters &= _blank_or(field, value)
+            filters &= _text_filter(field, value)
     ids = set(StreetNumber.objects.filter(filters).values_list('id', flat=True))
     ids.add(street_number.id)
     return ids
@@ -62,9 +56,11 @@ def _address_complete(instance, extra=None):
     return f"{text} {extra}" if extra else text
 
 
-def find_duplicate_addresses(params, kind, exclude_connection_id=None, exclude_request_id=None):
+def find_duplicate_addresses(params, kind, exclude_connection_id=None, exclude_request_id=None,
+                             include_connections=True, include_requests=True):
     """`params`: dict amb street, street_number, postal_code, city (ids) i address_extra (kind='connection')
-    o building/stair/floor/door (kind='request'). Retorna {'count', 'duplicates'} (màxim MAX_DUPLICATES)."""
+    o building/stair/floor/door (kind='request'). Retorna {'count', 'duplicates'} (màxim MAX_DUPLICATES).
+    `include_*`: només es consulten els models que l'usuari pot llegir."""
     empty = {'count': 0, 'duplicates': []}
     street_id = _to_int(params.get('street'))
     number_id = _to_int(params.get('street_number'))
@@ -114,6 +110,11 @@ def find_duplicate_addresses(params, kind, exclude_connection_id=None, exclude_r
     if exclude_request_id:
         requests = requests.exclude(id=exclude_request_id)
         connections = connections.exclude(connectionrequest__id=exclude_request_id)
+
+    if not include_connections:
+        connections = connections.none()
+    if not include_requests:
+        requests = requests.none()
 
     connections = connections.select_related('exploitation', 'address_street', 'address_street_number').distinct().order_by('id')
     requests = requests.select_related('exploitation', 'address_street', 'address_street_number').order_by('id')

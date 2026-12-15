@@ -124,3 +124,40 @@ class DuplicateAddressTests(TestCase):
         data = self._check()
         self.assertEqual(data['count'], 7)
         self.assertEqual(len(data['duplicates']), 5)
+
+    def test_sufixos_amb_espais_coincideixen(self):
+        spaced = StreetNumber.objects.create(street=self.street, number_type=self.t_n, number=14, number_suffix=' A ')
+        plain = StreetNumber.objects.create(street=self.street, number_type=self.t_n, number=14, number_suffix='A')
+        self._connection(number=spaced)
+        self.assertEqual(self._check(number=plain)['count'], 1)
+        self.assertEqual(self._check(number=spaced)['count'], 1)
+
+    def _restricted_client(self, *codenames):
+        from django.contrib.auth.models import Permission
+        user = User.objects.create_user('limited', 'l@a.test', 'x')
+        user.user_permissions.set(Permission.objects.filter(content_type__app_label='service', codename__in=codenames))
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def test_permisos_de_lectura_per_model(self):
+        self._connection()
+        self._request()
+        params = {'street': self.street.id, 'street_number': self.number.id, 'city': self.city.id}
+        cases = (
+            (('view_connection', 'view_connectionrequest'), 2, {'connection', 'request'}),
+            (('view_connection',), 1, {'connection'}),
+            (('view_connectionrequest',), 1, {'request'}),
+        )
+        for perms, count, kinds in cases:
+            User.objects.filter(username='limited').delete()
+            client = self._restricted_client(*perms)
+            for view_url, needed in (('connection', 'view_connection'), ('connection-request', 'view_connectionrequest')):
+                response = client.get(f'/service/{view_url}/check-duplicate-address/', params)
+                if needed in perms:
+                    self.assertEqual(response.status_code, 200, response.content)
+                    data = response.json()
+                    self.assertEqual(data['count'], count)
+                    self.assertEqual({d['kind'] for d in data['duplicates']}, kinds)
+                else:
+                    self.assertEqual(response.status_code, 403)
