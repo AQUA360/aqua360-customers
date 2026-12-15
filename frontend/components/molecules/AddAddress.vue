@@ -35,6 +35,8 @@ const selectedItem = ref([]);
 const postal_code = ref('')
 // Província en text d'una adreça fora d'Espanya: no es mostra, però es conserva en desar
 const foreignProvinceName = ref(null)
+// País al qual pertany foreignProvinceName (no es perd si el selector es buida i es torna a triar el mateix)
+const foreignProvinceCountry = ref(null)
 const country = ref(null)
 const province = ref(null)
 const city = ref(null)
@@ -231,6 +233,7 @@ const assignValues = async () => {
       foreignProvinceName.value = props.selectedAddress.province_name
         || (typeof savedProvince === 'string' ? savedProvince : savedProvince?.name)
         || null;
+      foreignProvinceCountry.value = country.value?.code ?? null;
       cities.value = [];
       const savedCity = props.selectedAddress.city;
       city.value = props.selectedAddress.city_name
@@ -711,7 +714,7 @@ const updateSelected = (e) => {
   if (e.entity == 'country') {
     const wasDefaultCountry = isDefaultCountry.value;
     // La província en text és d'un país concret: es descarta en canviar de país, també entre estrangers
-    if (country.value?.code !== e.id?.code) foreignProvinceName.value = null;
+    if (e.id && foreignProvinceCountry.value !== e.id.code) foreignProvinceName.value = null;
     country.value = e.id;
     if (e.id.iso_code == 'ES') {
       isDefaultCountry.value = true;
