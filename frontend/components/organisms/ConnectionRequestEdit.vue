@@ -120,7 +120,7 @@ const save = async () => {
 
 const getRequestPersonData = () => {
   let data = {
-    id: props.request?.id,
+    id: request.value?.id ?? props.request?.id,
     is_active: true,
     // token: props.request?.token,
     person: requestPerson.value?.person || null,
@@ -151,7 +151,7 @@ const getRequestPersonData = () => {
 
 const getRequestDataData = () => {
   return {
-    id: props.request?.id,
+    id: request.value?.id ?? props.request?.id,
     is_active: true,
     code_gis: requestData.value?.code_gis || null,
     flow_rate: requestData.value?.flow_rate || null,

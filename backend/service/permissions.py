@@ -239,6 +239,12 @@ class ServiceModelPermission(DjangoModelViewPermissions):
         return super().has_permission(request, view)
 
 
+def can_read_service_model(user, model_name):
+    """Lectura d'un model de service: `view_<model>` o un permís de lectura d'altres mòduls."""
+    return user.has_perm(f'service.view_{model_name}') or any(
+        user.has_perm(perm) for perm in SERVICE_READ_FALLBACK_PERMS)
+
+
 class ConnectionModelPermission(ServiceModelPermission):
     change_actions = ('activate',)
 
