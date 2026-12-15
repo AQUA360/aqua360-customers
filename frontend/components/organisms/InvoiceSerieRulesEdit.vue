@@ -144,6 +144,34 @@ const createRule = async () => {
   }
 };
 
+const newSerie = ref({ token: '', name: '' });
+const newSerieToken = computed(() => newSerie.value.token.trim());
+const newSerieError = computed(() => {
+  const token = newSerieToken.value;
+  if (!token) return '';
+  if (token.includes('/') || /\s/.test(token)) return t('billing_block.series_new_invalid');
+  if (series.value.some((serie) => serie.token === token)) return t('billing_block.series_new_duplicated');
+  return '';
+});
+const canCreateSerie = computed(() => Boolean(newSerieToken.value && newSerie.value.name.trim() && !newSerieError.value));
+
+const createSerie = async () => {
+  if (!canCreateSerie.value) return;
+  try {
+    const created = await $apiManager.fetch(url('/billing/invoice-serie/'), 'POST', JSON.stringify({
+      token: newSerieToken.value,
+      name: newSerie.value.name.trim(),
+      position: series.value.length + 1,
+      is_default: false,
+    }));
+    newSerie.value = { token: '', name: '' };
+    await getData();
+    if (created?.id) newRule.value.serie = created.id;
+  } catch (e) {
+    toast.error(t('billing_block.series_new_error'));
+  }
+};
+
 const createBailOrigin = async () => {
   try {
     await $apiManager.fetch(url('/pricing/product-origin/'), 'POST',
@@ -254,5 +282,18 @@ onMounted(getData);
         {{ $t('billing_block.create_bail_origin') }}
       </button>
     </div>
+
+    <H1Region class="mt-6 mb-2">{{ $t('billing_block.series_new') }}</H1Region>
+    <p class="text-sm text-slate-500 mb-2">{{ $t('billing_block.series_new_help') }}</p>
+    <div class="grid grid-cols-[12rem,1fr,auto] gap-2 items-start">
+      <input v-model="newSerie.token" type="text" maxlength="20" class="input !py-1 font-mono"
+        :placeholder="$t('billing_block.series_new_token')" />
+      <input v-model="newSerie.name" type="text" class="input !py-1" :placeholder="$t('common.name')"
+        @keyup.enter="createSerie" />
+      <button class="button-secondary" :disabled="!canCreateSerie" @click="createSerie">
+        {{ $t('billing_block.series_new_create') }}
+      </button>
+    </div>
+    <p v-if="newSerieError" class="text-sm text-red-600 mt-1">{{ newSerieError }}</p>
   </div>
 </template>

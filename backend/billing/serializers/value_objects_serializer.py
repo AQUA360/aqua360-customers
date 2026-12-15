@@ -17,6 +17,21 @@ class InvoiceSerieSerializer(serializers.ModelSerializer):
         model = InvoiceSerie
         fields = '__all__'
 
+    def validate_token(self, value):
+        # El token és el prefix del número de factura (`FDF/202612/000001`): ha de ser
+        # únic (es busca per token) i no pot portar el separador.
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError('El token de la sèrie és obligatori.')
+        if '/' in value or any(char.isspace() for char in value):
+            raise serializers.ValidationError('El token no pot contenir «/» ni espais.')
+        duplicated = InvoiceSerie.objects.filter(token=value)
+        if self.instance is not None:
+            duplicated = duplicated.exclude(pk=self.instance.pk)
+        if duplicated.exists():
+            raise serializers.ValidationError('Ja hi ha una sèrie amb aquest token.')
+        return value
+
 class InvoiceSerieRuleSerializer(serializers.ModelSerializer):
     serie_token = serializers.CharField(source='serie.token', read_only=True)
     serie_name = serializers.CharField(source='serie.name', read_only=True)

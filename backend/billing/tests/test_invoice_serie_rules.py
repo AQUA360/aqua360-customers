@@ -269,3 +269,29 @@ class TestSerieRulesPersonalized(TestCase):
         self.assertEqual(response.data, [{
             'prefix': 'FC/202612', 'last_number': 1, 'max_number': 5,
             'max_serie_final': 'FC/202612/000005'}])
+
+
+class TestInvoiceSerieCreation(TestCase):
+    """Es poden crear sèries noves; el token és el prefix del número de factura."""
+
+    def _serializer(self, data, instance=None):
+        from billing.serializers.value_objects_serializer import InvoiceSerieSerializer
+        return InvoiceSerieSerializer(instance, data=data, partial=instance is not None)
+
+    def test_crea_una_serie_nova(self):
+        serializer = self._serializer({'token': ' FDF ', 'name': 'Devolució fiança', 'position': 3})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serie = serializer.save()
+        self.assertEqual(serie.token, 'FDF')
+
+    def test_rebutja_token_amb_separador_o_espais(self):
+        for token in ('FD/F', 'FD F', '  '):
+            serializer = self._serializer({'token': token, 'name': 'x'})
+            self.assertFalse(serializer.is_valid(), token)
+            self.assertIn('token', serializer.errors)
+
+    def test_rebutja_token_duplicat_pero_deixa_desar_la_mateixa_serie(self):
+        existing = InvoiceSerie.objects.create(token='FDF', name='Devolució fiança')
+        self.assertFalse(self._serializer({'token': 'FDF', 'name': 'Altra'}).is_valid())
+        same = self._serializer({'token': 'FDF', 'name': 'Nou nom'}, instance=existing)
+        self.assertTrue(same.is_valid(), same.errors)
