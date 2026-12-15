@@ -13,7 +13,7 @@ from xhtml2pdf import pisa
 from billing.models import GeneralPaymentSepaDocument, PersonBank
 from contract.models import Contract, ContractRequest
 from coredata.models import Address, Person
-from coredata.serializers import PersonAddressSerializer, PersonSerializer
+from coredata.serializers import AddressSerializer, PersonAddressSerializer, PersonSerializer
 from coredata.utils.iban_validator_utils import resolve_account_bic
 from documentmanager.utils.sign_certificate_service import sign_pdf
 from service.serializers.company_serializer import CompanySerializer
@@ -123,6 +123,15 @@ def _debtor_address(billing_address):
     return Address.objects.select_related("city", "province", "country").filter(id=address_id).first()
 
 
+def _supply_point_address(contract, context):
+    """Adreça del punt de subministrament per defecte, serialitzada (com a les cartes de
+    reclamació), o None si el contracte o la sol·licitud no en té."""
+    supply_point = contract.supply_point_default
+    if supply_point is None or supply_point.address is None:
+        return None
+    return AddressSerializer(supply_point.address, context=context).data
+
+
 def _company_from_contract(contract, context):
     supply_point = contract.supply_point_default
     if (
@@ -228,6 +237,7 @@ def _render_contract_sepa_pdf(contract, data, request=None):
             ),
             "holder": holder or "",
             "holder_address": billing_address or "",
+            "sp_address": _supply_point_address(contract, context),
             "debtor_address": _debtor_address(billing_address),
             "person_fullname": person_fullname or "",
             "person_token": person_token or "",
