@@ -428,6 +428,17 @@ def _receipt_timeline(incident):
     } for event in reversed(events)]
 
 
+def _pair_rows(rows):
+    """Agrupa les files (etiqueta, valor) de dues en dues: format que fan servir les plantilles personalitzades anteriors."""
+    pairs = []
+    for index in range(0, len(rows), 2):
+        pair = rows[index:index + 2]
+        if len(pair) == 1:
+            pair = pair + [('', '')]
+        pairs.append(pair[0] + pair[1])
+    return pairs
+
+
 def _split_columns(rows):
     """Reparteix les files (etiqueta, valor) en dues columnes independents: la primera és la que s'omple primer."""
     half = (len(rows) + 1) // 2
@@ -479,6 +490,7 @@ def build_receipt_html(incident):
             'reference_label': _("Reference"),
             'reference': incident.token or '',
             'intro': render_text(incident.type.receipt_text if incident.type else '', incident),
+            'rows': _pair_rows(rows),
             'left_rows': left_rows,
             'right_rows': right_rows,
             'wide_rows': wide_rows,

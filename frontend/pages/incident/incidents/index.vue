@@ -20,6 +20,8 @@ const selectedItemId = ref(null);
 const isSubRegionOpen = ref(false);
 const toggleRegion = (force) => {
   showRegion.value = force !== undefined ? force : !showRegion.value;
+  // Els informes no han de quedar per sobre d'una regió, tant si s'obre de nou com si ja era oberta
+  if (showRegion.value) showReports.value = false;
   if (showRegion.value == false) {
     isSubRegionOpen.value = false;
     detail.value = null;
@@ -251,9 +253,12 @@ const exportTaskId = ref(null);
 
 // Informes d'evidències per a l'avaluació i l'auditoria (Excel i PDF), amb els filtres de la llista
 const showReports = ref(false);
-// El panell d'informes es tanca en obrir una regió (no ha de quedar per sobre) i amb Escape
-watch(() => showRegion.value, (open) => { if (open) showReports.value = false; });
-const closeReportsOnEscape = (event) => { if (event.key === 'Escape') showReports.value = false; };
+// El panell d'informes es tanca amb Escape; l'esdeveniment queda gestionat perquè no tanqui també la regió de sota
+const closeReportsOnEscape = (event) => {
+  if (event.key !== 'Escape' || !showReports.value) return;
+  showReports.value = false;
+  event.preventDefault();
+};
 onMounted(() => document.addEventListener('keydown', closeReportsOnEscape));
 onBeforeUnmount(() => document.removeEventListener('keydown', closeReportsOnEscape));
 const reportFrom = ref('');

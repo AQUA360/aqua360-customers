@@ -771,6 +771,11 @@ class TestIncidentCustomerCommunications(IncidentTestBase):
         self.assertIn('LLEI-PROTECCIO-XYZ', html)
         self.assertIn('id="footer_content"', html)
 
+    def test_receipt_keeps_paired_rows_for_personalized_templates(self):
+        """Check that the context keeps the four-element rows that the previous templates iterate."""
+        from notification.utils.incident_utils import _pair_rows
+        self.assertEqual(_pair_rows([('a', '1'), ('b', '2'), ('c', '3')]), [('a', '1', 'b', '2'), ('c', '3', '', '')])
+
     def test_receipt_rows_are_split_in_two_independent_columns(self):
         """Check that the request data is split in two columns, the first one being the longer."""
         from notification.utils.incident_utils import _split_columns
