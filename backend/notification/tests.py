@@ -771,10 +771,11 @@ class TestIncidentCustomerCommunications(IncidentTestBase):
         self.assertIn('LLEI-PROTECCIO-XYZ', html)
         self.assertIn('id="footer_content"', html)
 
-    def test_receipt_rows_are_grouped_in_two_columns(self):
-        """Check that the request data is paired two by two, filling the last row."""
-        from notification.utils.incident_utils import _pair_rows
-        self.assertEqual(_pair_rows([('a', '1'), ('b', '2'), ('c', '3')]), [('a', '1', 'b', '2'), ('c', '3', '', '')])
+    def test_receipt_rows_are_split_in_two_independent_columns(self):
+        """Check that the request data is split in two columns, the first one being the longer."""
+        from notification.utils.incident_utils import _split_columns
+        self.assertEqual(_split_columns([('a', '1'), ('b', '2'), ('c', '3')]), ([('a', '1'), ('b', '2')], [('c', '3')]))
+        self.assertEqual(_split_columns([]), ([], []))
 
     def test_receipt_html_has_timeline_without_internal_events(self):
         """Check that the receipt lists the timeline but not internal observations or the resolution while open."""

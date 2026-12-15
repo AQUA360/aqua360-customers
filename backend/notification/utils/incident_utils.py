@@ -428,15 +428,10 @@ def _receipt_timeline(incident):
     } for event in reversed(events)]
 
 
-def _pair_rows(rows):
-    """Agrupa les files (etiqueta, valor) de dues en dues, per mostrar-les en dues columnes."""
-    pairs = []
-    for index in range(0, len(rows), 2):
-        pair = rows[index:index + 2]
-        if len(pair) == 1:
-            pair = pair + [('', '')]
-        pairs.append(pair[0] + pair[1])
-    return pairs
+def _split_columns(rows):
+    """Reparteix les files (etiqueta, valor) en dues columnes independents: la primera és la que s'omple primer."""
+    half = (len(rows) + 1) // 2
+    return rows[:half], rows[half:]
 
 
 def build_receipt_html(incident):
@@ -469,6 +464,7 @@ def build_receipt_html(incident):
             rows.append((_("Closing date"), timezone.localtime(incident.closed_at).strftime('%d/%m/%Y %H:%M')))
         if incident.reference:
             rows.append((_("Verification code"), format_reference(incident.reference)))
+        left_rows, right_rows = _split_columns(rows)
         wide_rows = [
             (_("Subject"), incident.name or ''),
             (_("Content"), incident.description or ''),
@@ -483,7 +479,8 @@ def build_receipt_html(incident):
             'reference_label': _("Reference"),
             'reference': incident.token or '',
             'intro': render_text(incident.type.receipt_text if incident.type else '', incident),
-            'rows': _pair_rows(rows),
+            'left_rows': left_rows,
+            'right_rows': right_rows,
             'wide_rows': wide_rows,
             'resolution_label': _("Resolution"),
             'resolution': incident.resolution if (incident.closed_at or incident.resolved_at) else '',

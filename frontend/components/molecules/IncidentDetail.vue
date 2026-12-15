@@ -157,9 +157,11 @@ watch(() => props.id, (newId, oldId) => {
       </FieldDetail>
       <FieldDetail v-if="localData.contact_email" :label='$t("incident_block.contact_email")' :value="localData.contact_email" />
       <FieldDetail v-if="localData.receipt_document" :label='$t("incident_block.receipt")'>
-        <button class="text-sky-500 underline" @click="openReceipt">{{ $t('incident_block.view_receipt') }}</button>
-        <button class="text-sky-500 underline ml-2" @click="downloadReceipt">{{ $t('incident_block.download_receipt') }}</button>
-        <span v-if="localData.receipt_sent_at" class="text-slate-400 ml-2">({{ $t('incident_block.sent') }} {{ formatDateTime(localData.receipt_sent_at) }})</span>
+        <div class="flex flex-wrap items-center gap-x-3">
+          <button class="text-sky-500 underline" @click="openReceipt">{{ $t('incident_block.view_receipt') }}</button>
+          <button class="text-sky-500 underline" @click="downloadReceipt">{{ $t('incident_block.download_receipt') }}</button>
+          <span v-if="localData.receipt_sent_at" class="text-slate-400">({{ $t('incident_block.sent') }} {{ formatDateTime(localData.receipt_sent_at) }})</span>
+        </div>
       </FieldDetail>
       <FieldDetail :label='$t("common.description")' class="col-span-2">
         <p class="whitespace-pre-line border border-gray-300 bg-gray-50 p-2 rounded-md">{{ localData.description }}</p>

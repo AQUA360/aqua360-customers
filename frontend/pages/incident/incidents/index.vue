@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, nextTick, computed, watch } from 'vue';
+import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import debounce from 'lodash.debounce';
 import { useI18n } from 'vue-i18n';
@@ -251,6 +251,11 @@ const exportTaskId = ref(null);
 
 // Informes d'evidències per a l'avaluació i l'auditoria (Excel i PDF), amb els filtres de la llista
 const showReports = ref(false);
+// El panell d'informes es tanca en obrir una regió (no ha de quedar per sobre) i amb Escape
+watch(() => showRegion.value, (open) => { if (open) showReports.value = false; });
+const closeReportsOnEscape = (event) => { if (event.key === 'Escape') showReports.value = false; };
+onMounted(() => document.addEventListener('keydown', closeReportsOnEscape));
+onBeforeUnmount(() => document.removeEventListener('keydown', closeReportsOnEscape));
 const reportFrom = ref('');
 const reportTo = ref('');
 const reportKinds = ['registry', 'tracking', 'deadlines', 'compliance', 'indicators', 'satisfaction', 'traceability'];
@@ -354,8 +359,12 @@ const tableColumns = computed(() => [
           <button class="button-secondary flex items-center gap-2" :disabled="exporting" @click="showReports = !showReports">
             <Icon name="fa6-solid:file-pdf" /> {{ t('incident_reports.title') }}
           </button>
-          <div v-if="showReports" class="absolute right-0 mt-1 z-40 w-[28rem] bg-white border border-slate-200 rounded-md shadow-lg p-3">
-            <p class="text-xs text-slate-500 mb-2">{{ t('incident_reports.help') }}</p>
+          <div v-if="showReports" class="absolute right-0 mt-1 z-30 w-[28rem] bg-white border border-slate-200 rounded-md shadow-lg p-3">
+            <button type="button" class="absolute top-2 right-2 text-slate-400 hover:text-slate-700"
+              :aria-label="t('common.close')" :title="t('common.close')" @click="showReports = false">
+              <Icon name="fa6-solid:xmark" />
+            </button>
+            <p class="text-xs text-slate-500 mb-2 pr-6">{{ t('incident_reports.help') }}</p>
             <div class="grid grid-cols-2 gap-2 mb-3">
               <label class="text-xs text-slate-500">{{ t('incident_reports.from') }}
                 <input type="date" v-model="reportFrom" class="input" />
