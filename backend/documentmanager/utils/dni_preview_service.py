@@ -32,10 +32,12 @@ def _paths(token):
     if not isinstance(token, str) or not _TOKEN_RE.match(token):
         raise NotFound("La previsualització no existeix o ha caducat.")
     preview_root = os.path.realpath(_preview_dir())
-    base = os.path.realpath(os.path.join(preview_root, token))
-    if os.path.commonpath([preview_root, base]) != preview_root:
-        raise NotFound("La previsualització no existeix o ha caducat.")
-    return base + '.bin', base + '.json'
+    data_path = os.path.realpath(os.path.join(preview_root, f'{token}.bin'))
+    meta_path = os.path.realpath(os.path.join(preview_root, f'{token}.json'))
+    for path in (data_path, meta_path):
+        if os.path.commonpath([preview_root, path]) != preview_root:
+            raise NotFound("La previsualització no existeix o ha caducat.")
+    return data_path, meta_path
 
 
 def cleanup_expired_previews(now=None):
