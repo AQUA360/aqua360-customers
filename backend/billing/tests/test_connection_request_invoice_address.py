@@ -3,9 +3,16 @@ from django.test import TestCase
 
 from billing.utils.connection_request_invoice import (
     format_location,
+    get_address_fields,
     get_connection_request_billing_address,
     get_connection_request_reference,
     get_connection_request_supply_address,
+)
+from coredata.utils.address_utils import (
+    get_address_city_name,
+    get_address_country_iso,
+    get_address_location,
+    get_address_province_name,
 )
 from coredata.models import (
     Address, City, Country, Person, PersonAddress, PostalCode, Province, Street, StreetNumber,
@@ -93,3 +100,53 @@ class ConnectionRequestInvoiceAddressTest(TestCase):
         self.request.save()
 
         self.assertEqual(get_connection_request_reference(self.request), ('connection', 'ESC-1'))
+
+
+class ManualForeignAddressTest(TestCase):
+    """Adreça fora d'Espanya: sense ciutat ni província enllaçades, només el text escrit."""
+
+    def setUp(self):
+        self.country = Country.objects.create(name='Andorra', iso_code='AD')
+        self.address = Address.objects.create(
+            postal_code='AD700', city_name='Escaldes-Engordany', country=self.country,
+        )
+
+    def test_helpers_use_the_written_names(self):
+        self.assertEqual(get_address_city_name(self.address), 'Escaldes-Engordany')
+        self.assertIsNone(get_address_province_name(self.address))
+        self.assertEqual(get_address_country_iso(self.address), 'AD')
+
+    def test_location_without_province_has_no_none(self):
+        self.assertEqual(
+            get_address_location(self.address), 'AD700 Escaldes-Engordany - Andorra'
+        )
+
+    def test_address_fields_and_location(self):
+        fields = get_address_fields(self.address)
+
+        self.assertEqual(fields['postal_code'], 'AD700')
+        self.assertEqual(fields['city'], 'Escaldes-Engordany')
+        self.assertIsNone(fields['province'])
+        self.assertEqual(format_location(fields), 'AD700 Escaldes-Engordany - Andorra')
+
+    def test_linked_names_win_over_written_ones(self):
+        province = Province.objects.create(name='Barcelona', country=self.country)
+        city = City.objects.create(token='city-ad', name='Enllaçada', province=province)
+        address = Address.objects.create(
+            postal_code='08000', city=city, province=province, country=self.country,
+            city_name='Text', province_name='Text',
+        )
+
+        self.assertEqual(get_address_city_name(address), 'Enllaçada')
+        self.assertEqual(get_address_province_name(address), 'Barcelona')
+
+    def test_empty_address_gives_none(self):
+        self.assertIsNone(get_address_city_name(None))
+        self.assertIsNone(get_address_province_name(None))
+        self.assertIsNone(get_address_country_iso(None))
+
+    def test_country_iso_is_none_without_country(self):
+        # Sense país no s'ha de desar cap marcador («-»): la remesa SEPA l'escriuria com a país
+        address = Address.objects.create(postal_code='AD700', city_name='Escaldes-Engordany')
+
+        self.assertIsNone(get_address_country_iso(address))

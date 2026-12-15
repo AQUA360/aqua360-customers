@@ -6,6 +6,35 @@ import re
 from django.db.models import Q
 
 
+def get_address_city_name(address):
+    """Nom de la ciutat: la enllaçada o, en una adreça manual (fora d'Espanya), el text escrit."""
+    if not address:
+        return None
+    return address.city.name if address.city else (address.city_name or None)
+
+
+def get_address_province_name(address):
+    """Nom de la província: l'enllaçada o, en una adreça manual, el text escrit (pot ser buit)."""
+    if not address:
+        return None
+    return address.province.name if address.province else (address.province_name or None)
+
+
+def get_address_country_iso(address):
+    return address.country.iso_code if address and address.country else None
+
+
+def get_address_location(address):
+    """«CP Ciutat, Província - País» sense deixar «None» si falta ciutat, província o país."""
+    location = ' '.join(filter(None, [address.postal_code, get_address_city_name(address)]))
+    province = get_address_province_name(address)
+    if province:
+        location = f"{location}, {province}"
+    if address.country:
+        location = f"{location} - {address.country}"
+    return location
+
+
 def normalize_address_extra(value):
     return (value or '').strip() or None
 
