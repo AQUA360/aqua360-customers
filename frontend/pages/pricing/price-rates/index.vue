@@ -48,6 +48,7 @@ const permissions = ref(null);
 const isFilterOpen = ref(false);
 const isFilterShown = ref([]);
 const filtersExtra = ref([]);
+const uncoveredIds = ref(new Set());
 
 const pagination = ref({
   page: 1,
@@ -291,6 +292,7 @@ watch(() => route.query, () => {
         <NuxtLink v-if="permissions?.can_change" to="/pricing/price-rates/add" class="button-primary">{{ t('pricing_block.new_price_rate') }}</NuxtLink>
       </div>
     </div>
+    <MoleculesAccountingCoverageAlert kind="price_rates" @loaded="uncoveredIds = $event" />
     <form id="form_filter" role="search"
       class="mb-3 text-base border-b border-gray-400 flex flex-start gap-4 justify-start items-center"
       @submit.prevent="handleSearch">
@@ -362,6 +364,7 @@ watch(() => route.query, () => {
         <button class="group flex justify-between w-full items-center text-sky-500 text-nowrap text-left"
           @click="showDetail(item.id);">
           <abbr :title="item.product?.name" class="no-underline">{{ item.token }}</abbr>
+          <Icon v-if="uncoveredIds.has(item.id)" name="fa6-solid:triangle-exclamation" class="text-amber-500 ml-1 shrink-0" :title="t('accounting_coverage.row_warning')" />
         </button>
       </template>
       <template #cell-name="{ item }"><span :title="item.name">{{ item.name }}</span></template>

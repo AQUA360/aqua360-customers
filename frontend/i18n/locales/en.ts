@@ -3479,6 +3479,16 @@ export default {
     change_meter_applied_by: 'Change applied by',
     change_meter_applied_at: 'Change applied at'
   },
+  accounting_coverage: {
+    alert_products: '{count} product(s) in force are not linked to any accounting pricing, so their invoice lines will not be declared in accounting.',
+    alert_price_rates: '{count} price rate(s) in force are not linked to any accounting pricing (through their product), so their invoice lines will not be declared in accounting.',
+    view_list: 'View list',
+    modal_title_products: 'Products not in any accounting pricing ({count})',
+    modal_title_price_rates: 'Price rates not in any accounting pricing ({count})',
+    modal_help: 'Only active items in force today are listed. Add them to an accounting pricing (or create a catch-all pricing) so they are declared.',
+    go_to_accounting: 'Review accounting pricings',
+    row_warning: 'Not in any accounting pricing'
+  },
   pricing_block:   {
     accounting_types: 'Accounting Types',
     accounting_types_description: 'Define accounting types that control taxes and subtotals for concepts.',

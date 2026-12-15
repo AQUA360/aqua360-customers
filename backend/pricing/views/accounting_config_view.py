@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from billing.permissions import BillingPermission
 from pricing.models import AccountingConfig
 from pricing.serializers.accounting_config_serializer import AccountingConfigSerializer
+from pricing.utils.accounting_coverage import get_accounting_coverage_gaps
 
 
 class AccountingConfigViewSet(viewsets.GenericViewSet):
@@ -15,7 +16,7 @@ class AccountingConfigViewSet(viewsets.GenericViewSet):
     pagination_class = None
 
     def get_permissions(self):
-        if self.action == 'permissions':
+        if self.action in ('permissions', 'coverage_gaps'):
             return [IsAuthenticated()]
         return super().get_permissions()
 
@@ -44,3 +45,15 @@ class AccountingConfigViewSet(viewsets.GenericViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get'], url_path='coverage-gaps')
+    def coverage_gaps(self, request):
+        """Products / price rates in force that no accounting pricing declares.
+
+        Open to any authenticated user: the product and price rate indexes show
+        it, and those users do not necessarily have billing permissions.
+        """
+        return Response(
+            get_accounting_coverage_gaps(self._exploitation_id(request)),
+            status=status.HTTP_200_OK,
+        )

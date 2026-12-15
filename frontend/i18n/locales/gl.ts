@@ -3479,6 +3479,16 @@ export default {
     change_meter_applied_by: 'Cambio aplicado por',
     change_meter_applied_at: 'Cambio aplicado ás'
   },
+  accounting_coverage: {
+    alert_products: '{count} produto(s) vixente(s) non están vinculados a ningún prezo contable, polo que as súas liñas de factura non se declararán en contabilidade.',
+    alert_price_rates: '{count} tarifa(s) vixente(s) non están vinculadas a ningún prezo contable (a través do seu produto), polo que as súas liñas de factura non se declararán en contabilidade.',
+    view_list: 'Ver listado',
+    modal_title_products: 'Produtos sen prezo contable ({count})',
+    modal_title_price_rates: 'Tarifas sen prezo contable ({count})',
+    modal_help: 'Só se listan os elementos activos e vixentes hoxe. Engádeos a un prezo contable (ou crea un prezo contable de resto) para que se declaren.',
+    go_to_accounting: 'Revisa os prezos contables',
+    row_warning: 'Non está en ningún prezo contable'
+  },
   pricing_block:   {
     accounting_types: 'Tipos contables',
     accounting_types_description: 'Define os tipos contables que controlan impostos e subtotais nos conceptos.',
