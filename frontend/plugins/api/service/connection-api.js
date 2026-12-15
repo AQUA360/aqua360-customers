@@ -190,6 +190,15 @@ export default defineNuxtPlugin(nuxtApp => {
     return response;
   }
 
+  // Avís no bloquejant d'adreça repetida: sense toast si falla
+  const checkDuplicateAddress = async (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== '') query.append(key, value);
+    });
+    return await $apiManager.fetch(`${apiHost}${entity}check-duplicate-address/?${query.toString()}`, 'GET', null, null, true);
+  }
+
   const getPermissions = async () => {
     const apiUrl = `${apiHost}${entity}permissions/`;
     try {
@@ -255,6 +264,7 @@ export default defineNuxtPlugin(nuxtApp => {
     saveFile,
     activate,
     remove,
+    checkDuplicateAddress,
     getPermissions,
     convertToCluster,
     convertToIndividual

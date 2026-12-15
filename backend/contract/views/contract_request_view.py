@@ -24,6 +24,7 @@ from contract.utils.default_clauses import apply_default_clauses
 from contract.models import (ContractRequest, ContractDocumentationType, ContractRequestDocumentation)
 from contract.serializers.contract_request_serializer import (ContractRequestSerializer, ContractRequestSaveSerializer, ContractRequestListSerializer)
 from contract.utils.contract_service import contract_create
+from contract.utils.contract_service import ContractRequestUnpaidInvoiceError
 from contract.utils.contract_token_service import (
     generate_contract_request_token,
     next_contract_request_token,
@@ -313,11 +314,19 @@ class ContractRequestCreateContractView(APIView):
                     "error": "La sol·licitud conté dades incompletes o incorrectes per poder crear el contracte.",
                     "errors": errors
                 }, status=status.HTTP_400_BAD_REQUEST)
-            contract_request = contract_create(request.user, id)
+            # contract_create retorna un Contract (nou o ja existent), no la sol·licitud:
+            # per serialitzar-la, la tornem a llegir.
+            contract_create(request.user, id)
+            contract_request = ContractRequest.objects.get(id=id)
             serializer = ContractRequestSerializer(contract_request, context={'request': request})
             return Response(serializer.data, status=status.HTTP_200_OK)
         except ContractRequest.DoesNotExist:
             return Response({"error": "ContractRequest not found"}, status=status.HTTP_404_NOT_FOUND)
+        except ContractRequestUnpaidInvoiceError as e:
+            return Response({
+                "error": "La sol·licitud té una factura sense cobrar.",
+                "errors": e.errors,
+            }, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             logger.exception("Error inesperat")
             return Response({"error": gettext("An unexpected error has occurred.")}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

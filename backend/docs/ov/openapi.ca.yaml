@@ -2203,13 +2203,21 @@ paths:
         actives per a aquest punt (les d'altres punts del mateix contracte i
         les inactives no compten). Un punt que mai no ha tingut contracte no
         rep cap paquet (l'alta i la primera contractació es tramiten a
-        l'oficina), igual que un amb alguna sol·licitud de contracte oberta
-        (activa i ni finalitzada ni cancel·lada):
-        `change_of_name_procedure_types: []`,
-        `reconnection_procedure_type: null` i
+        l'oficina). `current_tariffs` es retorna igualment. Un punt actiu sense
+        tarifes actives tampoc rep paquets.
+
+        _Sol·licitud de contracte oberta_ (activa i ni finalitzada ni
+        cancel·lada, vinculada al punt com a punt per defecte o als punts de la
+        sol·licitud): té prioritat sobre el contracte, tant si el punt és actiu
+        com de baixa. `registration_procedure_type` és el paquet del tipus de
+        la sol·licitud (amb la forma del paquet d'alta, també si el tipus és de
+        canvi de titular), sense aplicar el tipus de punt ni el comptador;
+        `change_of_name_procedure_types: []` i
+        `reconnection_procedure_type: null`. Amb diverses sol·licituds
+        obertes, es tria la més recent (`requested_at`, les sense data al
+        final, i a igualtat l'`id` més alt) que tingui un tipus actiu amb
+        `token`; si cap no en té, el punt queda amb `current_tariffs` i
         `registration_procedure_type: null` (tràmit manual).
-        `current_tariffs` es retorna igualment. Un punt actiu sense tarifes
-        actives tampoc rep paquets.
 
         _Tipus de punt de subministrament:_ un paquet només s'ofereix als
         punts dels tipus que té marcats (`SupplyPoint.type`). Un paquet sense
@@ -2227,7 +2235,7 @@ paths:
         marcat (alta sense comptador); amb 12 anys o més, el que té marcat el
         calibre del comptador. Només es retorna si el candidat és exactament
         un; amb cap o diversos, sense comptador o sense cap data, `null` (ho
-        resol l'oficina). Als punts actius és sempre `null`.
+        resol l'oficina). Als punts actius sense sol·licitud oberta és sempre `null`.
 
         _Canvi de titular:_ tots els paquets actius de canvi de nom que passen
         la restricció de tipus. Cada element només porta `token`, `name`,
@@ -6811,12 +6819,16 @@ components:
                 description: |
                   Paquet d'alta d'un punt de baixa, amb `token`, `name`,
                   `has_persons`, `registration_tariffs` i `registration_price`.
-                  Segons l'edat i el calibre del comptador actual del punt
+                  Si el punt (actiu o de baixa) té una sol·licitud de contracte
+                  oberta, és el paquet del tipus de la més recent que en tingui
+                  un d'actiu amb `token`, sense aplicar el tipus de punt ni el
+                  comptador. Si no, segons l'edat i el calibre del comptador actual del punt
                   (menys de 12 anys: paquet sense calibre marcat; 12 anys o
                   més: paquet que té marcat el calibre del comptador), amb el
                   tipus del punt marcat i sense ser de canvi de titular ni de
                   reenganxament. `null` si els candidats no són exactament un,
-                  si no hi ha comptador o data, i sempre als punts actius.
+                  si no hi ha comptador o data, i als punts actius sense
+                  sol·licitud oberta.
                 allOf:
                   - $ref: "#/components/schemas/ProcedurePackageItem"
 
@@ -6824,7 +6836,7 @@ components:
       type: object
       nullable: true
       description: |
-        Paquet de reenganxament d'un punt a `/ov/addresses/`: només `token`, `name`,
+        Paquet d'un punt a `/ov/addresses/` (reenganxament o alta): només `token`, `name`,
         `has_persons`, `registration_tariffs` i `registration_price`; sense
         `change_of_name_*` ni `water_tariffs`.
       required:

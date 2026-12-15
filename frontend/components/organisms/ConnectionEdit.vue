@@ -128,6 +128,20 @@ const currentCityId = computed(() => {
   return typeof city === 'object' ? city.id : city;
 });
 
+// Avís d'adreça repetida (no bloqueja desar)
+const duplicateParams = computed(() => {
+  const idOf = (v) => (v && typeof v === 'object' ? v.id : v) || null;
+  return {
+    street: idOf(address_data.value?.address_street),
+    street_number: idOf(address_data.value?.address_street_number),
+    postal_code: idOf(address_data.value?.address_postal_code),
+    city: idOf(address_data.value?.address_city),
+    address_extra: props.connection?.address_extra || null,
+    exclude_connection_id: props.connection?.id || null,
+  };
+});
+const { count: duplicateCount, duplicates: duplicateItems } = useDuplicateAddress($ConnectionApiService, duplicateParams);
+
 const showMunicipalityWarning = computed(() => {
   const cityId = currentCityId.value;
   if (!cityId || !selectedExploitation.value) return false;
@@ -364,6 +378,7 @@ watch(() => props.connection, async (newVal) => {
             <Icon name="fa6-solid:triangle-exclamation" class="text-amber-500 text-lg flex-shrink-0" />
             <span>{{ t('service_block.exploitation_municipality_warning') }}</span>
           </div>
+          <MoleculesDuplicateAddressWarning :count="duplicateCount" :duplicates="duplicateItems" />
         </div>
         <div class="mb-4 max-w-lg">
           <label for="location" class="flex text-sm font-medium text-gray-700 mb-3 gap-2">
