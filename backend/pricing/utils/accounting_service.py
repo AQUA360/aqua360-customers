@@ -6,6 +6,7 @@ import json
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.functions import Coalesce
 from django.utils.translation import gettext as _
 from billing.models import Invoice, InvoiceLineItem, PaymentMovement
@@ -562,6 +563,7 @@ def _empty_invoice_bucket():
         'subtotal': Decimal('0'),
         'total': Decimal('0'),
         'iva_bases': _empty_iva_accumulator(),
+        'invoice_count': 0,
     }
 
 
@@ -729,6 +731,7 @@ def _add_invoice_to_bucket(bucket, row, tax_amounts, sign):
     signed = Decimal(sign)
     bucket['subtotal'] += signed * _decimal_amount(row['subtotal_final'])
     bucket['total'] += signed * _decimal_amount(row['total_final'])
+    bucket['invoice_count'] += 1
     _merge_iva_amounts(bucket['iva_bases'], tax_amounts.get(row['id']), sign=sign)
 
 
@@ -1661,6 +1664,25 @@ def _get_invoice_category_lines(
     return lines
 
 
+def _total_aligned_with_lines(total, iva_values, invoice_count):
+    """Main invoice line total, aligned with the line items when only cents differ.
+
+    The invoice header (total_final) rounds tax once on the summed base while the
+    line items round it per line, so the same invoices can differ by a cent. The
+    other lines (revenue and IVA) come from the line items, so the main line follows
+    them when the gap is within one cent per invoice; a larger gap is a real
+    discrepancy and the header total is kept.
+    """
+    lines_total = sum(
+        Decimal(str(amounts['base'])) + Decimal(str(amounts['tax']))
+        for amounts in iva_values.values()
+    )
+    gap = lines_total - Decimal(str(total))
+    if gap != 0 and abs(gap) <= Decimal('0.01') * invoice_count:
+        return _as_float(lines_total)
+    return total
+
+
 def _get_invoice_category_line(
     accounting_pricing,
     bucket,
@@ -1682,7 +1704,9 @@ def _get_invoice_category_line(
 
     if add_subtotals and add_taxes:
         subtotal = _as_float(bucket['subtotal'])
-        total = _as_float(bucket['total'])
+        total = _total_aligned_with_lines(
+            _as_float(bucket['total']), iva_values, bucket.get('invoice_count', 0)
+        )
     elif add_subtotals:
         subtotal = _as_float(bucket['subtotal'])
         total = subtotal
@@ -3774,9 +3798,16 @@ def accounting_period_querysets(start_date, end_date):
         status__isnull=False,
         is_active=True,
     ).distinct()
+    # Invoices without status are history-only: neither they nor their payments feed the accounting.
+    # Inactive payments are ignored too.
     movements = PaymentMovement.objects.filter(
         timestamp__date__range=(start_date, end_date),
         is_active=True,
+        payment__is_active=True,
+    ).exclude(
+        Q(payment__invoice__isnull=False) & (
+            Q(payment__invoice__status__isnull=True) | Q(payment__invoice__is_active=False)
+        )
     ).exclude(
         previous_status__token=commitment_status_token
         ).exclude(
