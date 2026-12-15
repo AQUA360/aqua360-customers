@@ -254,7 +254,7 @@ const duplicateParams = computed(() => {
   const editing = !!address_data.value && 'streetId' in address_data.value;
   return {
     street: editing ? address_data.value.streetId : idOf(props.request?.address_street),
-    street_number: editing ? address_data.value.streetNumberId : idOf(props.request?.address_street_number),
+    ...(editing ? numberParamsFromAddress(address_data.value) : { street_number: idOf(props.request?.address_street_number) }),
     postal_code: editing ? (address_data.value.cp?.code || null) : idOf(props.request?.address_postal_code),
     city: editing ? (address_data.value.city?.code || null) : idOf(props.request?.address_city),
     building: location.value.address_building,

@@ -132,6 +132,51 @@ class DuplicateAddressTests(TestCase):
         self.assertEqual(self._check(number=plain)['count'], 1)
         self.assertEqual(self._check(number=spaced)['count'], 1)
 
+    def _check_values(self, kind='connection', **values):
+        params = {'street': self.street.id, 'city': self.city.id}
+        params.update(values)
+        url = f'/service/{"connection" if kind == "connection" else "connection-request"}/check-duplicate-address/'
+        response = self.client.get(url, params)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def test_cerca_per_valors_sense_id(self):
+        conn = self._connection()
+        data = self._check_values(number_type='N', number=10)
+        self.assertEqual(data['count'], 1)
+        self.assertEqual(data['duplicates'][0]['id'], conn.id)
+        self.assertEqual(self._check_values(kind='request', number_type='N', number=10)['count'], 1)
+        self.assertEqual(self._check_values(number_type='N', number=11)['count'], 0)
+
+    def test_cerca_per_valors_amb_sufixos_i_final(self):
+        suffixed = StreetNumber.objects.create(street=self.street, number_type=self.t_n, number=20, number_suffix='A')
+        self._connection(number=suffixed)
+        self.assertEqual(self._check_values(number_type='N', number=20, number_suffix=' A ')['count'], 1)
+        self.assertEqual(self._check_values(number_type='N', number=20)['count'], 0)
+        self.assertEqual(self._check_values(number_type='N', number=20, number_suffix='B')['count'], 0)
+        t_r = StreetNumberType.objects.create(type='R', description='Rang')
+        ranged = StreetNumber.objects.create(street=self.street, number_type=t_r, number=30, number_end=34)
+        self._connection(token='C2', number=ranged)
+        self.assertEqual(self._check_values(number_type='R', number=30, number_end=34)['count'], 1)
+        self.assertEqual(self._check_values(number_type='R', number=30, number_end=36)['count'], 0)
+        self.assertEqual(self._check_values(number_type='N', number=30)['count'], 0)
+
+    def test_cerca_per_valors_sn_o_incompleta_no_avisa(self):
+        self._connection()
+        self.assertEqual(self._check_values(number_type='SN')['count'], 0)
+        self.assertEqual(self._check_values(number_type='N')['count'], 0)
+        self.assertEqual(self._check_values(number='10')['count'], 0)
+
+    def test_cerca_per_valors_exclou_propia_i_respecta_cp_i_permisos(self):
+        conn = self._connection()
+        self.assertEqual(self._check_values(number_type='N', number=10, exclude_connection_id=conn.id)['count'], 0)
+        other_city = City.objects.create(token='CITY2', name='Altra')
+        self.assertEqual(self._check_values(number_type='N', number=10, city=other_city.id)['count'], 0)
+        client = self._restricted_client('view_connectionrequest')
+        response = client.get('/service/connection-request/check-duplicate-address/',
+                              {'street': self.street.id, 'number_type': 'N', 'number': 10})
+        self.assertEqual(response.json()['count'], 0)
+
     def _restricted_client(self, *codenames):
         from django.contrib.auth.models import Permission
         user = User.objects.create_user('limited', 'l@a.test', 'x')

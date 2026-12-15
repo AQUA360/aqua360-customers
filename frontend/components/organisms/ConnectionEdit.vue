@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, watch } from 'vue';
 import { useToast } from 'vue-toastification';
 import _ from 'lodash';
 import { checkPermission } from '~/middleware/permission';
@@ -88,6 +88,7 @@ const searchGisData = async () => {
 const connectionData = ref(null);
 
 const onAddBillingAddressSaved = async (a) => {
+  addressDraft.value = a.closeTab ? null : a;
   if (a.closeTab) {
 
     addres_shown.value = {
@@ -129,13 +130,17 @@ const currentCityId = computed(() => {
 });
 
 // Avís d'adreça repetida (no bloqueja desar)
+// Adreça que s'està introduint al formulari (encara sense desar la ubicació)
+const addressDraft = ref(null);
+watch(showAddressForm, (open) => { if (!open) addressDraft.value = null; });
 const duplicateParams = computed(() => {
   const idOf = (v) => (v && typeof v === 'object' ? v.id : v) || null;
+  const draft = addressDraft.value;
   return {
-    street: idOf(address_data.value?.address_street),
-    street_number: idOf(address_data.value?.address_street_number),
-    postal_code: idOf(address_data.value?.address_postal_code),
-    city: idOf(address_data.value?.address_city),
+    street: draft ? draft.streetId : idOf(address_data.value?.address_street),
+    ...(draft ? numberParamsFromAddress(draft) : { street_number: idOf(address_data.value?.address_street_number) }),
+    postal_code: draft ? (draft.cp?.code || null) : idOf(address_data.value?.address_postal_code),
+    city: draft ? (draft.city?.code || null) : idOf(address_data.value?.address_city),
     address_extra: props.connection?.address_extra || null,
     exclude_connection_id: props.connection?.id || null,
   };

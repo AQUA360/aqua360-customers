@@ -17,6 +17,7 @@ MAX_DUPLICATES = 5
 CLOSED_CONNECTION_STATUS_TOKENS = ('3',)
 CLOSED_REQUEST_STATUS_TOKENS = ('-1', '1')
 REQUEST_DETAIL_FIELDS = ('building', 'stair', 'floor', 'door')
+NUMBER_VALUE_FIELDS = ('number', 'number_end', 'number_suffix', 'number_end_suffix')
 
 
 def _text_filter(field, value):
@@ -26,20 +27,43 @@ def _text_filter(field, value):
     return Q(**{f'{field}__isnull': True}) | Q(**{f'{field}__regex': r'^\s*$'})
 
 
-def _matching_number_ids(street_number):
-    """Ids dels números iguals a l'indicat: el mateix id i els que tenen els mateixos valors."""
-    filters = Q(street_id=street_number.street_id, number_type_id=street_number.number_type_id)
-    for field in ('number', 'number_end', 'number_suffix', 'number_end_suffix'):
-        value = getattr(street_number, field)
+def _values_number_filter(street_id, type_filter, values):
+    filters = Q(street_id=street_id) & type_filter
+    for field in NUMBER_VALUE_FIELDS:
+        value = values.get(field)
         if isinstance(value, str):
             value = value.strip() or None
         if field in ('number', 'number_end'):
             filters &= Q(**{field: value}) if value is not None else Q(**{f'{field}__isnull': True})
         else:
             filters &= _text_filter(field, value)
+    return filters
+
+
+def _matching_number_ids(street_number):
+    """Ids dels números iguals a l'indicat: el mateix id i els que tenen els mateixos valors."""
+    values = {field: getattr(street_number, field) for field in NUMBER_VALUE_FIELDS}
+    filters = _values_number_filter(street_number.street_id, Q(number_type_id=street_number.number_type_id), values)
     ids = set(StreetNumber.objects.filter(filters).values_list('id', flat=True))
     ids.add(street_number.id)
     return ids
+
+
+def _matching_number_ids_by_values(street_id, params):
+    """Ids dels números d'un carrer amb el tipus (codi) i els valors indicats, sense necessitar l'id del número
+    (el formulari d'adreça encara no l'ha desat). Retorna None si no hi ha número o és S/N (no avisa)."""
+    type_code = (params.get('number_type') or '').strip()
+    values = {}
+    for field in NUMBER_VALUE_FIELDS:
+        raw = params.get(field)
+        if field in ('number', 'number_end'):
+            values[field] = _to_int(raw)
+        else:
+            values[field] = raw.strip() or None if isinstance(raw, str) else None
+    if not type_code or type_code == 'SN' or values['number'] is None:
+        return None
+    filters = _values_number_filter(street_id, Q(number_type__type=type_code), values)
+    return set(StreetNumber.objects.filter(filters).values_list('id', flat=True))
 
 
 def _to_int(value):
@@ -59,18 +83,26 @@ def _address_complete(instance, extra=None):
 def find_duplicate_addresses(params, kind, exclude_connection_id=None, exclude_request_id=None,
                              include_connections=True, include_requests=True):
     """`params`: dict amb street, street_number, postal_code, city (ids) i address_extra (kind='connection')
-    o building/stair/floor/door (kind='request'). Retorna {'count', 'duplicates'} (màxim MAX_DUPLICATES).
+    o building/stair/floor/door (kind='request'). Opcionalment, en lloc de street_number: number_type (codi),
+    number, number_end, number_suffix, number_end_suffix. Retorna {'count', 'duplicates'} (màxim MAX_DUPLICATES).
     `include_*`: només es consulten els models que l'usuari pot llegir."""
     empty = {'count': 0, 'duplicates': []}
     street_id = _to_int(params.get('street'))
     number_id = _to_int(params.get('street_number'))
-    if not street_id or not number_id:
+    if not street_id:
         return empty
-    street_number = StreetNumber.objects.select_related('number_type').filter(id=number_id, street_id=street_id).first()
-    if not street_number or (street_number.number_type and street_number.number_type.type == 'SN'):
-        return empty
+    if number_id:
+        street_number = StreetNumber.objects.select_related('number_type').filter(id=number_id, street_id=street_id).first()
+        if not street_number or (street_number.number_type and street_number.number_type.type == 'SN'):
+            return empty
+        number_ids = _matching_number_ids(street_number)
+    else:
+        # Número encara no desat: es cerca pels valors (tipus, número, sufixos i número final)
+        number_ids = _matching_number_ids_by_values(street_id, params)
+        if not number_ids:
+            return empty
 
-    address_filter = Q(address_street_id=street_id, address_street_number_id__in=_matching_number_ids(street_number))
+    address_filter = Q(address_street_id=street_id, address_street_number_id__in=number_ids)
     for param, field in (('city', 'address_city_id'), ('postal_code', 'address_postal_code_id')):
         value = _to_int(params.get(param))
         if value:
