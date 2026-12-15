@@ -534,7 +534,7 @@ const emitChange = async () => {
     contract_client_type: selectedContractClientType.value || null,
     price_rates_ids: priceRates.value || null,
     use_general_price_rates: singlePriceRate.value || false,
-    use_type_id: selectedNewUseType.value?.id && isUseTypeDifferentFromContract.value ? selectedNewUseType.value?.id : null,
+    use_type_id: approveUseTypeChange.value && selectedNewUseType.value?.id && isUseTypeDifferentFromContract.value ? selectedNewUseType.value?.id : null,
     contract_request_type_id: selectedContractType.value?.id && isUseTypeDifferentFromContract.value ? selectedContractType.value?.id : null,
   }
 
