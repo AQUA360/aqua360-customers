@@ -140,9 +140,24 @@ const goToPinnedContract = () => {
     })
 }
 
+// La regió d'explotacions es tanca quan l'usuari actua sobre la pàgina (per exemple, obrint la regió
+// d'un contracte des de la llista): si no, les dues regions queden obertes alhora. Només s'escolten
+// els clics dins de <main id="page">; els modals i el propi panell són fora, així que no el tanquen.
+const closeExploitationOnPageClick = (event) => {
+    if (!isExploitationOpen.value) return;
+    if (event.target instanceof Element && event.target.closest('main#page')) {
+        closeRegions();
+    }
+};
+
 onMounted(() => {
     getPinnedContract();
     getCurrentExploitation();
+    document.addEventListener('mousedown', closeExploitationOnPageClick);
+});
+
+onBeforeUnmount(() => {
+    document.removeEventListener('mousedown', closeExploitationOnPageClick);
 });
 
 const currentPinnedContractId = computed(() => fixedObjectsStore.currentPinnedContractId);
