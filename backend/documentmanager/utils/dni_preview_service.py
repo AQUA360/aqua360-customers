@@ -28,16 +28,30 @@ def _preview_dir():
     return path
 
 
+def _new_paths(token):
+    """Camins d'una previsualització nova (el token el genera el servidor, no ve del client)."""
+    directory = _preview_dir()
+    return os.path.join(directory, token + '.bin'), os.path.join(directory, token + '.json')
+
+
 def _paths(token):
+    """
+    Camins d'una previsualització existent. El token ve del client: no es fa servir mai per
+    construir un camí, sinó que es busca entre els fitxers de la carpeta privada i es retorna
+    el nom que hi consta (així el camí no depèn del valor rebut).
+    """
     if not isinstance(token, str) or not _TOKEN_RE.match(token):
         raise NotFound("La previsualització no existeix o ha caducat.")
-    preview_root = os.path.realpath(_preview_dir())
-    data_path = os.path.realpath(os.path.join(preview_root, f'{token}.bin'))
-    meta_path = os.path.realpath(os.path.join(preview_root, f'{token}.json'))
-    for path in (data_path, meta_path):
-        if os.path.commonpath([preview_root, path]) != preview_root:
-            raise NotFound("La previsualització no existeix o ha caducat.")
-    return data_path, meta_path
+    directory = _preview_dir()
+    found = {}
+    for entry in os.listdir(directory):
+        if entry == token + '.bin':
+            found['bin'] = os.path.join(directory, entry)
+        elif entry == token + '.json':
+            found['json'] = os.path.join(directory, entry)
+    if len(found) != 2:
+        raise NotFound("La previsualització no existeix o ha caducat.")
+    return found['bin'], found['json']
 
 
 def cleanup_expired_previews(now=None):
@@ -60,7 +74,7 @@ def store_preview(user, file):
     data = file.read()
     file.seek(0)
     token = uuid.uuid4().hex
-    data_path, meta_path = _paths(token)
+    data_path, meta_path = _new_paths(token)
     meta = {
         'user_id': user.pk,
         'name': os.path.basename(getattr(file, 'name', '') or 'document'),
