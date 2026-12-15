@@ -67,7 +67,7 @@ def generate_accounting_xml(lines, date, accounting_config):
         )
         movement_date_str = (
             (line.get('movement_date')).strftime("%Y%m%d")
-            if 'movement_date' in line and line.get('movement_date')
+            if not line.get('use_register_date') and 'movement_date' in line and line.get('movement_date')
             else date_str
         )
         len_center_code = 3

@@ -1730,6 +1730,7 @@ def _get_invoice_category_line(
             concept_override=override,
         ),
         'accounting_pricing': accounting_pricing.token,
+        'use_register_date': bool(getattr(accounting_pricing, 'use_register_date', False)),
         'accounting_pricing_name': line_title,
         'name': concept.name,
         'exploitation': accounting_pricing.exploitation,
@@ -2062,6 +2063,7 @@ def _get_lineitem_category_line(accounting_pricing, bucket, iva_accounting = Non
             concept_override=override,
         ),
         'accounting_pricing': accounting_pricing.token,
+        'use_register_date': bool(getattr(accounting_pricing, 'use_register_date', False)),
         'accounting_pricing_name': _line_title(
             accounting_pricing,
             is_return=is_return,
@@ -3616,6 +3618,7 @@ def _get_payment_category_lines(accounting_pricing, bucket_entries, iva_accounti
                 concept_override=override,
             ),
             'accounting_pricing': accounting_pricing.token,
+            'use_register_date': bool(getattr(accounting_pricing, 'use_register_date', False)),
             'accounting_pricing_name': line_name or _line_title(
                 accounting_pricing,
                 entry.get('payment_type_name'),
@@ -3680,6 +3683,7 @@ def _get_payment_debt_line(
             concept_override=concept_override,
         ),
         'accounting_pricing': accounting_pricing.token,
+        'use_register_date': bool(getattr(accounting_pricing, 'use_register_date', False)),
         'accounting_pricing_name': resolved_name,
         'name': concept.name,
         'exploitation': accounting_pricing.exploitation,
@@ -3995,6 +3999,7 @@ def bulk_save_accounting_pricing(data, user):
                 declared_as_on_counterpart = bool(
                     item.get('declared_as_on_counterpart', False)
                 )
+                use_register_date = bool(item.get('use_register_date', False))
                 invoice_category = item.get('invoice_category', None)
                 token_return = _optional_text(item.get('token_return')) or None
                 token_return_invoice = _optional_text(item.get('token_return_invoice')) or None
@@ -4093,6 +4098,7 @@ def bulk_save_accounting_pricing(data, user):
                         )
                         accounting_pricing_saved.cost_center_on_counterpart = cost_center_on_counterpart
                         accounting_pricing_saved.declared_as_on_counterpart = declared_as_on_counterpart
+                        accounting_pricing_saved.use_register_date = use_register_date
                         accounting_pricing_saved.separate_by_origin = separate_by_origin
                         accounting_pricing_saved.accounting_cost_center = cost_center
                         product_ids = _merge_related_ids(product_ids, accounting_pricing_saved.products)
@@ -4152,6 +4158,7 @@ def bulk_save_accounting_pricing(data, user):
                             counterpart_accounting_pricing=counterpart_pricing,
                             cost_center_on_counterpart=cost_center_on_counterpart,
                             declared_as_on_counterpart=declared_as_on_counterpart,
+                            use_register_date=use_register_date,
                             invoice_category=invoice_category,
                             outgoing_payments=outgoing_payments,
                             incoming_payments=incoming_payments,
@@ -4204,6 +4211,7 @@ def bulk_save_accounting_pricing(data, user):
                     )
                     accounting_pricing_saved.cost_center_on_counterpart = cost_center_on_counterpart
                     accounting_pricing_saved.declared_as_on_counterpart = declared_as_on_counterpart
+                    accounting_pricing_saved.use_register_date = use_register_date
                     accounting_pricing_saved.invoice_category = invoice_category
                     accounting_pricing_saved.outgoing_payments = outgoing_payments
                     accounting_pricing_saved.incoming_payments = incoming_payments
