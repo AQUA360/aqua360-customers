@@ -305,7 +305,10 @@ class ContractRequestCreateContractView(APIView):
                     "error": "La sol·licitud conté dades incompletes o incorrectes per poder crear el contracte.",
                     "errors": errors
                 }, status=status.HTTP_400_BAD_REQUEST)
-            contract_request = contract_create(request.user, id)
+            # contract_create retorna un Contract (nou o ja existent), no la sol·licitud:
+            # per serialitzar-la, la tornem a llegir.
+            contract_create(request.user, id)
+            contract_request = ContractRequest.objects.get(id=id)
             serializer = ContractRequestSerializer(contract_request, context={'request': request})
             return Response(serializer.data, status=status.HTTP_200_OK)
         except ContractRequest.DoesNotExist:
