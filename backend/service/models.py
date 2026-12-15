@@ -569,8 +569,9 @@ class Exploitation(models.Model):
     # desat a les adreces es conserva.
     nucli_enabled = models.BooleanField(default=False)
     # Valor per defecte del camp «nucli» en crear una adreça nova (buit = sense valor).
-    # L'etiqueta del camp és sempre el literal «nucli»; aquest no n'és el nom.
     nucli_default = models.CharField(max_length=255, blank=True, default='')
+    # Nom visible del camp «nucli» als formularis i fitxes; buit = el text per defecte traduït.
+    nucli_label = models.CharField(max_length=255, blank=True, default='')
     
     class Meta:
         verbose_name = "Exploitation"
