@@ -4,9 +4,9 @@ CONFIGS = [
     (
         'DNI_MASKING_ENABLED',
         "Emmascara el DNI en les imatges i PDFs (d'1 o 2 pàgines) que es pugen al programa: "
-        "tapa el número de suport del davant i tot el revers. 'true' per activar-ho; "
-        "buit o 'false': desactivat. Cal Tesseract (tesseract-ocr i l'idioma spa) a la imatge",
-        'false',
+        "tapa el número de suport del davant i tot el revers. Activat per defecte ('true'); "
+        "'false' o buit: desactivat. Cal Tesseract (tesseract-ocr i l'idioma spa) a la imatge",
+        'true',
     ),
 ]
 

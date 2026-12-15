@@ -1,7 +1,8 @@
 """
 Emmascarament de DNI en imatges i PDFs que es pugen al programa.
 
-Quan la funció està activada (ConfigProject `DNI_MASKING_ENABLED` = `true`), cada fitxer pujat
+Quan la funció està activada (per defecte; ConfigProject `DNI_MASKING_ENABLED`, que es desactiva
+amb `false`), cada fitxer pujat
 passa per `mask_dni_in_upload` abans de desar-lo. Hi arriba per dos camins, i un fitxer només es
 revisa una vegada (`_dni_checked`):
 - `documentmanager.upload_handlers`: gestor de pujades de Django (`FILE_UPLOAD_HANDLERS`) que
@@ -201,11 +202,17 @@ class Word:
 
 
 def is_dni_masking_enabled():
-    """Si l'emmascarament de DNI està activat, segons ConfigProject `DNI_MASKING_ENABLED`."""
+    """
+    Si l'emmascarament de DNI està activat, segons ConfigProject `DNI_MASKING_ENABLED`. Per defecte
+    sí: sense aquest ConfigProject (abans de la migració) també està activat; només es desactiva
+    amb el valor 'false' (o buit).
+    """
     from coredata.models import ConfigProject
 
     config = ConfigProject.objects.filter(token=DNI_MASKING_ENABLED_TOKEN).first()
-    if not config or not config.value:
+    if not config:
+        return True
+    if not config.value:
         return False
     return config.value.strip().lower() == 'true'
 
@@ -1189,7 +1196,7 @@ def mask_dni_in_upload(file, source='upload_document'):
         return file
     try:
         if not is_dni_masking_enabled():
-            _log("[%s] funció DESACTIVADA (ConfigProject %s no és 'true'): no es revisa", source, DNI_MASKING_ENABLED_TOKEN)
+            _log("[%s] funció DESACTIVADA (ConfigProject %s és buit o 'false'): no es revisa", source, DNI_MASKING_ENABLED_TOKEN)
             return file
 
         file.seek(0)
