@@ -134,6 +134,14 @@ class ConnectionRequestViewSet(viewsets.ModelViewSet):
         serializer = ConnectionRequestSerializer(instance, context=self.get_serializer_context())
         return Response(serializer.data, status=status.HTTP_200_OK)
 
+    @action(detail=False, methods=['get'], url_path='check-duplicate-address')
+    def check_duplicate_address(self, request):
+        """Avís no bloquejant: escomeses/sol·licituds ja existents a la mateixa adreça exacta."""
+        from service.utils.duplicate_address import find_duplicate_addresses
+        params = request.query_params
+        return Response(find_duplicate_addresses(
+            params, 'request', params.get('exclude_connection_id'), params.get('exclude_request_id')))
+
     @action(detail=False, methods=['get'], url_path='permissions')
     def permissions(self, request):
         pk = request.query_params.get('id')

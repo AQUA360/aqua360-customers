@@ -7,7 +7,7 @@ import PersonSearch from '~/components/organisms/PersonSearch.vue';
 import CompanySearch from '~/components/organisms/CompanySearch.vue';
 import ConnectionRequestDocumentsData from '~/components/molecules/ConnectionRequestDocumentsData.vue';
 
-const { $AddressHelper, $ConfiglistApiService } = useNuxtApp();
+const { $AddressHelper, $ConfiglistApiService, $ConnectionRequestApiService } = useNuxtApp();
 const { t } = useI18n();
 
 const props = defineProps({
@@ -247,6 +247,24 @@ const loadData = async () => {
   }
 };
 
+// Avís d'adreça repetida (no bloqueja desar): adreça en edició o la ja desada a la sol·licitud
+const duplicateParams = computed(() => {
+  const idOf = (v) => (v && typeof v === 'object' ? v.id : v) || null;
+  const editing = address_data.value?.streetId;
+  return {
+    street: editing ? address_data.value.streetId : idOf(props.request?.address_street),
+    street_number: editing ? address_data.value.streetNumberId : idOf(props.request?.address_street_number),
+    postal_code: editing ? (address_data.value.cp?.code || null) : idOf(props.request?.address_postal_code),
+    city: editing ? (address_data.value.city?.code || null) : idOf(props.request?.address_city),
+    building: location.value.address_building,
+    stair: location.value.address_stair,
+    floor: location.value.address_floor,
+    door: location.value.address_door,
+    exclude_request_id: props.request?.id || null,
+  };
+});
+const { count: duplicateCount, duplicates: duplicateItems } = useDuplicateAddress($ConnectionRequestApiService, duplicateParams);
+
 onMounted(() => {
   fetchCatalogs();
   loadData();
@@ -390,6 +408,8 @@ watch(() => props.request, (newVal) => {
         <Icon v-show="!request?.address_street" name="fa6-solid:asterisk" class="text-lg text-slate-400" />
         <span>{{ $t('service_block.connection_location') }}:</span>
       </label>
+
+      <MoleculesDuplicateAddressWarning :count="duplicateCount" :duplicates="duplicateItems" class="max-w-xl" />
 
       <div v-if="request?.address_street" class="relative bg-green-100 p-4 rounded max-w-xl group">
         <p v-if="request?.address_street">
