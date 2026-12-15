@@ -3595,6 +3595,8 @@ export default {
     accounting_pricing_declared_as_hint: 'Accounting line title. When empty, the name is used.',
     accounting_pricing_declared_as_on_counterpart: 'Also on counterpart and related lines',
     accounting_pricing_declared_as_on_counterpart_hint: 'When checked, the counterpart line and related additional lines reuse this declare-as title instead of their own.',
+    accounting_pricing_use_register_date: 'Use register date as movement date',
+    accounting_pricing_use_register_date_hint: 'When checked, the movement date column of the exported lines uses the register date instead of the original movement date.',
     accounting_pricing_declared_as_return: 'Declare as (return)',
     accounting_pricing_declared_as_return_hint: 'Title used for returns and undeclarations. When empty, the normal declare-as / name is used.',
     accounting_pricing_concept_token_rules: 'Concept code overrides',
