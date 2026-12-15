@@ -13,6 +13,7 @@ from documentmanager.utils.sftp_service import download_document_from_sftp, uplo
 from documentmanager.utils.hdd_service import delete_document_from_hdd, download_document_from_hdd, upload_to_hdd
 from documentmanager.utils.sign_certificate_service import *
 from documentmanager.utils.azure_service import *
+from documentmanager.utils.dni_masking_service import mask_dni_in_upload
 from ..models import Document
 
 logger = logging.getLogger(__name__)
@@ -107,6 +108,8 @@ def upload_document(file, entity, field, entity_id, entity_token, folder, servic
         # else:
             # print("file is not signed")
     
+    # Emmascara el DNI d'imatges i PDFs (només si el ConfigProject DNI_MASKING_ENABLED és 'true').
+    file = mask_dni_in_upload(file)
     file.seek(0)
     
     if service == 'hdd':

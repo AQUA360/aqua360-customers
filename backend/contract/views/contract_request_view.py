@@ -18,6 +18,8 @@ from django.utils.translation import gettext as _
 from contract.filters.contract_request_filter import ContractRequestFilter
 from contract.middleware import set_current_user
 from contract.permissions import ContractRequestPermission, ContractRequestReadPermission, required_permission_class
+from documentmanager.utils.dni_preview_service import discard_preview, preview_as_upload
+from contract.utils.documentation_file_rules import is_dni_documentation_type, validate_dni_file
 from contract.utils.default_clauses import apply_default_clauses
 from contract.models import (ContractRequest, ContractDocumentationType, ContractRequestDocumentation)
 from contract.serializers.contract_request_serializer import (ContractRequestSerializer, ContractRequestSaveSerializer, ContractRequestListSerializer)
@@ -155,6 +157,9 @@ class ContractRequestViewSet(viewsets.ModelViewSet):
         set_current_user(request.user)
         instance = self.get_object()
         file = request.FILES.getlist('file') or None
+        preview_token = request.data.get('dni_preview_token', None)
+        if preview_token and not file:
+            file = [preview_as_upload(request.user, preview_token)]
         contract_type_id = request.data.get('contract_type', None)
         text = request.data.get('text', None)
 
@@ -165,6 +170,8 @@ class ContractRequestViewSet(viewsets.ModelViewSet):
 
         if not file:
             raise ValidationError("File is required")
+        if is_dni_documentation_type(contract_type):
+            validate_dni_file(file[0])
         service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
         document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name, instance.created_at)
 
@@ -174,6 +181,8 @@ class ContractRequestViewSet(viewsets.ModelViewSet):
             contract_type=contract_type,
             text=text,
         )
+        if preview_token:
+            discard_preview(request.user, preview_token)
         serializer = ContractRequestSerializer(instance, context=self.get_serializer_context())
 
         return Response(serializer.data, status=status.HTTP_200_OK)

@@ -20,6 +20,8 @@ from contract.filters.contract_filter import ContractFilter
 
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
+from documentmanager.utils.dni_preview_service import discard_preview, preview_as_upload
+from contract.utils.documentation_file_rules import is_dni_documentation_type, validate_dni_file
 from contract.utils.contract_pdf_service import contract_change_use_type_communication_pdf
 from coredata.utils.address_utils import get_address_complete_without_city
 from coredata.utils.name_utils import generate_token
@@ -239,6 +241,9 @@ class ContractViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         is_contract = request.data.get('is_contract', False)
         file = request.FILES.getlist('file') or None
+        preview_token = request.data.get('dni_preview_token', None)
+        if preview_token and not file:
+            file = [preview_as_upload(request.user, preview_token)]
         contract_type_id = request.data.get('contract_type', None)
         text = request.data.get('text', None)
 
@@ -249,6 +254,8 @@ class ContractViewSet(viewsets.ModelViewSet):
 
         if not file:
             raise ValidationError("File is required")
+        if is_contract.upper() != 'TRUE' and is_dni_documentation_type(contract_type):
+            validate_dni_file(file[0])
         service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
         document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name.replace(' ', '_').replace('/', '_'), instance.created_at)
         if is_contract.upper() == 'TRUE':
@@ -261,6 +268,8 @@ class ContractViewSet(viewsets.ModelViewSet):
                 contract_type=contract_type,
                 text=text,
             )
+        if preview_token:
+            discard_preview(request.user, preview_token)
         serializer = ContractSerializer(instance, context=self.get_serializer_context())
 
         return Response(serializer.data, status=status.HTTP_200_OK)

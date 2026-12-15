@@ -6,7 +6,8 @@ const props = defineProps({
   name: String,
   uploaded: String,
   fullWidth: Boolean,
-  disabled: Boolean
+  disabled: Boolean,
+  accept: String
 });
 
 // emits
@@ -71,7 +72,7 @@ watch(() => props.uploaded, (newVal) => {
     </div>
   </div>
   <div v-else class="relative" :class="{ 'opacity-50': disabled }">
-    <input :disabled="disabled" @change="handleFileInputChange" type="file" :id="name" :name="name"
+    <input :disabled="disabled" :accept="accept || undefined" @change="handleFileInputChange" type="file" :id="name" :name="name"
       class="block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" />
     <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none">
       <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">

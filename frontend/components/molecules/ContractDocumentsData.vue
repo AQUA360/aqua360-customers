@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, computed } from 'vue';
+import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue';
 import { useToast } from 'vue-toastification';
 import FieldDetail from '../atoms/FieldDetail.vue';
 import { useConfigStore } from '~/stores/useConfigStore';
@@ -121,6 +121,13 @@ let loadedRequestTypeDocs = [];
 
 const isMandatoryToken = (token) => mandatory_types.value.some(m => normToken(m.token) === normToken(token));
 const selected_doc_type = ref(null);
+
+// Els documents d'identitat (tipus amb «dni» al token o al nom) només es poden pujar en PDF o imatge.
+const DNI_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff'];
+const DNI_ACCEPT = DNI_EXTENSIONS.map(e => '.' + e).join(',');
+const isDniType = (docType) => !!docType && `${docType.token || ''} ${docType.name || ''}`.toLowerCase().includes('dni');
+const selected_is_dni = computed(() => isDniType(doc_types.value.find(d => d.id === selected_doc_type.value)));
+const isValidDniFile = (file) => DNI_EXTENSIONS.includes((file?.name?.split('.').pop() || '').toLowerCase());
 const doc_file = ref(null);
 const doc_text = ref('');
 const loading_doc_types = ref(true);
@@ -235,10 +242,90 @@ const inputOther = async () => {
         toast.error(t('common.file_or_text_required'));
         return;
     }
+    if (doc_file.value && selected_is_dni.value && !isValidDniFile(doc_file.value)) {
+        toast.error(t('common.dni_file_format'));
+        return;
+    }
+    if (doc_file.value && selected_is_dni.value) {
+        await openDniPreview();
+        return;
+    }
     await inputDocument(doc_file.value || null, false);
 }
 
-const inputDocument = async (file, is_contract = false) => {
+// --- Previsualització del document d'identitat emmascarat -------------------------------------
+// El servidor emmascara el fitxer i el desa temporalment; l'usuari el valida i la pujada només
+// envia el token. Si el descarta, el servidor l'esborra.
+const dni_preview = ref(null); // { token, url, is_pdf, masked }
+const loading_preview = ref(false);
+
+const revokeDniPreviewUrl = () => {
+    if (dni_preview.value?.url) URL.revokeObjectURL(dni_preview.value.url);
+};
+
+const resetDniSelection = () => {
+    doc_file.value = null;
+    const input = document.getElementById('docFile');
+    if (input) input.value = '';
+};
+
+const openDniPreview = async () => {
+    loading_preview.value = true;
+    let token = null;
+    try {
+        const response = await $DocumentManagerApiService.previewDni(doc_file.value);
+        token = response.token;
+        if (!response.enabled) {
+            // L'emmascarament no és activat en aquesta instal·lació: no hi ha res a previsualitzar.
+            await $DocumentManagerApiService.discardDniPreview(token).catch(() => {});
+            await inputDocument(doc_file.value, false);
+            return;
+        }
+        const blob = await $DocumentManagerApiService.getDniPreview(token);
+        const is_pdf = (response.content_type || blob.type || '').includes('pdf')
+            || (response.name || '').toLowerCase().endsWith('.pdf');
+        dni_preview.value = {
+            token,
+            url: URL.createObjectURL(new Blob([blob], { type: is_pdf ? 'application/pdf' : (blob.type || response.content_type) })),
+            is_pdf,
+            masked: response.masked,
+        };
+    } catch (error) {
+        console.error('Error previewing DNI:', error);
+        if (token) await $DocumentManagerApiService.discardDniPreview(token).catch(() => {});
+        toast.error(t('common.error_save'));
+    } finally {
+        loading_preview.value = false;
+    }
+};
+
+const confirmDniPreview = async () => {
+    const preview = dni_preview.value;
+    if (!preview) return;
+    dni_preview.value = null;
+    URL.revokeObjectURL(preview.url);
+    await inputDocument(null, false, preview.token);
+};
+
+const cancelDniPreview = async () => {
+    const preview = dni_preview.value;
+    dni_preview.value = null;
+    if (preview) {
+        URL.revokeObjectURL(preview.url);
+        await $DocumentManagerApiService.discardDniPreview(preview.token).catch(() => {});
+    }
+    resetDniSelection();
+};
+
+onBeforeUnmount(() => {
+    // Si es tanca la pantalla amb una previsualització oberta, es descarta al servidor.
+    if (dni_preview.value) {
+        revokeDniPreviewUrl();
+        $DocumentManagerApiService.discardDniPreview(dni_preview.value.token).catch(() => {});
+    }
+});
+
+const inputDocument = async (file, is_contract = false, preview_token = null) => {
     loading_file.value = !is_contract;
     loading_contract.value = is_contract;
     try {
@@ -246,6 +333,7 @@ const inputDocument = async (file, is_contract = false) => {
         let save_data = {
             id: contract.value.id,
             file: file,
+            dni_preview_token: preview_token,
             is_contract: is_contract,
             contract_type: selected_doc_type.value,
             text: doc_text.value || null,
@@ -280,6 +368,13 @@ const inputDocument = async (file, is_contract = false) => {
 };
 
 const handleDocumentUpdate = async (file) => {
+    if (file && selected_is_dni.value && !isValidDniFile(file)) {
+        toast.error(t('common.dni_file_format'));
+        doc_file.value = null;
+        const input = document.getElementById('docFile');
+        if (input) input.value = '';
+        return;
+    }
     doc_file.value = file;
 }
 
@@ -412,17 +507,18 @@ onMounted(async () => {
                         <span class="text-slate-400 font-normal"></span>
                     </label>
                     <AtomsInputFile @update="handleDocumentUpdate" :name="'docFile'" :uploaded="null" :fullWidth="true"
+                        :accept="selected_is_dni ? DNI_ACCEPT : undefined"
                         class="w-full" />
                 </div>
 
-                <button v-if="!loading_file" @click="inputOther" :disabled="!selected_doc_type || (!doc_file && !doc_text)"
+                <button v-if="!loading_file && !loading_preview" @click="inputOther" :disabled="!selected_doc_type || (!doc_file && !doc_text)"
                     class="button-secondary flex items-center gap-x-2">
                     <Icon name="fa-solid:plus" class="text-white my-0.5" />
                     <span class="my-0.5">{{ $t('common.add') }}</span>
                 </button>
                 <button v-else disabled class="button-default flex items-center gap-x-2">
                     <Icon name="fa-solid:spinner" class="animate-spin my-0.5" />
-                    <span class="my-0.5">{{ t('common.uploading') }}...</span>
+                    <span class="my-0.5">{{ loading_preview ? t('common.dni_preview_loading') : t('common.uploading') + '...' }}</span>
                 </button>
             </div>
         </div>
@@ -460,6 +556,27 @@ onMounted(async () => {
             <span class="footering text-slate-500 p-2">
                 {{ t('common.no_data_found') }}
             </span>
+        </div>
+
+        <!-- Previsualització del document d'identitat emmascarat -->
+        <div v-if="dni_preview" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col">
+                <div class="px-5 py-3 border-b border-slate-200">
+                    <h3 class="font-semibold text-slate-700">{{ t('common.dni_preview_title') }}</h3>
+                    <p class="text-xs text-slate-500 mt-1">{{ t('common.dni_preview_hint') }}</p>
+                    <p v-if="!dni_preview.masked" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-2">
+                        {{ t('common.dni_preview_not_masked') }}
+                    </p>
+                </div>
+                <div class="flex-1 overflow-auto bg-slate-100 p-3 min-h-[300px]">
+                    <iframe v-if="dni_preview.is_pdf" :src="dni_preview.url" class="w-full h-[65vh] bg-white rounded"></iframe>
+                    <img v-else :src="dni_preview.url" class="max-w-full max-h-[65vh] mx-auto rounded shadow" alt="" />
+                </div>
+                <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2">
+                    <button @click="cancelDniPreview" class="button-default">{{ t('common.dni_preview_cancel') }}</button>
+                    <button @click="confirmDniPreview" class="button-secondary">{{ t('common.dni_preview_confirm') }}</button>
+                </div>
+            </div>
         </div>
     </div>
 

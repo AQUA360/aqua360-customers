@@ -80,6 +80,13 @@ SECRET_KEY = _resolve_secret_key(config("SECRET_KEY", default=""), DEBUG)
 MEDIA_URL = "/media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 
+# Cada fitxer pujat passa pel servei d'emmascarament de DNI (només actua si el ConfigProject
+# DNI_MASKING_ENABLED és 'true'); són els gestors per defecte de Django amb aquesta revisió.
+FILE_UPLOAD_HANDLERS = [
+    "documentmanager.upload_handlers.DniMaskingMemoryUploadHandler",
+    "documentmanager.upload_handlers.DniMaskingTemporaryUploadHandler",
+]
+
 DOMAIN_MEDIA = config("DOMAIN_MEDIA", default="")
 
 # Trust the X-Forwarded-Proto header set by the reverse proxy (nginx/traefik in Docker).

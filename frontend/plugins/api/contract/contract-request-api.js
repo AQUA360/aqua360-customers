@@ -220,9 +220,10 @@ export default defineNuxtPlugin(nuxtApp => {
     let apiUrl = `${apiHost}${entity}${data.id}/save-file/`;
     try {
       let options;
-      if (data.file) {
+      if (data.file || data.dni_preview_token) {
         const formData = new FormData();
-        formData.append('file', data.file);
+        if (data.file) formData.append('file', data.file);
+        if (data.dni_preview_token) formData.append('dni_preview_token', data.dni_preview_token);
         formData.append('id', data.id);
         formData.append('contract_type', data.contract_type);
         if (data.text) formData.append('text', data.text);

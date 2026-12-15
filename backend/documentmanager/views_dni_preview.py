@@ -1,0 +1,51 @@
+from django.http import HttpResponse
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from contract.utils.documentation_file_rules import validate_dni_file
+from documentmanager.utils.dni_masking_service import is_dni_masking_enabled
+from documentmanager.utils.dni_preview_service import discard_preview, read_preview, store_preview
+
+
+class DniPreviewView(APIView):
+    """POST: previsualització del fitxer emmascarat (el gestor de pujades ja l'ha tractat)."""
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser]
+
+    def post(self, request):
+        file = request.FILES.get('file')
+        if file is None:
+            raise ValidationError("File is required")
+        validate_dni_file(file)
+        token, meta = store_preview(request.user, file)
+        return Response({
+            'token': token,
+            'enabled': is_dni_masking_enabled(),
+            'masked': meta['masked'],
+            'name': meta['name'],
+            'content_type': meta['content_type'],
+        }, status=status.HTTP_201_CREATED)
+
+
+class DniPreviewDetailView(APIView):
+    """GET: el fitxer de la previsualització. DELETE: la descarta."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, token):
+        meta, data = read_preview(request.user, token)
+        content_type = meta.get('content_type') or ''
+        if not (content_type.startswith('image/') or content_type == 'application/pdf'):
+            content_type = 'application/octet-stream'
+        response = HttpResponse(data, content_type=content_type)
+        response['Content-Disposition'] = 'inline'
+        response['X-Content-Type-Options'] = 'nosniff'
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    def delete(self, request, token):
+        discard_preview(request.user, token)
+        return Response(status=status.HTTP_204_NO_CONTENT)
