@@ -2201,12 +2201,21 @@ paths:
         periódicas activas para ese punto (las de otros puntos del mismo
         contrato y las inactivas no cuentan). Un punto que nunca ha tenido
         contrato no recibe ningún paquete (el alta y la primera contratación se
-        tramitan en la oficina), igual que uno con alguna solicitud de contrato
-        abierta (activa y ni finalizada ni cancelada):
-        `change_of_name_procedure_types: []`, `reconnection_procedure_type: null`
-        y `registration_procedure_type: null` (trámite manual).
-        `current_tariffs` se devuelve igualmente. Un punto activo sin tarifas
-        activas tampoco recibe paquetes.
+        tramitan en la oficina). `current_tariffs` se devuelve igualmente. Un
+        punto activo sin tarifas activas tampoco recibe paquetes.
+
+        _Solicitud de contrato abierta_ (activa y ni finalizada ni cancelada,
+        vinculada al punto como punto por defecto o a los puntos de la
+        solicitud): tiene prioridad sobre el contrato, tanto si el punto está
+        activo como de baja. `registration_procedure_type` es el paquete del
+        tipo de la solicitud (con la forma del paquete de alta, también si el
+        tipo es de cambio de titular), sin aplicar el tipo de punto ni el
+        contador; `change_of_name_procedure_types: []` y
+        `reconnection_procedure_type: null`. Con varias solicitudes abiertas,
+        se elige la más reciente (`requested_at`, las que no tienen fecha al
+        final, y a igualdad el `id` más alto) que tenga un tipo activo con
+        `token`; si ninguna lo tiene, el punto queda con `current_tariffs` y
+        `registration_procedure_type: null` (trámite manual).
 
         _Tipo de punto de suministro:_ un paquete solo se ofrece a los puntos
         de los tipos que tiene marcados (`SupplyPoint.type`). Un paquete sin
@@ -2224,7 +2233,7 @@ paths:
         calibre marcado (alta sin contador); con 12 años o más, el que tiene
         marcado el calibre del contador. Solo se devuelve si el candidato es
         exactamente uno; con ninguno o varios, sin contador o sin ninguna fecha,
-        `null` (lo resuelve la oficina). En los puntos activos es siempre
+        `null` (lo resuelve la oficina). En los puntos activos sin solicitud abierta es siempre
         `null`.
 
         _Cambio de titular:_ todos los paquetes activos de cambio de nombre
@@ -6810,13 +6819,16 @@ components:
                 description: |
                   Paquete de alta de un punto de baja, con `token`, `name`,
                   `has_persons`, `registration_tariffs` y `registration_price`.
-                  Según la edad y el calibre del contador actual del punto
+                  Si el punto (activo o de baja) tiene una solicitud de
+                  contrato abierta, es el paquete del tipo de la más reciente
+                  que tenga uno activo con `token`, sin aplicar el tipo de
+                  punto ni el contador. Si no, según la edad y el calibre del contador actual del punto
                   (menos de 12 años: paquete sin calibre marcado; 12 años o
                   más: paquete que tiene marcado el calibre del contador), con
                   el tipo del punto marcado y sin ser de cambio de titular ni
                   de reenganche. `null` si los candidatos no son exactamente
-                  uno, si no hay contador o fecha, y siempre en los puntos
-                  activos.
+                  uno, si no hay contador o fecha, y en los puntos activos
+                  sin solicitud abierta.
                 allOf:
                   - $ref: "#/components/schemas/ProcedurePackageItem"
 
@@ -6824,7 +6836,7 @@ components:
       type: object
       nullable: true
       description: |
-        Paquete de reenganche de un punto en `/ov/addresses/`: solo `token`, `name`,
+        Paquete de un punto en `/ov/addresses/` (reenganche o alta): solo `token`, `name`,
         `has_persons`, `registration_tariffs` y `registration_price`; sin
         `change_of_name_*` ni `water_tariffs`.
       required:
