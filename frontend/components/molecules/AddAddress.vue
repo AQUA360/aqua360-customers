@@ -710,6 +710,8 @@ const handleSubRegionEvent = (event) => {
 const updateSelected = (e) => {
   if (e.entity == 'country') {
     const wasDefaultCountry = isDefaultCountry.value;
+    // La província en text és d'un país concret: es descarta en canviar de país, també entre estrangers
+    if (country.value?.code !== e.id?.code) foreignProvinceName.value = null;
     country.value = e.id;
     if (e.id.iso_code == 'ES') {
       isDefaultCountry.value = true;
