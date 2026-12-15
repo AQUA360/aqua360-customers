@@ -1,12 +1,11 @@
-"""Sèrie de numeració de les factures segons el seu origen.
+"""Origen «Fiança» i desactivació de les sèries per regles (`InvoiceSerieRule`).
 
-Cada origen (`ProductOrigin`) pot tenir una sèrie (`InvoiceSerie`): en confirmar la
-factura, el número definitiu surt d'aquesta sèrie, amb el seu propi comptador (el
-comptador `InvoiceSequence` és per prefix de sèrie).
+En confirmar una factura, el número definitiu surt de la sèrie que triïn les regles, amb
+el seu propi comptador (el comptador `InvoiceSequence` és per prefix de sèrie).
 
 Les instal·lacions amb numeració pròpia (`generate_serie_final_personalized`) poden
 desactivar-ho amb el ConfigProject `invoice_serie_by_origin_disabled` = `true`: llavors
-el vincle s'ignora i no es pot editar.
+les regles s'ignoren i no es poden editar.
 
 Si la instal·lació té aquest fitxer personalitzat (còpia de customers-clients-data) la
 funció es considera desactivada encara que el ConfigProject no hi sigui: així no depèn
@@ -41,15 +40,6 @@ def is_serie_by_origin_disabled():
         token=SERIE_BY_ORIGIN_DISABLED_TOKEN
     ).values_list('value', flat=True).first()
     return str(value or '').strip().lower() == 'true'
-
-
-def get_serie_for_origin(origin):
-    """Sèrie vinculada a l'origen, o None si no n'hi ha o la funció està desactivada."""
-    if origin is None or not getattr(origin, 'invoice_serie_id', None):
-        return None
-    if is_serie_by_origin_disabled():
-        return None
-    return origin.invoice_serie
 
 
 def get_bail_origin():

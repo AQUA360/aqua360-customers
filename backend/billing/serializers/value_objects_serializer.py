@@ -17,6 +17,32 @@ class InvoiceSerieSerializer(serializers.ModelSerializer):
         model = InvoiceSerie
         fields = '__all__'
 
+class InvoiceSerieRuleSerializer(serializers.ModelSerializer):
+    serie_token = serializers.CharField(source='serie.token', read_only=True)
+    serie_name = serializers.CharField(source='serie.name', read_only=True)
+    origin_name = serializers.CharField(source='origin.name', read_only=True, default=None)
+    invoice_type_name = serializers.CharField(source='invoice_type.name', read_only=True, default=None)
+    product_name = serializers.CharField(source='product.name', read_only=True, default=None)
+
+    class Meta:
+        model = InvoiceSerieRule
+        fields = '__all__'
+
+    def validate(self, attrs):
+        def value(name):
+            if name in attrs:
+                return attrs[name]
+            return getattr(self.instance, name, None) if self.instance else None
+
+        # Sense cap criteri la regla encaixaria amb totes les factures: per a això hi ha
+        # la sèrie ordinària configurada, no una regla.
+        if not any(value(name) for name in ('origin', 'invoice_type', 'business_kind', 'product')):
+            raise serializers.ValidationError(
+                'Cal informar almenys un criteri (origen, tipus de factura, tipus de negoci o producte).'
+            )
+        return attrs
+
+
 class InvoiceSequenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = InvoiceSequence

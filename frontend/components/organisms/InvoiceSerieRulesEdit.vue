@@ -1,0 +1,258 @@
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useToast } from 'vue-toastification';
+import H1Region from '~/components/atoms/H1Region.vue';
+
+const { t } = useI18n();
+const toast = useToast();
+const { $apiManager } = useNuxtApp();
+const apiHost = useRuntimeConfig().public.apiHost;
+
+const BAIL_ORIGIN_TOKEN = 'fianca';
+const BUSINESS_KINDS = ['consumption', 'registration', 'connection', 'supply', 'other', 'unpaid_fee', 'bail'];
+
+const pending = ref(true);
+const error = ref(false);
+const rules = ref([]);
+const series = ref([]);
+const origins = ref([]);
+const invoiceTypes = ref([]);
+const savingId = ref(null);
+
+const emptyRule = () => ({ name: '', origin: null, invoice_type: null, business_kind: null, product: null, serie: null });
+const newRule = ref(emptyRule());
+const productSearch = ref('');
+const productResults = ref([]);
+let productSearchTimer = null;
+
+const asList = (response) => (Array.isArray(response) ? response : (response?.results ?? []));
+const url = (path) => `${apiHost}${path}`;
+const kindLabel = (kind) => (kind ? t(`billing_block.invoice_kind_${kind}`) : '');
+const hasBailOrigin = computed(() => origins.value.some((origin) => origin.token === BAIL_ORIGIN_TOKEN));
+
+const getData = async () => {
+  pending.value = true;
+  error.value = false;
+  try {
+    const [ruleResponse, serieResponse, originResponse, typeResponse] = await Promise.all([
+      $apiManager.fetch(url('/billing/invoice-serie-rule/?page_size=500'), 'GET'),
+      $apiManager.fetch(url('/billing/invoice-serie/?page_size=200'), 'GET'),
+      $apiManager.fetch(url('/pricing/product-origin/?page_size=200'), 'GET'),
+      $apiManager.fetch(url('/billing/invoice-type/?page_size=200'), 'GET'),
+    ]);
+    rules.value = asList(ruleResponse);
+    series.value = asList(serieResponse);
+    origins.value = asList(originResponse);
+    invoiceTypes.value = asList(typeResponse);
+  } catch (e) {
+    error.value = true;
+  } finally {
+    pending.value = false;
+  }
+};
+
+const toId = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
+
+const patchRule = async (rule, field, event) => {
+  const previous = rule[field];
+  const value = field === 'business_kind' ? (event.target.value || null) : toId(event.target.value);
+  savingId.value = rule.id;
+  try {
+    const updated = await $apiManager.fetch(url(`/billing/invoice-serie-rule/${rule.id}/`), 'PATCH',
+      JSON.stringify({ [field]: value }));
+    Object.assign(rule, updated);
+  } catch (e) {
+    event.target.value = previous ?? '';
+    toast.error(t('billing_block.series_rules_error'));
+  } finally {
+    savingId.value = null;
+  }
+};
+
+const toggleActive = async (rule) => {
+  savingId.value = rule.id;
+  try {
+    const updated = await $apiManager.fetch(url(`/billing/invoice-serie-rule/${rule.id}/`), 'PATCH',
+      JSON.stringify({ is_active: !rule.is_active }));
+    Object.assign(rule, updated);
+  } catch (e) {
+    toast.error(t('billing_block.series_rules_error'));
+  } finally {
+    savingId.value = null;
+  }
+};
+
+const removeRule = async (rule) => {
+  if (!confirm(t('confirmation_text_block.confirm_delete'))) return;
+  try {
+    await $apiManager.fetch(url(`/billing/invoice-serie-rule/${rule.id}/`), 'DELETE');
+    await getData();
+  } catch (e) {
+    toast.error(t('billing_block.series_rules_error'));
+  }
+};
+
+const move = async (index, delta) => {
+  const target = index + delta;
+  if (target < 0 || target >= rules.value.length) return;
+  const reordered = [...rules.value];
+  [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+  try {
+    await $apiManager.fetch(url('/billing/invoice-serie-rule/update-positions/'), 'POST',
+      JSON.stringify(reordered.map((rule) => rule.id)));
+    rules.value = reordered;
+  } catch (e) {
+    toast.error(t('billing_block.series_rules_error'));
+  }
+};
+
+const searchProducts = () => {
+  clearTimeout(productSearchTimer);
+  productSearchTimer = setTimeout(async () => {
+    const term = productSearch.value.trim();
+    if (term.length < 2) { productResults.value = []; return; }
+    try {
+      const response = await $apiManager.fetch(
+        url(`/pricing/product/?search=${encodeURIComponent(term)}&page=1`), 'GET');
+      productResults.value = asList(response).slice(0, 20);
+    } catch (e) {
+      productResults.value = [];
+    }
+  }, 300);
+};
+
+const canCreate = computed(() => {
+  const rule = newRule.value;
+  return Boolean(rule.serie && (rule.origin || rule.invoice_type || rule.business_kind || rule.product));
+});
+
+const createRule = async () => {
+  if (!canCreate.value) return;
+  try {
+    await $apiManager.fetch(url('/billing/invoice-serie-rule/'), 'POST', JSON.stringify({
+      ...newRule.value,
+      position: rules.value.length + 1,
+      is_active: true,
+    }));
+    newRule.value = emptyRule();
+    productSearch.value = '';
+    productResults.value = [];
+    await getData();
+  } catch (e) {
+    toast.error(t('billing_block.series_rules_error'));
+  }
+};
+
+const createBailOrigin = async () => {
+  try {
+    await $apiManager.fetch(url('/pricing/product-origin/'), 'POST',
+      JSON.stringify({ token: BAIL_ORIGIN_TOKEN, name: t('billing_block.bail_origin_name') }));
+    await getData();
+  } catch (e) {
+    toast.error(t('billing_block.series_rules_error'));
+  }
+};
+
+onMounted(getData);
+</script>
+
+<template>
+  <div v-if="pending">
+    <p>{{ $t('common.loading') }}...</p>
+  </div>
+  <div v-else-if="error">
+    <p>{{ $t('common.error') }}</p>
+    <button @click="getData" class="underline text-sky-500 hover:no-underline">{{ $t('common.load_again') }}</button>
+  </div>
+  <div v-else class="pr-4">
+    <H1Region class="mb-3">{{ $t('billing_block.series_rules') }}</H1Region>
+    <p class="text-sm text-slate-500 mb-1">{{ $t('billing_block.series_rules_help') }}</p>
+    <p class="text-sm text-slate-500 mb-3">{{ $t('billing_block.series_rules_counter_help') }}</p>
+
+    <div class="grid grid-cols-[4rem,1fr,1fr,1fr,1fr,1fr,5rem] gap-2 border-b text-slate-400 p-1 text-sm">
+      <span>#</span>
+      <span>{{ $t('common.origins') }}</span>
+      <span>{{ $t('billing_block.series_rules_invoice_type') }}</span>
+      <span>{{ $t('billing_block.series_rules_business_kind') }}</span>
+      <span>{{ $t('billing_block.series_rules_product') }}</span>
+      <span>{{ $t('billing_block.series') }}</span>
+      <span></span>
+    </div>
+
+    <div v-for="(rule, index) in rules" :key="rule.id"
+      :class="['grid grid-cols-[4rem,1fr,1fr,1fr,1fr,1fr,5rem] gap-2 border-b items-center p-1', rule.is_active ? 'bg-white' : 'bg-slate-100 text-slate-400']">
+      <span class="flex gap-1">
+        <button class="px-1 hover:bg-slate-200 rounded" :title="$t('common.move_up')" @click="move(index, -1)">
+          <Icon name="fa6-solid:arrow-up" />
+        </button>
+        <button class="px-1 hover:bg-slate-200 rounded" @click="move(index, 1)">
+          <Icon name="fa6-solid:arrow-down" />
+        </button>
+      </span>
+      <select class="input !py-1" :value="rule.origin ?? ''" :disabled="savingId === rule.id"
+        @change="patchRule(rule, 'origin', $event)">
+        <option value="">—</option>
+        <option v-for="origin in origins" :key="origin.id" :value="origin.id">{{ origin.name }}</option>
+      </select>
+      <select class="input !py-1" :value="rule.invoice_type ?? ''" :disabled="savingId === rule.id"
+        @change="patchRule(rule, 'invoice_type', $event)">
+        <option value="">—</option>
+        <option v-for="type in invoiceTypes" :key="type.id" :value="type.id">{{ type.name }}</option>
+      </select>
+      <select class="input !py-1" :value="rule.business_kind ?? ''" :disabled="savingId === rule.id"
+        @change="patchRule(rule, 'business_kind', $event)">
+        <option value="">—</option>
+        <option v-for="kind in BUSINESS_KINDS" :key="kind" :value="kind">{{ kindLabel(kind) }}</option>
+      </select>
+      <span class="text-sm truncate" :title="rule.product_name">{{ rule.product_name || '—' }}</span>
+      <select class="input !py-1" :value="rule.serie ?? ''" :disabled="savingId === rule.id"
+        @change="patchRule(rule, 'serie', $event)">
+        <option v-for="serie in series" :key="serie.id" :value="serie.id">{{ serie.token }} · {{ serie.name }}</option>
+      </select>
+      <span class="flex gap-2 justify-end">
+        <button class="hover:bg-slate-200 rounded px-1" :title="$t('common.active')" @click="toggleActive(rule)">
+          <Icon :name="rule.is_active ? 'fa6-solid:toggle-on' : 'fa6-solid:toggle-off'" class="text-slate-500" />
+        </button>
+        <button class="hover:bg-slate-200 rounded px-1" @click="removeRule(rule)">
+          <Icon name="fa6-solid:trash-can" class="text-slate-500" />
+        </button>
+      </span>
+    </div>
+    <p v-if="!rules.length" class="text-slate-500 p-2">{{ $t('common.no_results') }}</p>
+
+    <H1Region class="mt-6 mb-2">{{ $t('billing_block.series_rules_new') }}</H1Region>
+    <div class="grid grid-cols-[1fr,1fr,1fr,1fr,1fr] gap-2 items-start">
+      <select v-model="newRule.origin" class="input !py-1">
+        <option :value="null">{{ $t('common.origins') }}</option>
+        <option v-for="origin in origins" :key="origin.id" :value="origin.id">{{ origin.name }}</option>
+      </select>
+      <select v-model="newRule.invoice_type" class="input !py-1">
+        <option :value="null">{{ $t('billing_block.series_rules_invoice_type') }}</option>
+        <option v-for="type in invoiceTypes" :key="type.id" :value="type.id">{{ type.name }}</option>
+      </select>
+      <select v-model="newRule.business_kind" class="input !py-1">
+        <option :value="null">{{ $t('billing_block.series_rules_business_kind') }}</option>
+        <option v-for="kind in BUSINESS_KINDS" :key="kind" :value="kind">{{ kindLabel(kind) }}</option>
+      </select>
+      <div>
+        <input v-model="productSearch" type="text" class="input !py-1" :placeholder="$t('billing_block.series_rules_product')"
+          @input="searchProducts" />
+        <select v-if="productResults.length" v-model="newRule.product" class="input !py-1 mt-1">
+          <option :value="null">—</option>
+          <option v-for="product in productResults" :key="product.id" :value="product.id">{{ product.name }}</option>
+        </select>
+      </div>
+      <select v-model="newRule.serie" class="input !py-1">
+        <option :value="null">{{ $t('billing_block.series') }}</option>
+        <option v-for="serie in series" :key="serie.id" :value="serie.id">{{ serie.token }} · {{ serie.name }}</option>
+      </select>
+    </div>
+    <div class="flex items-center gap-3 mt-3">
+      <button class="button-secondary" :disabled="!canCreate" @click="createRule">{{ $t('common.add') }}</button>
+      <button v-if="!hasBailOrigin" class="button-default-xs" @click="createBailOrigin">
+        {{ $t('billing_block.create_bail_origin') }}
+      </button>
+    </div>
+  </div>
+</template>

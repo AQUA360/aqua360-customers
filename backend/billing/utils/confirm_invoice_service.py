@@ -4,7 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from billing.models import Invoice, InvoiceSerie, InvoiceStatus, Payment, PaymentStatus
-from billing.utils.invoice_serie_origin import get_serie_for_origin
+from billing.utils.invoice_serie_rules import get_serie_for_invoice
 from contract.models import PaymentType
 from coredata.models import ConfigProject
 from dateutil.relativedelta import relativedelta
@@ -288,8 +288,8 @@ def confirm_invoice(instance, generate_verifactu = False, skip_gen_pdf = False, 
             serie = InvoiceSerie.objects.get(token=serie_token)
             if not instance.is_suppressed and not instance.refactored_token:
                 # Anul·lades i refetes mantenen la seva sèrie; la resta pot tenir-ne
-                # una pròpia segons l'origen.
-                serie = get_serie_for_origin(instance.origin) or serie
+                # una pròpia segons les regles de sèrie.
+                serie = get_serie_for_invoice(instance) or serie
             instance.simplified = False
             invoice_type = config_values['invoice_type_invoice_token']
             date_str = instance.issue_date.strftime('%Y%m')

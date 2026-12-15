@@ -928,6 +928,43 @@ class InvoiceSequence(models.Model):
         return f"Sequence {self.prefix}: {self.last_number}"
 
 
+class InvoiceSerieRule(models.Model):
+    """Regla que tria la sèrie de numeració d'una factura en confirmar-la.
+
+    S'avaluen per `position` i guanya la primera activa on coincideixen tots els
+    criteris informats (un criteri buit vol dir «qualsevol»). Cada sèrie té el seu
+    comptador (`InvoiceSequence` per prefix), així que una regla mai no el reinicia.
+    Si s'esborra un criteri (origen, tipus, producte) s'esborra també la regla, per no
+    deixar-la més àmplia del que era.
+    """
+    KIND_CONSUMPTION = 'consumption'
+    BUSINESS_KIND_CHOICES = [
+        ('consumption', 'Consum'),
+        ('registration', 'Altes'),
+        ('connection', 'Escomeses'),
+        ('supply', 'Subministrament'),
+        ('other', 'Altres'),
+        ('unpaid_fee', "Despeses d'impagats"),
+        ('bail', 'Fiances'),
+    ]
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
+    name = models.CharField(max_length=255, null=True, blank=True)
+    position = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    serie = models.ForeignKey(InvoiceSerie, on_delete=models.CASCADE, related_name='rules')
+    origin = models.ForeignKey(ProductOrigin, on_delete=models.CASCADE, null=True, blank=True, related_name='serie_rules')
+    invoice_type = models.ForeignKey(InvoiceType, on_delete=models.CASCADE, null=True, blank=True, related_name='serie_rules')
+    business_kind = models.CharField(max_length=32, choices=BUSINESS_KIND_CHOICES, null=True, blank=True)
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, null=True, blank=True, related_name='serie_rules')
+
+    class Meta:
+        ordering = ['position', 'id']
+
+    def __str__(self):
+        return self.name or f"Regla {self.pk} → {self.serie_id}"
+
+
 class AppliedAdjustment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)

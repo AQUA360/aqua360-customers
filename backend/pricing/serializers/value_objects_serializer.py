@@ -56,18 +56,6 @@ class ProductOriginSerializer(serializers.ModelSerializer):
         model = ProductOrigin
         fields = '__all__'
 
-    def validate(self, attrs):
-        # Amb la numeració pròpia de la instal·lació (ConfigProject
-        # `invoice_serie_by_origin_disabled`) el vincle origen-sèrie no es pot editar.
-        if 'invoice_serie' in attrs:
-            from billing.utils.invoice_serie_origin import is_serie_by_origin_disabled
-            current = self.instance.invoice_serie if self.instance else None
-            if attrs['invoice_serie'] != current and is_serie_by_origin_disabled():
-                raise serializers.ValidationError(
-                    {'invoice_serie': 'La sèrie per origen està desactivada en aquesta instal·lació.'}
-                )
-        return attrs
-
 class ArticleCodeSerializer(serializers.ModelSerializer):
     class Meta:
         model = ArticleCode

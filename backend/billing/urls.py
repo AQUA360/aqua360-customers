@@ -49,6 +49,7 @@ from .views.invoice_type_view import InvoiceTypeViewSet
 from .views.invoice_category_view import InvoiceCategoryViewSet
 from .views.invoice_serie_view import InvoiceSerieViewSet
 from .views.invoice_sequence_view import InvoiceSequenceViewSet
+from .views.invoice_serie_rule_view import InvoiceSerieRuleViewSet
 from .views.invoice_line_item_view import InvoiceLineItemViewSet
 from .views.invoice_template_view import InvoiceTemplateViewSet
 from .views.general_payment_view import GeneralPaymentViewSet
@@ -142,6 +143,7 @@ router.register(r'invoice-type', InvoiceTypeViewSet)
 router.register(r'invoice-category', InvoiceCategoryViewSet)
 router.register(r'invoice-serie', InvoiceSerieViewSet)
 router.register(r'invoice-sequence', InvoiceSequenceViewSet)
+router.register(r'invoice-serie-rule', InvoiceSerieRuleViewSet)
 router.register(r'invoice-line-item', InvoiceLineItemViewSet)
 router.register(r'invoice-template', InvoiceTemplateViewSet)
 router.register(r'invoice-suppression-reason', InvoiceSuppressionReasonViewSet)
