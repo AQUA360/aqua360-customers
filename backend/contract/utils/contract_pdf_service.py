@@ -115,7 +115,7 @@ def _generate_contract_pdf_bytes(instance, *, include_requested_at=False, reques
     ):
         exploitation = instance.supply_point_default.connection.exploitation
 
-    exploitation_image = exploitation_logo_path(exploitation) if exploitation and exploitation.id else None
+    exploitation_image = exploitation_logo_path(exploitation)
 
     if (
         instance.supply_point_default is not None
@@ -443,7 +443,7 @@ def _contract_change_use_type_communication_pdf(instance_id, use_type_id, contra
         ):
             exploitation = contract.supply_point_default.connection.exploitation
         
-        exploitation_image = exploitation_logo_path(exploitation) if exploitation and exploitation.id else None
+        exploitation_image = exploitation_logo_path(exploitation)
 
         if (
             contract.supply_point_default is not None

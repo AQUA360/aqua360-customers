@@ -43,6 +43,7 @@ from service.models import Company, Exploitation
 from service.serializers.company_bank_serializer import CompanyBankSerializer
 from service.serializers.company_serializer import CompanySerializer
 from service.utils.company_bank_service import get_company_bank
+from service.utils.exploitation_logo import exploitation_logo_path
 from verifactu.utils.qr_service import generate_qr_base64
 fake = Faker()
 
@@ -270,6 +271,9 @@ def generate(context, invoice, exploitation, temporary=False):
         messages = invoice_add_messages(invoice)
         # Use exploitation parameter if available, otherwise fall back to invoice.exploitation
         exploitation_obj = exploitation if exploitation else (invoice.exploitation if invoice.exploitation else None)
+        # El logo és només el de l'explotació de la factura: l'explotació de reserva de sota
+        # serveix per a l'empresa i no ha d'aportar el logo d'una altra
+        logo_exploitation = exploitation_obj
         if not exploitation_obj:
             default_company = Company.objects.filter(is_default=True, is_active=True).first() or Company.objects.filter(is_active=True).first()
             if default_company:
@@ -381,7 +385,7 @@ def generate(context, invoice, exploitation, temporary=False):
             meter_change_readings = []
 
         exploitation_image = None
-        exploitation_image_path = exploitation_obj.logo.path if exploitation_obj and exploitation_obj.logo else None
+        exploitation_image_path = exploitation_logo_path(logo_exploitation)
         '''
         if os.path.exists(exploitation_image_path):
             try:
