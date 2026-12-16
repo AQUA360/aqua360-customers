@@ -283,8 +283,8 @@ const openDniPreview = async (selection) => {
             return;
         }
         if (!response.enabled) {
-            // L'emmascarament no és activat en aquesta instal·lació: no hi ha res a previsualitzar.
-            await $DocumentManagerApiService.discardDniPreview(token).catch(() => {});
+            // No es revisa (desactivat o fitxer massa gran): el servidor no n'ha desat cap còpia i es puja directament.
+            token = null;
             await inputDocument(selection.file, false, null, selection);
             return;
         }
@@ -323,11 +323,12 @@ const confirmDniPreview = async () => {
 const cancelDniPreview = async () => {
     const preview = dni_preview.value;
     dni_preview.value = null;
+    // La selecció es buida abans d'esperar el servidor, perquè l'usuari no en perdi una de nova.
+    resetDniSelection();
     if (preview) {
         URL.revokeObjectURL(preview.url);
         await $DocumentManagerApiService.discardDniPreview(preview.token).catch(() => {});
     }
-    resetDniSelection();
 };
 
 onBeforeUnmount(() => {

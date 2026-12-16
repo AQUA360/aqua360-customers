@@ -21,12 +21,21 @@ class DniPreviewView(APIView):
         if file is None:
             raise ValidationError("File is required")
         validate_dni_file(file)
-        if file.size > MAX_FILE_BYTES:
-            raise ValidationError("El fitxer és massa gran.")
+        if not is_dni_masking_enabled() or file.size > MAX_FILE_BYTES:
+            # No es revisa (desactivat o massa gran): no hi ha res a previsualitzar i no es desa cap còpia;
+            # el client puja el fitxer directament.
+            return Response({
+                'token': None,
+                'enabled': False,
+                'masked': False,
+                'unverified': False,
+                'name': file.name,
+                'content_type': '',
+            }, status=status.HTTP_200_OK)
         token, meta = store_preview(request.user, file)
         return Response({
             'token': token,
-            'enabled': is_dni_masking_enabled(),
+            'enabled': True,
             'masked': meta['masked'],
             'unverified': meta.get('unverified', False),
             'name': meta['name'],

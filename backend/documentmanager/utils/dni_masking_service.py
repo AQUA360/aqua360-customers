@@ -73,6 +73,10 @@ SKEW_ANALYSIS_SIDE = 700
 SKEW_MIN_DEGREES = 2.0
 OCR_LANGS = 'spa+eng'
 PDF_RENDER_DPI = 200
+# Màxim de píxels d'una renderització de PDF (la memòria que es reserva); per sobre, es baixa la resolució
+# i, si no s'arriba a una resolució útil, no es renderitza i la revisió queda incompleta.
+MAX_RENDER_PIXELS = 30_000_000
+MIN_USEFUL_RENDER_DPI = 72
 PDF_MIN_RENDER_DPI = 100
 # Dins d'un PDF es mira cada imatge per separat, però només les que ocupen almenys aquesta part
 # de la pàgina (logotips i similars queden fora; els PDFs generats pel programa són text i no
@@ -907,6 +911,21 @@ def _estimate_skew(image):
 
 def _find_orientation(image):
     """
+    (angle, zones, puntuació) com `_find_orientation_search`; a més, si per a aquesta imatge no surt
+    cap zona però hi havia etiquetes de revers dubtoses, la revisió queda incompleta (cada imatge es
+    jutja per ella mateixa: una altra imatge emmascarada no n'esborra l'avís).
+    """
+    run = _run.get()
+    if run is not None:
+        run.ambiguous_back = False
+    result = _find_orientation_search(image)
+    if run is not None and not result[1] and run.ambiguous_back:
+        run.incomplete = True
+    return result
+
+
+def _find_orientation_search(image):
+    """
     (angle, zones, puntuació) per posar la imatge dreta i trobar-hi un DNI o NIE; l'angle és en
     graus antihoraris (`_rotate_image`) i les zones són a les coordenades de la imatge ja girada.
     La imatge es prova tal com és i, si el resultat no és clar, girada 90°, 180° i 270°; si encara
@@ -1005,6 +1024,16 @@ def _mask_image(data):
 # --------------------------------------------------------------------------------------
 # PDFs
 # --------------------------------------------------------------------------------------
+
+def _safe_render_dpi(width_pt, height_pt, dpi):
+    """Resolució (≤ dpi) amb què una àrea de `width_pt` x `height_pt` punts no passa de MAX_RENDER_PIXELS;
+    None si per això caldria baixar de MIN_USEFUL_RENDER_DPI."""
+    pixels = (width_pt * dpi / 72) * (height_pt * dpi / 72)
+    if pixels <= MAX_RENDER_PIXELS:
+        return dpi
+    reduced = int(dpi * math.sqrt(MAX_RENDER_PIXELS / pixels))
+    return reduced if reduced >= MIN_USEFUL_RENDER_DPI else None
+
 
 def _page_image_rects(page):
     """(caixa, resolució en dpi) de les imatges grans de la pàgina; la caixa és en les coordenades de la
@@ -1152,7 +1181,14 @@ def _grayscale_pdf(document, page_turns, watermark=None):
             if number not in page_turns:
                 output.insert_pdf(document, from_page=number, to_page=number)
                 continue
-            pixmap = page.get_pixmap(dpi=PDF_RENDER_DPI, colorspace=fitz.csGRAY, alpha=False)
+            dpi = _safe_render_dpi(page.rect.width, page.rect.height, PDF_RENDER_DPI)
+            if dpi is None:
+                # Massa gran per renderitzar-la: es copia la pàgina (ja redactada) sense passar-la a grisos.
+                _log("pdf: la pàgina %s és massa gran per renderitzar-la: es copia sense passar-la a grisos", number + 1)
+                _run.get().incomplete = True
+                output.insert_pdf(document, from_page=number, to_page=number)
+                continue
+            pixmap = page.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY, alpha=False)
             gray = _rotate_quarter_turns(Image.frombytes('L', (pixmap.width, pixmap.height), pixmap.samples), page_turns[number])
             width, height = (page.rect.height, page.rect.width) if page_turns[number] % 2 else (page.rect.width, page.rect.height)
             new_page = output.new_page(width=width, height=height)
@@ -1187,6 +1223,11 @@ def _mask_pdf(data):
             page_redacted = False
             page_turns = []
             for image_rect, image_dpi in image_rects:
+                image_dpi = _safe_render_dpi(image_rect.width, image_rect.height, image_dpi)
+                if image_dpi is None:
+                    _log("pdf: una imatge de la pàgina %s és massa gran per renderitzar-la: no es revisa", page.number + 1)
+                    _run.get().incomplete = True
+                    continue
                 to_points = 72 / image_dpi
                 # Cada imatge (p. ex. el davant i el revers com a dues imatges) es llegeix per separat.
                 pixmap = page.get_pixmap(dpi=image_dpi, clip=image_rect)
@@ -1283,7 +1324,7 @@ def mask_dni_in_upload(file, source='upload_document'):
 
         masked = _mask_pdf(data) if data.startswith(b'%PDF-') else _mask_image(data)
         # Un revers dubtós (etiquetes sense MRZ) que no s'ha tapat: no es pot assegurar que no ho sigui.
-        incomplete = _run.get().incomplete or (masked is None and _run.get().ambiguous_back)
+        incomplete = _run.get().incomplete
         if masked is None:
             _log("[%s] resultat: fitxer sense canvis%s", source, " (lectura incompleta)" if incomplete else "")
             return _mark_checked(file, unverified=incomplete)

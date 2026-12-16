@@ -239,7 +239,8 @@ class ContractViewSet(viewsets.ModelViewSet):
     def upload_contract_document(self, request, pk):
         set_current_user(request.user)
         instance = self.get_object()
-        is_contract = request.data.get('is_contract', False)
+        # Multipart: arriba com a text ('true'/'false'); sense el camp, és fals.
+        is_contract = str(request.data.get('is_contract', False)).strip().lower() == 'true'
         file = request.FILES.getlist('file') or None
         # Amb fitxer i token, el token s'ignora (no es reclama ni s'esborra): només es fa servir sense fitxer.
         preview_token = request.data.get('dni_preview_token', None)
@@ -258,11 +259,11 @@ class ContractViewSet(viewsets.ModelViewSet):
         try:
             if not file:
                 raise ValidationError("File is required")
-            if is_contract.upper() != 'TRUE' and is_dni_documentation_type(contract_type):
+            if not is_contract and is_dni_documentation_type(contract_type):
                 validate_dni_file(file[0])
             service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
             document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name.replace(' ', '_').replace('/', '_'), instance.created_at)
-            if is_contract.upper() == 'TRUE':
+            if is_contract:
                 instance.contract_file = document
                 instance.save()
             else:

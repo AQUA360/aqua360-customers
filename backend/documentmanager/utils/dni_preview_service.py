@@ -93,14 +93,25 @@ def _user_previews(user):
     return sorted(found)
 
 
+def sniff_content_type(data):
+    """Tipus real del fitxer segons la capçalera (no el que declara el client); octet-stream si no es reconeix."""
+    head = data[:16]
+    if head.startswith(b'%PDF-'):
+        return 'application/pdf'
+    if head.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg'
+    if head.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    if head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+        return 'image/webp'
+    if head.startswith(b'BM'):
+        return 'image/bmp'
+    return 'application/octet-stream'
+
+
 def store_preview(user, file):
     """Desa el fitxer (ja emmascarat) i retorna el token de la previsualització."""
     cleanup_expired_previews()
-    # Un usuari només en pot tenir un nombre limitat a la vegada: les més antigues s'esborren.
-    previews = _user_previews(user)
-    for _, data_path, meta_path in previews[:max(0, len(previews) - MAX_PREVIEWS_PER_USER + 1)]:
-        _remove_quietly(data_path)
-        _remove_quietly(meta_path)
     file.seek(0)
     data = file.read()
     file.seek(0)
@@ -109,14 +120,25 @@ def store_preview(user, file):
     meta = {
         'user_id': user.pk,
         'name': os.path.basename(getattr(file, 'name', '') or 'document'),
-        'content_type': getattr(file, 'content_type', '') or '',
+        'content_type': sniff_content_type(data),
         'masked': bool(getattr(file, '_dni_masked', False)),
         'unverified': bool(getattr(file, '_dni_unverified', False)),
     }
-    with open(data_path, 'wb') as handle:
-        handle.write(data)
-    with open(meta_path, 'w') as handle:
-        json.dump(meta, handle)
+    try:
+        with open(data_path, 'wb') as handle:
+            handle.write(data)
+        with open(meta_path, 'w') as handle:
+            json.dump(meta, handle)
+    except Exception:
+        # Escriptura a mitges: es netegen els fitxers parcials i les previsualitzacions vàlides no es toquen.
+        _remove_quietly(data_path)
+        _remove_quietly(meta_path)
+        raise
+    # La quota s'aplica després d'escriure la nova: s'esborren les més antigues de l'usuari que sobrin.
+    previews = _user_previews(user)
+    for _, old_data_path, old_meta_path in previews[:max(0, len(previews) - MAX_PREVIEWS_PER_USER)]:
+        _remove_quietly(old_data_path)
+        _remove_quietly(old_meta_path)
     return token, meta
 
 
