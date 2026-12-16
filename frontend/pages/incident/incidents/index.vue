@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, nextTick, computed, watch } from 'vue';
+import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import debounce from 'lodash.debounce';
 import { useI18n } from 'vue-i18n';
@@ -20,6 +20,8 @@ const selectedItemId = ref(null);
 const isSubRegionOpen = ref(false);
 const toggleRegion = (force) => {
   showRegion.value = force !== undefined ? force : !showRegion.value;
+  // Els informes no han de quedar per sobre d'una regió, tant si s'obre de nou com si ja era oberta
+  if (showRegion.value) showReports.value = false;
   if (showRegion.value == false) {
     isSubRegionOpen.value = false;
     detail.value = null;
@@ -251,6 +253,14 @@ const exportTaskId = ref(null);
 
 // Informes d'evidències per a l'avaluació i l'auditoria (Excel i PDF), amb els filtres de la llista
 const showReports = ref(false);
+// El panell d'informes es tanca amb Escape; l'esdeveniment queda gestionat perquè no tanqui també la regió de sota
+const closeReportsOnEscape = (event) => {
+  if (event.key !== 'Escape' || !showReports.value) return;
+  showReports.value = false;
+  event.preventDefault();
+};
+onMounted(() => document.addEventListener('keydown', closeReportsOnEscape));
+onBeforeUnmount(() => document.removeEventListener('keydown', closeReportsOnEscape));
 const reportFrom = ref('');
 const reportTo = ref('');
 const reportKinds = ['registry', 'tracking', 'deadlines', 'compliance', 'indicators', 'satisfaction', 'traceability'];
@@ -354,8 +364,12 @@ const tableColumns = computed(() => [
           <button class="button-secondary flex items-center gap-2" :disabled="exporting" @click="showReports = !showReports">
             <Icon name="fa6-solid:file-pdf" /> {{ t('incident_reports.title') }}
           </button>
-          <div v-if="showReports" class="absolute right-0 mt-1 z-40 w-[28rem] bg-white border border-slate-200 rounded-md shadow-lg p-3">
-            <p class="text-xs text-slate-500 mb-2">{{ t('incident_reports.help') }}</p>
+          <div v-if="showReports" class="absolute right-0 mt-1 z-30 w-[28rem] bg-white border border-slate-200 rounded-md shadow-lg p-3">
+            <button type="button" class="absolute top-2 right-2 text-slate-400 hover:text-slate-700"
+              :aria-label="t('common.close')" :title="t('common.close')" @click="showReports = false">
+              <Icon name="fa6-solid:xmark" />
+            </button>
+            <p class="text-xs text-slate-500 mb-2 pr-6">{{ t('incident_reports.help') }}</p>
             <div class="grid grid-cols-2 gap-2 mb-3">
               <label class="text-xs text-slate-500">{{ t('incident_reports.from') }}
                 <input type="date" v-model="reportFrom" class="input" />

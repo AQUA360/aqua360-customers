@@ -270,6 +270,9 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
         
         messages = invoice_add_messages(invoice, hide_background_and_logos=hide_background_and_logos)
         exploitation = invoice.exploitation
+        # El logo és només el de l'explotació de la factura: l'explotació de reserva de sota
+        # serveix per a l'empresa i no ha d'aportar el logo d'una altra
+        logo_exploitation = exploitation
         if not exploitation:
             default_company = Company.objects.filter(is_default=True, is_active=True).first() or Company.objects.filter(is_active=True).first()
             if default_company:
@@ -378,7 +381,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
                     connection_address = f"{street_name}, {number_val}".strip(', ')
             except:
                 pass
-        exploitation_image = exploitation_logo_path(exploitation) if exploitation and exploitation.id else None
+        exploitation_image = exploitation_logo_path(logo_exploitation)
 
         domain_media = settings.DOMAIN_MEDIA if hasattr(settings, 'DOMAIN_MEDIA') else ''
         ov_image = os.path.join(settings.MEDIA_ROOT, f"uploads/logo/{company_serialized['id']}/ov.png") if company_serialized else None
