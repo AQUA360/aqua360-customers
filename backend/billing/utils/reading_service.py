@@ -2700,7 +2700,13 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
                   ((reading.estimated_used != 0 and reading.estimated_used != None) or (float(estimated_used or 0) != 0 and float(estimated_used or 0) != None))
                   )
             )
-            
+
+            # Marcar com a control només desa la marca: el frontend posa a 0 els dies de
+            # consum de la lectura de control, i això no s'ha de tractar com una modificació
+            # (crearia una còpia normal i deixaria l'original com a control amagat).
+            if is_control:
+              val_changed = False
+
             if val_changed:
                 # reading.reading_date = reading_date
                 if block_estimate_correction:
