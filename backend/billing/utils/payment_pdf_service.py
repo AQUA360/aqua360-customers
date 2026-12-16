@@ -1,4 +1,5 @@
 
+from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
 from coredata.utils.pdf_utils import stamp_test_document
 import os
@@ -197,6 +198,7 @@ def generate_report_payment_pdf(payment, request = None, limit_date = None):
             'return_fee_amount': return_fee_amount,
             'is_returned': is_returned,
             'total_with_fees': total_with_fees,
+            'verification_code': document_verification_code('payment', barcode_data['reference'], barcode_data['total_final']),
         }
         
         html_rendered = render_to_string(file_template, context)

@@ -15,6 +15,7 @@ from xhtml2pdf import pisa
 from django.template import Template, Context 
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from billing.utils.invoice_service import get_totals, reading_has_blocking_invoices
+from billing.utils.invoice_verification import invoice_verification_code
 from billing.utils.message_service import invoice_add_messages
 from billing.utils.pdf_overlap import client_info_overlaps_header, count_pdf_pages
 from contract.models import Contract, ContractRequest, Variable
@@ -663,6 +664,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
                 'show_meter': show_meter,
                 'meter_change_readings': meter_change_readings,
                 'verifactu_qr': verifactu_qr_base64,
+                'verification_code': invoice_verification_code(invoice),
                 'qr_web': qr_web,
                 'ov_image': ov_image,
                 'physical_address': physical_address,
@@ -724,6 +726,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
                 'show_meter': show_meter,
                 'meter_change_readings': meter_change_readings,
                 'verifactu_qr': verifactu_qr_base64,
+                'verification_code': invoice_verification_code(invoice),
                 'qr_web': qr_web,
                 'ov_image': ov_image,
                 'physical_address': physical_address,

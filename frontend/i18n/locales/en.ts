@@ -2759,6 +2759,7 @@ export default {
     budget_invoice_generated: 'Budget generated, invoice pending',
     to_invoice: 'Convert to invoice',
     unverified_invoice: 'Invoice not reported to the AEAT',
+    verification_code: 'Verification code',
     notify_verifactu: 'Notify Verifactu',
     correct_notify_verifactu: 'Invoice notified to Verifactu successfully',
     error_verifying_invoice: 'Error verifying the invoice',

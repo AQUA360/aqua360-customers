@@ -186,6 +186,8 @@ const openInvoiceFileTemplate = async () => {
           </button>
         </div>
       </FieldDetail>
+      <FieldDetail :label='$t("billing_block.verification_code")' v-if="localData.verification_code && !reducedDetail"
+        :value="localData.verification_code" class="font-mono"></FieldDetail>
       
       <hr v-if="!reducedDetail" class="my-2 col-span-2" />
       <FieldDetail :label='$t("billing_block.returned_invoice")' v-if="localData.return_invoice && !reducedDetail">
