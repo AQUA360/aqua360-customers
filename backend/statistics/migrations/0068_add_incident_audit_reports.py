@@ -78,7 +78,7 @@ def remove_incident_audit_reports(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('statistics', '0066_add_accounting_traceability_report'),
+        ('statistics', '0067_add_readings_by_date_report'),
     ]
 
     operations = [
