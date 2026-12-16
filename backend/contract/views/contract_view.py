@@ -22,6 +22,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
 from documentmanager.utils.dni_preview_service import claim_preview
 from contract.utils.documentation_file_rules import is_dni_documentation_type, validate_dni_file
+from documentmanager.utils.dni_masking_service import mask_uploaded_file
 from contract.utils.contract_pdf_service import contract_change_use_type_communication_pdf
 from coredata.utils.address_utils import get_address_complete_without_city
 from coredata.utils.name_utils import generate_token
@@ -261,6 +262,9 @@ class ContractViewSet(viewsets.ModelViewSet):
                 raise ValidationError("File is required")
             if not is_contract and is_dni_documentation_type(contract_type):
                 validate_dni_file(file[0])
+                # El gestor de pujades només revisa els noms d'identitat: aquí se sap pel tipus (si ja
+                # s'ha revisat, o ve d'una previsualització, no es torna a fer).
+                file[0] = mask_uploaded_file(file[0], source='contracte')
             service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
             document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name.replace(' ', '_').replace('/', '_'), instance.created_at)
             if is_contract:

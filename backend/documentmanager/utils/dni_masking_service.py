@@ -2,13 +2,16 @@
 Emmascarament de DNI en imatges i PDFs que es pugen al programa.
 
 Quan la funció està activada (per defecte; ConfigProject `DNI_MASKING_ENABLED`, que es desactiva
-amb `false`), cada fitxer pujat
-passa per `mask_dni_in_upload` abans de desar-lo. Els documents que genera el programa (factures,
-cartes, documents de pagament, exportacions...) no es revisen mai. Hi arriba per dos camins, i un
-fitxer només es revisa una vegada (`_dni_checked`):
+amb `false`), es revisen només els fitxers que poden ser un document d'identitat: els que es pugen
+amb un tipus de DNI/NIF/NIE a contractes i sol·licituds, i els que tenen «dni», «nif» o
+«nie» al nom (`mentions_identity_document`). La resta es desa tal com arriba (l'OCR és car). Els
+documents que genera el programa (factures, cartes, documents de pagament, exportacions...) no
+es revisen mai. Un fitxer només es revisa una vegada (`_dni_checked`) i hi arriba per tres camins:
 - `documentmanager.upload_handlers`: gestor de pujades de Django (`FILE_UPLOAD_HANDLERS`) que
-  revisa cada fitxer multipart en rebre'l; cobreix qualsevol vista (contractes, sol·licituds,
-  connexions, oficina virtual...) i també els camps `FileField` que es desen directament.
+  revisa els fitxers multipart amb un nom d'identitat; cobreix qualsevol vista (contractes,
+  sol·licituds, connexions, oficina virtual...) i també els camps `FileField` que es desen directament.
+- `mask_uploaded_file`: el que fan servir les vistes que saben el tipus del document (contractes i
+  sol·licituds) i la previsualització, que revisen el fitxer sigui quin sigui el nom.
 - `upload_document(mask_dni=True)`: opcional, per a un fitxer d'un usuari que no arriba com a pujada
   multipart (p. ex. un document en base64 dins d'un JSON). Per defecte no revisa res.
 
@@ -104,6 +107,12 @@ BACK_KEYWORDS = {'DOMICILIO', 'NACIMIENTO', 'EQUIPO', 'HIJO', 'HIJA', 'HIJOA', '
 # Sense línia MRZ, el revers només es reconeix per les etiquetes si hi ha alguna paraula que només té el
 # revers del DNI («Equipo», «Hijo/a de»): «domicilio», «nacimiento» i «provincia» surten a qualsevol formulari.
 BACK_SPECIFIC_KEYWORDS = {'EQUIPO', 'HIJO', 'HIJA', 'HIJOA'}
+# Revers sense MRZ: el patró que només té el revers del DNI, «Hijo/a de» (seguit de noms) i «Equipo»
+# junts. Un padró o una carta poden dir «hijo de» o «equipo», però no tots dos.
+BACK_FILIATION_WORDS = {'HIJO', 'HIJA', 'HIJOA'}
+# Un codi de 3 lletres i 6 xifres sense etiqueta «Soporte» al costat només es tapa si es llegeix el
+# davant sencer (línia d'ancoratge o moltes etiquetes).
+FRONT_STRONG_KEYWORDS = 6
 SUPPORT_LABELS = ('SOPORT', 'SUPPORT')
 # Número de suport: 3 lletres + 6 xifres (p. ex. «CAA000000»). L'OCR confon sovint 0 amb O/Q/D,
 # 1 amb I/L, 5 amb S, 8 amb B, 2 amb Z i 6 amb G, així que s'accepten aquestes confusions.
@@ -254,6 +263,22 @@ def _is_support_number(normalized):
     if not all(ch in _LETTER_LIKE for ch in letters) or not all(ch in _DIGIT_LIKE for ch in digits):
         return False
     return sum(ch.isdigit() for ch in digits) >= 2
+
+
+def _near_support_label(box, words):
+    """Si hi ha una etiqueta «Soporte» a la mateixa línia (a l'esquerra) o just a sobre de la paraula."""
+    for label in words:
+        if label is box or not _normalize(label.text).startswith(SUPPORT_LABELS):
+            continue
+        same_line = abs(box.center_y - label.center_y) <= label.height and box.left >= label.right
+        just_below = (
+            0 < box.top - label.bottom <= label.height * 2.5
+            and box.left < label.right + label.width
+            and box.right > label.left - label.width
+        )
+        if same_line or just_below:
+            return True
+    return False
 
 
 def _support_number_boxes(words):
@@ -418,24 +443,35 @@ def _bounding_box(words, margin):
     return (left - pad_x, top - pad_y, right + pad_x, bottom + pad_y)
 
 
+def _has_back_pattern(words):
+    """Si hi ha text propi del revers: «Hijo/a de ...» (en l'ordre de lectura) i «Equipo», que surten junts."""
+    texts = [_normalize(w.text) for w in words]
+    filiation = any(
+        text in BACK_FILIATION_WORDS and i + 1 < len(texts) and texts[i + 1] == 'DE'
+        for i, text in enumerate(texts)
+    )
+    return filiation and 'EQUIPO' in texts
+
+
 def _classify(words):
     """(és_davant, és_revers, etiquetes_davant, etiquetes_revers, mrz) d'un grup de paraules."""
     normalized = {_normalize(w.text) for w in words}
     front_hits = len(FRONT_KEYWORDS & normalized)
     back_hits = len(BACK_KEYWORDS & normalized)
     mrz = _has_mrz(words)
-    back_by_labels = back_hits >= BACK_MIN_KEYWORDS and bool(BACK_SPECIFIC_KEYWORDS & normalized)
+    back_by_labels = back_hits >= BACK_MIN_KEYWORDS and bool(BACK_SPECIFIC_KEYWORDS & normalized) and _has_back_pattern(words)
     if back_hits >= BACK_MIN_KEYWORDS and not back_by_labels and not mrz and _run.get() is not None:
         _run.get().ambiguous_back = True  # pot ser un revers mal llegit: no es tapa, però s'avisa
     return front_hits >= FRONT_MIN_KEYWORDS, mrz or back_by_labels, front_hits, back_hits, mrz
 
 
 def _front_regions(words):
-    boxes = _support_number_boxes(words)
-    regions = [(b.left - 4, b.top - 4, b.right + 4, b.bottom + 4) for b in boxes]
     positional = _positional_front_regions(words)
-    _log("davant: números de suport trobats=%s, zones per posició=%s",
-         len(boxes), len(positional) or "cap (ni línia de baix ni etiquetes del davant, ni de NIE)")
+    boxes = _support_number_boxes(words)
+    if not positional and len(FRONT_KEYWORDS & {_normalize(w.text) for w in words}) < FRONT_STRONG_KEYWORDS:
+        # Sense la línia d'ancoratge ni gaires etiquetes del davant, només es tapa el que té l'etiqueta «Soporte» al costat.
+        boxes = [b for b in boxes if _near_support_label(b, words)]
+    regions = [(b.left - 4, b.top - 4, b.right + 4, b.bottom + 4) for b in boxes]
     regions.extend(positional)
     return regions
 
@@ -1343,3 +1379,45 @@ def mask_dni_in_upload(file, source='upload_document'):
     except Exception:
         pass
     return _mark_checked(file, unverified=True)
+
+
+# Noms i tipus que fan pensar en un document d'identitat. «dni» s'accepta dins d'una paraula
+# («fotodni»); «nif» i «nie» només com a paraula pròpia, perquè surten dins de paraules
+# normals («unifamiliar», «especificació», «Genie»).
+_IDENTITY_TEXT_RE = re.compile(r'dni|(?<![a-z])(?:nif|nie)(?![a-z])', re.IGNORECASE)
+
+
+def mentions_identity_document(text):
+    """Si el text (nom de fitxer, token o nom d'un tipus de document) fa referència a un DNI, NIF o NIE."""
+    return bool(text) and bool(_IDENTITY_TEXT_RE.search(unicodedata.normalize('NFKD', str(text))))
+
+
+def mask_uploaded_file(uploaded, source='pujada'):
+    """
+    `mask_dni_in_upload` d'un fitxer pujat, retornat sempre com a fitxer pujat (nom i tipus conservats).
+    Si el fitxer ja s'ha revisat (`_dni_checked`) es retorna tal qual. El resultat porta `_dni_checked`,
+    `_dni_masked` (s'ha tapat alguna cosa) i `_dni_unverified` (la revisió no ha pogut acabar).
+    """
+    masked = mask_dni_in_upload(uploaded, source=source)
+    if masked is uploaded:
+        return uploaded
+    from django.core.files.uploadedfile import InMemoryUploadedFile
+
+    content = masked.getvalue()
+    result = InMemoryUploadedFile(
+        file=masked,
+        field_name=getattr(uploaded, 'field_name', None),
+        name=uploaded.name,
+        content_type=uploaded.content_type,
+        size=len(content),
+        charset=getattr(uploaded, 'charset', None),
+        content_type_extra=getattr(uploaded, 'content_type_extra', None),
+    )
+    result._dni_checked = True
+    result._dni_masked = True
+    result._dni_unverified = getattr(masked, '_dni_unverified', False)
+    try:
+        uploaded.close()
+    except Exception:
+        pass
+    return result

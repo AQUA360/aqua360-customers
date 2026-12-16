@@ -1,4 +1,5 @@
 <script setup>
+import { IDENTITY_FILE_EXTENSIONS, mentionsIdentityDocument, isIdentityFileToPreview } from '~/utils/identityDocument';
 import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue';
 import { useToast } from 'vue-toastification';
 import FieldDetail from '../atoms/FieldDetail.vue';
@@ -122,10 +123,10 @@ let loadedRequestTypeDocs = [];
 const isMandatoryToken = (token) => mandatory_types.value.some(m => normToken(m.token) === normToken(token));
 const selected_doc_type = ref(null);
 
-// Els documents d'identitat (tipus amb «dni» al token o al nom) només es poden pujar en PDF o imatge.
-const DNI_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp'];
+// Els documents d'identitat (tipus amb «dni», «nif» o «nie» al token o al nom) només es poden pujar en PDF o imatge.
+const DNI_EXTENSIONS = IDENTITY_FILE_EXTENSIONS;
 const DNI_ACCEPT = DNI_EXTENSIONS.map(e => '.' + e).join(',');
-const isDniType = (docType) => !!docType && `${docType.token || ''} ${docType.name || ''}`.toLowerCase().includes('dni');
+const isDniType = (docType) => !!docType && (mentionsIdentityDocument(docType.token) || mentionsIdentityDocument(docType.name));
 const selected_is_dni = computed(() => isDniType(doc_types.value.find(d => d.id === selected_doc_type.value)));
 const isValidDniFile = (file) => DNI_EXTENSIONS.includes((file?.name?.split('.').pop() || '').toLowerCase());
 const doc_file = ref(null);
@@ -246,7 +247,7 @@ const inputOther = async () => {
         toast.error(t('common.dni_file_format'));
         return;
     }
-    if (doc_file.value && selected_is_dni.value) {
+    if (doc_file.value && (selected_is_dni.value || isIdentityFileToPreview(doc_file.value))) {
         // Fitxer, tipus i text es fixen ara: el que es previsualitza és el que es desarà.
         await openDniPreview({ file: doc_file.value, docType: selected_doc_type.value, text: doc_text.value || null });
         return;
@@ -522,7 +523,7 @@ onMounted(async () => {
                         {{ $t('common.file') }}
                         <span class="text-slate-400 font-normal"></span>
                     </label>
-                    <AtomsInputFile @update="handleDocumentUpdate" :name="'docFile'" :uploaded="null" :fullWidth="true"
+                    <AtomsInputFile @update="handleDocumentUpdate" :name="'docFile'" :uploaded="null" :fullWidth="true" :dni-preview="false"
                         :accept="selected_is_dni ? DNI_ACCEPT : undefined"
                         class="w-full" />
                 </div>

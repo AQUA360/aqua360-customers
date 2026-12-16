@@ -3,7 +3,7 @@ import os
 
 from rest_framework.exceptions import ValidationError
 
-from documentmanager.utils.dni_masking_service import _looks_reviewable
+from documentmanager.utils.dni_masking_service import _looks_reviewable, mentions_identity_document
 
 # Formats que el servei d'emmascarament del DNI sap llegir: PDF i imatges.
 DNI_ALLOWED_EXTENSIONS = ('pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp')
@@ -15,14 +15,13 @@ DNI_FILE_FORMAT_ERROR = "Els documents d'identitat només es poden pujar en PDF 
 
 def is_dni_documentation_type(documentation_type):
     """
-    Un tipus de documentació és «DNI» si el seu token o el seu nom contenen «dni»
-    (sense distingir majúscules). Els tipus de cada instal·lació tenen tokens i noms diferents.
+    Un tipus de documentació és d'identitat (DNI, NIF o NIE) si el seu token o el seu nom
+    ho diuen (sense distingir majúscules). Els tipus de cada instal·lació tenen tokens i noms diferents.
     """
     if documentation_type is None:
         return False
-    token = (getattr(documentation_type, 'token', None) or '').lower()
-    name = (getattr(documentation_type, 'name', None) or '').lower()
-    return 'dni' in token or 'dni' in name
+    return (mentions_identity_document(getattr(documentation_type, 'token', None))
+            or mentions_identity_document(getattr(documentation_type, 'name', None)))
 
 
 def validate_dni_file(file):

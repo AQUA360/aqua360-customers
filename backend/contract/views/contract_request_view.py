@@ -20,6 +20,7 @@ from contract.middleware import set_current_user
 from contract.permissions import ContractRequestPermission, ContractRequestReadPermission, required_permission_class
 from documentmanager.utils.dni_preview_service import claim_preview
 from contract.utils.documentation_file_rules import is_dni_documentation_type, validate_dni_file
+from documentmanager.utils.dni_masking_service import mask_uploaded_file
 from contract.utils.default_clauses import apply_default_clauses
 from contract.models import (ContractRequest, ContractDocumentationType, ContractRequestDocumentation)
 from contract.serializers.contract_request_serializer import (ContractRequestSerializer, ContractRequestSaveSerializer, ContractRequestListSerializer)
@@ -177,6 +178,9 @@ class ContractRequestViewSet(viewsets.ModelViewSet):
                 raise ValidationError("File is required")
             if is_dni_documentation_type(contract_type):
                 validate_dni_file(file[0])
+                # El gestor de pujades només revisa els noms d'identitat: aquí se sap pel tipus (si ja
+                # s'ha revisat, o ve d'una previsualització, no es torna a fer).
+                file[0] = mask_uploaded_file(file[0], source='sol·licitud')
             service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
             document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name, instance.created_at)
 

@@ -7,12 +7,12 @@ from rest_framework.views import APIView
 
 from contract.utils.documentation_file_rules import validate_dni_file
 from documentmanager.permissions import DniPreviewPermission
-from documentmanager.utils.dni_masking_service import MAX_FILE_BYTES, is_dni_masking_enabled
+from documentmanager.utils.dni_masking_service import MAX_FILE_BYTES, is_dni_masking_enabled, mask_uploaded_file
 from documentmanager.utils.dni_preview_service import discard_preview, read_preview, store_preview
 
 
 class DniPreviewView(APIView):
-    """POST: previsualització del fitxer emmascarat (el gestor de pujades ja l'ha tractat)."""
+    """POST: previsualització del fitxer emmascarat (es revisa aquí, sigui quin sigui el nom)."""
     permission_classes = [DniPreviewPermission]
     parser_classes = [MultiPartParser]
 
@@ -32,7 +32,7 @@ class DniPreviewView(APIView):
                 'name': file.name,
                 'content_type': '',
             }, status=status.HTTP_200_OK)
-        token, meta = store_preview(request.user, file)
+        token, meta = store_preview(request.user, mask_uploaded_file(file, source='previsualització'))
         return Response({
             'token': token,
             'enabled': True,

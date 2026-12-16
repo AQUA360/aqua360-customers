@@ -1,15 +1,17 @@
 """
-Gestors de pujades de Django que passen cada fitxer rebut pel servei d'emmascarament de DNI
-(`documentmanager.utils.dni_masking_service`). Substitueixen els dos gestors per defecte
-(memòria i fitxer temporal) i es registren a `FILE_UPLOAD_HANDLERS`.
+Gestors de pujades de Django que passen els fitxers rebuts amb un nom d'identitat («dni», «nif»,
+«nie») pel servei d'emmascarament de DNI (`documentmanager.utils.dni_masking_service`).
+Substitueixen els dos gestors per defecte (memòria i fitxer temporal) i es registren a
+`FILE_UPLOAD_HANDLERS`.
 
-Si l'emmascarament no és activat (ConfigProject `DNI_MASKING_ENABLED`) o el fitxer no és una
-imatge ni un PDF, el fitxer es retorna tal com ha arribat.
+Els altres fitxers es retornen tal com han arribat: el gestor s'executa abans que la vista llegeixi
+el formulari i no en sap el tipus, així que les vistes que el saben (contractes i sol·licituds) i la
+previsualització revisen el fitxer pel seu compte amb `mask_uploaded_file`. Tampoc es toca si
+l'emmascarament no és activat (ConfigProject `DNI_MASKING_ENABLED`) o si no és una imatge ni un PDF.
 """
-from django.core.files.uploadedfile import InMemoryUploadedFile
 from django.core.files.uploadhandler import MemoryFileUploadHandler, TemporaryFileUploadHandler
 
-from documentmanager.utils.dni_masking_service import mask_dni_in_upload
+from documentmanager.utils.dni_masking_service import mask_uploaded_file, mentions_identity_document
 
 
 class _DniMaskingMixin:
@@ -17,25 +19,10 @@ class _DniMaskingMixin:
         uploaded = super().file_complete(file_size)
         if uploaded is None:
             return None
+        if not mentions_identity_document(uploaded.name):
+            return uploaded
         print('[DNI] gestor de pujades: file_complete (camp=%s)' % uploaded.field_name, flush=True)
-        masked = mask_dni_in_upload(uploaded, source='gestor de pujades')
-        if masked is uploaded:
-            return uploaded  # amb `_dni_unverified` si la revisió ha fallat o no ha acabat
-        content = masked.getvalue()
-        result = InMemoryUploadedFile(
-            file=masked,
-            field_name=uploaded.field_name,
-            name=uploaded.name,
-            content_type=uploaded.content_type,
-            size=len(content),
-            charset=uploaded.charset,
-            content_type_extra=uploaded.content_type_extra,
-        )
-        result._dni_checked = True
-        result._dni_masked = True
-        result._dni_unverified = getattr(masked, '_dni_unverified', False)
-        uploaded.close()
-        return result
+        return mask_uploaded_file(uploaded, source='gestor de pujades')
 
 
 class DniMaskingMemoryUploadHandler(_DniMaskingMixin, MemoryFileUploadHandler):

@@ -1,5 +1,7 @@
 <script setup>
 import { ref } from 'vue';
+import DniPreviewModal from '~/components/molecules/DniPreviewModal.vue';
+import { isIdentityFileToPreview } from '~/utils/identityDocument';
 const { t } = useI18n();
 
 const props = defineProps({
@@ -7,7 +9,9 @@ const props = defineProps({
   uploaded: String,
   fullWidth: Boolean,
   disabled: Boolean,
-  accept: String
+  accept: String,
+  // Si el fitxer té un nom d'identitat (dni, nif, nie), es previsualitza emmascarat abans d'emetre'l.
+  dniPreview: { type: Boolean, default: true }
 });
 
 // emits
@@ -37,9 +41,26 @@ const modifyUploaded = (is_delete = false) => {
   }
 };
 
+const pendingFile = ref(null);
+
 const handleFileInputChange = (event) => {
   const file = event.target.files[0];
+  if (props.dniPreview && isIdentityFileToPreview(file)) {
+    pendingFile.value = file;
+    return;
+  }
   emit('update', file);
+};
+
+const confirmPreview = (file) => {
+  pendingFile.value = null;
+  emit('update', file);
+};
+
+const cancelPreview = () => {
+  pendingFile.value = null;
+  const input = props.name ? document.getElementById(props.name) : null;
+  if (input) input.value = '';
 };
 
 // watch uploaded
@@ -79,5 +100,8 @@ watch(() => props.uploaded, (newVal) => {
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
       </svg>
     </div>
+    <Teleport to="body">
+      <DniPreviewModal v-if="pendingFile" :file="pendingFile" @confirm="confirmPreview" @cancel="cancelPreview" />
+    </Teleport>
   </div>
 </template>
