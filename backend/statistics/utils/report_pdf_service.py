@@ -71,6 +71,16 @@ def pdf_export(title=None, filters_display=None):
         _pdf_export.reset(token)
 
 
+@contextmanager
+def without_pdf_export():
+    """Dins d'aquest context, save_report desa el contingut tal qual (per als informes que ja generen el seu PDF)."""
+    token = _pdf_export.set(None)
+    try:
+        yield
+    finally:
+        _pdf_export.reset(token)
+
+
 def get_pdf_export_options():
     """Opcions del context pdf_export() actiu, o None si no s'ha demanat PDF."""
     return _pdf_export.get()

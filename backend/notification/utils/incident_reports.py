@@ -67,6 +67,11 @@ def _incidents(queryset):
     return items[:MAX_ROWS], len(items) > MAX_ROWS
 
 
+def _label(name):
+    """Nom d'un tipus, estat o canal en l'idioma de l'informe: els noms habituals tenen traducció."""
+    return _(name) if name else ''
+
+
 def _reference(incident):
     return format_reference(incident.reference)
 
@@ -83,8 +88,8 @@ def _registry(queryset, user):
         _('Assigned to'), _('Contract'), _('Description'), _('Resolution'),
     ]
     rows = [[
-        i.token or '', _reference(i), i.name or '', i.type.name if i.type else '',
-        i.status.name if i.status else '', i.channel.name if i.channel else '',
+        i.token or '', _reference(i), i.name or '', _label(i.type.name if i.type else ''),
+        _label(i.status.name if i.status else ''), _label(i.channel.name if i.channel else ''),
         _dt(i.claim_date), _dt(i.created_at), _dt(i.resolved_at), _dt(i.closed_at),
         _user_name(i.assigned_to), i.contract.token if i.contract else '', i.description or '', i.resolution or '',
     ] for i in incidents]
@@ -105,7 +110,7 @@ def _tracking(queryset, user):
             for e in events if e['kind'] != 'created'
         )
         rows.append([
-            i.token or '', i.name or '', i.type.name if i.type else '', i.status.name if i.status else '',
+            i.token or '', i.name or '', _label(i.type.name if i.type else ''), _label(i.status.name if i.status else ''),
             i.status.get_phase_display() if i.status and i.status.phase else '', _user_name(i.assigned_to),
             sum(1 for e in events if e['kind'] == 'interaction'), actions,
         ])
@@ -120,7 +125,7 @@ def _deadlines(queryset, user):
         _('Time to resolution'), _('Time to closing'),
     ]
     rows = [[
-        i.token or '', i.type.name if i.type else '', _dt(i.claim_date), _dt(i.created_at),
+        i.token or '', _label(i.type.name if i.type else ''), _dt(i.claim_date), _dt(i.created_at),
         _dt(i.first_response_at), _dt(i.resolved_at), _dt(i.closed_at),
         _duration(i.created_at, i.first_response_at), _duration(i.created_at, i.resolved_at),
         _duration(i.created_at, i.closed_at),
@@ -158,7 +163,7 @@ def _compliance(queryset, user):
             overdue_pending += 1
         else:
             result, delay = _('Pending on time'), ''
-        rows.append([i.token or '', i.type.name if i.type else '', _dt(i.created_at), _dt(i.due_at),
+        rows.append([i.token or '', _label(i.type.name if i.type else ''), _dt(i.created_at), _dt(i.due_at),
                      _dt(i.closed_at), result, delay])
     closed_with_term = on_time + late
     summary = [
@@ -181,11 +186,11 @@ def _indicators(queryset, user):
         for label, count in items:
             rows.append([title, label, count, _percent(count, total)])
 
-    block(_('By type'), [(r['type__name'] or _('No type'), r['n']) for r in
+    block(_('By type'), [(_label(r['type__name']) or _('No type'), r['n']) for r in
                            queryset.values('type__name').annotate(n=Count('id')).order_by('-n')])
-    block(_('By channel'), [(r['channel__name'] or _('No channel'), r['n']) for r in
+    block(_('By channel'), [(_label(r['channel__name']) or _('No channel'), r['n']) for r in
                            queryset.values('channel__name').annotate(n=Count('id')).order_by('-n')])
-    block(_('By status'), [(r['status__name'] or _('No status'), r['n']) for r in
+    block(_('By status'), [(_label(r['status__name']) or _('No status'), r['n']) for r in
                            queryset.values('status__name', 'status__position').annotate(n=Count('id'))
                            .order_by('status__position')])
     block(_('By registration month'), [(r['month'].strftime('%m/%Y'), r['n']) for r in
@@ -200,7 +205,7 @@ def _satisfaction(queryset, user):
     incidents, truncated = _incidents(queryset)
     headers = [_('Reference'), _('Type'), _('Resolution date'), _('Rating'), _('Rating date'), _('Comment')]
     rows = [[
-        i.token or '', i.type.name if i.type else '', _dt(i.resolved_at or i.closed_at),
+        i.token or '', _label(i.type.name if i.type else ''), _dt(i.resolved_at or i.closed_at),
         i.rating if i.rating else '', _dt(i.rated_at), i.rating_comment or '',
     ] for i in incidents if i.resolved_at or i.closed_at]
     rated = [i.rating for i in incidents if i.rating]
@@ -247,7 +252,8 @@ def _meta(user, query_params):
         return meta
 
 
-def render_xlsx(report, user=None, query_params=None):
+def build_workbook(report, user=None, query_params=None):
+    """Llibre d'Excel de l'informe: les dades, i un full amb el resum i les dades de l'extracció."""
     from statistics.views.reports_views import add_row, adjust_column_widths, black_fill, white_bold_font
 
     workbook = openpyxl.Workbook()
@@ -265,8 +271,12 @@ def render_xlsx(report, user=None, query_params=None):
         if report.truncated:
             info_row = add_row(info, info_row, [_('Warning'), _('Only the first %(n)s managements are included; narrow the filters.') % {'n': MAX_ROWS}])
     adjust_column_widths(info)
+    return workbook
+
+
+def render_xlsx(report, user=None, query_params=None):
     buffer = BytesIO()
-    workbook.save(buffer)
+    build_workbook(report, user, query_params).save(buffer)
     return buffer.getvalue()
 
 
@@ -287,11 +297,33 @@ td { padding: 3px; border-bottom: 1px solid #ddd; vertical-align: top; }
 {% if truncated %}<p><b>{{ truncated }}</b></p>{% endif %}
 {% if summary %}<table class="summary">{% for label, value in summary %}<tr><td width="30%"><b>{{ label }}</b></td><td>{{ value }}</td></tr>{% endfor %}</table><br/>{% endif %}
 <table repeat="1">
-<thead><tr>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+<thead><tr>{% for header, width in headers %}<th width="{{ width }}%">{{ header }}</th>{% endfor %}</tr></thead>
 <tbody>{% for row in rows %}<tr>{% for value in row %}<td>{{ value|default_if_none:""|linebreaksbr }}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table>
 </body></html>
 """
+
+
+PDF_MAX_CELL_LENGTH = 600
+
+
+def _shorten(value):
+    text = str(value)
+    return text if len(text) <= PDF_MAX_CELL_LENGTH else text[:PDF_MAX_CELL_LENGTH].rstrip() + '…'
+
+
+def _column_widths(headers, rows):
+    """(capçalera, % d'amplada) per columna: més ample on el contingut és més llarg, entre 7 i 40 punts de pes."""
+    weights = []
+    for index, header in enumerate(headers):
+        lengths = [len(str(row[index])) for row in rows[:200] if index < len(row)]
+        typical = sum(lengths) / len(lengths) if lengths else 0
+        # Mai més estreta que la seva capçalera (la paraula més llarga), ni més ample de 40
+        longest_word = max((len(word) for word in str(header).split()), default=0)
+        weights.append(min(max(longest_word * 1.1, typical, 7), 40))
+    total = sum(weights) or 1
+    # Text amb punt decimal, perquè el locale de l'idioma no el converteixi en coma
+    return [(header, f'{weight * 100 / total:.1f}') for header, weight in zip(headers, weights)]
 
 
 def render_pdf(report, user=None, query_params=None):
@@ -300,10 +332,12 @@ def render_pdf(report, user=None, query_params=None):
     with translation.override(settings.LANGUAGE_CODE):
         truncated = (_('Only the first %(n)s managements are included; narrow the filters.') % {'n': MAX_ROWS}
                      if report.truncated else '')
+        # Una columna sencera buida es quedaria sense amplada al PDF: les cel·les buides porten un guió.
+        # Els textos molt llargs es retallen perquè una fila no pot ser més alta que la pàgina
+        rows = [['-' if value in (None, '') else _shorten(value) for value in row] for row in report.rows]
         html = Template(PDF_TEMPLATE).render(Context({
-            'title': report.title, 'headers': report.headers, 'summary': report.summary,
-            # Una columna sencera buida es quedaria sense amplada al PDF: les cel·les buides porten un guió
-            'rows': [['-' if value in (None, '') else value for value in row] for row in report.rows],
+            'title': report.title, 'headers': _column_widths(report.headers, rows), 'summary': report.summary,
+            'rows': rows,
             'meta': _meta(user, query_params), 'truncated': truncated,
         }))
     buffer = BytesIO()

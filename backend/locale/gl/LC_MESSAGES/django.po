@@ -5785,3 +5785,11 @@ msgstr "Non se pode devolver o pagamento: a configuración dos estados está inc
 #: billing/views/payment_commitment_view.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "Non se pode devolver o pagamento porque non está ligado a ningún depósito de compromiso."
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "From"
+msgstr "Desde"
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "To"
+msgstr "Ata"

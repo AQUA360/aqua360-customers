@@ -27,13 +27,13 @@ def build_timeline(incident, user=None):
 
     with translation.override(settings.LANGUAGE_CODE):
         add(incident.created_at, 'created', _("Incident registered"),
-            incident.channel.name if incident.channel else None, incident.created_by)
+            _(incident.channel.name) if incident.channel and incident.channel.name else None, incident.created_by)
 
         for log in LogIncidentStatusChange.objects.filter(object=incident).select_related('previous_status', 'current_status', 'user'):
             if log.previous_status_id is None:
                 continue
             add(log.timestamp, 'status', _("Status change"),
-                f"{log.previous_status.name if log.previous_status else '-'} → {log.current_status.name if log.current_status else '-'}",
+                f"{_(log.previous_status.name) if log.previous_status and log.previous_status.name else '-'} → {_(log.current_status.name) if log.current_status and log.current_status.name else '-'}",
                 log.user)
 
         for log in LogIncidentChange.objects.filter(object=incident).select_related('user'):

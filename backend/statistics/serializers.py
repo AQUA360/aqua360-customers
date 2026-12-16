@@ -1,4 +1,5 @@
 from django.utils import timezone
+from django.utils.translation import gettext
 from rest_framework import serializers
 
 from auth.serializers import UserMinimalSerializer
@@ -23,6 +24,13 @@ class GeneralReportSerializer(serializers.ModelSerializer):
     class Meta:
         model = GeneralReport
         fields = '__all__'
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # El nom de la secció (Facturació, Estadístiques...) és un text de la BD: es mostra en l'idioma de l'usuari
+        if data.get('type') and data['type'].get('name'):
+            data['type']['name'] = gettext(data['type']['name'])
+        return data
 
 class AccountingValueSerializer(serializers.ModelSerializer):
     class Meta:
