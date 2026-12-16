@@ -2759,6 +2759,7 @@ export default {
     budget_invoice_generated: 'Orzamento xerado, factura pendente',
     to_invoice: 'Pasar a factura',
     unverified_invoice: 'Factura non informada á AEAT',
+    verification_code: 'Código de verificación',
     notify_verifactu: 'Notificar a Verifactu',
     correct_notify_verifactu: 'Factura notificada a Verifactu correctamente',
     error_verifying_invoice: 'Erro ao verificar a factura',

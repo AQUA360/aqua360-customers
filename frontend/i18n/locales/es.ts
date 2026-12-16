@@ -2813,6 +2813,7 @@ export default {
     budget_invoice_generated: 'Presupuesto generado, factura pendiente',
     to_invoice: 'Pasar a factura',
     unverified_invoice: 'Factura no informada a la AEAT',
+    verification_code: 'Código de verificación',
     notify_verifactu: 'Notificar a Verifactu',
     correct_notify_verifactu: 'Factura notificada a Verifactu correctamente',
     error_verifying_invoice: 'Error al verificar la factura',

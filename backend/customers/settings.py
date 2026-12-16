@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 
 from datetime import timedelta
 from pathlib import Path
+import hashlib
+import hmac
 import os
 import re
 from urllib.parse import unquote, urlsplit
@@ -139,6 +141,13 @@ ENV = config("ENV", default="")
 # de prod a test (coredata/utils/db_sync_service.py). Només si ENV és test, staging o local.
 DB_SYNC_CONTROL_DIR = config("DB_SYNC_CONTROL_DIR", default=str(BASE_DIR / "sync-control"))
 LANGUAGE = _resolve_language(config("LANGUAGE", default=DEFAULT_LANGUAGE_CODE))
+
+# Clau del codi de verificació antifrau de les factures (HMAC). Per defecte es deriva de SECRET_KEY
+# (amb una etiqueta pròpia, així no s'hi pot arribar des del codi); INVOICE_VERIFICATION_KEY al .env
+# la fa independent. Si la clau canvia, els codis calculats deixen de coincidir amb els ja emesos.
+INVOICE_VERIFICATION_KEY = config("INVOICE_VERIFICATION_KEY", default="") or hmac.new(
+    SECRET_KEY.encode(), b"invoice-verification", hashlib.sha256
+).hexdigest()
 
 VERIFACTU_ENABLED = config("VERIFACTU_ENABLED", default=False, cast=bool)
 # Verifactu SOAP Configuration

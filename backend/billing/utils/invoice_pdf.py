@@ -17,6 +17,7 @@ from billing.models import Invoice, InvoiceTemplate
 from billing.signals import check_paid_invoice, create_payment_invoice
 from billing.utils.barcode_service import generate_barcode, get_barcode_values
 from billing.utils.invoice_service import get_totals, reading_has_blocking_invoices
+from billing.utils.invoice_verification import invoice_verification_code
 from billing.utils.pdf_overlap import client_info_overlaps_header, count_pdf_pages
 from billing.utils.message_service import invoice_add_messages
 from billing.utils.connection_request_invoice import (
@@ -652,6 +653,7 @@ def generate(context, invoice, exploitation, temporary=False):
             'tertiary_color': tertiary_color if is_digital else None,
             'show_meter': show_meter,
             'verifactu_qr': verifactu_qr_base64,
+            'verification_code': invoice_verification_code(invoice),
             'qr_web': qr_web,
             'meter_change_readings': meter_change_readings,
             'ov_image': ov_image,

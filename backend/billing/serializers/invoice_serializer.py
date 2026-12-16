@@ -426,6 +426,7 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
     remittance_mark = serializers.SerializerMethodField()
     # Mètode de pagament canviat pel sistema (retorn SEPA o domiciliació bloquejada per deute)
     payment_method_alert = serializers.SerializerMethodField()
+    verification_code = serializers.SerializerMethodField()
     
     status_token = serializers.CharField(write_only=True, required=False, allow_null=True)
     delete_payments = serializers.BooleanField(write_only=True, required=False, allow_null=True)
@@ -435,6 +436,10 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
         model = Invoice
         fields = '__all__'
  
+
+    def get_verification_code(self, obj):
+        from billing.utils.invoice_verification import invoice_verification_code
+        return invoice_verification_code(obj)
 
     def get_payment_method_alert(self, obj):
         """Avís per a la fitxa de la factura; no es calcula en llistes (faria consultes per factura)."""

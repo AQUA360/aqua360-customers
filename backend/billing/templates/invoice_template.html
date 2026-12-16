@@ -688,6 +688,13 @@
                 {% endfor %}
                 </td>
             </tr> {% endcomment %}
+            {% if verification_code %}
+            <tr>
+                <td style="text-align: left; font-size: 9px; color: rgb(107, 107, 109); padding: 2px;">
+                    <span>{{ verification_code }}</span>
+                </td>
+            </tr>
+            {% endif %}
             {% if used_import > 0 %}
             <tr>
                 <td style="text-align: left; font-size: 10px;">
