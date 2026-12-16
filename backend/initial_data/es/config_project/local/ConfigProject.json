@@ -3262,5 +3262,125 @@
             "value": "false",
             "file": null
         }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 52,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "billing_pdf_parallel_workers",
+            "name": "Facturación: PDF de las facturas que se generan a la vez (1 = uno detrás de otro; como máximo, los procesos del worker menos uno)",
+            "value": "4",
+            "file": "Billing"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 54,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "budget_due_date_days",
+            "name": "Días de vencimiento por defecto de los presupuestos",
+            "value": "60",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 162,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "claim_attached_documents",
+            "name": "Documentos adjuntos a las comunicaciones de impagos (además del documento del paso, que se elige en la plantilla): invoices (facturas), payment_slips (hojas de pago), separados por comas. Vacío: ninguno",
+            "value": "invoices,payment_slips",
+            "file": "COMMUNICATION"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 276,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "incident_channel_app_token",
+            "name": "Incidencias: token del canal de la app de lecturas",
+            "value": "app",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 277,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "incident_retention_years",
+            "name": "Incidencias: años de retención",
+            "value": "5",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 278,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "odoo_daily_batches_send_on_create",
+            "name": "Enviar a Odoo los lotes creados por los documentos diarios de integración: true (se envían al crearse), false (solo se crean en estado Pendiente y se envían manualmente una vez revisados)",
+            "value": "false",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 279,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "send_batch_status_finalized_token",
+            "name": "Token de estado finalizado de un lote de envío (SendBatch)",
+            "value": "2",
+            "file": "General"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 280,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "send_batch_status_pending_token",
+            "name": "Token de estado pendiente de un lote de envío (SendBatch)",
+            "value": "0",
+            "file": "General"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 281,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "send_batch_status_processing_token",
+            "name": "Token de estado en proceso de un lote de envío (SendBatch)",
+            "value": "1",
+            "file": "General"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 282,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "use_exploitation_token_for_payment",
+            "name": "Utilizar el token de la explotación para la facturación",
+            "value": "false",
+            "file": null
+        }
     }
 ]
