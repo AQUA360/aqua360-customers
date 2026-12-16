@@ -5,7 +5,7 @@ from django.test import TestCase
 
 from billing.models import Reading
 from billing.utils.reading_service import modify_existing_readings
-from contract.models import Contract, ContractStatus
+from contract.models import Contract, ContractStatus, ContractTerminationRequest
 from coredata.models import ConfigProject
 from service.models import (
     Company, Meter, MeterStatus, Property, SupplyPoint, SupplyPointStatus,
@@ -44,6 +44,9 @@ class MarkReadingAsControlTests(TestCase):
         )
 
     def _save_marked_as_control(self):
+        return modify_existing_readings(**self._marked_as_control_kwargs())
+
+    def _marked_as_control_kwargs(self):
         # El frontend envia la lectura de control amb els dies de consum a 0
         item = {
             'id': self.reading.id,
@@ -58,7 +61,7 @@ class MarkReadingAsControlTests(TestCase):
             'is_control': True,
             'is_estimated': False,
         }
-        modify_existing_readings(
+        return dict(
             readings_data=[{
                 'supply_point_id': self.supply_point.id,
                 'contract_id': self.contract.id,
@@ -80,3 +83,24 @@ class MarkReadingAsControlTests(TestCase):
             Reading.objects.filter(contract=self.contract, reading_date=date(2026, 4, 1)).count(), 1,
         )
         self.assertFalse(self.reading.modified_readings.exists())
+
+    def test_marking_as_control_keeps_previous_reading(self):
+        self._save_marked_as_control()
+        self.reading.refresh_from_db()
+        self.assertEqual(self.reading.previous_reading_id, self.previous.id)
+
+    def test_marking_as_control_is_rejected_for_a_termination_closing_reading(self):
+        termination = ContractTerminationRequest.objects.create(contract=self.contract)
+        termination.readings.add(self.reading)
+        response = self._save_marked_as_control()
+        self.assertEqual(response.status_code, 400)
+        self.reading.refresh_from_db()
+        self.assertFalse(self.reading.is_control)
+        self.assertTrue(termination.readings.filter(id=self.reading.id).exists())
+
+    def test_marking_as_control_ignores_inactive_termination(self):
+        termination = ContractTerminationRequest.objects.create(contract=self.contract, is_active=False)
+        termination.readings.add(self.reading)
+        self._save_marked_as_control()
+        self.reading.refresh_from_db()
+        self.assertTrue(self.reading.is_control)
