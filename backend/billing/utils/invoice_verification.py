@@ -11,6 +11,7 @@ només les que el client tingui personalitzades amb {{ verification_code }}.
 import base64
 import hashlib
 import hmac
+import datetime
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -28,7 +29,7 @@ def _normalize_part(part):
             return str(Decimal(str(part)).quantize(Decimal('0.01')))
         except InvalidOperation:
             return str(part)
-    if hasattr(part, 'isoformat'):
+    if isinstance(part, (datetime.date, datetime.datetime)):
         return part.isoformat()
     return str(part)
 
