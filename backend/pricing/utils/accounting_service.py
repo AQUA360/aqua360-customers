@@ -703,7 +703,7 @@ def _invoice_declaration_movement_date(row):
     return None
 
 
-def _invoice_tax_amounts(invoice_ids):
+def _invoice_tax_amounts(invoice_ids, header_rows=None):
     """Accumulate per-line rounded base and tax_price, like get_totals().
 
     Recalculating tax from the summed base (base * percent) drifts from the
@@ -724,7 +724,38 @@ def _invoice_tax_amounts(invoice_ids):
             base=line_item.price,
             tax=line_item.tax_price,
         )
+    _align_amounts_with_invoice_header(amounts, header_rows)
     return amounts
+
+
+def _align_amounts_with_invoice_header(amounts, header_rows):
+    """Use the header tax when line items drift from it by more than a cent.
+
+    The line items' tax_price can disagree with the invoice header (e.g. a credit
+    note whose header tax was recomputed on rounded prices while the lines kept the
+    original tax). Booking the lines alone leaves the clients account (header
+    total) unbalanced against revenue + IVA. For those invoices only, tax is
+    recomputed per rate on the line base, like the header does, and is applied
+    only when it reproduces the header tax exactly. Drifts of up to one cent keep
+    the line-item amounts (see _total_aligned_with_lines).
+    """
+    cent = Decimal('0.01')
+    for row in header_rows or ():
+        invoice_amounts = amounts.get(row['id'])
+        if not invoice_amounts:
+            continue
+        header_tax = _decimal_amount(row['total_final']) - _decimal_amount(row['subtotal_final'])
+        lines_tax = sum((entry['tax'] for entry in invoice_amounts.values()), Decimal('0'))
+        if abs(header_tax - lines_tax) <= cent:
+            continue
+        recomputed = {
+            key: _rounded_money(float(entry['base']) * float(key) / 100)
+            for key, entry in invoice_amounts.items()
+        }
+        if sum(recomputed.values(), Decimal('0')) != header_tax:
+            continue
+        for key, tax in recomputed.items():
+            invoice_amounts[key]['tax'] = tax
 
 
 def _add_invoice_to_bucket(bucket, row, tax_amounts, sign):
@@ -970,7 +1001,10 @@ def _group_invoice_amounts(accounting_pricings, normal_invoices, endowment_invoi
     invoice_ids = {row['id'] for row in normal_rows}
     invoice_ids.update(row['id'] for row in endowment_rows)
     invoice_ids.update(row['id'] for row in irrecoverable_rows)
-    tax_amounts = _invoice_tax_amounts(invoice_ids)
+    tax_amounts = _invoice_tax_amounts(
+        invoice_ids,
+        header_rows={row['id']: row for row in (*normal_rows, *endowment_rows, *irrecoverable_rows)}.values(),
+    )
 
     normal_specs = specs_by_category[_INVOICE_CATEGORY_NORMAL]
     endowment_specs = specs_by_category[_INVOICE_CATEGORY_ENDOWMENT]
