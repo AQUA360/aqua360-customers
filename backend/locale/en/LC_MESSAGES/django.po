@@ -5185,3 +5185,19 @@ msgstr "The budget to convert into an invoice must be specified."
 #: billing/views/generate_invoice_budget_view.py
 msgid "The budget does not exist or does not belong to this connection request."
 msgstr "The budget does not exist or does not belong to this connection request."
+
+#: billing/views/payment_commitment_view.py
+msgid "Missing required fields: 'payment_id'."
+msgstr "Missing required fields: 'payment_id'."
+
+#: billing/views/payment_commitment_view.py
+msgid "Error returning payment."
+msgstr "Error returning payment."
+
+#: billing/views/payment_commitment_view.py
+msgid "The payment cannot be returned: the status configuration is incomplete."
+msgstr "The payment cannot be returned: the status configuration is incomplete."
+
+#: billing/views/payment_commitment_view.py
+msgid "The payment cannot be returned because it is not linked to a commitment deposit."
+msgstr "The payment cannot be returned because it is not linked to a commitment deposit."

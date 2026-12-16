@@ -7199,3 +7199,19 @@ msgstr "Hay que indicar el presupuesto que se quiere pasar a factura."
 #: billing/views/generate_invoice_budget_view.py
 msgid "The budget does not exist or does not belong to this connection request."
 msgstr "El presupuesto no existe o no pertenece a esta solicitud de acometida."
+
+#: billing/views/payment_commitment_view.py
+msgid "Missing required fields: 'payment_id'."
+msgstr "Faltan campos obligatorios: 'payment_id'."
+
+#: billing/views/payment_commitment_view.py
+msgid "Error returning payment."
+msgstr "Error al devolver el pago."
+
+#: billing/views/payment_commitment_view.py
+msgid "The payment cannot be returned: the status configuration is incomplete."
+msgstr "No se puede devolver el pago: la configuración de los estados está incompleta."
+
+#: billing/views/payment_commitment_view.py
+msgid "The payment cannot be returned because it is not linked to a commitment deposit."
+msgstr "No se puede devolver el pago porque no está vinculado a ningún depósito de compromiso."
