@@ -2,18 +2,18 @@ from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from contract.utils.documentation_file_rules import validate_dni_file
+from documentmanager.permissions import DniPreviewPermission
 from documentmanager.utils.dni_masking_service import is_dni_masking_enabled
 from documentmanager.utils.dni_preview_service import discard_preview, read_preview, store_preview
 
 
 class DniPreviewView(APIView):
     """POST: previsualització del fitxer emmascarat (el gestor de pujades ja l'ha tractat)."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [DniPreviewPermission]
     parser_classes = [MultiPartParser]
 
     def post(self, request):
@@ -34,7 +34,7 @@ class DniPreviewView(APIView):
 
 class DniPreviewDetailView(APIView):
     """GET: el fitxer de la previsualització. DELETE: la descarta."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [DniPreviewPermission]
 
     def get(self, request, token):
         meta, data = read_preview(request.user, token)
