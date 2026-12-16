@@ -5205,3 +5205,11 @@ msgstr "The payment cannot be returned: the status configuration is incomplete."
 #: billing/views/payment_commitment_view.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "The payment cannot be returned because it is not linked to a commitment deposit."
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "From"
+msgstr "From"
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "To"
+msgstr "To"

@@ -7219,3 +7219,71 @@ msgstr "No se puede devolver el pago: la configuración de los estados está inc
 #: billing/views/payment_commitment_view.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "No se puede devolver el pago porque no está vinculado a ningún depósito de compromiso."
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "From"
+msgstr "Desde"
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "To"
+msgstr "Hasta"
+
+#: notification/utils/incident_reports.py
+msgid "Frau"
+msgstr "Fraude"
+
+#: notification/utils/incident_reports.py
+msgid "Pressupost"
+msgstr "Presupuesto"
+
+#: notification/utils/incident_reports.py
+msgid "Reclamació"
+msgstr "Reclamación"
+
+#: notification/utils/incident_reports.py
+msgid "Tancada"
+msgstr "Cerrada"
+
+#: notification/utils/incident_reports.py
+msgid "Oberta"
+msgstr "Abierta"
+
+#: notification/utils/incident_reports.py
+msgid "Telèfon"
+msgstr "Teléfono"
+
+#: notification/utils/incident_reports.py
+msgid "Possible fuita"
+msgstr "Posible fuga"
+
+#: notification/utils/incident_reports.py
+msgid "Creuament dades de comptadors"
+msgstr "Cruce de datos de contadores"
+
+#: notification/utils/incident_reports.py
+msgid "Verificació comptador"
+msgstr "Verificación de contador"
+
+#: notification/utils/incident_reports.py
+msgid "Correu electrònic"
+msgstr "Correo electrónico"
+
+#: notification/utils/incident_reports.py
+msgid "Correu postal"
+msgstr "Correo postal"
+
+#: notification/utils/incident_reports.py
+msgid "App de lectures"
+msgstr "App de lecturas"
+
+#: statistics/serializers.py
+msgid "Estadístiques"
+msgstr "Estadísticas"
+
+#: statistics/serializers.py
+msgid "Ordre de treball"
+msgstr "Orden de trabajo"
+
+#: statistics/serializers.py
+msgid "Ordres de Treball"
+msgstr "Órdenes de Trabajo"
