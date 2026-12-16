@@ -273,7 +273,7 @@ def generate(context, invoice, exploitation, temporary=False):
         exploitation_obj = exploitation if exploitation else (invoice.exploitation if invoice.exploitation else None)
         # El logo és només el de l'explotació de la factura: l'explotació de reserva de sota
         # serveix per a l'empresa i no ha d'aportar el logo d'una altra
-        logo_exploitation = exploitation_obj
+        logo_exploitation = invoice.exploitation
         if not exploitation_obj:
             default_company = Company.objects.filter(is_default=True, is_active=True).first() or Company.objects.filter(is_active=True).first()
             if default_company:
