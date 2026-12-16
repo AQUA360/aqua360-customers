@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from coredata.authentication import ExpiringTokenAuthentication
 from integrations.models import GmaoOutboundEvent
 from order.models import Order
-from order.services import consumer
+from order.utils.upload_rules import valid_username
 
 from .permissions import IsGMAOUser
 
@@ -25,6 +25,15 @@ logger = logging.getLogger(__name__)
 
 # El mateix límit que té un missatge de RabbitMQ
 MAX_BODY_BYTES = 1024 * 1024
+MAX_TOKEN_LENGTH = 255
+
+
+def _consumer():
+    # Import diferit: el consumer consulta ConfigProject en importar-se, i aquest mòdul
+    # es carrega amb les URLs, també quan la BD encara no té taules (CI, primer migrate).
+    from order.services import consumer
+
+    return consumer
 
 
 def _error(code, message, http_status):
@@ -43,7 +52,7 @@ class _GMAOHttpView(APIView):
 
 
 class _GMAOActionView(_GMAOHttpView):
-    handler = None
+    handler_name = None
     requires_existing_order = True
     success_status = status.HTTP_200_OK
 
@@ -60,7 +69,7 @@ class _GMAOActionView(_GMAOHttpView):
             return _error("invalid_payload", "Body must be a JSON object", 400)
 
         token = payload.get("order_token")
-        if not isinstance(token, str) or not token or len(token) > consumer.MAX_TOKEN_LENGTH:
+        if not isinstance(token, str) or not token or len(token) > MAX_TOKEN_LENGTH:
             return _error("invalid_payload", "order_token is required (string, max 255)", 400)
 
         message = self.validate(payload)
@@ -71,7 +80,7 @@ class _GMAOActionView(_GMAOHttpView):
             return _error("order_not_found", "Order not found", 404)
 
         try:
-            result = type(self).handler(dict(payload))
+            result = getattr(_consumer(), self.handler_name)(dict(payload))
         except ValueError:
             # El handler ja registra la causa; no es retorna perquè pot portar detalls interns
             return _error("processing_failed", "The request could not be processed", 422)
@@ -85,7 +94,7 @@ class _GMAOActionView(_GMAOHttpView):
 class GMAOOrderCreateView(_GMAOActionView):
     """POST /gmao/v1/orders/ — equivalent al missatge `order.created`."""
 
-    handler = staticmethod(consumer.handle_order_created)
+    handler_name = "handle_order_created"
     requires_existing_order = False
     success_status = status.HTTP_201_CREATED
 
@@ -93,11 +102,11 @@ class GMAOOrderCreateView(_GMAOActionView):
 class GMAOOrderStatusView(_GMAOActionView):
     """POST /gmao/v1/orders/status/ — equivalent al missatge `order.status.changed`."""
 
-    handler = staticmethod(consumer.handle_order_status_change)
+    handler_name = "handle_order_status_change"
 
     def validate(self, payload):
         value = payload.get("status_token")
-        if not isinstance(value, str) or not value or len(value) > consumer.MAX_TOKEN_LENGTH:
+        if not isinstance(value, str) or not value or len(value) > MAX_TOKEN_LENGTH:
             return "status_token is required (string, max 255)"
         if not isinstance(payload.get("reports", []), list):
             return "reports must be a list"
@@ -107,11 +116,11 @@ class GMAOOrderStatusView(_GMAOActionView):
 class GMAOObservationCreateView(_GMAOActionView):
     """POST /gmao/v1/orders/observations/ — equivalent al missatge `observation.created`."""
 
-    handler = staticmethod(consumer.handle_observation_created)
+    handler_name = "handle_observation_created"
     success_status = status.HTTP_201_CREATED
 
     def validate(self, payload):
-        if not consumer.valid_username(payload.get("username")):
+        if not valid_username(payload.get("username")):
             return "username is required (letters, digits and _ . @ + -, max 100)"
         message = payload.get("message")
         if not isinstance(message, str) or not message.strip():
