@@ -1,3 +1,4 @@
+from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
 from coredata.utils.pdf_utils import stamp_test_document
 import threading
@@ -121,6 +122,7 @@ class GeneratePaymentDocDownloadViewSet(APIView):
                                      'company_swift': company_swift,
                                      'client_iban': payment.payment_bank,
                                      'is_returned': is_returned,
+                                     'verification_code': document_verification_code('payment', barcode_data['reference'], barcode_data['total_final']),
                                      })
     pdf_buffer = BytesIO()
 

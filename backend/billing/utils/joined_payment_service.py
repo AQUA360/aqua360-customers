@@ -1,5 +1,6 @@
 
 
+from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
 import base64
 from io import BytesIO
@@ -538,6 +539,7 @@ def generate_report_joined_payment_pdf(joined_payment, user, request = None):
             'payment_type_token': payment_type_token,
             'company_iban': company_iban,
             'company_swift': company_swift,
+            'verification_code': document_verification_code('payment', joined_payment.token, total) if joined_payment else None,
         }
         
         html_rendered = render_to_string(file_template, context)

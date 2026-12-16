@@ -1,0 +1,74 @@
+[
+    {
+        "model": "notification.incidentchannel",
+        "pk": 1,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "telefon",
+            "name": "Telèfon",
+            "position": 0,
+            "is_default": true
+        }
+    },
+    {
+        "model": "notification.incidentchannel",
+        "pk": 2,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "email",
+            "name": "Correu electrònic",
+            "position": 1,
+            "is_default": false
+        }
+    },
+    {
+        "model": "notification.incidentchannel",
+        "pk": 3,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "ov",
+            "name": "Oficina virtual",
+            "position": 2,
+            "is_default": false
+        }
+    },
+    {
+        "model": "notification.incidentchannel",
+        "pk": 4,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "presencial",
+            "name": "Presencial",
+            "position": 3,
+            "is_default": false
+        }
+    },
+    {
+        "model": "notification.incidentchannel",
+        "pk": 5,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "postal",
+            "name": "Correu postal",
+            "position": 4,
+            "is_default": false
+        }
+    },
+    {
+        "model": "notification.incidentchannel",
+        "pk": 6,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "app",
+            "name": "App de lectures",
+            "position": 5,
+            "is_default": false
+        }
+    }
+]

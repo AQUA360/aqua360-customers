@@ -426,6 +426,7 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
   )
   from statistics.utils.report_billing_by_zone_service import generate_billing_by_zone_report
   from statistics.utils.report_incident_compliance_service import generate_incident_compliance_report
+  from statistics.utils.report_incident_audit_service import AUDIT_GENERATORS
   from statistics.utils.report_factdeta_service import generate_factdeta_report
   from statistics.utils.report_user_city_management_service import generate_user_city_management_report
 
@@ -489,6 +490,7 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
     'billing_by_zone_report': generate_billing_by_zone_report,
     'factdeta_report': generate_factdeta_report,
     'user_city_management_report': generate_user_city_management_report,
+    **AUDIT_GENERATORS,
   }
 
   if generator_func_name not in generator_funcs:

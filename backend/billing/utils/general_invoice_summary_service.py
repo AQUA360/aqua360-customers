@@ -1,3 +1,4 @@
+from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.pdf_utils import stamp_test_document
 from decimal import Decimal
 from io import BytesIO
@@ -85,6 +86,7 @@ def generate_general_invoice_summary_pdf(invoice):
         'logo': exploitation_logo_source(invoice.exploitation),
         'main_color': main_color,
         'secondary_color': secondary_color,
+        'verification_code': document_verification_code('invoice_summary', invoice.pk, total_sum),
     })
 
     pdf_buffer = BytesIO()

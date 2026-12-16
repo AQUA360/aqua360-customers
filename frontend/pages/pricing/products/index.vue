@@ -35,6 +35,8 @@ const toggleRegion = (force) => {
 
 const router = useRouter();
 const { $ProductApiService, $apiManager } = useNuxtApp();
+const uncoveredIds = ref(new Set());
+const coverageAlert = ref(null);
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
@@ -166,6 +168,7 @@ function onDraggableEnd(event) {
 
 const onChangeRegion = (event) => {
   getData(searchInput.value, selectedFilters.value, pagination.value.page, sortBy.value, sortDesc.value);
+  coverageAlert.value?.refresh();
 }
 
 onMounted(async() => {
@@ -222,6 +225,7 @@ watch(() => route.query, () => {
         </div>
       </div>
     </div>
+    <MoleculesAccountingCoverageAlert ref="coverageAlert" kind="products" @loaded="uncoveredIds = $event" />
     <form id="form_filter" role="search"
       class="mb-3 text-base border-b border-gray-400 flex flex-start gap-4 justify-start items-center"
       @submit.prevent="handleSearch">
@@ -310,6 +314,7 @@ watch(() => route.query, () => {
                 <button class="group flex justify-between w-full items-center p-1 text-sky-500 text-left truncate min-w-0"
                   @click="showDetail(item.id);">
                   <abbr :title="item.token" class="no-underline truncate min-w-0">{{ item.token }}</abbr>
+                  <Icon v-if="uncoveredIds.has(item.id)" name="fa6-solid:triangle-exclamation" class="text-amber-500 ml-1 shrink-0" :title="$t('accounting_coverage.row_warning')" />
                 </button>
               </span>
               <span class="text-slate-900 p-1 cursor_pointer relative truncate min-w-0">

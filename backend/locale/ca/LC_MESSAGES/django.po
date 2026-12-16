@@ -7181,3 +7181,11 @@ msgstr "No es pot retornar el pagament: la configuració dels estats està incom
 #: billing/views/payment_commitment_view.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "No es pot retornar el pagament perquè no està lligat a cap dipòsit de compromís."
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "From"
+msgstr "Des de"
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "To"
+msgstr "Fins a"

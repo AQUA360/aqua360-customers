@@ -60,8 +60,18 @@ export default defineNuxtPlugin((nuxtApp) => {
     }
   };
 
+  const getCoverageGaps = async (exploitation = null) => {
+    const apiUrl = withExploitationQuery(`${apiHost}${entity}coverage-gaps/`, exploitation);
+    const response = await $apiManager.fetch(apiUrl, 'GET');
+    if (response) {
+      return response;
+    }
+    throw new Error('Error no trobat');
+  };
+
   const apiService = {
     getCurrent,
+    getCoverageGaps,
     saveCurrent,
   };
 

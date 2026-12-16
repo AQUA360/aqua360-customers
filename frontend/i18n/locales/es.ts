@@ -2813,6 +2813,7 @@ export default {
     budget_invoice_generated: 'Presupuesto generado, factura pendiente',
     to_invoice: 'Pasar a factura',
     unverified_invoice: 'Factura no informada a la AEAT',
+    verification_code: 'Código de verificación',
     notify_verifactu: 'Notificar a Verifactu',
     correct_notify_verifactu: 'Factura notificada a Verifactu correctamente',
     error_verifying_invoice: 'Error al verificar la factura',
@@ -3540,6 +3541,16 @@ export default {
     change_meter_record: 'Registro del cambio de contador',
     change_meter_applied_by: 'Cambio realizado por',
     change_meter_applied_at: 'Cambio realizado a las'
+  },
+  accounting_coverage: {
+    alert_products: '{count} producto(s) vigente(s) no están vinculados a ningún precio contable, por lo que sus líneas de factura no se declararán en contabilidad.',
+    alert_price_rates: '{count} tarifa(s) vigente(s) no están vinculadas a ningún precio contable (a través de su producto), por lo que sus líneas de factura no se declararán en contabilidad.',
+    view_list: 'Ver listado',
+    modal_title_products: 'Productos sin precio contable ({count})',
+    modal_title_price_rates: 'Tarifas sin precio contable ({count})',
+    modal_help: 'Solo se listan los elementos activos y vigentes hoy. Añádelos a un precio contable (o crea un precio contable de resto) para que se declaren.',
+    go_to_accounting: 'Revisa los precios contables',
+    row_warning: 'No está en ningún precio contable'
   },
   pricing_block:   {
     category_invoice_description: 'Coge el importe total de las facturas',

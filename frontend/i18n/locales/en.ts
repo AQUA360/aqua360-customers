@@ -2759,6 +2759,7 @@ export default {
     budget_invoice_generated: 'Budget generated, invoice pending',
     to_invoice: 'Convert to invoice',
     unverified_invoice: 'Invoice not reported to the AEAT',
+    verification_code: 'Verification code',
     notify_verifactu: 'Notify Verifactu',
     correct_notify_verifactu: 'Invoice notified to Verifactu successfully',
     error_verifying_invoice: 'Error verifying the invoice',
@@ -3478,6 +3479,16 @@ export default {
     change_meter_record: 'Meter change record',
     change_meter_applied_by: 'Change applied by',
     change_meter_applied_at: 'Change applied at'
+  },
+  accounting_coverage: {
+    alert_products: '{count} product(s) in force are not linked to any accounting pricing, so their invoice lines will not be declared in accounting.',
+    alert_price_rates: '{count} price rate(s) in force are not linked to any accounting pricing (through their product), so their invoice lines will not be declared in accounting.',
+    view_list: 'View list',
+    modal_title_products: 'Products not in any accounting pricing ({count})',
+    modal_title_price_rates: 'Price rates not in any accounting pricing ({count})',
+    modal_help: 'Only active items in force today are listed. Add them to an accounting pricing (or create a catch-all pricing) so they are declared.',
+    go_to_accounting: 'Review accounting pricings',
+    row_warning: 'Not in any accounting pricing'
   },
   pricing_block:   {
     accounting_types: 'Accounting Types',
