@@ -1,3 +1,4 @@
+from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.pdf_utils import stamp_test_document
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
@@ -93,6 +94,7 @@ class PaymentDocDownloadViewSet(APIView):
                                      'secondary_color': secondary_color,
                                      'logo': logo,
                                      'barcode_values': barcode_values,
+                                     'verification_code': document_verification_code('payment', barcode_data['reference'], barcode_data['total_final']),
                                      })
     pdf_buffer = BytesIO()
 

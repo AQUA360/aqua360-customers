@@ -1,3 +1,4 @@
+from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.pdf_utils import stamp_test_document
 from datetime import datetime
 from decimal import Decimal
@@ -137,6 +138,8 @@ def build_payment_proof_context(
         'logo': logo,
         'exploitation': exploitation,
         'receipt_language': language,
+        'verification_code': document_verification_code(
+            'payment_proof', '+'.join(str(line['reference'] or '') for line in payment_lines), total_amount),
     }
 
 
