@@ -29,7 +29,7 @@ def disable_if_personalized(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('pricing', '0151_productorigin_invoice_serie'),
+        ('pricing', '0152_productorigin_invoice_serie'),
         ('coredata', '0168_merge_20261211_1400'),
     ]
 

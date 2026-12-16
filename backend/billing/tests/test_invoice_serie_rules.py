@@ -213,7 +213,7 @@ class TestSerieRulesPersonalized(TestCase):
     def _run_migration(self, personalized):
         import importlib
         from django.apps import apps
-        migration = importlib.import_module('pricing.migrations.0152_disable_serie_by_origin_custom_numbering')
+        migration = importlib.import_module('pricing.migrations.0153_disable_serie_by_origin_custom_numbering')
         with mock.patch.object(migration.importlib.util, 'find_spec',
                                return_value=object() if personalized else None):
             migration.disable_if_personalized(apps, None)
@@ -227,7 +227,7 @@ class TestSerieRulesPersonalized(TestCase):
 
     def test_migracio_de_vincles_origen_serie_a_regles(self):
         import importlib
-        migration = importlib.import_module('pricing.migrations.0153_move_origin_serie_to_rules')
+        migration = importlib.import_module('pricing.migrations.0154_move_origin_serie_to_rules')
         serie = InvoiceSerie.objects.create(token='FDF', name='Devolució fiança')
         origin = ProductOrigin.objects.create(token='fianca', name='Fiança')
 

@@ -18,7 +18,7 @@ def origin_series_to_rules(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('pricing', '0152_disable_serie_by_origin_custom_numbering'),
+        ('pricing', '0153_disable_serie_by_origin_custom_numbering'),
         ('billing', '0358_invoiceserierule'),
     ]
 

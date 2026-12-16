@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('billing', '0357_joinedpaymentnumber'),
-        ('pricing', '0152_disable_serie_by_origin_custom_numbering'),
+        ('pricing', '0153_disable_serie_by_origin_custom_numbering'),
     ]
 
     operations = [
