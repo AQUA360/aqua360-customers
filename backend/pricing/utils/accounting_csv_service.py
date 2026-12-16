@@ -145,7 +145,7 @@ def generate_accounting_csv(lines, date, accounting_config=None):
         )
         movement_date_str = (
             line.get('movement_date').strftime("%Y%m%d")
-            if line.get('movement_date')
+            if not line.get('use_register_date') and line.get('movement_date')
             else date_str
         )
         register_number, next_register_number = _assign_register_number(
