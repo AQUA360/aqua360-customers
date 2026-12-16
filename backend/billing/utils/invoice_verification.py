@@ -12,7 +12,7 @@ import base64
 import hashlib
 import hmac
 import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.conf import settings
 
@@ -26,7 +26,7 @@ def _normalize_part(part):
         return ''
     if isinstance(part, (Decimal, float, int)) and not isinstance(part, bool):
         try:
-            return str(Decimal(str(part)).quantize(Decimal('0.01')))
+            return str(Decimal(str(part)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
         except InvalidOperation:
             return str(part)
     if isinstance(part, (datetime.date, datetime.datetime)):
