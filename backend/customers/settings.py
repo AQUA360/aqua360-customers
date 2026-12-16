@@ -338,6 +338,10 @@ EMAIL_PORT = config("EMAIL_PORT", default=25, cast=int)
 EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 
+# Només amb ENV=test: tots els correus (també els d'Aqua360 Sign) s'envien a aquesta adreça en lloc
+# del destinatari real. Buida: a test no s'envia cap correu ni cap document a signar.
+TEST_EMAIL_RECIPIENT = config("TEST_EMAIL_RECIPIENT", default="")
+
 SMS_APP_URL = config("SMS_APP_URL", default="")
 SMS_API_KEY = config("SMS_API_KEY", default="")
 
