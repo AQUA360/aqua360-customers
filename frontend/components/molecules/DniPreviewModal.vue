@@ -4,6 +4,7 @@
 // amb l'original si el servidor no el revisa, i `cancel` si l'usuari el descarta.
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useToast } from 'vue-toastification';
+import { previewMimeType } from '~/utils/identityDocument';
 
 const props = defineProps({
   file: { type: File, required: true },
@@ -42,9 +43,8 @@ onMounted(async () => {
     }
     const blob = await $DocumentManagerApiService.getDniPreview(token);
     if (finished) return discard();
-    const is_pdf = (response.content_type || blob.type || '').includes('pdf')
-      || (response.name || '').toLowerCase().endsWith('.pdf');
-    const type = is_pdf ? 'application/pdf' : (blob.type || response.content_type);
+    const type = previewMimeType(response.content_type, blob.type);
+    const is_pdf = type === 'application/pdf';
     const typed = new Blob([blob], { type });
     preview.value = {
       url: URL.createObjectURL(typed),

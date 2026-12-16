@@ -262,8 +262,10 @@ class ContractViewSet(viewsets.ModelViewSet):
                 raise ValidationError("File is required")
             if not is_contract and is_dni_documentation_type(contract_type):
                 validate_dni_file(file[0])
-                # El gestor de pujades només revisa els noms d'identitat: aquí se sap pel tipus (si ja
-                # s'ha revisat, o ve d'una previsualització, no es torna a fer).
+            if is_contract or is_dni_documentation_type(contract_type):
+                # El gestor de pujades només revisa els noms d'identitat: aquí se sap pel tipus, o perquè és
+                # el contracte signat (pot dur una fotocòpia del DNI escanejada). Si ja s'ha revisat, o ve
+                # d'una previsualització, no es torna a fer.
                 file[0] = mask_uploaded_file(file[0], source='contracte')
             service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
             document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name.replace(' ', '_').replace('/', '_'), instance.created_at)

@@ -1,5 +1,5 @@
 <script setup>
-import { IDENTITY_FILE_EXTENSIONS, mentionsIdentityDocument, isIdentityFileToPreview } from '~/utils/identityDocument';
+import { IDENTITY_FILE_EXTENSIONS, mentionsIdentityDocument, isIdentityFileToPreview, hasReviewableExtension, previewMimeType } from '~/utils/identityDocument';
 import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue';
 import { useToast } from 'vue-toastification';
 import FieldDetail from '../atoms/FieldDetail.vue';
@@ -234,8 +234,17 @@ const deleteContractDocument = async (document) => {
   }
 }
 
-const inputContract = async (file) => {
-    await inputDocument(file.target.files[0], true);
+// El contracte signat també es previsualitza emmascarat (pot dur-hi una fotocòpia del DNI escanejada).
+// Només si és PDF o imatge: els altres formats no es revisen.
+const inputContract = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    if (hasReviewableExtension(file)) {
+        await openDniPreview({ file, docType: null, text: null, isContract: true });
+        return;
+    }
+    await inputDocument(file, true);
 }
 
 const inputOther = async () => {
@@ -286,7 +295,14 @@ const openDniPreview = async (selection) => {
         if (!response.enabled) {
             // No es revisa (desactivat o fitxer massa gran): el servidor no n'ha desat cap còpia i es puja directament.
             token = null;
-            await inputDocument(selection.file, false, null, selection);
+            await inputDocument(selection.file, !!selection.isContract, null, selection);
+            return;
+        }
+        if (selection.isContract && !response.masked && !response.unverified) {
+            // Contracte signat sense res a tapar: no cal que l'usuari ho validi, es puja directament.
+            const claimed = token;
+            token = null;
+            await inputDocument(null, true, claimed, selection);
             return;
         }
         const blob = await $DocumentManagerApiService.getDniPreview(token);
@@ -294,11 +310,11 @@ const openDniPreview = async (selection) => {
             await $DocumentManagerApiService.discardDniPreview(token).catch(() => {});
             return;
         }
-        const is_pdf = (response.content_type || blob.type || '').includes('pdf')
-            || (response.name || '').toLowerCase().endsWith('.pdf');
+        const preview_type = previewMimeType(response.content_type, blob.type);
+        const is_pdf = preview_type === 'application/pdf';
         dni_preview.value = {
             token,
-            url: URL.createObjectURL(new Blob([blob], { type: is_pdf ? 'application/pdf' : (blob.type || response.content_type) })),
+            url: URL.createObjectURL(new Blob([blob], { type: preview_type })),
             is_pdf,
             masked: response.masked,
             selection,
@@ -318,14 +334,15 @@ const confirmDniPreview = async () => {
     if (!preview) return;
     dni_preview.value = null;
     URL.revokeObjectURL(preview.url);
-    await inputDocument(null, false, preview.token, preview.selection);
+    await inputDocument(null, !!preview.selection.isContract, preview.token, preview.selection);
 };
 
 const cancelDniPreview = async () => {
     const preview = dni_preview.value;
     dni_preview.value = null;
     // La selecció es buida abans d'esperar el servidor, perquè l'usuari no en perdi una de nova.
-    resetDniSelection();
+    // (El contracte signat no passa pel formulari de documents: no hi ha res a buidar.)
+    if (!preview?.selection?.isContract) resetDniSelection();
     if (preview) {
         URL.revokeObjectURL(preview.url);
         await $DocumentManagerApiService.discardDniPreview(preview.token).catch(() => {});
@@ -449,14 +466,14 @@ onMounted(async () => {
             </span>
             <div>
                 <input type="file" @change="inputContract" ref="file" style="display: none" />
-                <button v-if="!activeContractFile && !loading_contract" @click="$refs.file.click()"
+                <button v-if="!activeContractFile && !loading_contract && !loading_preview" @click="$refs.file.click()"
                     class="button-default-xs">
                     <Icon name="fa-solid:plus" class="text-slate-500 mr-1" />
                     {{ $t('common.add') }}
                 </button>
-                <button v-else-if="loading_contract" class="button-default" :disabled="true">
+                <button v-else-if="loading_contract || loading_preview" class="button-default" :disabled="true">
                     <Icon name="fa-solid:spinner" class="text-slate-500 mr-1 animate-spin" />
-                    {{ t('common.uploading') }}...
+                    {{ loading_preview ? t('common.dni_preview_loading') : t('common.uploading') + '...' }}
                 </button>
             </div>
         </div>

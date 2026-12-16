@@ -16,3 +16,10 @@ export const hasReviewableExtension = (file) =>
 // Si el fitxer es pot previsualitzar emmascarat: nom d'identitat i format que el servei llegeix.
 export const isIdentityFileToPreview = (file) =>
   !!file && mentionsIdentityDocument(file.name) && hasReviewableExtension(file);
+
+// Tipus del fitxer d'una previsualització: preval el que ha comprovat el servidor pel contingut
+// (no el nom). Només es mostra com a PDF o imatge; qualsevol altre tipus es deixa buit.
+export const previewMimeType = (serverType, blobType) => {
+  const isShowable = (type) => type === 'application/pdf' || (type || '').startsWith('image/');
+  return [serverType, blobType].find(isShowable) || '';
+};
