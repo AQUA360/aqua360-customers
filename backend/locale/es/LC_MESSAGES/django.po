@@ -6732,6 +6732,10 @@ msgstr "La información del compromiso no es coherente."
 msgid "The balance does not cover the whole requested payment."
 msgstr "El saldo no cubre todo el pago solicitado."
 
+#: billing/utils/commitment_deposit_service.py
+msgid "A required status is not configured."
+msgstr "Falta configurar un estado necesario."
+
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The installment of the selected payment cannot be identified."
 msgstr "No se puede identificar la cuota del pago seleccionado."

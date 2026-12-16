@@ -4,6 +4,7 @@ from django.db.models.signals import post_save, pre_save, pre_delete
 from django.dispatch import receiver
 from django.utils import translation
 from django.utils.translation import gettext as _
+from rest_framework.exceptions import ValidationError
 from datetime import datetime
 from django.utils import timezone
 from dateutil.relativedelta import relativedelta
@@ -267,7 +268,12 @@ def update_payment(sender, instance, created, **kwargs):
         user = get_current_user()
         direct_debit_token = ConfigProject.objects.get(token='direct_debit_token').value
         print(f"Payment {instance.id} is updated")
-        payment_status_map = get_status_map()
+        try:
+            payment_status_map = get_status_map()
+            commitment_cancelled = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
+        except (ConfigProject.DoesNotExist, PaymentStatus.DoesNotExist):
+            # Falta la configuració d'algun estat: error de validació (400), no un 500.
+            raise ValidationError({'detail': _("A required status is not configured.")})
         status = payment_status_map["payment_status_paid_token"]
         status_expired = payment_status_map["payment_status_expired_token"]
         status_endowment = payment_status_map["payment_status_endowment_token"]
@@ -276,7 +282,6 @@ def update_payment(sender, instance, created, **kwargs):
         status_cancelled = payment_status_map["payment_status_cancelled_token"]
         status_commitment = payment_status_map["payment_status_commitment_token"]
         payment_piggy = payment_status_map["payment_status_piggy_token"]
-        commitment_cancelled = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
     
         #
         #   UPDATE IN CASE OF COMMITMENT DEPOSIT
