@@ -5298,6 +5298,10 @@ msgstr "A información do compromiso non é coherente."
 msgid "The balance does not cover the whole requested payment."
 msgstr "O saldo non cobre todo o pagamento solicitado."
 
+#: billing/utils/commitment_deposit_service.py
+msgid "A required status is not configured."
+msgstr "Falta configurar un estado necesario."
+
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The installment of the selected payment cannot be identified."
 msgstr "Non se pode identificar a cota do pagamento seleccionado."
@@ -5765,3 +5769,19 @@ msgstr "Hai que indicar o orzamento que se quere pasar a factura."
 #: billing/views/generate_invoice_budget_view.py
 msgid "The budget does not exist or does not belong to this connection request."
 msgstr "O orzamento non existe ou non pertence a esta solicitude de acometida."
+
+#: billing/views/payment_commitment_view.py
+msgid "Missing required fields: 'payment_id'."
+msgstr "Faltan campos obrigatorios: 'payment_id'."
+
+#: billing/views/payment_commitment_view.py
+msgid "Error returning payment."
+msgstr "Erro ao devolver o pagamento."
+
+#: billing/views/payment_commitment_view.py
+msgid "The payment cannot be returned: the status configuration is incomplete."
+msgstr "Non se pode devolver o pagamento: a configuración dos estados está incompleta."
+
+#: billing/views/payment_commitment_view.py
+msgid "The payment cannot be returned because it is not linked to a commitment deposit."
+msgstr "Non se pode devolver o pagamento porque non está ligado a ningún depósito de compromiso."

@@ -6694,6 +6694,10 @@ msgstr "La informació del compromís no és coherent."
 msgid "The balance does not cover the whole requested payment."
 msgstr "El saldo no cobreix tot el pagament sol·licitat."
 
+#: billing/utils/commitment_deposit_service.py
+msgid "A required status is not configured."
+msgstr "Falta configurar un estat necessari."
+
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The installment of the selected payment cannot be identified."
 msgstr "No es pot identificar la quota del pagament seleccionat."
@@ -7161,3 +7165,19 @@ msgstr "Cal indicar el pressupost que es vol passar a factura."
 #: billing/views/generate_invoice_budget_view.py
 msgid "The budget does not exist or does not belong to this connection request."
 msgstr "El pressupost no existeix o no pertany a aquesta sol·licitud d'escomesa."
+
+#: billing/views/payment_commitment_view.py
+msgid "Missing required fields: 'payment_id'."
+msgstr "Falten camps obligatoris: 'payment_id'."
+
+#: billing/views/payment_commitment_view.py
+msgid "Error returning payment."
+msgstr "Error en retornar el pagament."
+
+#: billing/views/payment_commitment_view.py
+msgid "The payment cannot be returned: the status configuration is incomplete."
+msgstr "No es pot retornar el pagament: la configuració dels estats està incompleta."
+
+#: billing/views/payment_commitment_view.py
+msgid "The payment cannot be returned because it is not linked to a commitment deposit."
+msgstr "No es pot retornar el pagament perquè no està lligat a cap dipòsit de compromís."
