@@ -3155,7 +3155,7 @@
             "file": "BILLING"
         }
     },
-  {
+    {
         "model": "coredata.configproject",
         "pk": 266,
         "fields": {
@@ -3260,6 +3260,30 @@
             "token": "contract_request_require_paid_invoice",
             "name": "No permetre crear el contracte fins que s'hagi cobrat la factura de la sol·licitud de contracte: true (es bloqueja mentre hi hagi una factura activa sense cobrar), false (no es comprova)",
             "value": "false",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 276,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "incident_retention_years",
+            "name": "Incidències: anys de retenció",
+            "value": "5",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 277,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "incident_channel_app_token",
+            "name": "Incidències: token del canal de l'app de lectures",
+            "value": "app",
             "file": null
         }
     }
