@@ -17,7 +17,7 @@
 * Instal·lar les dependències `pip install -r requirements.ubuntu.txt`
 * Migrar la base de dades `(env)$ python manage.py migrate` (Crearà les taules)
 * Crear un superusuari: `(env)$ python manage.py createsuperuser`
-* Carregar taules mestres inicials: `(env)$ python manage.py loaddata initial_data/ca/*.json`
+* Carregar taules mestres inicials: `(env)$ python manage.py loaddata initial_data/ca/*.json initial_data/ca/config_project/local/ConfigProject.json`
 * Comprovar que funciona: `(env)$ python3 manage.py runserver 0.0.0.0:8000`  i accedir a `/admin/`
 
 ## Dev
@@ -76,7 +76,7 @@ server {
 
 * Taules mestres:
 ```
-python manage.py dumpdata coredata.ConfigProject > initial_data/ca/coredata.ConfigProject.json
+python manage.py dumpdata coredata.ConfigProject > initial_data/ca/config_project/local/ConfigProject.json
 python manage.py dumpdata coredata.StreetNumberType > initial_data/ca/coredata.StreetNumberType.json
 python manage.py dumpdata coredata.CNAE > initial_data/ca/coredata.CNAE.json
 
