@@ -26,7 +26,7 @@ const filtered = computed(() => {
 });
 const detailPath = computed(() => (isRates.value ? '/pricing/price-rates' : '/pricing/products'));
 
-onMounted(async () => {
+async function load() {
     try {
         gaps.value = await $AccountingConfigApiService.getCoverageGaps();
     } catch (err) {
@@ -34,7 +34,11 @@ onMounted(async () => {
         gaps.value = null;
     }
     emit('loaded', new Set(items.value.map((item) => item.id)));
-});
+}
+
+onMounted(load);
+// Les pàgines el cridaran després d'eliminar/canviar elements per refrescar l'avís.
+defineExpose({ refresh: load });
 </script>
 
 <template>

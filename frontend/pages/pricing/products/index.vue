@@ -36,6 +36,7 @@ const toggleRegion = (force) => {
 const router = useRouter();
 const { $ProductApiService, $apiManager } = useNuxtApp();
 const uncoveredIds = ref(new Set());
+const coverageAlert = ref(null);
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
@@ -167,6 +168,7 @@ function onDraggableEnd(event) {
 
 const onChangeRegion = (event) => {
   getData(searchInput.value, selectedFilters.value, pagination.value.page, sortBy.value, sortDesc.value);
+  coverageAlert.value?.refresh();
 }
 
 onMounted(async() => {
@@ -223,7 +225,7 @@ watch(() => route.query, () => {
         </div>
       </div>
     </div>
-    <MoleculesAccountingCoverageAlert kind="products" @loaded="uncoveredIds = $event" />
+    <MoleculesAccountingCoverageAlert ref="coverageAlert" kind="products" @loaded="uncoveredIds = $event" />
     <form id="form_filter" role="search"
       class="mb-3 text-base border-b border-gray-400 flex flex-start gap-4 justify-start items-center"
       @submit.prevent="handleSearch">

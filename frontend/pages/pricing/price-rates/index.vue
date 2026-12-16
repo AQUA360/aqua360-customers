@@ -49,6 +49,7 @@ const isFilterOpen = ref(false);
 const isFilterShown = ref([]);
 const filtersExtra = ref([]);
 const uncoveredIds = ref(new Set());
+const coverageAlert = ref(null);
 
 const pagination = ref({
   page: 1,
@@ -206,6 +207,7 @@ const resetFilters = () => {
 
 const onChangeRegion = (event) => {
   getData(searchInput.value, selectedFilters.value, pagination.value.page, sortBy.value, sortDesc.value);
+  coverageAlert.value?.refresh();
 }
 
 const rowClass = (item) => ({
@@ -292,7 +294,7 @@ watch(() => route.query, () => {
         <NuxtLink v-if="permissions?.can_change" to="/pricing/price-rates/add" class="button-primary">{{ t('pricing_block.new_price_rate') }}</NuxtLink>
       </div>
     </div>
-    <MoleculesAccountingCoverageAlert kind="price_rates" @loaded="uncoveredIds = $event" />
+    <MoleculesAccountingCoverageAlert ref="coverageAlert" kind="price_rates" @loaded="uncoveredIds = $event" />
     <form id="form_filter" role="search"
       class="mb-3 text-base border-b border-gray-400 flex flex-start gap-4 justify-start items-center"
       @submit.prevent="handleSearch">
