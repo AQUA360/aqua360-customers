@@ -965,6 +965,35 @@ class InvoiceSerieRule(models.Model):
         return self.name or f"Regla {self.pk} → {self.serie_id}"
 
 
+class InvoiceSerieRuleLog(models.Model):
+    """Historial de canvis de les regles i de les sèries de numeració: qui, quan i què.
+    `description` i `changes` són una còpia llegible: es conserven encara que la regla o
+    la sèrie s'esborrin després."""
+    ACTION_CHOICES = [
+        ('rule_created', 'Regla creada'),
+        ('rule_updated', 'Regla modificada'),
+        ('rule_deleted', 'Regla esborrada'),
+        ('rules_reordered', 'Regles reordenades'),
+        ('serie_created', 'Sèrie creada'),
+        ('serie_updated', 'Sèrie modificada'),
+        ('serie_deleted', 'Sèrie esborrada'),
+    ]
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    action = models.CharField(max_length=32, choices=ACTION_CHOICES)
+    rule = models.ForeignKey(InvoiceSerieRule, on_delete=models.SET_NULL, null=True, blank=True, related_name='logs')
+    serie = models.ForeignKey(InvoiceSerie, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    description = models.TextField(blank=True, default='')
+    changes = models.JSONField(default=list, blank=True)
+    affects_numbering = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"{self.get_action_display()} · {self.created_at}"
+
+
 class AppliedAdjustment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)

@@ -9,7 +9,6 @@ const toast = useToast();
 const { $apiManager } = useNuxtApp();
 const apiHost = useRuntimeConfig().public.apiHost;
 
-const BAIL_ORIGIN_TOKEN = 'fianca';
 const BUSINESS_KINDS = ['consumption', 'registration', 'connection', 'supply', 'other', 'unpaid_fee', 'bail'];
 
 const pending = ref(true);
@@ -19,6 +18,8 @@ const series = ref([]);
 const origins = ref([]);
 const invoiceTypes = ref([]);
 const savingId = ref(null);
+const logs = ref([]);
+const CANCELLED = Symbol('cancelled');
 
 const emptyRule = () => ({ name: '', origin: null, invoice_type: null, business_kind: null, product: null, serie: null });
 const newRule = ref(emptyRule());
@@ -29,7 +30,32 @@ let productSearchTimer = null;
 const asList = (response) => (Array.isArray(response) ? response : (response?.results ?? []));
 const url = (path) => `${apiHost}${path}`;
 const kindLabel = (kind) => (kind ? t(`billing_block.invoice_kind_${kind}`) : '');
-const hasBailOrigin = computed(() => origins.value.some((origin) => origin.token === BAIL_ORIGIN_TOKEN));
+
+// Els canvis que poden afectar la numeració de les factures noves els confirma l'usuari:
+// el servidor respon 409 amb l'avís i només desa si es repeteix la petició amb ?confirm=1.
+const sendChange = async (path, method, body = null) => {
+  const call = (suffix = '') => $apiManager.fetch(url(path + suffix), method, body, null, true);
+  try {
+    return await call();
+  } catch (e) {
+    const data = e?.response?._data;
+    if (e?.response?.status === 409 && data?.code === 'confirmation_required') {
+      if (!confirm(data.detail)) return CANCELLED;
+      return await call(path.includes('?') ? '&confirm=1' : '?confirm=1');
+    }
+    throw e;
+  }
+};
+
+const loadLogs = async () => {
+  try {
+    logs.value = asList(await $apiManager.fetch(url('/billing/invoice-serie-rule-log/?page_size=50'), 'GET', null, null, true));
+  } catch (e) {
+    logs.value = [];
+  }
+};
+
+const formatDate = (value) => (value ? new Date(value).toLocaleString() : '');
 
 const getData = async () => {
   pending.value = true;
@@ -45,6 +71,7 @@ const getData = async () => {
     series.value = asList(serieResponse);
     origins.value = asList(originResponse);
     invoiceTypes.value = asList(typeResponse);
+    await loadLogs();
   } catch (e) {
     error.value = true;
   } finally {
@@ -59,9 +86,14 @@ const patchRule = async (rule, field, event) => {
   const value = field === 'business_kind' ? (event.target.value || null) : toId(event.target.value);
   savingId.value = rule.id;
   try {
-    const updated = await $apiManager.fetch(url(`/billing/invoice-serie-rule/${rule.id}/`), 'PATCH',
+    const updated = await sendChange(`/billing/invoice-serie-rule/${rule.id}/`, 'PATCH',
       JSON.stringify({ [field]: value }));
+    if (updated === CANCELLED) {
+      event.target.value = previous ?? '';
+      return;
+    }
     Object.assign(rule, updated);
+    await loadLogs();
   } catch (e) {
     event.target.value = previous ?? '';
     toast.error(t('billing_block.series_rules_error'));
@@ -73,9 +105,12 @@ const patchRule = async (rule, field, event) => {
 const toggleActive = async (rule) => {
   savingId.value = rule.id;
   try {
-    const updated = await $apiManager.fetch(url(`/billing/invoice-serie-rule/${rule.id}/`), 'PATCH',
+    const updated = await sendChange(`/billing/invoice-serie-rule/${rule.id}/`, 'PATCH',
       JSON.stringify({ is_active: !rule.is_active }));
-    Object.assign(rule, updated);
+    if (updated !== CANCELLED) {
+      Object.assign(rule, updated);
+      await loadLogs();
+    }
   } catch (e) {
     toast.error(t('billing_block.series_rules_error'));
   } finally {
@@ -84,9 +119,9 @@ const toggleActive = async (rule) => {
 };
 
 const removeRule = async (rule) => {
-  if (!confirm(t('confirmation_text_block.confirm_delete'))) return;
   try {
-    await $apiManager.fetch(url(`/billing/invoice-serie-rule/${rule.id}/`), 'DELETE');
+    const result = await sendChange(`/billing/invoice-serie-rule/${rule.id}/`, 'DELETE');
+    if (result === CANCELLED) return;
     await getData();
   } catch (e) {
     toast.error(t('billing_block.series_rules_error'));
@@ -99,9 +134,11 @@ const move = async (index, delta) => {
   const reordered = [...rules.value];
   [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
   try {
-    await $apiManager.fetch(url('/billing/invoice-serie-rule/update-positions/'), 'POST',
+    const result = await sendChange('/billing/invoice-serie-rule/update-positions/', 'POST',
       JSON.stringify(reordered.map((rule) => rule.id)));
+    if (result === CANCELLED) return;
     rules.value = reordered;
+    await loadLogs();
   } catch (e) {
     toast.error(t('billing_block.series_rules_error'));
   }
@@ -130,11 +167,12 @@ const canCreate = computed(() => {
 const createRule = async () => {
   if (!canCreate.value) return;
   try {
-    await $apiManager.fetch(url('/billing/invoice-serie-rule/'), 'POST', JSON.stringify({
+    const result = await sendChange('/billing/invoice-serie-rule/', 'POST', JSON.stringify({
       ...newRule.value,
       position: rules.value.length + 1,
       is_active: true,
     }));
+    if (result === CANCELLED) return;
     newRule.value = emptyRule();
     productSearch.value = '';
     productResults.value = [];
@@ -169,16 +207,6 @@ const createSerie = async () => {
     if (created?.id) newRule.value.serie = created.id;
   } catch (e) {
     toast.error(t('billing_block.series_new_error'));
-  }
-};
-
-const createBailOrigin = async () => {
-  try {
-    await $apiManager.fetch(url('/pricing/product-origin/'), 'POST',
-      JSON.stringify({ token: BAIL_ORIGIN_TOKEN, name: t('billing_block.bail_origin_name') }));
-    await getData();
-  } catch (e) {
-    toast.error(t('billing_block.series_rules_error'));
   }
 };
 
@@ -278,9 +306,6 @@ onMounted(getData);
     </div>
     <div class="flex items-center gap-3 mt-3">
       <button class="button-secondary" :disabled="!canCreate" @click="createRule">{{ $t('common.add') }}</button>
-      <button v-if="!hasBailOrigin" class="button-default-xs" @click="createBailOrigin">
-        {{ $t('billing_block.create_bail_origin') }}
-      </button>
     </div>
 
     <H1Region class="mt-6 mb-2">{{ $t('billing_block.series_new') }}</H1Region>
@@ -295,5 +320,23 @@ onMounted(getData);
       </button>
     </div>
     <p v-if="newSerieError" class="text-sm text-red-600 mt-1">{{ newSerieError }}</p>
+
+    <H1Region class="mt-6 mb-2">{{ $t('billing_block.series_history') }}</H1Region>
+    <p class="text-sm text-slate-500 mb-2">{{ $t('billing_block.series_history_help') }}</p>
+    <p v-if="!logs.length" class="text-sm text-slate-500">{{ $t('billing_block.series_history_empty') }}</p>
+    <ul v-else class="text-sm divide-y">
+      <li v-for="log in logs" :key="log.id" class="py-2">
+        <div class="flex flex-wrap gap-x-3">
+          <span class="text-slate-500">{{ formatDate(log.created_at) }}</span>
+          <span class="font-medium">{{ log.user_name || '—' }}</span>
+          <span>{{ log.action_label }}</span>
+          <span v-if="log.affects_numbering" class="text-amber-600">{{ $t('billing_block.series_history_affects') }}</span>
+        </div>
+        <div>{{ log.description }}</div>
+        <div v-for="change in (log.changes || [])" :key="change.field" class="text-slate-500">
+          {{ change.label }}: {{ change.old }} → {{ change.new }}
+        </div>
+      </li>
+    </ul>
   </div>
 </template>

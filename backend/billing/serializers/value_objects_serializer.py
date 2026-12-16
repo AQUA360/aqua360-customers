@@ -58,6 +58,21 @@ class InvoiceSerieRuleSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class InvoiceSerieRuleLogSerializer(serializers.ModelSerializer):
+    user_name = serializers.SerializerMethodField()
+    action_label = serializers.CharField(source='get_action_display', read_only=True)
+
+    class Meta:
+        model = InvoiceSerieRuleLog
+        fields = '__all__'
+        read_only_fields = [field.name for field in InvoiceSerieRuleLog._meta.fields]
+
+    def get_user_name(self, obj):
+        if not obj.user_id:
+            return None
+        return obj.user.get_full_name() or obj.user.get_username()
+
+
 class InvoiceSequenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = InvoiceSequence

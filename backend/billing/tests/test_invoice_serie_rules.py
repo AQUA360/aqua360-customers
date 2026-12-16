@@ -254,6 +254,47 @@ class TestSerieRulesPersonalized(TestCase):
         self.assertEqual(kwargs['serie_id'], serie.id)
         self.assertEqual(kwargs['defaults']['position'], 1)
 
+    def _run_defaults(self):
+        import importlib
+        from django.apps import apps
+        migration = importlib.import_module('billing.migrations.0359_default_invoice_serie_rules')
+        migration.create_defaults(apps, None)
+
+    def _prepare_installation(self):
+        serie, _ = InvoiceSerie.objects.get_or_create(token='FC', defaults={'name': 'Ordinària'})
+        ConfigProject.objects.update_or_create(token='token_ordinary_invoice_serie', defaults={'value': 'FC'})
+        ProductOrigin.objects.get_or_create(token='aigua', defaults={'name': 'Aigua'})
+        return serie
+
+    def test_migracio_crea_l_origen_fianca_i_una_regla_per_tipus_de_negoci(self):
+        serie = self._prepare_installation()
+        self._run_defaults()
+        self._run_defaults()  # idempotent
+        self.assertEqual(ProductOrigin.objects.filter(token='fianca').count(), 1)
+        rules = list(InvoiceSerieRule.objects.order_by('position'))
+        self.assertEqual([r.business_kind for r in rules],
+                         ['consumption', 'registration', 'connection', 'supply', 'other', 'unpaid_fee', 'bail'])
+        self.assertTrue(all(r.serie_id == serie.id and r.is_active for r in rules))
+
+    def test_migracio_no_afegeix_regles_si_ja_n_hi_ha(self):
+        serie = self._prepare_installation()
+        InvoiceSerieRule.objects.create(name='pròpia', serie=serie, business_kind='bail')
+        self._run_defaults()
+        self.assertEqual(InvoiceSerieRule.objects.count(), 1)
+
+    def test_migracio_no_crea_res_amb_l_indicador_actiu(self):
+        self._prepare_installation()
+        ConfigProject.objects.update_or_create(token='invoice_serie_by_origin_disabled', defaults={'value': 'true'})
+        self._run_defaults()
+        self.assertFalse(ProductOrigin.objects.filter(token='fianca').exists())
+        self.assertFalse(InvoiceSerieRule.objects.exists())
+
+    def test_migracio_no_crea_res_en_una_instal_lacio_nova(self):
+        ProductOrigin.objects.all().delete()
+        self._run_defaults()
+        self.assertFalse(ProductOrigin.objects.exists())
+        self.assertFalse(InvoiceSerieRule.objects.exists())
+
     def test_migracio_no_crea_res_si_no_hi_ha_fitxer_personalitzat(self):
         self._run_migration(personalized=False)
         self.assertFalse(ConfigProject.objects.filter(token='invoice_serie_by_origin_disabled').exists())
@@ -295,3 +336,139 @@ class TestInvoiceSerieCreation(TestCase):
         self.assertFalse(self._serializer({'token': 'FDF', 'name': 'Altra'}).is_valid())
         same = self._serializer({'token': 'FDF', 'name': 'Nou nom'}, instance=existing)
         self.assertTrue(same.is_valid(), same.errors)
+
+
+class TestSerieRulesConfirmationAndHistory(TestCase):
+    """Els canvis que poden afectar la numeració demanen confirmació (el servidor la
+    exigeix) i tots els canvis queden a l'historial."""
+
+    URL = '/billing/invoice-serie-rule/'
+
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+        self.user = User.objects.create_superuser('auditor', 'a@example.com', 'x')
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.fc = InvoiceSerie.objects.create(token='FC', name='Ordinària')
+        self.fdf = InvoiceSerie.objects.create(token='FDF', name='Fiança')
+        self.origin = ProductOrigin.objects.create(token='aigua', name='Aigua')
+
+    def _rule(self, **extra):
+        data = {'name': 'Aigua', 'serie': self.fdf.id, 'origin': self.origin.id, 'position': 1}
+        data.update(extra)
+        return data
+
+    def _create(self, **extra):
+        response = self.client.post(self.URL + '?confirm=1', self._rule(**extra), format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        return InvoiceSerieRule.objects.get(pk=response.json()['id'])
+
+    def _logs(self, action=None):
+        from billing.models import InvoiceSerieRuleLog
+        logs = InvoiceSerieRuleLog.objects.all()
+        return logs.filter(action=action) if action else logs
+
+    def test_crear_sense_confirmar_avisa_i_no_crea_ni_registra_res(self):
+        response = self.client.post(self.URL, self._rule(), format='json')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['code'], 'confirmation_required')
+        self.assertIn('a partir d', response.json()['detail'])
+        self.assertFalse(InvoiceSerieRule.objects.exists())
+        self.assertFalse(self._logs().exists())
+
+    def test_crear_confirmat_registra_qui_i_que(self):
+        rule = self._create()
+        log = self._logs('rule_created').get()
+        self.assertEqual(log.user, self.user)
+        self.assertEqual(log.rule, rule)
+        self.assertTrue(log.affects_numbering)
+        self.assertIn('sèrie FDF', log.description)
+
+    def test_canviar_la_serie_demana_confirmacio_i_no_desa_sense_ella(self):
+        rule = self._create()
+        response = self.client.patch(f'{self.URL}{rule.id}/', {'serie': self.fc.id}, format='json')
+        self.assertEqual(response.status_code, 409)
+        rule.refresh_from_db()
+        self.assertEqual(rule.serie_id, self.fdf.id)
+        self.assertFalse(self._logs('rule_updated').exists())
+        response = self.client.patch(f'{self.URL}{rule.id}/?confirm=1', {'serie': self.fc.id}, format='json')
+        self.assertEqual(response.status_code, 200)
+        rule.refresh_from_db()
+        self.assertEqual(rule.serie_id, self.fc.id)
+        log = self._logs('rule_updated').get()
+        self.assertEqual([(c['field'], c['old'], c['new']) for c in log.changes], [('serie', 'FDF', 'FC')])
+        self.assertTrue(log.affects_numbering)
+
+    def test_canviar_nomes_el_nom_no_demana_confirmacio_pero_es_registra(self):
+        rule = self._create()
+        response = self.client.patch(f'{self.URL}{rule.id}/', {'name': 'Nou nom'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        log = self._logs('rule_updated').get()
+        self.assertFalse(log.affects_numbering)
+        self.assertEqual(log.changes[0]['field'], 'name')
+
+    def test_una_regla_inactiva_es_pot_canviar_sense_confirmar(self):
+        rule = self._create(is_active=False)
+        response = self.client.patch(f'{self.URL}{rule.id}/', {'serie': self.fc.id}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self._logs('rule_updated').get().affects_numbering)
+
+    def test_activar_i_desactivar_demana_confirmacio(self):
+        rule = self._create()
+        self.assertEqual(self.client.patch(f'{self.URL}{rule.id}/', {'is_active': False}, format='json').status_code, 409)
+        rule.refresh_from_db()
+        self.assertTrue(rule.is_active)
+
+    def test_esborrar_demana_confirmacio_i_el_registre_sobreviu_a_la_regla(self):
+        rule = self._create()
+        self.assertEqual(self.client.delete(f'{self.URL}{rule.id}/').status_code, 409)
+        self.assertTrue(InvoiceSerieRule.objects.filter(pk=rule.id).exists())
+        self.assertEqual(self.client.delete(f'{self.URL}{rule.id}/?confirm=1').status_code, 204)
+        log = self._logs('rule_deleted').get()
+        self.assertIsNone(log.rule)
+        self.assertIn('sèrie FDF', log.description)
+
+    def test_reordenar_demana_confirmacio_i_si_l_ordre_no_canvia_no_fa_res(self):
+        first = self._create(name='A')
+        second = self._create(name='B', business_kind='bail', origin=None, position=2)
+        url = self.URL + 'update-positions/'
+        same = self.client.post(url, [first.id, second.id], format='json')
+        self.assertEqual(same.status_code, 200)
+        self.assertFalse(self._logs('rules_reordered').exists())
+        self.assertEqual(self.client.post(url, [second.id, first.id], format='json').status_code, 409)
+        first.refresh_from_db()
+        self.assertEqual(first.position, 1)
+        self.assertEqual(self.client.post(url + '?confirm=1', [second.id, first.id], format='json').status_code, 200)
+        first.refresh_from_db()
+        self.assertEqual(first.position, 2)
+        self.assertTrue(self._logs('rules_reordered').get().affects_numbering)
+
+    def test_l_historial_es_nomes_de_lectura_i_va_del_mes_nou_al_mes_vell(self):
+        rule = self._create()
+        self.client.patch(f'{self.URL}{rule.id}/?confirm=1', {'serie': self.fc.id}, format='json')
+        response = self.client.get('/billing/invoice-serie-rule-log/')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        data = data.get('results', data)
+        self.assertEqual([row['action'] for row in data], ['rule_updated', 'rule_created'])
+        self.assertEqual(data[0]['user_name'], 'auditor')
+        self.assertEqual(self.client.post('/billing/invoice-serie-rule-log/', {}, format='json').status_code, 405)
+        self.assertEqual(self.client.delete(f"/billing/invoice-serie-rule-log/{data[0]['id']}/").status_code, 405)
+
+    def test_les_series_tambe_queden_a_l_historial(self):
+        response = self.client.post('/billing/invoice-serie/', {'token': 'NOU', 'name': 'Nova'}, format='json')
+        self.assertEqual(response.status_code, 201)
+        serie = InvoiceSerie.objects.get(token='NOU')
+        self.assertEqual(self._logs('serie_created').get().user, self.user)
+        self.client.patch(f'/billing/invoice-serie/{serie.id}/', {'token': 'NOU2'}, format='json')
+        log = self._logs('serie_updated').get()
+        self.assertTrue(log.affects_numbering)
+        self.client.delete(f'/billing/invoice-serie/{serie.id}/')
+        self.assertTrue(self._logs('serie_deleted').exists())
+
+    def test_amb_l_indicador_actiu_no_es_pot_canviar_res(self):
+        ConfigProject.objects.create(token='invoice_serie_by_origin_disabled', value='true')
+        response = self.client.post(self.URL + '?confirm=1', self._rule(), format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(self._logs().exists())
