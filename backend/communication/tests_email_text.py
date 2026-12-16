@@ -48,7 +48,7 @@ class HtmlToPlainTextTests(SimpleTestCase):
 class EmailTextPartTests(SimpleTestCase):
     def test_msgraph_message_has_text_and_html_parts(self):
         html = '<p>Hola</p>'
-        with patch('communication.utils.communication_service._skip_send_in_test_env', return_value=False), \
+        with patch('communication.utils.communication_service._recipients_for_env', side_effect=lambda emails: emails), \
                 patch('communication.utils.communication_service.EmailMultiAlternatives') as message_class:
             message_class.return_value = MagicMock()
             _send_via_msgraph(['to@example.com'], 'Assumpte', html, 'from@example.com', [])
@@ -101,7 +101,7 @@ class SmtpConnectionReuseTests(SimpleTestCase):
         """Es manté el backend SMTP de Django i els missatges reals: només se substitueix el transport."""
         from contextlib import ExitStack
         stack = ExitStack()
-        stack.enter_context(patch('communication.utils.communication_service._skip_send_in_test_env', return_value=False))
+        stack.enter_context(patch('communication.utils.communication_service._recipients_for_env', side_effect=lambda emails: emails))
         stack.enter_context(patch('communication.utils.communication_service.get_smtp_config_email', side_effect=lambda config, email: email))
         stack.enter_context(patch('communication.utils.communication_service.resolve_smtp_password', return_value='secret'))
         self.smtp_class = stack.enter_context(patch('smtplib.SMTP'))
@@ -219,7 +219,7 @@ class AttachmentMimetypeTests(SimpleTestCase):
 
     def test_senders_use_the_detected_type(self):
         from communication.utils.communication_service import _send_via_msgraph
-        with patch('communication.utils.communication_service._skip_send_in_test_env', return_value=False), \
+        with patch('communication.utils.communication_service._recipients_for_env', side_effect=lambda emails: emails), \
                 patch('communication.utils.communication_service.EmailMultiAlternatives') as message_class:
             _send_via_msgraph(['to@example.com'], 'Assumpte', '<p>Hola</p>', 'from@example.com',
                               [('factura.pdf', b'%PDF'), ('factura.xml', b'<x/>')])
