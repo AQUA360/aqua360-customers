@@ -665,7 +665,7 @@ watch(() => route.query, () => {
       </template>
 
       <template #cell-route="{ item }">{{ item.route_position_token }}</template>
-      <template #cell-meter="{ item }">{{ item.meter_code }}</template>
+      <template #cell-meter="{ item }"><AtomsMeterCode :code="item.meter_code" /></template>
       <template #cell-cluster="{ item }">{{ item.cluster_nozzle_token }}</template>
       <template #cell-connection="{ item }">{{ item.connection_name || item.connection_token }}</template>
       <template #cell-contract="{ item }">{{ item.contracts?.length ? item.contracts[0].token : '-' }}</template>
