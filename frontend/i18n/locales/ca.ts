@@ -3660,6 +3660,8 @@ export default {
     accounting_pricing_declared_as_hint: 'Títol de la línia comptable. Si està buit, s\'utilitza el nom.',
     accounting_pricing_declared_as_on_counterpart: 'També a la contrapartida i línies relacionades',
     accounting_pricing_declared_as_on_counterpart_hint: 'Si està marcat, la línia de contrapartida i les línies addicionals relacionades reutilitzen aquest títol en lloc del seu.',
+    accounting_pricing_use_register_date: 'Utilitza la data de registre com a data de moviment',
+    accounting_pricing_use_register_date_hint: 'Si està marcat, la columna de data de moviment de les línies exportades utilitza la data de registre en lloc de la data original del moviment.',
     accounting_pricing_declared_as_return: 'Declarar com a (retorn)',
     accounting_pricing_declared_as_return_hint: 'Títol usat en retorns i desdeclaracions. Si està buit, s\'utilitza el declarar com a / nom normal.',
     accounting_pricing_concept_token_rules: 'Substitucions del codi de concepte',

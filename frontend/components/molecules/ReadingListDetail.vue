@@ -295,7 +295,7 @@ watch(() => props.show, (newValue) => {
                   </div>
                   <div class="p-2">{{ element.origin ? element.origin : '-' }}</div>
 
-                  <div class="p-2">{{ element.meter_code ? element.meter_code : '-' }}</div>
+                  <div class="p-2"><AtomsMeterCode v-if="element.meter_code" :code="element.meter_code" /><template v-else>-</template></div>
                   <div class="p-2">{{ element.contract ? element.contract : '-' }}</div>
                   <div class="p-2" v-if="element.is_estimated">
                     <Icon name="fa6-solid:check" class="text-xl text-green-600" />

@@ -3603,6 +3603,8 @@ export default {
     accounting_pricing_declared_as_hint: 'Título da liña contable. Se está baleiro, úsase o nome.',
     accounting_pricing_declared_as_on_counterpart: 'Tamén na contrapartida e liñas relacionadas',
     accounting_pricing_declared_as_on_counterpart_hint: 'Se está marcado, a liña de contrapartida e as liñas adicionais relacionadas reutilizan este título en lugar do seu.',
+    accounting_pricing_use_register_date: 'Usar a data de rexistro como data de movemento',
+    accounting_pricing_use_register_date_hint: 'Se está marcado, a columna de data de movemento das liñas exportadas usa a data de rexistro en lugar da data orixinal do movemento.',
     accounting_pricing_declared_as_return: 'Declarar como (retorno)',
     accounting_pricing_declared_as_return_hint: 'Título usado en retornos e desdeclaracións. Se está baleiro, úsase o declarar como / nome normal.',
     accounting_pricing_concept_token_rules: 'Substitucións do código de concepto',

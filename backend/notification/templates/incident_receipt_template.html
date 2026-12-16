@@ -22,17 +22,19 @@
 
         body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #222; }
         h1 { font-size: 13pt; margin: 0; }
-        h2 { font-size: 10pt; margin: 14px 0 4px 0; }
-        p { margin: 4px 0; }
+        h2 { font-size: 10pt; margin: 8px 0 2px 0; }
+        p { margin: 2px 0; }
         table { width: 100%; }
-        td, th { padding: 3px 6px 3px 0; vertical-align: top; }
+        td, th { padding: 1px 6px 1px 0; vertical-align: top; }
         th { text-align: left; font-size: 8pt; color: #555; border-bottom: 1px solid #bbb; }
-        .header { border-bottom: 2px solid {{ color }}; padding-bottom: 6px; margin-bottom: 8px; }
+        .header { border-bottom: 2px solid {{ color }}; padding-bottom: 4px; margin-bottom: 4px; }
+        .columns td.column { width: 50%; padding: 0 10px 0 0; }
+        .columns td.column table td, .wide td { padding: 1px 4px 1px 0; }
         .logo img { height: 40px; width: auto; }
-        .label { color: #555; width: 17%; }
+        .label { color: #555; width: 38%; }
         .muted { color: #555; }
         .small { font-size: 8pt; }
-        .timeline td { border-bottom: 1px solid #e2e2e2; }
+        .timeline td { border-bottom: 1px solid #e2e2e2; padding: 2px 6px 2px 0; }
         .footer { border-top: 1px solid #bbb; padding-top: 4px; }
         .footer p { font-size: 6pt; line-height: 8pt; color: #555; margin: 2px 0; }
     </style>
@@ -48,17 +50,27 @@
 
     {% if intro %}<p>{{ intro|linebreaksbr }}</p>{% endif %}
 
-    <table>
-        {% for label_1, value_1, label_2, value_2 in rows %}
+    <table class="columns">
         <tr>
-            <td class="label">{{ label_1 }}</td><td width="33%">{{ value_1|linebreaksbr }}</td>
-            <td class="label">{{ label_2 }}</td><td width="33%">{{ value_2|linebreaksbr }}</td>
+            <td class="column">
+                <table>
+                    {% for label, value in left_rows %}
+                    <tr><td class="label">{{ label }}</td><td>{{ value|linebreaksbr }}</td></tr>
+                    {% endfor %}
+                </table>
+            </td>
+            <td class="column">
+                <table>
+                    {% for label, value in right_rows %}
+                    <tr><td class="label">{{ label }}</td><td>{{ value|linebreaksbr }}</td></tr>
+                    {% endfor %}
+                </table>
+            </td>
         </tr>
-        {% endfor %}
     </table>
-    <table>
+    <table class="wide">
         {% for label, value in wide_rows %}
-        <tr><td class="label" style="width: 17%;">{{ label }}</td><td>{{ value|linebreaksbr }}</td></tr>
+        <tr><td class="label" style="width: 18.4%;">{{ label }}</td><td>{{ value|linebreaksbr }}</td></tr>
         {% endfor %}
     </table>
 
@@ -67,9 +79,9 @@
     {% if timeline %}
     <h2>{{ timeline_label }}</h2>
     <table class="timeline">
-        <tr><th width="20%">{{ date_label }}</th><th width="25%">{{ event_label }}</th><th>{{ detail_label }}</th></tr>
+        <tr><th width="20%">{{ date_label }}</th><th width="25%">{{ event_label }}</th><th width="55%">{{ detail_label }}</th></tr>
         {% for event in timeline %}
-        <tr><td>{{ event.date }}</td><td>{{ event.title }}</td><td>{{ event.detail|default:""|linebreaksbr }}</td></tr>
+        <tr><td width="20%">{{ event.date }}</td><td width="25%">{{ event.title }}</td><td width="55%">{{ event.detail|default:""|linebreaksbr }}</td></tr>
         {% endfor %}
     </table>
     {% endif %}
