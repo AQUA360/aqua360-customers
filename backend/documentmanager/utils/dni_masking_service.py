@@ -3,12 +3,14 @@ Emmascarament de DNI en imatges i PDFs que es pugen al programa.
 
 Quan la funció està activada (per defecte; ConfigProject `DNI_MASKING_ENABLED`, que es desactiva
 amb `false`), cada fitxer pujat
-passa per `mask_dni_in_upload` abans de desar-lo. Hi arriba per dos camins, i un fitxer només es
-revisa una vegada (`_dni_checked`):
+passa per `mask_dni_in_upload` abans de desar-lo. Els documents que genera el programa (factures,
+cartes, documents de pagament, exportacions...) no es revisen mai. Hi arriba per dos camins, i un
+fitxer només es revisa una vegada (`_dni_checked`):
 - `documentmanager.upload_handlers`: gestor de pujades de Django (`FILE_UPLOAD_HANDLERS`) que
   revisa cada fitxer multipart en rebre'l; cobreix qualsevol vista (contractes, sol·licituds,
   connexions, oficina virtual...) i també els camps `FileField` que es desen directament.
-- `upload_document`: per als fitxers que no venen d'una pujada multipart.
+- `upload_document(mask_dni=True)`: opcional, per a un fitxer d'un usuari que no arriba com a pujada
+  multipart (p. ex. un document en base64 dins d'un JSON). Per defecte no revisa res.
 
 - Imatges (JPEG, PNG, WebP, BMP, TIFF d'un sol fotograma) i PDFs d'una o dues pàgines amb una
   imatge gran (escanejats o fotografiats). La resta de fitxers no es toquen ni es llegeixen.

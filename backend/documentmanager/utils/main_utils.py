@@ -66,8 +66,15 @@ def download_multiple_documents(document_ids, service):
     else:
         raise ValidationError(f"Unsupported service: {service}")
 
-def upload_document(file, entity, field, entity_id, entity_token, folder, service, document_name, date=None, hdd_subfolder=None):
-    """Function to handle document uploads depending on the service."""
+def upload_document(file, entity, field, entity_id, entity_token, folder, service, document_name, date=None, hdd_subfolder=None, mask_dni=False):
+    """
+    Function to handle document uploads depending on the service.
+
+    Els documents que genera el programa (factures, cartes, documents de pagament, exportacions...) no
+    es revisen mai. Els fitxers que puja un usuari ja es revisen en rebre'ls (gestor de pujades
+    `documentmanager.upload_handlers`); `mask_dni=True` només cal per a un fitxer d'un usuari que no
+    arriba com a pujada multipart (p. ex. un document en base64 dins d'un JSON).
+    """
     if '.' in document_name:
         ext = document_name[document_name.find('.'):]
         base_name = document_name[:document_name.find('.')]
@@ -108,8 +115,9 @@ def upload_document(file, entity, field, entity_id, entity_token, folder, servic
         # else:
             # print("file is not signed")
     
-    # Emmascara el DNI d'imatges i PDFs (només si el ConfigProject DNI_MASKING_ENABLED és 'true').
-    file = mask_dni_in_upload(file)
+    if mask_dni:
+        # Emmascara el DNI d'imatges i PDFs (si el ConfigProject DNI_MASKING_ENABLED no és 'false').
+        file = mask_dni_in_upload(file)
     file.seek(0)
     
     if service == 'hdd':
