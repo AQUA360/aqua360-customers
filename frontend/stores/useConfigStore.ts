@@ -1,5 +1,8 @@
 import { defineStore } from 'pinia';
 
+// Consulta pendent del prefix de comptadors ficticis, compartida entre crides.
+let noMeterPrefixRequest: Promise<void> | null = null;
+
 export const useConfigStore = defineStore('config', {
     state: () => ({
         ovEnabled: null as boolean | null,
@@ -21,15 +24,23 @@ export const useConfigStore = defineStore('config', {
     actions: {
         async fetchNoMeterPrefix() {
             if (this.noMeterPrefix !== null) return;
-
-            try {
-                const { $ConfigProjectApiService } = useNuxtApp();
-                const response = await $ConfigProjectApiService.getAll('fictitious_meter_code_prefix');
-                const value = Array.isArray(response) && response.length ? response[0]?.value : '';
-                this.noMeterPrefix = String(value ?? '').trim();
-            } catch (error) {
-                console.error('Error fetching fictitious_meter_code_prefix config:', error);
+            // Una sola consulta per a totes les cel·les que es munten alhora.
+            if (!noMeterPrefixRequest) {
+                noMeterPrefixRequest = (async () => {
+                    try {
+                        const { $ConfigProjectApiService } = useNuxtApp();
+                        const response = await $ConfigProjectApiService.getAll('fictitious_meter_code_prefix');
+                        const value = Array.isArray(response) && response.length ? response[0]?.value : '';
+                        // Mateix valor per defecte que el backend si la clau és buida.
+                        this.noMeterPrefix = String(value ?? '').trim() || 'SC';
+                    } catch (error) {
+                        console.error('Error fetching fictitious_meter_code_prefix config:', error);
+                    } finally {
+                        noMeterPrefixRequest = null; // un error permet reintentar
+                    }
+                })();
             }
+            await noMeterPrefixRequest;
         },
         async fetchOvEnabled() {
             if (this.ovEnabled !== null) return; // Already fetched
