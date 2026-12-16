@@ -16,9 +16,10 @@ import time
 import uuid
 
 from django.core.files.uploadedfile import InMemoryUploadedFile
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 PREVIEW_TTL_SECONDS = 60 * 60
+MAX_PREVIEWS_PER_USER = 5
 _TOKEN_RE = re.compile(r'^[0-9a-f]{32}$')
 
 
@@ -67,9 +68,39 @@ def cleanup_expired_previews(now=None):
             pass
 
 
+def _remove_quietly(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _user_previews(user):
+    """[(mtime, data_path, meta_path)] de les previsualitzacions de l'usuari, de més antiga a més nova."""
+    directory = _preview_dir()
+    found = []
+    for entry in os.listdir(directory):
+        if not entry.endswith('.json'):
+            continue
+        meta_path = os.path.join(directory, entry)
+        try:
+            with open(meta_path) as handle:
+                owner = json.load(handle).get('user_id')
+            if owner == user.pk:
+                found.append((os.path.getmtime(meta_path), meta_path[:-len('.json')] + '.bin', meta_path))
+        except (OSError, ValueError):
+            continue
+    return sorted(found)
+
+
 def store_preview(user, file):
     """Desa el fitxer (ja emmascarat) i retorna el token de la previsualització."""
     cleanup_expired_previews()
+    # Un usuari només en pot tenir un nombre limitat a la vegada: les més antigues s'esborren.
+    previews = _user_previews(user)
+    for _, data_path, meta_path in previews[:max(0, len(previews) - MAX_PREVIEWS_PER_USER + 1)]:
+        _remove_quietly(data_path)
+        _remove_quietly(meta_path)
     file.seek(0)
     data = file.read()
     file.seek(0)
@@ -90,9 +121,14 @@ def store_preview(user, file):
 
 
 def read_preview(user, token):
-    """(meta, bytes) de la previsualització d'aquest usuari; NotFound si no existeix o no és seva."""
+    """(meta, bytes) de la previsualització d'aquest usuari; NotFound si no existeix, ha caducat o no és seva."""
     data_path, meta_path = _paths(token)
     try:
+        # La caducitat es compleix en llegir, no només en la neteja de la propera previsualització.
+        if time.time() - os.path.getmtime(meta_path) > PREVIEW_TTL_SECONDS:
+            _remove_quietly(data_path)
+            _remove_quietly(meta_path)
+            raise NotFound("La previsualització no existeix o ha caducat.")
         with open(meta_path) as handle:
             meta = json.load(handle)
         with open(data_path, 'rb') as handle:
@@ -105,7 +141,10 @@ def read_preview(user, token):
 
 
 def discard_preview(user, token):
-    """Esborra la previsualització (si és de l'usuari). No falla si ja no hi és."""
+    """
+    Esborra la previsualització (si és de l'usuari). No falla si ja no hi és, però sí si no es pot
+    esborrar: no es pot donar per esborrada una còpia d'un document d'identitat que continua al disc.
+    """
     try:
         read_preview(user, token)
     except NotFound:
@@ -117,8 +156,60 @@ def discard_preview(user, token):
     for path in paths:
         try:
             os.remove(path)
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError:
+            raise APIException("No s'ha pogut esborrar la previsualització.")
+
+
+class PreviewClaim:
+    """
+    Previsualització reclamada per una confirmació: cap altra petició no la pot fer servir. Si el
+    desament acaba bé, `finish()` l'esborra; si falla, `release()` la deixa tal com estava.
+    """
+
+    def __init__(self, file, data_path, meta_path, claimed_meta_path):
+        self.file = file
+        self._data_path = data_path
+        self._meta_path = meta_path
+        self._claimed_meta_path = claimed_meta_path
+        self._closed = False
+
+    def finish(self):
+        if not self._closed:
+            self._closed = True
+            _remove_quietly(self._data_path)
+            _remove_quietly(self._claimed_meta_path)
+
+    def release(self):
+        if not self._closed:
+            self._closed = True
+            try:
+                os.rename(self._claimed_meta_path, self._meta_path)
+            except OSError:
+                pass
+
+
+def claim_preview(user, token):
+    """
+    Reclama la previsualització per desar-la: l'operació és atòmica (un canvi de nom), així que de dues
+    confirmacions alhora només una la pot reclamar; l'altra rep NotFound. Retorna un `PreviewClaim`.
+    """
+    meta, data = read_preview(user, token)
+    if not data:
+        raise ValidationError("La previsualització és buida.")
+    data_path, meta_path = _paths(token)
+    claimed_meta_path = meta_path + '.claimed'
+    try:
+        os.rename(meta_path, claimed_meta_path)
+    except OSError:
+        raise NotFound("La previsualització no existeix o ha caducat.")
+    uploaded = InMemoryUploadedFile(
+        file=io.BytesIO(data), field_name='file', name=meta['name'],
+        content_type=meta.get('content_type') or 'application/octet-stream', size=len(data), charset=None,
+    )
+    uploaded._dni_checked = True
+    return PreviewClaim(uploaded, data_path, meta_path, claimed_meta_path)
 
 
 def preview_as_upload(user, token):

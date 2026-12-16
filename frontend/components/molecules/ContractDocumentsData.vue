@@ -247,7 +247,8 @@ const inputOther = async () => {
         return;
     }
     if (doc_file.value && selected_is_dni.value) {
-        await openDniPreview();
+        // Fitxer, tipus i text es fixen ara: el que es previsualitza és el que es desarà.
+        await openDniPreview({ file: doc_file.value, docType: selected_doc_type.value, text: doc_text.value || null });
         return;
     }
     await inputDocument(doc_file.value || null, false);
@@ -270,11 +271,11 @@ const resetDniSelection = () => {
     if (input) input.value = '';
 };
 
-const openDniPreview = async () => {
+const openDniPreview = async (selection) => {
     loading_preview.value = true;
     let token = null;
     try {
-        const response = await $DocumentManagerApiService.previewDni(doc_file.value);
+        const response = await $DocumentManagerApiService.previewDni(selection.file);
         token = response.token;
         if (unmounted) {
             // S'ha tancat la pantalla mentre es preparava: es descarta al servidor.
@@ -284,7 +285,7 @@ const openDniPreview = async () => {
         if (!response.enabled) {
             // L'emmascarament no és activat en aquesta instal·lació: no hi ha res a previsualitzar.
             await $DocumentManagerApiService.discardDniPreview(token).catch(() => {});
-            await inputDocument(doc_file.value, false);
+            await inputDocument(selection.file, false, null, selection);
             return;
         }
         const blob = await $DocumentManagerApiService.getDniPreview(token);
@@ -299,6 +300,7 @@ const openDniPreview = async () => {
             url: URL.createObjectURL(new Blob([blob], { type: is_pdf ? 'application/pdf' : (blob.type || response.content_type) })),
             is_pdf,
             masked: response.masked,
+            selection,
             unverified: !!response.unverified,
         };
     } catch (error) {
@@ -315,7 +317,7 @@ const confirmDniPreview = async () => {
     if (!preview) return;
     dni_preview.value = null;
     URL.revokeObjectURL(preview.url);
-    await inputDocument(null, false, preview.token);
+    await inputDocument(null, false, preview.token, preview.selection);
 };
 
 const cancelDniPreview = async () => {
@@ -337,7 +339,8 @@ onBeforeUnmount(() => {
     }
 });
 
-const inputDocument = async (file, is_contract = false, preview_token = null) => {
+// `selection`: tipus i text fixats en previsualitzar (si no, els que hi ha ara als camps).
+const inputDocument = async (file, is_contract = false, preview_token = null, selection = null) => {
     loading_file.value = !is_contract;
     loading_contract.value = is_contract;
     try {
@@ -347,8 +350,8 @@ const inputDocument = async (file, is_contract = false, preview_token = null) =>
             file: file,
             dni_preview_token: preview_token,
             is_contract: is_contract,
-            contract_type: selected_doc_type.value,
-            text: doc_text.value || null,
+            contract_type: selection ? selection.docType : selected_doc_type.value,
+            text: selection ? selection.text : (doc_text.value || null),
         };
 
         if (props.is_request) {
@@ -494,7 +497,7 @@ onMounted(async () => {
                     <label for="doc_type" class="block text-xs font-medium text-slate-600 mb-1.5">
                         {{ $t('common.doc_type') }} <span class="text-red-500">*</span>
                     </label>
-                    <select v-model="selected_doc_type" id="doc_type"
+                    <select v-model="selected_doc_type" id="doc_type" :disabled="loading_preview || !!dni_preview"
                         class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white shadow-sm transition-all">
                         <option value="">{{ $t('common.select') }}...</option>
                         <option v-for="docType in doc_types" :value="docType.id" :key="docType.id">
@@ -508,7 +511,7 @@ onMounted(async () => {
                         {{ $t('common.text') }}
                         <span class="text-slate-400 font-normal"></span>
                     </label>
-                    <input v-model="doc_text" type="text"
+                    <input v-model="doc_text" type="text" :disabled="loading_preview || !!dni_preview"
                         class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white shadow-sm transition-all"
                         :placeholder="$t('common.optional')" />
                 </div>

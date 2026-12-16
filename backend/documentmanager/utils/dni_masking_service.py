@@ -928,7 +928,10 @@ def _find_orientation(image):
     def try_angles(base):
         for turns in (0, 1, 2, 3):
             angle = base + 90 * turns
-            if angle == 0 or (_remaining_seconds() is not None and _remaining_seconds() <= 1):
+            if angle == 0:
+                continue
+            if _remaining_seconds() is not None and _remaining_seconds() <= 1:
+                _run.get().incomplete = True  # s'omet un gir per falta de temps: no s'ha mirat tot
                 continue
             _log("orientació: es prova la imatge girada %.1f° (antihorari)", angle)
             tested = _rotate_image(image, angle)
@@ -1271,6 +1274,11 @@ def mask_dni_in_upload(file, source='upload_document'):
         file.seek(0)
         if not data or len(data) > MAX_FILE_BYTES:
             _log("[%s] fitxer buit o més gran de %s bytes: no es revisa", source, MAX_FILE_BYTES)
+            return _mark_checked(file)
+
+        if data.startswith(b'%PDF-') and b'/ByteRange' in data:
+            # PDF amb signatura digital: canviar-lo invalidaria la signatura, i l'original s'ha de conservar.
+            _log("[%s] PDF amb signatura digital: no es toca", source)
             return _mark_checked(file)
 
         masked = _mask_pdf(data) if data.startswith(b'%PDF-') else _mask_image(data)

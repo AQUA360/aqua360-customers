@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from contract.utils.documentation_file_rules import validate_dni_file
 from documentmanager.permissions import DniPreviewPermission
-from documentmanager.utils.dni_masking_service import is_dni_masking_enabled
+from documentmanager.utils.dni_masking_service import MAX_FILE_BYTES, is_dni_masking_enabled
 from documentmanager.utils.dni_preview_service import discard_preview, read_preview, store_preview
 
 
@@ -21,6 +21,8 @@ class DniPreviewView(APIView):
         if file is None:
             raise ValidationError("File is required")
         validate_dni_file(file)
+        if file.size > MAX_FILE_BYTES:
+            raise ValidationError("El fitxer és massa gran.")
         token, meta = store_preview(request.user, file)
         return Response({
             'token': token,
