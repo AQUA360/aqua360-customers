@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from billing.permissions import BillingPermission
 from pricing.models import AccountingConfig
+from pricing.permissions import CoverageGapsPermission
 from pricing.serializers.accounting_config_serializer import AccountingConfigSerializer
 from pricing.utils.accounting_coverage import get_accounting_coverage_gaps
 
@@ -16,7 +17,7 @@ class AccountingConfigViewSet(viewsets.GenericViewSet):
     pagination_class = None
 
     def get_permissions(self):
-        if self.action in ('permissions', 'coverage_gaps'):
+        if self.action in ('permissions',):
             return [IsAuthenticated()]
         return super().get_permissions()
 
@@ -46,14 +47,20 @@ class AccountingConfigViewSet(viewsets.GenericViewSet):
         serializer.save()
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    @action(detail=False, methods=['get'], url_path='coverage-gaps')
+    @action(
+        detail=False, methods=['get'], url_path='coverage-gaps',
+        permission_classes=[IsAuthenticated, CoverageGapsPermission],
+    )
     def coverage_gaps(self, request):
         """Products / price rates in force that no accounting pricing declares.
 
-        Open to any authenticated user: the product and price rate indexes show
-        it, and those users do not necessarily have billing permissions.
+        Needs view_product or view_pricerate (the indexes showing the warnings),
+        not billing permissions; each list is only returned to users who can
+        view that model.
         """
-        return Response(
-            get_accounting_coverage_gaps(self._exploitation_id(request)),
-            status=status.HTTP_200_OK,
-        )
+        data = get_accounting_coverage_gaps(self._exploitation_id(request))
+        if not request.user.has_perm('pricing.view_product'):
+            data['products'] = []
+        if not request.user.has_perm('pricing.view_pricerate'):
+            data['price_rates'] = []
+        return Response(data, status=status.HTTP_200_OK)
