@@ -6,7 +6,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.decorators import action
 from billing.filter.payment_commitment_filter import PaymentCommitmentFilter
-from billing.models import CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus, PaymentType
+from billing.models import CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus, PaymentType
 from billing.serializers.payment_commitment_serializer import (
     PaymentCommitmentSerializer,
     PaymentCommitmentSaveSerializer
@@ -40,18 +40,18 @@ def _resolve_return_payment_statuses():
     """Resol els estats que necessita la devolució d'un pagament de compromís.
 
     Retorna `(estats, no_trobats)`: un diccionari token de configuració -> estat i la llista de
-    tokens de configuració que falten o apunten a un estat inexistent (abans fallava amb
-    DoesNotExist i la devolució donava un error 500 amb escriptures a mig fer).
+    tokens de configuració que falten o no identifiquen exactament una fila d'estat (cap o més
+    d'una). Abans fallava amb DoesNotExist i la devolució donava un error 500 amb escriptures a mig fer.
     """
     statuses = {}
     missing = []
     for config_token, model in _RETURN_PAYMENT_STATUSES:
         value = ConfigProject.objects.filter(token=config_token).values_list('value', flat=True).first()
-        found = model.objects.filter(token=value).first() if value else None
-        if found is None:
+        candidates = list(model.objects.filter(token=value)[:2]) if value else []
+        if len(candidates) != 1:
             missing.append(config_token)
         else:
-            statuses[config_token] = found
+            statuses[config_token] = candidates[0]
     return statuses, missing
 
 
@@ -109,6 +109,8 @@ class PaymentCommitmentViewSet(viewsets.ModelViewSet):
       disconnect_payment_signals()
       try:
         with transaction.atomic():
+          # Es rellegeix i es bloqueja el dipòsit perquè el saldo que es desa incorpori cobraments concurrents.
+          commitment_deposit = CommitmentDeposit.objects.select_for_update().get(pk=commitment_deposit.pk)
           now = timezone.now()
           log_payment_status(
             payment,

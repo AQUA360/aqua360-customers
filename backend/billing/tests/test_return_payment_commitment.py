@@ -8,7 +8,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from billing.models import (
-    CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus,
+    CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentMovement, PaymentStatus,
 )
 from billing.signals import payment_status_changed
 
@@ -107,3 +107,32 @@ class ReturnCommitmentPaymentTests(TestCase):
         pre_save.connect(payment_status_changed, sender=Payment)
         self.payment.refresh_from_db()
         self.assertEqual(self.payment.status, self.pending)
+
+    def test_estat_duplicat_409_i_cap_escriptura(self):
+        PaymentCommitmentStatus.objects.create(token='PC_PENDING', name='PC_PENDING bis')
+        response = self.post()
+        self.assertEqual(response.status_code, 409)
+        self.assert_untouched()
+
+    def test_error_a_l_ultima_escriptura_fa_rollback(self):
+        from unittest import mock
+
+        from logger.models import LogCommitmentDepositMovement, LogPaymentStatusChange
+
+        counts = lambda: (
+            PaymentCommitment.objects.count(), LogCommitmentDepositMovement.objects.count(),
+            LogPaymentStatusChange.objects.count(), PaymentMovement.objects.count())
+        before = counts()
+        with mock.patch.object(CommitmentDeposit, 'save', side_effect=RuntimeError('boom')):
+            response = self.post()
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(counts(), before)
+        self.payment.refresh_from_db()
+        self.deposit.refresh_from_db()
+        self.guide.refresh_from_db()
+        self.assertEqual(self.payment.status, self.pending)
+        self.assertEqual(self.deposit.remaining, Decimal('0.00'))
+        self.assertEqual(self.deposit.status, self.objs['commitment_deposit_status_paid_token'])
+        self.assertEqual(self.guide.currently_paid, Decimal('50.00'))
+        self.assertTrue(pre_save.disconnect(payment_status_changed, sender=Payment))
+        pre_save.connect(payment_status_changed, sender=Payment)
