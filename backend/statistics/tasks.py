@@ -407,6 +407,7 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
   from statistics.utils.report_contract_tariffs_export_service import (
       generate_contract_tariffs_export_report,
   )
+  from statistics.utils.report_readings_by_date_service import generate_readings_by_date_report
   from statistics.utils.report_contract_termination_export_service import (
     generate_contract_termination_export_report,
   )
@@ -465,6 +466,7 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
     'contracts_export_report': generate_contracts_export_report,
     'contracts_invoice_reading_summary_report': generate_contract_invoice_reading_summary_report,
     'contracts_tariffs_export_report': generate_contract_tariffs_export_report,
+    'readings_by_date_report': generate_readings_by_date_report,
     'contracts_termination_export_report': generate_contract_termination_export_report,
     'recaptacio_excel_report': generate_recaptacio_conceptes_excel,
     'cobraments_excel_report': generate_cobraments_report,
