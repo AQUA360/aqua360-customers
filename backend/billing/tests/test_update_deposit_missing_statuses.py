@@ -154,3 +154,22 @@ class UpdateDepositMissingStatusesTests(TestCase):
         # disconnect() torna True només si el receptor estava connectat; després es deixa com estava
         self.assertTrue(post_save.disconnect(update_payment, sender=Payment))
         post_save.connect(update_payment, sender=Payment)
+
+    def test_serializer_with_a_missing_payment_status_row_is_a_validation_error_and_changes_nothing(self):
+        """Config present però sense la fila de l'estat pagat: 400 en lloc d'un 500, res desat i signals reconnectats."""
+        deposit = self.add_deposit()
+        Payment.objects.filter(id=self.payment.id).update(status=self.pending)
+        self.payment.refresh_from_db()
+        PaymentStatus.objects.filter(token='0').delete()
+
+        serializer = PaymentSaveSerializer(self.payment, data={'status_token': '0'}, partial=True)
+        serializer.is_valid(raise_exception=True)
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.status, self.pending)
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.status, self.deposit_status['CD_PENDING'])
+        self.assertTrue(post_save.disconnect(update_payment, sender=Payment))
+        post_save.connect(update_payment, sender=Payment)

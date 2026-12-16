@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from billing.models import CommitmentDeposit, Payment, PaymentRemittance, PaymentStatus
@@ -134,7 +135,10 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
                         invoice.save()
         
                 if status_token:
-                    instance.status = PaymentStatus.objects.get(token=status_token)
+                    new_status = PaymentStatus.objects.filter(token=status_token).first()
+                    if new_status is None:
+                        raise serializers.ValidationError({'detail': _("A required status is not configured.")})
+                    instance.status = new_status
             
         
                 if validated_data.get('is_excluded') != None:
