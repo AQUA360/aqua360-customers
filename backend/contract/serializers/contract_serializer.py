@@ -17,6 +17,7 @@ from coredata.models import Person, PersonAddress, PersonContact, ConfigProject
 from coredata.utils.phone_utils import non_mobile_sms_phones
 from documentmanager.serializers import DocumentSerializer
 from contract.management.commands.fill_contract_use_aca import fill_contract_use_aca
+from watchdog.aca_config import ACA_AGRICULTURAL_USE_TYPE_CONFIG_TOKEN, get_config_value, split_config_tokens
 from notification.models import CalendarTask
 from pricing.models import PriceRate
 from service.models import Company, SupplyPoint
@@ -526,6 +527,7 @@ class ContractSerializer(serializers.ModelSerializer):
         person_contact_email_id = validated_data.pop('person_contact_email_id', None)
         phone_ids = validated_data.pop('phone_ids', None)
         sms_phone_ids = validated_data.pop('sms_phone_ids', None)
+        contract_use_type_provided = 'contract_use_type' in validated_data
         contract_use_type = validated_data.pop('contract_use_type', None)
         contract_client_type = validated_data.pop('contract_client_type', None)
         price_rates_ids = validated_data.pop('price_rates_ids', None)
@@ -629,6 +631,18 @@ class ContractSerializer(serializers.ModelSerializer):
         if contract_use_type:
             contract_use_type = ContractUseType.objects.get(id=contract_use_type)
             instance.use_type = contract_use_type
+        elif contract_use_type_provided and contract_use_type is None:
+            # S'ha enviat explícitament «sense tipus d'ús»: buidar-lo
+            previous_use_type = instance.use_type
+            instance.use_type = None
+            # L'ús ACA «G» només es dedueix d'un tipus d'ús agrícola: si es perd, es buida
+            if (
+                instance.use_aca == 'G'
+                and previous_use_type
+                and previous_use_type.token in split_config_tokens(
+                    get_config_value(ACA_AGRICULTURAL_USE_TYPE_CONFIG_TOKEN))
+            ):
+                instance.use_aca = None
         
         if use_type_id is not None:
             # Overwrite use type update

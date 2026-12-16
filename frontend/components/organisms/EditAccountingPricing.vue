@@ -117,6 +117,7 @@ const declaredAsReturn = ref('');
 const declaredAs = ref('');
 /** When True, counterpart and related (additional) lines reuse this declare-as title. */
 const declaredAsOnCounterpart = ref(false);
+const useRegisterDate = ref(false);
 /** Normal amounts: debt/have column + normal/negative sign. */
 const declareAs = ref('debt');
 const declareSign = ref('positive');
@@ -2189,6 +2190,7 @@ const getAccountingPricingData = async () => {
         declaredAs.value = response.declared_as || '';
         declaredAsReturn.value = response.declared_as_return || '';
         declaredAsOnCounterpart.value = response.declared_as_on_counterpart === true;
+        useRegisterDate.value = response.use_register_date === true;
         conceptTokenRules.value = normalizeConceptTokenRules(response.concept_token_rules);
         declareAs.value = normalizeDeclareAs(response.declare_as);
         declareSign.value = normalizeSign(response.declare_sign);
@@ -2417,6 +2419,7 @@ const buildBasePayload = () => ({
     declared_as: optionalText(declaredAs.value),
     declared_as_return: optionalText(declaredAsReturn.value),
     declared_as_on_counterpart: declaredAsOnCounterpart.value === true,
+    use_register_date: useRegisterDate.value === true,
     concept_token_rules: serializeConceptTokenRules(),
     declare_as: normalizeDeclareAs(declareAs.value),
     declare_sign: normalizeSign(declareSign.value),
@@ -3646,6 +3649,13 @@ onMounted(async () => {
                                 </label>
                                 <p class="mt-1 text-[11px] leading-snug text-slate-500">
                                     {{ t('pricing_block.accounting_pricing_declared_as_on_counterpart_hint') }}
+                                </p>
+                                <label class="mt-2 inline-flex cursor-pointer items-center gap-2 text-[12px] text-sky-950">
+                                    <input v-model="useRegisterDate" type="checkbox" class="checkbox" />
+                                    <span>{{ t('pricing_block.accounting_pricing_use_register_date') }}</span>
+                                </label>
+                                <p class="mt-1 text-[11px] leading-snug text-slate-500">
+                                    {{ t('pricing_block.accounting_pricing_use_register_date_hint') }}
                                 </p>
                             </div>
 

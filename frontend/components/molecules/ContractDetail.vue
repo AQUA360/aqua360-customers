@@ -398,7 +398,6 @@ watch(() => props.data, (newValue) => {
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="t('common.identification')" :value="localData.token" class="font-bold">
           <button v-if="reducedDetail && !isSubRegion" @click="showDetail('ContractRegion', localData.id)">
             <div class="flex items-center gap-2 text-start text-sky-500 hover:underline">
-              <span>{{ localData.token }}</span>
               <Icon v-if="isFireContract" name="mdi:fire-hydrant" class="text-red-500"
                 :title="t('common.fire_hydrant')" />
               <Icon v-if="isContractSupplyCut" name="fa6-solid:scissors" class="text-red-600"
@@ -408,10 +407,10 @@ watch(() => props.data, (newValue) => {
                 <DeliquencyLevel :level="2" :title="t('claim_block.active_commitment')" />
                 <Icon name="fa6-solid:triangle-exclamation" class="font-bold text-sm text-sky-500 m-auto" />
               </abbr>
+              <span>{{ localData.token }}</span>
             </div>
           </button>
           <div v-else class="flex items-center gap-2">
-            <span>{{ localData.token }}</span>
             <Icon v-if="isFireContract" name="mdi:fire-hydrant" class="text-red-500"
               :title="t('common.fire_hydrant')" />
             <Icon v-if="isContractSupplyCut" name="fa6-solid:scissors" class="text-red-600"
@@ -421,6 +420,7 @@ watch(() => props.data, (newValue) => {
               <DeliquencyLevel :level="2" :title="t('claim_block.active_commitment')" />
               <Icon name="fa6-solid:triangle-exclamation" class="font-bold text-sm text-sky-500 m-auto" />
             </abbr>
+            <span>{{ localData.token }}</span>
           </div>
         </FieldDetail>
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label v-if="localData.registration_date || localData.created_at" :label="t('common.registration_date')"
@@ -480,13 +480,13 @@ watch(() => props.data, (newValue) => {
         <FieldDetail :label-width="LABEL_WIDTH" wrap-label v-if="localData.supply_point_default?.meter_code" class="col-start-2" :label="$t('meter')">
           <div v-if="!isSubRegion" class="flex gap-2">
             <button @click="showDetail('MeterRegion', localData.supply_point_default.meter_id)"
-              class="text-start text-sky-500 underline flex items-center gap-2">
-              {{ localData.supply_point_default.meter_code }}
+              class="text-start text-sky-500 flex items-center gap-2">
+              <AtomsMeterCode link :code="localData.supply_point_default.meter_code" />
             </button>
             <AtomsRedirectButton :id="localData.supply_point_default.meter_id" :path="'/service/meters/'" />
           </div>
           <span v-else>
-            {{ localData.supply_point_default.meter_code }}
+            <AtomsMeterCode :code="localData.supply_point_default.meter_code" />
           </span>
         </FieldDetail>
       </div>

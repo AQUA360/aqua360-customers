@@ -6,6 +6,7 @@ import json
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.functions import Coalesce
 from django.utils.translation import gettext as _
 from billing.models import Invoice, InvoiceLineItem, PaymentMovement
@@ -562,6 +563,7 @@ def _empty_invoice_bucket():
         'subtotal': Decimal('0'),
         'total': Decimal('0'),
         'iva_bases': _empty_iva_accumulator(),
+        'invoice_count': 0,
     }
 
 
@@ -701,7 +703,7 @@ def _invoice_declaration_movement_date(row):
     return None
 
 
-def _invoice_tax_amounts(invoice_ids):
+def _invoice_tax_amounts(invoice_ids, header_rows=None):
     """Accumulate per-line rounded base and tax_price, like get_totals().
 
     Recalculating tax from the summed base (base * percent) drifts from the
@@ -722,13 +724,45 @@ def _invoice_tax_amounts(invoice_ids):
             base=line_item.price,
             tax=line_item.tax_price,
         )
+    _align_amounts_with_invoice_header(amounts, header_rows)
     return amounts
+
+
+def _align_amounts_with_invoice_header(amounts, header_rows):
+    """Use the header tax when line items drift from it by more than a cent.
+
+    The line items' tax_price can disagree with the invoice header (e.g. a credit
+    note whose header tax was recomputed on rounded prices while the lines kept the
+    original tax). Booking the lines alone leaves the clients account (header
+    total) unbalanced against revenue + IVA. For those invoices only, tax is
+    recomputed per rate on the line base, like the header does, and is applied
+    only when it reproduces the header tax exactly. Drifts of up to one cent keep
+    the line-item amounts (see _total_aligned_with_lines).
+    """
+    cent = Decimal('0.01')
+    for row in header_rows or ():
+        invoice_amounts = amounts.get(row['id'])
+        if not invoice_amounts:
+            continue
+        header_tax = _decimal_amount(row['total_final']) - _decimal_amount(row['subtotal_final'])
+        lines_tax = sum((entry['tax'] for entry in invoice_amounts.values()), Decimal('0'))
+        if abs(header_tax - lines_tax) <= cent:
+            continue
+        recomputed = {
+            key: _rounded_money(float(entry['base']) * float(key) / 100)
+            for key, entry in invoice_amounts.items()
+        }
+        if sum(recomputed.values(), Decimal('0')) != header_tax:
+            continue
+        for key, tax in recomputed.items():
+            invoice_amounts[key]['tax'] = tax
 
 
 def _add_invoice_to_bucket(bucket, row, tax_amounts, sign):
     signed = Decimal(sign)
     bucket['subtotal'] += signed * _decimal_amount(row['subtotal_final'])
     bucket['total'] += signed * _decimal_amount(row['total_final'])
+    bucket['invoice_count'] += 1
     _merge_iva_amounts(bucket['iva_bases'], tax_amounts.get(row['id']), sign=sign)
 
 
@@ -967,7 +1001,10 @@ def _group_invoice_amounts(accounting_pricings, normal_invoices, endowment_invoi
     invoice_ids = {row['id'] for row in normal_rows}
     invoice_ids.update(row['id'] for row in endowment_rows)
     invoice_ids.update(row['id'] for row in irrecoverable_rows)
-    tax_amounts = _invoice_tax_amounts(invoice_ids)
+    tax_amounts = _invoice_tax_amounts(
+        invoice_ids,
+        header_rows={row['id']: row for row in (*normal_rows, *endowment_rows, *irrecoverable_rows)}.values(),
+    )
 
     normal_specs = specs_by_category[_INVOICE_CATEGORY_NORMAL]
     endowment_specs = specs_by_category[_INVOICE_CATEGORY_ENDOWMENT]
@@ -1661,6 +1698,25 @@ def _get_invoice_category_lines(
     return lines
 
 
+def _total_aligned_with_lines(total, iva_values, invoice_count):
+    """Main invoice line total, aligned with the line items when only cents differ.
+
+    The invoice header (total_final) rounds tax once on the summed base while the
+    line items round it per line, so the same invoices can differ by a cent. The
+    other lines (revenue and IVA) come from the line items, so the main line follows
+    them when the gap is within one cent per invoice; a larger gap is a real
+    discrepancy and the header total is kept.
+    """
+    lines_total = sum(
+        Decimal(str(amounts['base'])) + Decimal(str(amounts['tax']))
+        for amounts in iva_values.values()
+    )
+    gap = lines_total - Decimal(str(total))
+    if gap != 0 and abs(gap) <= Decimal('0.01') * invoice_count:
+        return _as_float(lines_total)
+    return total
+
+
 def _get_invoice_category_line(
     accounting_pricing,
     bucket,
@@ -1682,7 +1738,9 @@ def _get_invoice_category_line(
 
     if add_subtotals and add_taxes:
         subtotal = _as_float(bucket['subtotal'])
-        total = _as_float(bucket['total'])
+        total = _total_aligned_with_lines(
+            _as_float(bucket['total']), iva_values, bucket.get('invoice_count', 0)
+        )
     elif add_subtotals:
         subtotal = _as_float(bucket['subtotal'])
         total = subtotal
@@ -1706,6 +1764,7 @@ def _get_invoice_category_line(
             concept_override=override,
         ),
         'accounting_pricing': accounting_pricing.token,
+        'use_register_date': bool(getattr(accounting_pricing, 'use_register_date', False)),
         'accounting_pricing_name': line_title,
         'name': concept.name,
         'exploitation': accounting_pricing.exploitation,
@@ -2038,6 +2097,7 @@ def _get_lineitem_category_line(accounting_pricing, bucket, iva_accounting = Non
             concept_override=override,
         ),
         'accounting_pricing': accounting_pricing.token,
+        'use_register_date': bool(getattr(accounting_pricing, 'use_register_date', False)),
         'accounting_pricing_name': _line_title(
             accounting_pricing,
             is_return=is_return,
@@ -3592,6 +3652,7 @@ def _get_payment_category_lines(accounting_pricing, bucket_entries, iva_accounti
                 concept_override=override,
             ),
             'accounting_pricing': accounting_pricing.token,
+            'use_register_date': bool(getattr(accounting_pricing, 'use_register_date', False)),
             'accounting_pricing_name': line_name or _line_title(
                 accounting_pricing,
                 entry.get('payment_type_name'),
@@ -3656,6 +3717,7 @@ def _get_payment_debt_line(
             concept_override=concept_override,
         ),
         'accounting_pricing': accounting_pricing.token,
+        'use_register_date': bool(getattr(accounting_pricing, 'use_register_date', False)),
         'accounting_pricing_name': resolved_name,
         'name': concept.name,
         'exploitation': accounting_pricing.exploitation,
@@ -3774,9 +3836,16 @@ def accounting_period_querysets(start_date, end_date):
         status__isnull=False,
         is_active=True,
     ).distinct()
+    # Invoices without status are history-only: neither they nor their payments feed the accounting.
+    # Inactive payments are ignored too.
     movements = PaymentMovement.objects.filter(
         timestamp__date__range=(start_date, end_date),
         is_active=True,
+        payment__is_active=True,
+    ).exclude(
+        Q(payment__invoice__isnull=False) & (
+            Q(payment__invoice__status__isnull=True) | Q(payment__invoice__is_active=False)
+        )
     ).exclude(
         previous_status__token=commitment_status_token
         ).exclude(
@@ -3964,6 +4033,7 @@ def bulk_save_accounting_pricing(data, user):
                 declared_as_on_counterpart = bool(
                     item.get('declared_as_on_counterpart', False)
                 )
+                use_register_date = bool(item.get('use_register_date', False))
                 invoice_category = item.get('invoice_category', None)
                 token_return = _optional_text(item.get('token_return')) or None
                 token_return_invoice = _optional_text(item.get('token_return_invoice')) or None
@@ -4062,6 +4132,7 @@ def bulk_save_accounting_pricing(data, user):
                         )
                         accounting_pricing_saved.cost_center_on_counterpart = cost_center_on_counterpart
                         accounting_pricing_saved.declared_as_on_counterpart = declared_as_on_counterpart
+                        accounting_pricing_saved.use_register_date = use_register_date
                         accounting_pricing_saved.separate_by_origin = separate_by_origin
                         accounting_pricing_saved.accounting_cost_center = cost_center
                         product_ids = _merge_related_ids(product_ids, accounting_pricing_saved.products)
@@ -4121,6 +4192,7 @@ def bulk_save_accounting_pricing(data, user):
                             counterpart_accounting_pricing=counterpart_pricing,
                             cost_center_on_counterpart=cost_center_on_counterpart,
                             declared_as_on_counterpart=declared_as_on_counterpart,
+                            use_register_date=use_register_date,
                             invoice_category=invoice_category,
                             outgoing_payments=outgoing_payments,
                             incoming_payments=incoming_payments,
@@ -4173,6 +4245,7 @@ def bulk_save_accounting_pricing(data, user):
                     )
                     accounting_pricing_saved.cost_center_on_counterpart = cost_center_on_counterpart
                     accounting_pricing_saved.declared_as_on_counterpart = declared_as_on_counterpart
+                    accounting_pricing_saved.use_register_date = use_register_date
                     accounting_pricing_saved.invoice_category = invoice_category
                     accounting_pricing_saved.outgoing_payments = outgoing_payments
                     accounting_pricing_saved.incoming_payments = incoming_payments

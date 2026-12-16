@@ -517,6 +517,9 @@ class AccountingPricing(models.Model):
     # When True, counterpart and related (additional) lines in the same
     # declaration use this pricing's declared_as title instead of their own.
     declared_as_on_counterpart = models.BooleanField(default=False)
+    # When True, the exported movement date column uses the register (file)
+    # date instead of the original movement date. Grouping is unchanged.
+    use_register_date = models.BooleanField(default=False)
     # Conditional overrides for the accounting concept token (account prefix).
     # Ordered list of {field, op, value, concept_token, apply_to_return, position}.
     # First match wins; matched invoices/payments split into a separate declaration line.
