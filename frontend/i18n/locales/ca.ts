@@ -3542,6 +3542,16 @@ export default {
     change_meter_applied_by: 'Canvi realitzat per',
     change_meter_applied_at: 'Canvi realitzat el'
   },
+  accounting_coverage: {
+    alert_products: '{count} producte(s) vigent(s) no estan vinculats a cap preu comptable, així que les seves línies de factura no es declararan a comptabilitat.',
+    alert_price_rates: '{count} tarifa(es) vigent(s) no estan vinculades a cap preu comptable (a través del seu producte), així que les seves línies de factura no es declararan a comptabilitat.',
+    view_list: 'Veure llistat',
+    modal_title_products: 'Productes sense preu comptable ({count})',
+    modal_title_price_rates: 'Tarifes sense preu comptable ({count})',
+    modal_help: 'Només es llisten els elements actius i vigents avui. Afegeix-los a un preu comptable (o crea un preu comptable de resta) perquè es declarin.',
+    go_to_accounting: 'Revisa els preus comptables',
+    row_warning: 'No és a cap preu comptable'
+  },
   pricing_block:   {
     category_invoice_description: 'Treu el import total de les factures',
     category_line_items_description: 'Divideix el import total de les factures segons els conceptes',

@@ -61,3 +61,14 @@ class ProductPermission(permissions.BasePermission):
             raise exceptions.MethodNotAllowed(request.method)
         
         return request.user.has_perm(f'pricing.{required_permission}')
+
+
+class CoverageGapsPermission(permissions.BasePermission):
+    """Avisos de cobertura comptable: n'hi ha prou amb veure productes o tarifes (sense `billing.view_billing`)."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user and user.is_authenticated
+            and (user.has_perm('pricing.view_product') or user.has_perm('pricing.view_pricerate'))
+        )
