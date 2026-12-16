@@ -729,7 +729,7 @@ const formatDate = (date) => {
                     <span class="truncate" :title="item.routeposition_code || ''">{{ item.routeposition_code || '—' }}</span>
                     <span class="truncate">{{ item.reading_date || '—' }}</span>
                     <span class="truncate" :title="item.contract || ''">{{ item.contract || '—' }}</span>
-                    <span class="truncate" :title="item.meter_code || ''">{{ item.meter_code || '—' }}</span>
+                    <span class="truncate"><AtomsMeterCode v-if="item.meter_code" :code="item.meter_code" /><template v-else>—</template></span>
                     <span class="tabular-nums truncate">{{ item.read2 ?? '—' }}</span>
                     <span class="tabular-nums truncate">{{ parseInt(item.calculated_value) || 0 }}</span>
                     <span class="truncate" :title="item.origin || ''">{{ item.origin || '—' }}</span>

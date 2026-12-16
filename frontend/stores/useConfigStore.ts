@@ -8,6 +8,8 @@ export const useConfigStore = defineStore('config', {
         acaNotificationEnabled: null as boolean | null,
         // Organisme públic del projecte: 'aca', '' (fora de Catalunya) o un altre.
         publicOrgType: null as string | null,
+        // Prefix del codi dels comptadors fictificis («sense comptador»); null = encara no carregat.
+        noMeterPrefix: null as string | null,
         loading: false,
     }),
     getters: {
@@ -17,6 +19,18 @@ export const useConfigStore = defineStore('config', {
         },
     },
     actions: {
+        async fetchNoMeterPrefix() {
+            if (this.noMeterPrefix !== null) return;
+
+            try {
+                const { $ConfigProjectApiService } = useNuxtApp();
+                const response = await $ConfigProjectApiService.getAll('fictitious_meter_code_prefix');
+                const value = Array.isArray(response) && response.length ? response[0]?.value : '';
+                this.noMeterPrefix = String(value ?? '').trim();
+            } catch (error) {
+                console.error('Error fetching fictitious_meter_code_prefix config:', error);
+            }
+        },
         async fetchOvEnabled() {
             if (this.ovEnabled !== null) return; // Already fetched
 

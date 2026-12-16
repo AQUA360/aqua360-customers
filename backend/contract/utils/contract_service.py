@@ -28,9 +28,19 @@ from service.utils.supply_point_service import supply_point_change_meter
 
 logger = logging.getLogger(__name__)
 
+FICTITIOUS_METER_PREFIX_TOKEN = 'fictitious_meter_code_prefix'
+FICTITIOUS_METER_PREFIX_DEFAULT = 'SC'
+
+
+def get_fictitious_meter_prefix():
+    """Prefix del codi dels comptadors ficticis («sense comptador»), de la configuració del projecte."""
+    value = ConfigProject.objects.filter(token=FICTITIOUS_METER_PREFIX_TOKEN).values_list('value', flat=True).first()
+    return (value or '').strip() or FICTITIOUS_METER_PREFIX_DEFAULT
+
+
 def _create_fictitious_meter(no_meter_status):
     from coredata.utils.name_utils import generate_token
-    base_token = f"SC{generate_token(Meter)}"
+    base_token = f"{get_fictitious_meter_prefix()}{generate_token(Meter)}"
     return Meter.objects.create(
         token=base_token,
         code=base_token,
