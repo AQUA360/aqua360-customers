@@ -55,11 +55,17 @@ onMounted(async () => {
       unverified: !!response.unverified,
     };
   } catch (error) {
-    console.error('Error previewing identity document:', error);
     await discard();
-    toast.error(t('common.error_save'));
     finished = true;
-    emit('cancel');
+    if (error?.response?.status === 403) {
+      // Sense permís de previsualització (la demanen els permisos de contractes): no es pot veure el
+      // resultat, però el servidor revisa igualment el fitxer en pujar-lo pel nom i la pujada continua.
+      emit('confirm', props.file);
+    } else {
+      console.error('Error previewing identity document:', error);
+      toast.error(t('common.error_save'));
+      emit('cancel');
+    }
   } finally {
     loading.value = false;
   }

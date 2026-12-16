@@ -44,7 +44,7 @@ const resetInput = () => {
 // Foto amb un nom d'identitat (dni, nif, nie): es previsualitza emmascarada abans d'emetre-la.
 const pendingFile = ref(null)
 
-const useFile = (file) => {
+const applyFile = (file) => {
     const reader = new FileReader()
     reader.onload = e => {
       imageData.value = e.target.result

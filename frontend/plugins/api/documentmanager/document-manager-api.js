@@ -83,7 +83,8 @@ export default defineNuxtPlugin(nuxtApp => {
     const previewDni = async (file) => {
       const formData = new FormData();
       formData.append('file', file);
-      return await $apiManager.fetch(`${apiHost}${entity}dni-preview/`, 'POST', formData);
+      // Sense toast d'error: si falla, el client ho gestiona (p. ex. sense permís de previsualització, la pujada continua).
+      return await $apiManager.fetch(`${apiHost}${entity}dni-preview/`, 'POST', formData, null, true);
     }
 
     const getDniPreview = async (token) => {
