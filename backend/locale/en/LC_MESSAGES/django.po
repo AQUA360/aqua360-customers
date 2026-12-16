@@ -4718,6 +4718,10 @@ msgstr "The commitment is not consistent."
 msgid "The balance does not cover the whole requested payment."
 msgstr "The balance does not cover the whole requested payment."
 
+#: billing/utils/commitment_deposit_service.py
+msgid "A required status is not configured."
+msgstr "A required status is not configured."
+
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The installment of the selected payment cannot be identified."
 msgstr "The installment of the selected payment cannot be identified."
