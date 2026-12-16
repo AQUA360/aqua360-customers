@@ -391,9 +391,9 @@ const onRouteSaved = async (newEffectiveRoute) => {
       </FieldDetail>
       <FieldDetail :label="$t('meter')">
         <div class="flex gap-2">
-          <span v-if="isSubRegion && localData.meter">{{ localData.meter?.code }}</span>
+          <span v-if="isSubRegion && localData.meter"><AtomsMeterCode :code="localData.meter?.code" /></span>
           <button v-else-if="localData.meter" @click="showDetail('MeterRegion', localData.meter.id)"
-            class="text-start text-sky-500 underline">{{ localData.meter?.code }}</button>
+            class="text-start text-sky-500"><AtomsMeterCode link :code="localData.meter?.code" /></button>
           <span v-else>-</span>
           <AtomsRedirectButton v-if="localData.meter" :id="localData.meter?.id" :path="'/service/meters/'" />
         </div>

@@ -1433,7 +1433,7 @@ watch(() => route.query, async () => {
       <template #cell-holder="{ item }">
         <span class="truncate" :title="`${item.holder_name} ${item.holder_surname}`">{{ item.holder_name }} {{ item.holder_surname }}</span>
       </template>
-      <template #cell-meter="{ item }">{{ item.meter_code || '-' }}</template>
+      <template #cell-meter="{ item }"><AtomsMeterCode v-if="item.meter_code" :code="item.meter_code" /><template v-else>-</template></template>
 
       <template #cell-status="{ item }">
         <AtomsColorBadge :value="item.status_name" :color="item.status_color" />
