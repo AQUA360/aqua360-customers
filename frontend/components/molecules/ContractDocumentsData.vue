@@ -123,7 +123,7 @@ const isMandatoryToken = (token) => mandatory_types.value.some(m => normToken(m.
 const selected_doc_type = ref(null);
 
 // Els documents d'identitat (tipus amb «dni» al token o al nom) només es poden pujar en PDF o imatge.
-const DNI_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff'];
+const DNI_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp'];
 const DNI_ACCEPT = DNI_EXTENSIONS.map(e => '.' + e).join(',');
 const isDniType = (docType) => !!docType && `${docType.token || ''} ${docType.name || ''}`.toLowerCase().includes('dni');
 const selected_is_dni = computed(() => isDniType(doc_types.value.find(d => d.id === selected_doc_type.value)));
@@ -256,8 +256,9 @@ const inputOther = async () => {
 // --- Previsualització del document d'identitat emmascarat -------------------------------------
 // El servidor emmascara el fitxer i el desa temporalment; l'usuari el valida i la pujada només
 // envia el token. Si el descarta, el servidor l'esborra.
-const dni_preview = ref(null); // { token, url, is_pdf, masked }
+const dni_preview = ref(null); // { token, url, is_pdf, masked, unverified }
 const loading_preview = ref(false);
+let unmounted = false;
 
 const revokeDniPreviewUrl = () => {
     if (dni_preview.value?.url) URL.revokeObjectURL(dni_preview.value.url);
@@ -275,6 +276,11 @@ const openDniPreview = async () => {
     try {
         const response = await $DocumentManagerApiService.previewDni(doc_file.value);
         token = response.token;
+        if (unmounted) {
+            // S'ha tancat la pantalla mentre es preparava: es descarta al servidor.
+            await $DocumentManagerApiService.discardDniPreview(token).catch(() => {});
+            return;
+        }
         if (!response.enabled) {
             // L'emmascarament no és activat en aquesta instal·lació: no hi ha res a previsualitzar.
             await $DocumentManagerApiService.discardDniPreview(token).catch(() => {});
@@ -282,6 +288,10 @@ const openDniPreview = async () => {
             return;
         }
         const blob = await $DocumentManagerApiService.getDniPreview(token);
+        if (unmounted) {
+            await $DocumentManagerApiService.discardDniPreview(token).catch(() => {});
+            return;
+        }
         const is_pdf = (response.content_type || blob.type || '').includes('pdf')
             || (response.name || '').toLowerCase().endsWith('.pdf');
         dni_preview.value = {
@@ -289,6 +299,7 @@ const openDniPreview = async () => {
             url: URL.createObjectURL(new Blob([blob], { type: is_pdf ? 'application/pdf' : (blob.type || response.content_type) })),
             is_pdf,
             masked: response.masked,
+            unverified: !!response.unverified,
         };
     } catch (error) {
         console.error('Error previewing DNI:', error);
@@ -318,6 +329,7 @@ const cancelDniPreview = async () => {
 };
 
 onBeforeUnmount(() => {
+    unmounted = true;
     // Si es tanca la pantalla amb una previsualització oberta, es descarta al servidor.
     if (dni_preview.value) {
         revokeDniPreviewUrl();
@@ -564,7 +576,10 @@ onMounted(async () => {
                 <div class="px-5 py-3 border-b border-slate-200">
                     <h3 class="font-semibold text-slate-700">{{ t('common.dni_preview_title') }}</h3>
                     <p class="text-xs text-slate-500 mt-1">{{ t('common.dni_preview_hint') }}</p>
-                    <p v-if="!dni_preview.masked" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-2">
+                    <p v-if="dni_preview.unverified" class="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 mt-2">
+                        {{ t('common.dni_preview_unverified') }}
+                    </p>
+                    <p v-else-if="!dni_preview.masked" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-2">
                         {{ t('common.dni_preview_not_masked') }}
                     </p>
                 </div>

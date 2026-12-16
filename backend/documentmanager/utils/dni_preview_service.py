@@ -80,6 +80,7 @@ def store_preview(user, file):
         'name': os.path.basename(getattr(file, 'name', '') or 'document'),
         'content_type': getattr(file, 'content_type', '') or '',
         'masked': bool(getattr(file, '_dni_masked', False)),
+        'unverified': bool(getattr(file, '_dni_unverified', False)),
     }
     with open(data_path, 'wb') as handle:
         handle.write(data)
@@ -109,7 +110,11 @@ def discard_preview(user, token):
         read_preview(user, token)
     except NotFound:
         return
-    for path in _paths(token):
+    try:
+        paths = _paths(token)
+    except NotFound:
+        return  # esborrada alhora per una altra petició
+    for path in paths:
         try:
             os.remove(path)
         except OSError:

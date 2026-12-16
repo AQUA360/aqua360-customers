@@ -20,7 +20,7 @@ class _DniMaskingMixin:
         print('[DNI] gestor de pujades: file_complete (camp=%s)' % uploaded.field_name, flush=True)
         masked = mask_dni_in_upload(uploaded, source='gestor de pujades')
         if masked is uploaded:
-            return uploaded
+            return uploaded  # amb `_dni_unverified` si la revisió ha fallat o no ha acabat
         content = masked.getvalue()
         result = InMemoryUploadedFile(
             file=masked,
@@ -33,6 +33,7 @@ class _DniMaskingMixin:
         )
         result._dni_checked = True
         result._dni_masked = True
+        result._dni_unverified = getattr(masked, '_dni_unverified', False)
         uploaded.close()
         return result
 

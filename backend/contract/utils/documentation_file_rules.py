@@ -6,7 +6,7 @@ from rest_framework.exceptions import ValidationError
 from documentmanager.utils.dni_masking_service import _looks_reviewable
 
 # Formats que el servei d'emmascarament del DNI sap llegir: PDF i imatges.
-DNI_ALLOWED_EXTENSIONS = ('pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff')
+DNI_ALLOWED_EXTENSIONS = ('pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp')
 
 DNI_FILE_FORMAT_ERROR = "Els documents d'identitat només es poden pujar en PDF o imatge ({}).".format(
     ', '.join(DNI_ALLOWED_EXTENSIONS)

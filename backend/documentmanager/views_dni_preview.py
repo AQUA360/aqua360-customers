@@ -26,6 +26,7 @@ class DniPreviewView(APIView):
             'token': token,
             'enabled': is_dni_masking_enabled(),
             'masked': meta['masked'],
+            'unverified': meta.get('unverified', False),
             'name': meta['name'],
             'content_type': meta['content_type'],
         }, status=status.HTTP_201_CREATED)

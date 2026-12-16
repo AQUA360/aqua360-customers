@@ -23,6 +23,7 @@ revisa una vegada (`_dni_checked`):
 
 Mai s'escriu al registre el text reconegut: només recomptes.
 """
+import contextvars
 import difflib
 import io
 import logging
@@ -63,7 +64,8 @@ UPRIGHT_MIN_READ_RATIO = 0.15
 # Puntuació a partir de la qual una orientació és clara i no se'n proven altres.
 ORIENTATION_CONFIDENT_SCORE = 9
 ORIENTATION_MIN_HORIZONTAL = 0.6
-ORIENTATION_TIME_BUDGET_SECONDS = 60
+# Termini únic per a tota la lectura d'un fitxer (totes les orientacions, targetes i imatges d'un PDF).
+OCR_TOTAL_BUDGET_SECONDS = 90
 # Desinclinat: mida de l'anàlisi i inclinació mínima (en graus) per corregir-la.
 SKEW_ANALYSIS_SIDE = 700
 SKEW_MIN_DEGREES = 2.0
@@ -93,6 +95,9 @@ FRONT_KEYWORDS = {
     'RESIDENCE', 'PERMIT', 'TITRE', 'SEJOUR', 'RESIDENCIA', 'PERMISO', 'EXTRANJERO',
 }
 BACK_KEYWORDS = {'DOMICILIO', 'NACIMIENTO', 'EQUIPO', 'HIJO', 'HIJA', 'HIJOA', 'PROVINCIA'}
+# Sense línia MRZ, el revers només es reconeix per les etiquetes si hi ha alguna paraula que només té el
+# revers del DNI («Equipo», «Hijo/a de»): «domicilio», «nacimiento» i «provincia» surten a qualsevol formulari.
+BACK_SPECIFIC_KEYWORDS = {'EQUIPO', 'HIJO', 'HIJA', 'HIJOA'}
 SUPPORT_LABELS = ('SOPORT', 'SUPPORT')
 # Número de suport: 3 lletres + 6 xifres (p. ex. «CAA000000»). L'OCR confon sovint 0 amb O/Q/D,
 # 1 amb I/L, 5 amb S, 8 amb B, 2 amb Z i 6 amb G, així que s'accepten aquestes confusions.
@@ -413,7 +418,10 @@ def _classify(words):
     front_hits = len(FRONT_KEYWORDS & normalized)
     back_hits = len(BACK_KEYWORDS & normalized)
     mrz = _has_mrz(words)
-    return front_hits >= FRONT_MIN_KEYWORDS, mrz or back_hits >= BACK_MIN_KEYWORDS, front_hits, back_hits, mrz
+    back_by_labels = back_hits >= BACK_MIN_KEYWORDS and bool(BACK_SPECIFIC_KEYWORDS & normalized)
+    if back_hits >= BACK_MIN_KEYWORDS and not back_by_labels and not mrz and _run.get() is not None:
+        _run.get().ambiguous_back = True  # pot ser un revers mal llegit: no es tapa, però s'avisa
+    return front_hits >= FRONT_MIN_KEYWORDS, mrz or back_by_labels, front_hits, back_hits, mrz
 
 
 def _front_regions(words):
@@ -652,7 +660,11 @@ def detect_dni_regions(words, image_size=None, segments=None, bounds=None):
         if regions is not None:
             return regions
         _log("detecció: sembla davant i revers junts però no s'han pogut separar: s'emmascara tot")
-        return [_bounding_box(words, BACK_MARGIN)]
+        region = _bounding_box(words, BACK_MARGIN)
+        if bounds:
+            # L'OCR no llegeix mai tot el revers: també es tapa tot el contingut de la imatge.
+            region = (min(region[0], bounds[0]), min(region[1], bounds[1]), max(region[2], bounds[2]), max(region[3], bounds[3]))
+        return [region]
 
     if len(words) > MAX_WORDS_ON_CARD:
         _log("detecció: %s paraules (màx. %s per a una targeta): no és un DNI", len(words), MAX_WORDS_ON_CARD)
@@ -690,13 +702,52 @@ def _ocr_lang(pytesseract):
     return _ocr_lang_cache['lang']
 
 
+class _Run:
+    """Estat de la lectura d'un fitxer: el termini d'OCR i si ha quedat alguna part sense llegir."""
+
+    def __init__(self):
+        self.deadline = time.monotonic() + OCR_TOTAL_BUDGET_SECONDS
+        self.incomplete = False
+        self.ambiguous_back = False  # etiquetes de revers sense MRZ ni paraules pròpies del DNI
+
+
+_run = contextvars.ContextVar('dni_masking_run', default=None)
+
+
+def _remaining_seconds():
+    """Segons que queden del termini del fitxer en curs (None si no n'hi ha cap de fixat)."""
+    run = _run.get()
+    return None if run is None else run.deadline - time.monotonic()
+
+
+def _with_deadline(function):
+    """Fixa un únic termini d'OCR per a tot el fitxer que tracta la funció (si no n'hi ha ja un)."""
+    def wrapper(data):
+        if _run.get() is not None:
+            return function(data)
+        token = _run.set(_Run())
+        try:
+            return function(data)
+        finally:
+            _run.reset(token)
+    wrapper.__name__ = function.__name__
+    wrapper.__doc__ = function.__doc__
+    return wrapper
+
+
 def _ocr_words(image):
     """Paraules de la imatge PIL (RGB) amb la seva caixa, amb Tesseract."""
     import pytesseract
 
+    remaining = _remaining_seconds()
+    if remaining is not None and remaining <= 1:
+        _log("OCR: s'ha esgotat el termini del fitxer (%s s): no es llegeix aquesta imatge", OCR_TOTAL_BUDGET_SECONDS)
+        _run.get().incomplete = True
+        return []
+    timeout = OCR_TIMEOUT_SECONDS if remaining is None else max(1, min(OCR_TIMEOUT_SECONDS, round(remaining)))
     data = pytesseract.image_to_data(
         image, lang=_ocr_lang(pytesseract), output_type=pytesseract.Output.DICT,
-        timeout=OCR_TIMEOUT_SECONDS,
+        timeout=timeout,
     )
     words = []
     for i, text in enumerate(data['text']):
@@ -864,7 +915,6 @@ def _find_orientation(image):
     si la rotació està etiquetada (EXIF, atribut de la pàgina del PDF) com si no.
     (0, [], 0) si no hi ha cap DNI o NIE.
     """
-    started = time.monotonic()
     regions, word_count, score, horizontal, quality = _regions_for_upright_image(image)
     if regions and score >= ORIENTATION_CONFIDENT_SCORE and horizontal >= ORIENTATION_MIN_HORIZONTAL:
         return 0, regions, score
@@ -876,7 +926,7 @@ def _find_orientation(image):
     def try_angles(base):
         for turns in (0, 1, 2, 3):
             angle = base + 90 * turns
-            if angle == 0 or time.monotonic() - started > ORIENTATION_TIME_BUDGET_SECONDS:
+            if angle == 0 or (_remaining_seconds() is not None and _remaining_seconds() <= 1):
                 continue
             _log("orientació: es prova la imatge girada %.1f° (antihorari)", angle)
             tested = _rotate_image(image, angle)
@@ -905,6 +955,7 @@ def _find_orientation(image):
 # Imatges
 # --------------------------------------------------------------------------------------
 
+@_with_deadline
 def _mask_image(data):
     """Bytes de la imatge emmascarada, o None si no és un DNI o no es pot tractar."""
     from PIL import Image, ImageDraw, ImageOps
@@ -1108,6 +1159,7 @@ def _grayscale_pdf(document, page_turns, watermark=None):
         output.close()
 
 
+@_with_deadline
 def _mask_pdf(data):
     """Bytes del PDF amb les zones del DNI redactades, o None si no n'hi ha cap."""
     import fitz
@@ -1174,10 +1226,15 @@ def _looks_reviewable(head):
     return head.startswith(_MAGIC_PREFIXES) or (head[:4] == b'RIFF' and head[8:12] == b'WEBP')
 
 
-def _mark_checked(file):
-    """Marca el fitxer com a ja revisat, perquè no es torni a passar per l'OCR."""
+def _mark_checked(file, unverified=False):
+    """
+    Marca el fitxer com a ja revisat, perquè no es torni a passar per l'OCR. `unverified`: la
+    revisió ha fallat o no ha pogut acabar, i no es pot assegurar que el fitxer no tingui un DNI.
+    """
     try:
         file._dni_checked = True
+        if unverified:
+            file._dni_unverified = True
     except AttributeError:
         pass
     return file
@@ -1188,12 +1245,14 @@ def mask_dni_in_upload(file, source='upload_document'):
     Retorna el fitxer pujat, o un fitxer nou (BytesIO) amb el DNI emmascarat. El fitxer que es
     retorna sempre està al principi i queda marcat com a revisat (`_dni_checked`): una segona
     crida amb el mateix fitxer no fa res. Mai no llença cap excepció: si alguna cosa falla, es
-    retorna el fitxer original.
+    retorna el fitxer original, marcat com a no verificat (`_dni_unverified`), igual que si la
+    lectura s'ha quedat sense temps abans de mirar-ho tot.
     """
     _log("[%s] fitxer rebut (tipus=%s, mida=%s)", source, getattr(file, 'content_type', None), getattr(file, 'size', None))
     if getattr(file, '_dni_checked', False):
         _log("[%s] ja revisat abans: no es torna a revisar", source)
         return file
+    token = _run.set(_Run())
     try:
         if not is_dni_masking_enabled():
             _log("[%s] funció DESACTIVADA (ConfigProject %s és buit o 'false'): no es revisa", source, DNI_MASKING_ENABLED_TOKEN)
@@ -1203,7 +1262,7 @@ def mask_dni_in_upload(file, source='upload_document'):
         head = file.read(16)
         file.seek(0)
         if not _looks_reviewable(head):
-            _log("[%s] no és ni imatge ni PDF (capçalera %r): no es revisa", source, head[:4])
+            _log("[%s] no és ni imatge ni PDF: no es revisa", source)
             return _mark_checked(file)
 
         data = file.read(MAX_FILE_BYTES + 1)
@@ -1213,19 +1272,23 @@ def mask_dni_in_upload(file, source='upload_document'):
             return _mark_checked(file)
 
         masked = _mask_pdf(data) if data.startswith(b'%PDF-') else _mask_image(data)
+        # Un revers dubtós (etiquetes sense MRZ) que no s'ha tapat: no es pot assegurar que no ho sigui.
+        incomplete = _run.get().incomplete or (masked is None and _run.get().ambiguous_back)
         if masked is None:
-            _log("[%s] resultat: fitxer sense canvis", source)
-            return _mark_checked(file)
-        _log("[%s] resultat: fitxer EMMASCARAT", source)
-        return _mark_checked(io.BytesIO(masked))
+            _log("[%s] resultat: fitxer sense canvis%s", source, " (lectura incompleta)" if incomplete else "")
+            return _mark_checked(file, unverified=incomplete)
+        _log("[%s] resultat: fitxer EMMASCARAT%s", source, " (lectura incompleta)" if incomplete else "")
+        return _mark_checked(io.BytesIO(masked), unverified=incomplete)
     except ImportError as exc:
         _log("[%s] ERROR: falta una llibreria (%s); pytesseract instal·lat? El fitxer es desa sense revisar", source, exc.name)
     except Exception as exc:
         # Inclou TesseractNotFoundError, fitxers malformats i el temps d'OCR esgotat.
         _log("[%s] ERROR %s: %s. El fitxer es desa sense revisar", source, type(exc).__name__, exc)
         traceback.print_exc()
+    finally:
+        _run.reset(token)
     try:
         file.seek(0)
     except Exception:
         pass
-    return _mark_checked(file)
+    return _mark_checked(file, unverified=True)
