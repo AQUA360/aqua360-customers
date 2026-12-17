@@ -3636,6 +3636,8 @@ export default {
     accounting_pricing_token_per_item_hint: 'Puedes agrupar valores bajo el identificador de este formulario o asignar uno propio a cada fila. Lo no seleccionado sigue con el código por defecto.',
     accounting_pricing_use_default_token: 'Usar el identificador de este formulario (sin token personalizado)',
     accounting_pricing_default_values: 'Valores por defecto',
+    accounting_pricing_scope_title: 'Ámbito',
+    accounting_pricing_advanced_title: 'Declaración y agrupación',
     accounting_pricing_default_values_hint: 'Estos valores se aplican a las filas que usen valores por defecto. Las filas personalizadas deben tener su propio código y nombre.',
     accounting_pricing_token_return: 'Código de retorno',
     accounting_pricing_token_return_hint: 'Si la línea declarada es negativa o es una desdeclaración, este código sustituye el código del concepto contable.',
