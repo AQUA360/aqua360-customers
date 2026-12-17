@@ -12,7 +12,9 @@ from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.response import Response
 
-from billing.models import InvoiceLineItem, PaymentMovement
+from billing.models import InvoiceLineItem, JoinedPayment, PaymentMovement
+from coredata.models import ConfigProject
+from logger.models import LogJoinedPaymentStatusChange
 from pricing.models import AccountingPricing
 from pricing.utils.accounting_service import (
     accounting_period_querysets,
@@ -228,6 +230,68 @@ def _payment_relation(payment, has_contract):
     return _("Sense relació")
 
 
+# A payment movement is tied to a grouped payment when it was created while the
+# grouped payment was pending, or right after it was paid (the status log is
+# written just before the movements, so the gap is a few seconds at most).
+GROUPED_PAYMENT_JUST_PAID_WINDOW = datetime.timedelta(minutes=10)
+
+
+def _grouped_payment_index(payment_ids):
+    """payment id -> [(joined payment, status history)] for the payments given.
+
+    The history is [(timestamp, status token)] sorted by time, rebuilt from the
+    status change log; a grouped payment without logs only has its current status.
+    """
+    payment_ids = list(payment_ids)
+    if not payment_ids:
+        return {}
+    through = JoinedPayment.payments.through
+    links = through.objects.filter(
+        payment_id__in=payment_ids, joinedpayment__is_active=True,
+    ).values_list('payment_id', 'joinedpayment_id')
+    joined_ids = {joined_id for _payment_id, joined_id in links}
+    joined_by_id = {
+        joined.id: joined for joined in JoinedPayment.objects.filter(id__in=joined_ids).select_related('status')
+    }
+    history = defaultdict(list)
+    logs = LogJoinedPaymentStatusChange.objects.filter(
+        object_id__in=joined_ids,
+    ).values_list('object_id', 'timestamp', 'current_status__token').order_by('timestamp', 'id')
+    for joined_id, timestamp, status_token in logs:
+        history[joined_id].append((timestamp, status_token))
+    index = defaultdict(list)
+    for payment_id, joined_id in links:
+        joined = joined_by_id.get(joined_id)
+        if joined is not None:
+            index[payment_id].append((joined, history.get(joined_id, [])))
+    return index
+
+
+def _grouped_payment_token(movement, candidates, pending_token, paid_token):
+    """Token of the grouped payment a movement belongs to, '' when none applies."""
+    moved_at = movement.timestamp
+    for joined, history in sorted(candidates, key=lambda item: item[0].id, reverse=True):
+        if joined.created_at and moved_at and moved_at < joined.created_at:
+            continue
+        past = [entry for entry in history if moved_at is None or entry[0] <= moved_at]
+        if history and not past:
+            continue
+        if past:
+            status_changed_at, status_token = past[-1]
+        else:
+            status_changed_at = joined.created_at
+            status_token = joined.status.token if joined.status else None
+        if status_token == pending_token:
+            return joined.token or ''
+        if (
+            status_token == paid_token and movement.is_positive
+            and moved_at is not None and status_changed_at is not None
+            and moved_at - status_changed_at <= GROUPED_PAYMENT_JUST_PAID_WINDOW
+        ):
+            return joined.token or ''
+    return ''
+
+
 def generate_accounting_traceability_report(request, black_fill, white_bold_font, task=None):
     """Excel with every object behind the general accounting export.
 
@@ -317,6 +381,7 @@ def generate_accounting_traceability_report(request, black_fill, white_bold_font
             _("Mètode de pagament"), _("Compte bancari"), _("Relació"), _("Sèrie factura"),
             _("Contracte"), _("Titular"), _("Token titular"),
             _("Remesa"), _("Data d'enviament de la remesa"), _("Estat de la remesa"), _("Observacions"),
+            _("Pagament agrupat"),
         ], black_fill, white_bold_font)
         for category, queryset in (
             ('normal', invoices),
@@ -414,6 +479,13 @@ def generate_accounting_traceability_report(request, black_fill, white_bold_font
             'payment__person', 'payment_type',
             'payment_remittance', 'payment_remittance__status',
         ).order_by('movement_date', 'id')
+        grouped_payments = _grouped_payment_index({
+            payment_id for payment_id in movements.values_list('payment_id', flat=True) if payment_id
+        })
+        pending_token = ConfigProject.objects.filter(
+            token='joined_payment_status_pending_token').values_list('value', flat=True).first()
+        paid_token = ConfigProject.objects.filter(
+            token='joined_payment_status_paid_token').values_list('value', flat=True).first()
         for movement in movement_qs.iterator(chunk_size=2000):
             payment = movement.payment
             if payment is None:
@@ -431,6 +503,9 @@ def generate_accounting_traceability_report(request, black_fill, white_bold_font
             )
             remittance = movement.payment_remittance
             entries = trace.get(('payment', movement.id), ())
+            grouped_payment = _grouped_payment_token(
+                movement, grouped_payments.get(movement.payment_id, ()), pending_token, paid_token,
+            )
             amount = _num(payment.amount) if movement.is_positive else -_num(payment.amount)
             base = [_date(movement.movement_date), _date(movement.timestamp)]
             tail = [
@@ -447,7 +522,7 @@ def generate_accounting_traceability_report(request, black_fill, white_bold_font
             ]
             if not entries:
                 payment_sheet.append(
-                    base + ['', not_accounted, '', '', amount, '', 0.0, 0.0, '', 0.0, 0.0] + tail + ['']
+                    base + ['', not_accounted, '', '', amount, '', 0.0, 0.0, '', 0.0, 0.0] + tail + ['', grouped_payment]
                 )
                 _summarize(payment_tab, not_accounted)
                 continue
@@ -474,7 +549,7 @@ def generate_accounting_traceability_report(request, black_fill, white_bold_font
                 ) if counter_id in pricing_info else ['', 0.0, 0.0]
                 payment_sheet.append(
                     base + cells[:2] + [counter[0], signed, *side, counter_side[0],
-                                        counter_side[1], counter_side[2]] + tail + [note]
+                                        counter_side[1], counter_side[2]] + tail + [note, grouped_payment]
                 )
                 _summarize(payment_tab, f"{cells[0]} {cells[1]}", side[1], side[2])
                 if counter_id in pricing_info:
