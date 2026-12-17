@@ -4652,7 +4652,7 @@ export default {
     info_vulnerability_creationg: 'Se creará una solicitud de vulnerabilidad para cada contrato seleccionado que NO sea jurídico',
     info_mng_vulnerabilities: 'Gestiona la vulnerabilidad de los contratos asociados a la reclamación.',
     info_commitment_liquidable: 'El compromiso tiene pagos de factura liquidables',
-    commitment_cancelled_no_return: 'El compromiso está cancelado: las cuotas están anuladas y no se puede devolver ningún pago.',
+    commitment_cancelled_no_return: 'El compromiso está cancelado: las cuotas pendientes están anuladas y no se puede devolver ningún pago.',
     commitment_already_cancelled: 'El compromiso ya está cancelado.',
     info_process_msgs: 'Mensajes en proceso de envío',
     info_all_vuln_requested: 'Se ha solicitado la vulnerabilidad para todas las personas relacionadas al contrato',

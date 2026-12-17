@@ -368,6 +368,44 @@ class ReturnCommitmentServiceTests(TestCase):
         self.assertEqual(self.deposit.remaining, Decimal('200.00'))
         self.assertEqual(self.deposit.remaining_to_share, Decimal('100.00'))
 
+    def test_retorn_d_un_de_dos_pagaments_de_la_mateixa_quota_la_deixa_parcialment_pagada(self):
+        first = self.enter_payment('50.00')
+        self.enter_payment('50.00')
+        self.assertEqual(self.guide_quotas()[0].status, self.pc_status['PC_PAID'])
+
+        response = self.return_manual(first)
+
+        self.assertEqual(response.status_code, 200, getattr(response, 'data', None))
+        quota = self.guide_quotas()[0]
+        self.assertEqual(quota.currently_paid, Decimal('50.00'))
+        self.assertEqual(quota.status, self.pc_status['PC_PARTIAL'])
+
+    def test_repartiment_historic_no_desfa_el_que_reserva_un_altre_pagament(self):
+        # La quota 1 té 100 pagats: 60 d'un pagament sense repartiment i 40 d'un altre amb repartiment vigent
+        PaymentCommitment.objects.all().delete()
+        quota = self.add_quota(0, 'PC_PAID', paid='100.00')
+        old_payment = Payment.objects.create(
+            token='CP000102', commitment_deposit=self.deposit, contract=self.contract, amount=Decimal('100.00'),
+            status=self.payment_status['0'], payment_type='Targeta', payment_type_token='CARD',
+            payment_date=date(2026, 11, 11), due_date=date(2026, 8, 27))
+        other_payment = Payment.objects.create(
+            token='CP000103', commitment_deposit=self.deposit, contract=self.contract, amount=Decimal('40.00'),
+            status=self.payment_status['0'], payment_type='Targeta', payment_type_token='CARD',
+            payment_date=date(2026, 11, 12), due_date=date(2026, 8, 27))
+        PaymentCommitmentAllocation.objects.create(
+            payment=other_payment, payment_commitment=quota, amount=Decimal('40.00'))
+        CommitmentDeposit.objects.filter(id=self.deposit.id).update(
+            remaining=Decimal('200.00'), remaining_to_share=Decimal('100.00'),
+            status=self.deposit_status['CD_PARTIAL'])
+
+        response = self.return_manual(old_payment)
+
+        self.assertEqual(response.status_code, 200, getattr(response, 'data', None))
+        quota.refresh_from_db()
+        # Només es desfan els 60 no reservats; els 40 de l'altre pagament continuen cobrats
+        self.assertEqual(quota.currently_paid, Decimal('40.00'))
+        self.assertEqual(quota.status, self.pc_status['PC_PARTIAL'])
+
     def test_signals_reconnectats_despres_d_un_error_al_retorn_bancari(self):
         payment = self.enter_payment('250.00', payment_type=self.direct_debit)
 

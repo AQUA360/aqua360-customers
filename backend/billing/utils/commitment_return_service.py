@@ -9,7 +9,7 @@ Servei únic perquè els dos camins reobrin les quotes igual i amb les mateixes 
 """
 from decimal import Decimal
 
-from django.db.models import F
+from django.db.models import F, Sum
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework import status as http_status
@@ -82,6 +82,9 @@ def resolve_return_statuses():
             missing.append(config_token)
         else:
             statuses[config_token] = status
+    partially_paid = _configured_status(PaymentCommitmentStatus, PARTIALLY_PAID_QUOTA_TOKEN)
+    if partially_paid is not None:
+        statuses[PARTIALLY_PAID_QUOTA_TOKEN] = partially_paid
     return statuses, missing
 
 
@@ -154,7 +157,13 @@ def reopen_quotas(payment, deposit, statuses):
     for quota in quotas:
         if to_release <= 0:
             break
-        take = min(Decimal(quota.currently_paid), to_release)
+        # No es desfà el que ja pertany a repartiments vigents d'altres pagaments.
+        reserved = PaymentCommitmentAllocation.objects.filter(payment_commitment=quota).aggregate(
+            total=Sum('amount'))['total'] or Decimal('0')
+        available = Decimal(quota.currently_paid) - Decimal(reserved)
+        if available <= 0:
+            continue
+        take = min(available, to_release)
         _release_quota(quota, take, statuses, cancelled_token)
         to_release -= take
 
