@@ -5198,13 +5198,29 @@ msgstr "Missing required fields: 'payment_id'."
 msgid "Error returning payment."
 msgstr "Error returning payment."
 
-#: billing/views/payment_commitment_view.py
+#: billing/utils/commitment_return_service.py
 msgid "The payment cannot be returned: the status configuration is incomplete."
 msgstr "The payment cannot be returned: the status configuration is incomplete."
 
-#: billing/views/payment_commitment_view.py
+#: billing/utils/commitment_return_service.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "The payment cannot be returned because it is not linked to a commitment deposit."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned because the payment commitment is cancelled. When a commitment is cancelled its installments are voided and cannot be reopened; the payment is not modified."
+msgstr "The payment cannot be returned because the payment commitment is cancelled. When a commitment is cancelled its installments are voided and cannot be reopened; the payment is not modified."
+
+#: billing/utils/commitment_return_service.py
+msgid "This payment has already been returned; it cannot be returned twice."
+msgstr "This payment has already been returned; it cannot be returned twice."
+
+#: billing/serializers/commitment_deposit_serializer.py
+msgid "The payment commitment is already cancelled."
+msgstr "The payment commitment is already cancelled."
+
+#: billing/views/payment_view.py
+msgid "The payment has not been returned to the commitment because the payment commitment is cancelled; the commitment is not modified."
+msgstr "The payment has not been returned to the commitment because the payment commitment is cancelled; the commitment is not modified."
 
 #: statistics/utils/report_incident_audit_service.py
 msgid "From"

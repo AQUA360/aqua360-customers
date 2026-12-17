@@ -4526,6 +4526,8 @@ export default {
     info_vulnerability_creationg: 'Crearase unha solicitude de vulnerabilidade para cada contrato seleccionado que NON sexa xurídico',
     info_mng_vulnerabilities: 'Xestiona a vulnerabilidade dos contratos asociados á reclamación.',
     info_commitment_liquidable: 'O compromiso ten pagos de factura liquidables',
+    commitment_cancelled_no_return: 'O compromiso está cancelado: as cotas están anuladas e non se pode devolver ningún pagamento.',
+    commitment_already_cancelled: 'O compromiso xa está cancelado.',
     info_process_msgs: 'Mensaxes en proceso de envío',
     info_all_vuln_requested: 'Solicitouse a vulnerabilidade para todas as persoas relacionadas ao contrato',
     info_vulnerability_request_created: 'Creouse unha solicitude de vulnerabilidade para o titular ou inquilino do contrato',

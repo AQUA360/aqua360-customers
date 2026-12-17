@@ -4650,6 +4650,8 @@ export default {
     info_vulnerability_creationg: 'Es crearà una sol·licitud de vulnerabilitat per a cada contracte seleccionat que NO sigui jurídic',
     info_mng_vulnerabilities: 'Gestiona la vulnerabilitat dels contractes associats a la reclamació.',
     info_commitment_liquidable: 'El compromís té pagaments de factura liquidables',
+    commitment_cancelled_no_return: 'El compromís està cancel·lat: les quotes són anul·lades i no es pot retornar cap pagament.',
+    commitment_already_cancelled: 'El compromís ja està cancel·lat.',
     info_process_msgs: 'Missatges en procés d\'enviament',
     info_all_vuln_requested: 'S\'ha sol·licitat la vulnerabilitat per a totes les persones relacionades amb el contracte',
     info_vulnerability_request_created: 'S\'ha creat una sol·licitud de vulnerabilitat per al titular o llogater del contracte',

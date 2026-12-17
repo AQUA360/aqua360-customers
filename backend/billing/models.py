@@ -1269,6 +1269,19 @@ class PaymentCommitment(models.Model):
     def __str__(self):
         return f"Payment Commitment {self.token} of {self.amount}"
 
+class PaymentCommitmentAllocation(models.Model):
+    """Part d'un pagament que s'ha aplicat a una quota guia d'un compromís de pagament.
+
+    Permet saber, en retornar el pagament, quines quotes s'havien pagat i amb quin import,
+    en lloc d'endevinar-ho per coincidència d'imports."""
+    payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name='commitment_allocations')
+    payment_commitment = models.ForeignKey(PaymentCommitment, on_delete=models.CASCADE, related_name='allocations')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+
+    def __str__(self):
+        return f"Allocation {self.amount} of payment {self.payment_id} to quota {self.payment_commitment_id}"
+
 class CommitmentDepositObservation(models.Model):
     commitment_deposit = models.ForeignKey(CommitmentDeposit, on_delete=models.CASCADE, related_name='observations', null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)

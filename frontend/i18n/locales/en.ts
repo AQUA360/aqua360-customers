@@ -4526,6 +4526,8 @@ export default {
     info_vulnerability_creationg: 'A vulnerability request will be created for each selected contract that is NOT a legal entity',
     info_mng_vulnerabilities: 'Manage the vulnerability of the contracts associated with the claim.',
     info_commitment_liquidable: 'The commitment has settleable invoice payments',
+    commitment_cancelled_no_return: 'The commitment is cancelled: its installments are voided and no payment can be returned.',
+    commitment_already_cancelled: 'The commitment is already cancelled.',
     info_process_msgs: 'Messages in the sending process',
     info_all_vuln_requested: 'Vulnerability has been requested for all persons related to the contract',
     info_vulnerability_request_created: 'A vulnerability request has been created for the contract holder or tenant',
