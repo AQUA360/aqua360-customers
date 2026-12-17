@@ -3215,6 +3215,22 @@ class PropertiesOVTests(TestCase):
             ],
         )
 
+    def test_street_type_amb_abreviatura_buida_retorna_null(self):
+        empty_type = StreetType.objects.create(abbreviation="", name="")
+        street = Street.objects.create(name="Sense Tipus", type=empty_type)
+        Property.objects.create(
+            token="PR-EMPTY-TYPE",
+            name="Casa sense tipus",
+            address_street=street,
+            is_active=True,
+        )
+
+        response = self._search("Sense Tipus")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertIsNone(response.data["results"][0]["street_type"])
+
     def test_search_by_number_matches_exact_value(self):
         response = self._search("123")
 
@@ -3475,6 +3491,27 @@ class AddressesOVTests(TestCase):
 
     def _addresses(self, response):
         return [item["address"] for item in response.data["results"]]
+
+    def test_street_type_amb_abreviatura_buida_retorna_null(self):
+        from coredata.models import Address
+
+        empty_type = StreetType.objects.create(abbreviation="", name="")
+        street = Street.objects.create(
+            name="Sense Tipus", type=empty_type, city=self.address_2n1a.city
+        )
+        address = Address.objects.create(
+            street=street,
+            city=self.address_2n1a.city,
+            country=self.address_2n1a.country,
+            postal_code="08800",
+        )
+        SupplyPoint.objects.create(token="SP-ADDR-EMPTY-TYPE", address=address)
+
+        response = self._search("Sense Tipus")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertIsNone(response.data["results"][0]["street_type"])
 
     def test_nucli_surt_sempre_i_separa_els_grups(self):
         from coredata.models import Address

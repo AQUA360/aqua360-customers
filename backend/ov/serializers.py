@@ -2502,7 +2502,7 @@ class PropertyItemSerializer(serializers.Serializer):
             obj.address_street.type.abbreviation
             if obj.address_street and obj.address_street.type
             else None
-        )
+        ) or None
 
     def get_street_name(self, obj):
         return obj.address_street.name if obj.address_street else None
@@ -2588,7 +2588,7 @@ class SupplyPointAddressItemSerializer(serializers.Serializer):
             obj.street.type.abbreviation
             if obj.street and obj.street.type
             else None
-        )
+        ) or None
 
     def get_street_name(self, obj):
         return obj.street.name if obj.street else None
