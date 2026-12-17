@@ -78,3 +78,16 @@ class TestGenerateFormattedSerieFinal(TestCase):
         InvoiceSerie.objects.create(token='FY', name='FY')
         self.assertEqual(generate_serie_final('FY', '202612', invoice=self.invoice), 'FY/202612/000001')
         self.assertTrue(InvoiceSequence.objects.filter(prefix='FY/202612').exists())
+
+
+class TestSerieSerializerNumberFormat(TestCase):
+    def test_valid_empty_and_invalid_formats(self):
+        from billing.serializers.value_objects_serializer import InvoiceSerieSerializer
+        ok = InvoiceSerieSerializer(data={'token': 'X1', 'name': 'X1', 'number_format': '{SERIE} {ANY}-{NUM:5}'})
+        self.assertTrue(ok.is_valid(), ok.errors)
+        empty = InvoiceSerieSerializer(data={'token': 'X2', 'name': 'X2', 'number_format': ''})
+        self.assertTrue(empty.is_valid(), empty.errors)
+        self.assertIsNone(empty.validated_data['number_format'])
+        bad = InvoiceSerieSerializer(data={'token': 'X3', 'name': 'X3', 'number_format': '{SERIE}/{ANY}'})
+        self.assertFalse(bad.is_valid())
+        self.assertIn('number_format', bad.errors)

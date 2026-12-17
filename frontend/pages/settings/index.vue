@@ -34,6 +34,7 @@ const configureColor = ref(false);
 const configureMandatory = ref(false);
 const configureDescription = ref(false);
 const configureSerieDigits = ref(false);
+const configureNumberFormat = ref(false);
 const configureChangeOfName = ref(false);
 
 // Blocks GMAO edits when NUXT_EXTERNAL_GOT=True is set in .env
@@ -45,7 +46,7 @@ const configListTitle = ref(null);
 const configListEntity = ref(null);
 
 const RegionActive = ref(false);
-const showConfigList = (title, entity, hasColor = false, hasMandatoryCheck = false, hasDescription = false, blockEditsParam = false, hasSerieDigits = false, hasChangeOfNameCheck = false) => {
+const showConfigList = (title, entity, hasColor = false, hasMandatoryCheck = false, hasDescription = false, blockEditsParam = false, hasSerieDigits = false, hasChangeOfNameCheck = false, hasNumberFormat = false) => {
   configListTitle.value = title;
   configListEntity.value = entity;
   configureColor.value = hasColor
@@ -53,6 +54,7 @@ const showConfigList = (title, entity, hasColor = false, hasMandatoryCheck = fal
   configureDescription.value = hasDescription
   blockEdits.value = blockEditsParam
   configureSerieDigits.value = hasSerieDigits
+  configureNumberFormat.value = hasNumberFormat
   configureChangeOfName.value = hasChangeOfNameCheck
 
   console.log('blockEdits', blockEdits.value);
@@ -138,8 +140,8 @@ const showMeterDictionary = (title, kind) => {
 // o un panell lateral concret (`region`).
 // Les opcions de configuració van a la pestanya General i les taules simples
 // (estats, tipus, motius...) a Taules mestres.
-const list = (label, entity, hasColor = false, hasMandatoryCheck = false, hasDescription = false, blockEdits = false, hasSerieDigits = false, hasChangeOfNameCheck = false) => ({
-  label, entity, options: [hasColor, hasMandatoryCheck, hasDescription, blockEdits, hasSerieDigits, hasChangeOfNameCheck],
+const list = (label, entity, hasColor = false, hasMandatoryCheck = false, hasDescription = false, blockEdits = false, hasSerieDigits = false, hasChangeOfNameCheck = false, hasNumberFormat = false) => ({
+  label, entity, options: [hasColor, hasMandatoryCheck, hasDescription, blockEdits, hasSerieDigits, hasChangeOfNameCheck, hasNumberFormat],
 });
 const link = (label, to, visible = true) => ({ label, to, visible });
 const region = (label, regionKey) => ({ label, region: regionKey });
@@ -259,7 +261,7 @@ const settingsSections = computed(() => {
         list(lbl('billing_block.joined_payment', 'common.statuses'), 'billing/joined-payment-status', true, false, false, true),
         list(lbl('commitment_deposit', 'common.statuses'), 'billing/commitment-deposit-status', true, false, true, true),
         list(lbl('claim_block.commitment_payments', 'common.statuses'), 'billing/payment-commitment-status', true, false, true, true),
-        list(lbl('invoices', 'billing_block.series'), 'billing/invoice-serie', false, false, false, true),
+        list(lbl('invoices', 'billing_block.series'), 'billing/invoice-serie', false, false, false, true, false, false, true),
         list(lbl('invoices', 'common.type'), 'billing/invoice-type', false, false, false, true),
         list(lbl('invoices', 'billing_block.alerts'), 'billing/invoice-warnings', false, false, false, true),
         list(lbl('invoices', 'common.return_reason'), 'billing/reject-motive', false, false, false, true),
@@ -488,7 +490,7 @@ getConfigProject();
         <ConfigList v-if="RegionActive == 'ConfigListEntity' && configListEntity" :title="configListTitle"
           :entity="configListEntity" :hasColor="configureColor" :hasMandatoryCheck="configureMandatory"
           :hasDescription="configureDescription" :blockEdits="blockEdits" :hasSerieDigits="configureSerieDigits"
-          :hasChangeOfNameCheck="configureChangeOfName" />
+          :hasChangeOfNameCheck="configureChangeOfName" :hasNumberFormat="configureNumberFormat" />
         <VariableTypeEdit v-if="RegionActive == 'VariableType'" />
         <OrderReasonEdit v-if="RegionActive == 'OrderReason'" />
         <BailTypeEdit v-if="RegionActive == 'BailType'" />
