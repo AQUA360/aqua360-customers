@@ -3018,6 +3018,8 @@ export default {
     series_rules_col_invoice_type: 'la classe de document de la factura (per exemple, factura o pressupost).',
     series_rules_col_product: 's\'aplica si la factura té almenys una línia amb aquest producte.',
     series_rules_col_serie: 'la sèrie que s\'assigna a la factura quan coincideixen tots els criteris informats.',
+    series_rules_kind_rule_hint: 'Regla antiga per tipus de negoci. Tria un origen per passar-la a regla per origen.',
+    series_rules_unpaid_fee_origin_confirm: 'Aquesta regla és per a les despeses d\'impagats, que no tenen origen propi (surten com a «Altres»). Si hi poses un origen, s\'aplicarà a totes les factures d\'aquest origen. Vols continuar?',
     series_rules_product_placeholder: 'Cerca i tria un producte',
     series_rules_product_no_results: 'Cap producte',
     series_rules_new: 'Nova regla',

@@ -2959,6 +2959,8 @@ export default {
     series_rules_col_invoice_type: 'a clase de documento da factura (por exemplo, factura ou orzamento).',
     series_rules_col_product: 'aplícase se a factura ten polo menos unha liña con este produto.',
     series_rules_col_serie: 'a serie que se asigna á factura cando coinciden todos os criterios informados.',
+    series_rules_kind_rule_hint: 'Regra antiga por tipo de negocio. Escolle unha orixe para pasala a regra por orixe.',
+    series_rules_unpaid_fee_origin_confirm: 'Esta regra é para os gastos de impagados, que non teñen orixe propia (saen como «Outros»). Se pos unha orixe, aplicarase a todas as facturas desa orixe. Queres continuar?',
     series_rules_product_placeholder: 'Busca e escolle un produto',
     series_rules_product_no_results: 'Ningún produto',
     series_rules_new: 'Nova regra',

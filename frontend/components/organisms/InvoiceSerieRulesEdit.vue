@@ -86,10 +86,19 @@ const toId = (value) => (value === '' || value === null || value === undefined ?
 const patchRule = async (rule, field, event) => {
   const previous = rule[field];
   const value = field === 'business_kind' ? (event.target.value || null) : toId(event.target.value);
+  const body = { [field]: value };
+  // Una regla antiga per tipus de negoci passa a ser per origen en triar-ne un.
+  if (field === 'origin' && value && rule.business_kind) {
+    if (rule.business_kind === 'unpaid_fee' && !confirm(t('billing_block.series_rules_unpaid_fee_origin_confirm'))) {
+      event.target.value = previous ?? '';
+      return;
+    }
+    body.business_kind = null;
+  }
   savingId.value = rule.id;
   try {
     const updated = await sendChange(`/billing/invoice-serie-rule/${rule.id}/`, 'PATCH',
-      JSON.stringify({ [field]: value }));
+      JSON.stringify(body));
     if (updated === CANCELLED) {
       event.target.value = previous ?? '';
       return;
@@ -266,12 +275,10 @@ onMounted(getData);
           <Icon name="fa6-solid:arrow-down" />
         </button>
       </span>
-      <span v-if="rule.business_kind && !rule.origin" class="text-sm truncate" :title="kindLabel(rule.business_kind)">
-        {{ kindLabel(rule.business_kind) }}
-      </span>
-      <select v-else class="input !py-1" :value="rule.origin ?? ''" :disabled="savingId === rule.id"
+      <select class="input !py-1" :value="rule.origin ?? ''" :disabled="savingId === rule.id"
+        :title="rule.business_kind && !rule.origin ? $t('billing_block.series_rules_kind_rule_hint') : ''"
         @change="patchRule(rule, 'origin', $event)">
-        <option value="">—</option>
+        <option value="">{{ rule.business_kind && !rule.origin ? kindLabel(rule.business_kind) : '—' }}</option>
         <option v-for="origin in origins" :key="origin.id" :value="origin.id">{{ origin.name }}</option>
       </select>
       <select class="input !py-1" :value="rule.invoice_type ?? ''" :disabled="savingId === rule.id"

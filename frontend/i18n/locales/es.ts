@@ -3018,6 +3018,8 @@ export default {
     series_rules_col_invoice_type: 'la clase de documento de la factura (por ejemplo, factura o presupuesto).',
     series_rules_col_product: 'se aplica si la factura tiene al menos una línea con este producto.',
     series_rules_col_serie: 'la serie que se asigna a la factura cuando coinciden todos los criterios informados.',
+    series_rules_kind_rule_hint: 'Regla antigua por tipo de negocio. Elige un origen para pasarla a regla por origen.',
+    series_rules_unpaid_fee_origin_confirm: 'Esta regla es para los gastos de impagados, que no tienen origen propio (salen como «Otros»). Si pones un origen, se aplicará a todas las facturas de ese origen. ¿Quieres continuar?',
     series_rules_product_placeholder: 'Busca y elige un producto',
     series_rules_product_no_results: 'Ningún producto',
     series_rules_new: 'Nueva regla',

@@ -2959,6 +2959,8 @@ export default {
     series_rules_col_invoice_type: 'the kind of document the invoice is (for example, invoice or budget).',
     series_rules_col_product: 'applies if the invoice has at least one line with this product.',
     series_rules_col_serie: 'the series assigned to the invoice when all the filled-in criteria match.',
+    series_rules_kind_rule_hint: 'Old rule by business kind. Pick an origin to turn it into a rule by origin.',
+    series_rules_unpaid_fee_origin_confirm: 'This rule is for unpaid fees, which have no origin of their own (they come out as «Other»). If you set an origin, it will apply to all invoices of that origin. Continue?',
     series_rules_product_placeholder: 'Search and pick a product',
     series_rules_product_no_results: 'No products',
     series_rules_new: 'New rule',
