@@ -20,6 +20,8 @@ const emit = defineEmits(['change']);
 const { $PaymentApiService, $ConfigProjectApiService, $PaymentCommitmentApiService } = useNuxtApp();
 
 const loading = ref(false)
+// Pagament que s'està retornant: evita el doble clic mentre dura la crida
+const returningPaymentId = ref(null)
 const localData = ref(null);
 
 const paymentPaidToken = ref(null);
@@ -51,15 +53,21 @@ const getData = async () => {
 }
 
 const returnPayment = async (paymentId) => {
+  if (returningPaymentId.value !== null) return
   if (!confirm(t('confirmation_text_block.confirm_modify'))) return
+  returningPaymentId.value = paymentId
   try {
     let response = await $PaymentCommitmentApiService.returnPayment(paymentId);
     if (response) {
       toast.success(t('common.correct_save'));
       emit('change');
+      // Es refresquen els pagaments perquè el retornat ja no ofereixi el botó
+      await getData();
     }
   } catch (err) {
     console.error(err)
+  } finally {
+    returningPaymentId.value = null
   }
 }
 
@@ -133,7 +141,10 @@ onMounted(() => {
             <div class="flex items-center justify-end pt-2 border-t border-slate-200/60">
               <button 
                 @click="returnPayment(item.id)"
+                :disabled="returningPaymentId !== null"
+                :class="{ 'opacity-50 cursor-wait': returningPaymentId !== null }"
                 class="button-primary min-w-[110px]">
+                <Icon v-if="returningPaymentId === item.id" name="fa6-solid:spinner" class="animate-spin mr-1" />
                 {{ t('common.return_action') }}
               </button>
             </div>

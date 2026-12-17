@@ -170,7 +170,8 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             user = self.context.get('user') or (request.user if request else None)
             add_new_payment_deposit(
                 payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif, confirmed_only=confirmed_only,
-                confirmed_quota_id=confirmed_quota_id)
+                confirmed_quota_id=confirmed_quota_id,
+                source_payment=Payment.objects.filter(id=payment_id).first() if is_wallet and payment_id else None)
         
         return payment
     

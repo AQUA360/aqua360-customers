@@ -3,7 +3,10 @@ from django.utils.translation import gettext as _
 from decimal import Decimal
 import uuid
 from rest_framework.exceptions import ValidationError
-from billing.models import CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus
+from billing.models import (
+    CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentAllocation,
+    PaymentCommitmentStatus, PaymentStatus,
+)
 from contract.models import PaymentType
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
@@ -63,7 +66,9 @@ def get_unrequested_amount(deposit):
 
 
 def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None,
-                            confirmed_only=False, confirmed_quota_id=None):
+                            confirmed_only=False, confirmed_quota_id=None, source_payment=None):
+    # `payment` és el cobrament (PaymentCommitment no guia). `source_payment` és el Payment que s'ha cobrat,
+    # si ja existeix (cobrament des del senyal); si no, es crea aquí amb add_wallet_payment.
     print("1 - adding new payment to commitment deposit")
     deposit = payment.commitment_deposit
     if not deposit:
@@ -123,7 +128,7 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
     deposit.save()
     #log.save()
     if not is_wallet:
-        add_wallet_payment(payment, user, True, company_bank=company_bank, new_payer_name=new_payer_name, new_payer_nif=new_payer_nif) 
+        source_payment = add_wallet_payment(payment, user, True, company_bank=company_bank, new_payer_name=new_payer_name, new_payer_nif=new_payer_nif)
     
     
     payments_currency = payment.currently_paid
@@ -143,6 +148,7 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
         deposit_guide_payments = deposit_guide_payments.filter(id=confirmed_quota_id)
     
     for com_payment in deposit_guide_payments:
+        paid_before = Decimal(com_payment.currently_paid or 0)
         left_to_pay = float(com_payment.amount) - float(com_payment.currently_paid)
 
         if left_to_pay > payments_currency and round(payments_currency, 3) > 0:
@@ -162,6 +168,12 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
         else:
             if payments_currency > 0:
                 com_payment.status = payment_commitment_partially_paid
+
+        # Es desa quant ha pagat aquest pagament de cada quota, per poder-ho desfer exactament en retornar-lo
+        applied = Decimal(com_payment.currently_paid or 0) - paid_before
+        if source_payment is not None and applied > 0:
+            PaymentCommitmentAllocation.objects.create(
+                payment=source_payment, payment_commitment=com_payment, amount=applied)
         
         if round(payments_currency, 3) <= 0:
             break
@@ -297,6 +309,8 @@ def wallet_payment_deposit_update(payment, user):
         "is_wallet": True,
         "confirmed_only": getattr(payment, '_confirmed_only', False),
         "confirmed_quota_id": getattr(payment, '_confirmed_quota_id', None),
+        # El pagament cobrat: serveix per registrar a quines quotes s'ha aplicat
+        "payment_id": payment.id,
     }
     
     PaymentCommitmentSaveSerializer(commitment_deposit, context={'user': user}).create(payment_data)

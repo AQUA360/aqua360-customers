@@ -7174,13 +7174,29 @@ msgstr "Falten camps obligatoris: 'payment_id'."
 msgid "Error returning payment."
 msgstr "Error en retornar el pagament."
 
-#: billing/views/payment_commitment_view.py
+#: billing/utils/commitment_return_service.py
 msgid "The payment cannot be returned: the status configuration is incomplete."
 msgstr "No es pot retornar el pagament: la configuració dels estats està incompleta."
 
-#: billing/views/payment_commitment_view.py
+#: billing/utils/commitment_return_service.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "No es pot retornar el pagament perquè no està lligat a cap dipòsit de compromís."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned because the payment commitment is cancelled. When a commitment is cancelled its installments are voided and cannot be reopened; the payment is not modified."
+msgstr "No es pot retornar el pagament perquè el compromís de pagament està cancel·lat. En cancel·lar un compromís, les quotes queden anul·lades i ja no s'hi poden tornar a obrir; el pagament no es modifica."
+
+#: billing/utils/commitment_return_service.py
+msgid "This payment has already been returned; it cannot be returned twice."
+msgstr "Aquest pagament ja ha estat retornat; no es pot retornar dues vegades."
+
+#: billing/serializers/commitment_deposit_serializer.py
+msgid "The payment commitment is already cancelled."
+msgstr "El compromís de pagament ja està cancel·lat."
+
+#: billing/views/payment_view.py
+msgid "The payment has not been returned to the commitment because the payment commitment is cancelled; the commitment is not modified."
+msgstr "El pagament no s'ha retornat al compromís perquè el compromís de pagament està cancel·lat; el compromís no es modifica."
 
 #: statistics/utils/report_incident_audit_service.py
 msgid "From"

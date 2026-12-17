@@ -278,6 +278,10 @@ const returnWarnings = (row) => {
             ? `${t('billing_block.return_contract_terminated')} (${formatDate(row.contract_termination_date)})`
             : t('billing_block.return_contract_terminated'));
     }
+    // Compromís cancel·lat: el backend ja envia el text traduït de per què no s'ha tocat el compromís
+    if (row.commitment_return_skipped && row.commitment_return_message) {
+        warnings.push(row.commitment_return_message);
+    }
     if (row.invoice_rectified) {
         warnings.push(row.refactored_invoice
             ? `${t('billing_block.return_invoice_refactored')}: ${row.refactored_invoice}`
@@ -618,6 +622,11 @@ watch(() => props.save_response, (newValue) => {
                                         </span>
                                         <p v-if="element.method_changed" class="mt-1 text-xs text-amber-700">
                                             {{ t("informative_block.info_return_method_changed") }}
+                                        </p>
+                                        <!-- Compromís cancel·lat: el text ja ve traduït del backend -->
+                                        <p v-if="element.commitment_return_skipped && element.commitment_return_message"
+                                            class="mt-1 text-xs text-amber-700">
+                                            {{ element.commitment_return_message }}
                                         </p>
                                         <div v-if="invalidAccountState(element) || element.contract_terminated || element.invoice_rectified"
                                             class="mt-1 flex flex-wrap gap-1">

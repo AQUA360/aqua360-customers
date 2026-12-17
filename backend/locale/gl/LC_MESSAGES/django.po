@@ -5778,13 +5778,29 @@ msgstr "Faltan campos obrigatorios: 'payment_id'."
 msgid "Error returning payment."
 msgstr "Erro ao devolver o pagamento."
 
-#: billing/views/payment_commitment_view.py
+#: billing/utils/commitment_return_service.py
 msgid "The payment cannot be returned: the status configuration is incomplete."
 msgstr "Non se pode devolver o pagamento: a configuración dos estados está incompleta."
 
-#: billing/views/payment_commitment_view.py
+#: billing/utils/commitment_return_service.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "Non se pode devolver o pagamento porque non está ligado a ningún depósito de compromiso."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned because the payment commitment is cancelled. When a commitment is cancelled its installments are voided and cannot be reopened; the payment is not modified."
+msgstr "Non se pode devolver o pagamento porque o compromiso de pagamento está cancelado. Ao cancelar un compromiso, as cotas quedan anuladas e xa non se poden volver abrir; o pagamento non se modifica."
+
+#: billing/utils/commitment_return_service.py
+msgid "This payment has already been returned; it cannot be returned twice."
+msgstr "Este pagamento xa foi devolto; non se pode devolver dúas veces."
+
+#: billing/serializers/commitment_deposit_serializer.py
+msgid "The payment commitment is already cancelled."
+msgstr "O compromiso de pagamento xa está cancelado."
+
+#: billing/views/payment_view.py
+msgid "The payment has not been returned to the commitment because the payment commitment is cancelled; the commitment is not modified."
+msgstr "O pagamento non se devolveu ao compromiso porque o compromiso de pagamento está cancelado; o compromiso non se modifica."
 
 #: statistics/utils/report_incident_audit_service.py
 msgid "From"
