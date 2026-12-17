@@ -318,6 +318,8 @@ class PaymentConfigMissingTests(TestCase):
                 ('payment_status_piggy_token', 'config'), ('payment_status_piggy_token', 'status'),
                 ('invoice_status_paid_token', 'config'), ('invoice_status_paid_token', 'status'),
             ]:
+                if not with_invoice and missing == 'status':
+                    continue  # sense factura el helper només llegeix la config, no l'estat de factura
                 with self.subTest(with_invoice=with_invoice, config_token=config_token, missing=missing):
                     with transaction.atomic():
                         sid = transaction.savepoint()

@@ -631,10 +631,14 @@ class PaymentViewSet(viewsets.ModelViewSet):
             if not payment_date:
                 return Response({"error": "Payment date is required."}, status=status.HTTP_400_BAD_REQUEST)
             payment = Payment.objects.select_for_update().get(id=payment.id)
-            # Tots els estats que fa servir settle_negative_payment_to_piggy es resolen abans d'escriure res
-            # (també amb pagament sense factura): si en falta algun, 400 en lloc d'un 500
+            # Tot el que fa servir settle_negative_payment_to_piggy es resol abans d'escriure res: si en falta
+            # alguna cosa, 400 en lloc d'un 500. La config de factura pagada la llegeix sempre el helper;
+            # l'estat només quan el pagament té factura.
             piggy_status_token = get_configured_status(PaymentStatus, 'payment_status_piggy_token').token
-            get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
+            if payment.invoice_id:
+                get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
+            else:
+                get_configured_token('invoice_status_paid_token')
             if payment.status and payment.status.token in (paid_status_token, status_cancelled_token, piggy_status_token):
                 return Response({"error": "Payment already settled."}, status=status.HTTP_400_BAD_REQUEST)
             if payment.remittances.filter(sent_at__isnull=True).exists():
