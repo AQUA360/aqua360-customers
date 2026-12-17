@@ -23,9 +23,11 @@ const CANCELLED = Symbol('cancelled');
 
 const emptyRule = () => ({ name: '', origin: null, invoice_type: null, business_kind: null, product: null, serie: null });
 const newRule = ref(emptyRule());
-const productSearch = ref('');
 const productResults = ref([]);
+const selectedProduct = ref(null);
+const productLoading = ref(false);
 let productSearchTimer = null;
+let productSearchCounter = 0;
 
 const asList = (response) => (Array.isArray(response) ? response : (response?.results ?? []));
 const url = (path) => `${apiHost}${path}`;
@@ -144,19 +146,28 @@ const move = async (index, delta) => {
   }
 };
 
-const searchProducts = () => {
+// Desplegable de productes: en obrir-lo mostra els primers; en escriure, cerca al servidor.
+const searchProducts = (term = '') => {
   clearTimeout(productSearchTimer);
   productSearchTimer = setTimeout(async () => {
-    const term = productSearch.value.trim();
-    if (term.length < 2) { productResults.value = []; return; }
+    const current = ++productSearchCounter;
+    productLoading.value = true;
     try {
-      const response = await $apiManager.fetch(
-        url(`/pricing/product/?search=${encodeURIComponent(term)}&page=1`), 'GET');
-      productResults.value = asList(response).slice(0, 20);
+      const query = term.trim() ? `&search=${encodeURIComponent(term.trim())}` : '';
+      const response = await $apiManager.fetch(url(`/pricing/product/?page=1${query}`), 'GET', null, null, true);
+      if (current !== productSearchCounter) return; // resposta d'una cerca antiga
+      productResults.value = asList(response).slice(0, 30);
     } catch (e) {
-      productResults.value = [];
+      if (current === productSearchCounter) productResults.value = [];
+    } finally {
+      if (current === productSearchCounter) productLoading.value = false;
     }
-  }, 300);
+  }, term ? 300 : 0);
+};
+
+const onProductSelected = (product) => {
+  selectedProduct.value = product;
+  newRule.value.product = product ? product.id : null;
 };
 
 const canCreate = computed(() => {
@@ -174,7 +185,7 @@ const createRule = async () => {
     }));
     if (result === CANCELLED) return;
     newRule.value = emptyRule();
-    productSearch.value = '';
+    selectedProduct.value = null;
     productResults.value = [];
     await getData();
   } catch (e) {
@@ -226,13 +237,24 @@ onMounted(getData);
     <p class="text-sm text-slate-500 mb-1">{{ $t('billing_block.series_rules_help') }}</p>
     <p class="text-sm text-slate-500 mb-3">{{ $t('billing_block.series_rules_counter_help') }}</p>
 
+    <details class="mb-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">
+      <summary class="cursor-pointer font-medium">{{ $t('billing_block.series_rules_columns_title') }}</summary>
+      <ul class="mt-2 space-y-1 list-disc pl-5">
+        <li><b>{{ $t('common.origins') }}:</b> {{ $t('billing_block.series_rules_col_origin') }}</li>
+        <li><b>{{ $t('billing_block.series_rules_invoice_type') }}:</b> {{ $t('billing_block.series_rules_col_invoice_type') }}</li>
+        <li><b>{{ $t('billing_block.series_rules_business_kind') }}:</b> {{ $t('billing_block.series_rules_col_business_kind') }}</li>
+        <li><b>{{ $t('billing_block.series_rules_product') }}:</b> {{ $t('billing_block.series_rules_col_product') }}</li>
+        <li><b>{{ $t('billing_block.series') }}:</b> {{ $t('billing_block.series_rules_col_serie') }}</li>
+      </ul>
+    </details>
+
     <div class="grid grid-cols-[4rem,1fr,1fr,1fr,1fr,1fr,5rem] gap-2 border-b text-slate-400 p-1 text-sm">
       <span>#</span>
-      <span>{{ $t('common.origins') }}</span>
-      <span>{{ $t('billing_block.series_rules_invoice_type') }}</span>
-      <span>{{ $t('billing_block.series_rules_business_kind') }}</span>
-      <span>{{ $t('billing_block.series_rules_product') }}</span>
-      <span>{{ $t('billing_block.series') }}</span>
+      <span :title="$t('billing_block.series_rules_col_origin')">{{ $t('common.origins') }}</span>
+      <span :title="$t('billing_block.series_rules_col_invoice_type')">{{ $t('billing_block.series_rules_invoice_type') }}</span>
+      <span :title="$t('billing_block.series_rules_col_business_kind')">{{ $t('billing_block.series_rules_business_kind') }}</span>
+      <span :title="$t('billing_block.series_rules_col_product')">{{ $t('billing_block.series_rules_product') }}</span>
+      <span :title="$t('billing_block.series_rules_col_serie')">{{ $t('billing_block.series') }}</span>
       <span></span>
     </div>
 
@@ -291,14 +313,12 @@ onMounted(getData);
         <option :value="null">{{ $t('billing_block.series_rules_business_kind') }}</option>
         <option v-for="kind in BUSINESS_KINDS" :key="kind" :value="kind">{{ kindLabel(kind) }}</option>
       </select>
-      <div>
-        <input v-model="productSearch" type="text" class="input !py-1" :placeholder="$t('billing_block.series_rules_product')"
-          @input="searchProducts" />
-        <select v-if="productResults.length" v-model="newRule.product" class="input !py-1 mt-1">
-          <option :value="null">—</option>
-          <option v-for="product in productResults" :key="product.id" :value="product.id">{{ product.name }}</option>
-        </select>
-      </div>
+      <v-select :model-value="selectedProduct" :options="productResults" label="name" :filterable="false"
+        :loading="productLoading" :placeholder="$t('billing_block.series_rules_product_placeholder')"
+        class="block w-full" @open="searchProducts('')" @search="(term) => searchProducts(term)"
+        @update:modelValue="onProductSelected">
+        <template #no-options>{{ $t('billing_block.series_rules_product_no_results') }}</template>
+      </v-select>
       <select v-model="newRule.serie" class="input !py-1">
         <option :value="null">{{ $t('billing_block.series') }}</option>
         <option v-for="serie in series" :key="serie.id" :value="serie.id">{{ serie.token }} · {{ serie.name }}</option>

@@ -14,6 +14,7 @@ const apiHost = useRuntimeConfig().public.apiHost;
 
 const dialog = ref(null);
 const inputRef = ref(null);
+const current = ref(props.value || ''); // últim valor desat: ConfigList no recarrega la llista
 const format = ref(props.value || '');
 const variables = ref([]);
 const preview = ref(null);
@@ -21,7 +22,7 @@ const errorCode = ref(null);
 const saving = ref(false);
 const saveError = ref(false);
 
-watch(() => props.value, (v) => { format.value = v || ''; });
+watch(() => props.value, (v) => { current.value = v || ''; format.value = v || ''; });
 
 const errorText = computed(() => {
   if (!errorCode.value) return '';
@@ -56,7 +57,7 @@ watch(format, () => { if (dialog.value?.open) loadPreview(); });
 
 const open = async () => {
   if (props.disabled) return;
-  format.value = props.value || '';
+  format.value = current.value;
   saveError.value = false;
   dialog.value.showModal();
   await loadPreview();
@@ -84,6 +85,7 @@ const save = async () => {
   saveError.value = false;
   try {
     await $apiService.updateValue('billing/invoice-serie', 'number_format', props.id, format.value);
+    current.value = format.value.trim() === '' ? '' : format.value;
     emit('changed');
     close();
   } catch (e) {
@@ -97,9 +99,9 @@ const save = async () => {
 <template>
   <div class="w-full">
     <button type="button" class="w-full text-left truncate font-mono text-xs px-1 py-1 rounded hover:bg-sky-50"
-      :class="[value ? 'text-slate-900' : 'text-slate-400', disabled ? 'cursor-default' : 'cursor-pointer']"
-      :title="value || t('billing_block.number_format_default')" @click="open">
-      {{ value || t('billing_block.number_format_default') }}
+      :class="[current ? 'text-slate-900' : 'text-slate-400', disabled ? 'cursor-default' : 'cursor-pointer']"
+      :title="current || t('billing_block.number_format_default')" @click="open">
+      {{ current || t('billing_block.number_format_default') }}
     </button>
 
     <dialog ref="dialog" class="rounded-md shadow-xl p-5 w-[640px] max-w-[95vw]">
