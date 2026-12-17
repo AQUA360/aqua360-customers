@@ -218,6 +218,19 @@ def _generate_contract_pdf_bytes(instance, *, include_requested_at=False, reques
     billing_address_serialized = (
         AddressSerializer(billing_address).data if billing_address else None
     )
+   
+    contact_address = None
+    if instance and instance.address_contact:
+        contact_address = instance.address_contact.address
+    elif (
+        instance.holder
+        and instance.holder.addresses
+        and instance.holder.addresses.count() > 0
+    ):
+        contact_address = instance.holder.addresses.first().address
+    contact_address_serialized = (
+        AddressSerializer(contact_address).data if contact_address else None
+    )
 
     try:
         requested_meter_caliber = (
@@ -359,6 +372,9 @@ def _generate_contract_pdf_bytes(instance, *, include_requested_at=False, reques
             "representative": representative,
             "billing_address": billing_address_serialized
             if billing_address_serialized
+            else supply_address,
+            "contact_address": contact_address_serialized
+            if contact_address_serialized
             else supply_address,
             "footer_text": pick_translated_text(
                 company.get("invoice_footer_text"),

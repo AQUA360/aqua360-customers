@@ -320,3 +320,22 @@ class WebhookInvoiceState(models.Model):
 
     def __str__(self):
         return f"Invoice {self.invoice_id}: status {self.status_id}, returned {self.is_returned}"
+
+
+class GmaoOutboundEvent(models.Model):
+    """Esdeveniment pendent de recollir per un GMAO que va per HTTP.
+
+    És l'equivalent de la cua de sortida de RabbitMQ: el GMAO els llegeix amb
+    GET /gmao/v1/events/ i els esborra en confirmar-los a /gmao/v1/events/ack/.
+    """
+
+    event_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    key = models.CharField(max_length=100)
+    payload = models.JSONField()
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.key} {self.event_id}"
