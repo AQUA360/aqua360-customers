@@ -75,8 +75,9 @@ class PaymentSerializer(serializers.ModelSerializer):
     
     def get_joined_payments(self, obj):
         joined_payments = obj.joined_payments.all()
-        status_paid_token = ConfigProject.objects.get(token="joined_payment_status_paid_token").value
-        status_cancel_token = ConfigProject.objects.get(token="joined_payment_status_cancelled_token").value
+        # Lectura: si falta la configuració no es peta, simplement no es permet canviar
+        status_paid_token = ConfigProject.objects.filter(token="joined_payment_status_paid_token").values_list('value', flat=True).first()
+        status_cancel_token = ConfigProject.objects.filter(token="joined_payment_status_cancelled_token").values_list('value', flat=True).first()
         joined_data = []
         for joined_payment in joined_payments:
             joined_data.append({
@@ -88,7 +89,7 @@ class PaymentSerializer(serializers.ModelSerializer):
                 'payment_date': joined_payment.payment_date,
                 'due_date': joined_payment.due_date,
                 'total_final': joined_payment.total_final,
-                'allow_change': joined_payment.status.token == status_paid_token or joined_payment.status.token == status_cancel_token 
+                'allow_change': joined_payment.status.token == status_paid_token or joined_payment.status.token == status_cancel_token
             })
         return joined_data
 
@@ -104,7 +105,10 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
         print("create payment")
         status_token = validated_data.pop('status_token', None)
         if status_token:
-            validated_data['status'] = PaymentStatus.objects.get(token=status_token)
+            status = PaymentStatus.objects.filter(token=status_token).first()
+            if status is None:
+                raise serializers.ValidationError({'detail': _("A required status is not configured.")})
+            validated_data['status'] = status
         return super(PaymentSaveSerializer, self).create(validated_data)
     
     def update(self, instance, validated_data):

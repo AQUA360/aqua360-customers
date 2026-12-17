@@ -3,6 +3,7 @@ from django_filters import rest_framework as filters
 
 from auth.serializers import UserMinimalSerializer
 from billing.utils.joined_payment_service import generate_joined_payment_id, mark_payments_as_paid, register_joined_payment_log
+from billing.utils.commitment_deposit_service import get_configured_token
 from claimrequest.serializers.claim_request_list_serializer import ClaimRequestListSerializer
 from contract.models import Contract, PaymentType
 from contract.serializers.contract_serializer import ContractMinimalSerializer
@@ -105,9 +106,9 @@ class JoinedPaymentSaveSerializer(serializers.ModelSerializer):
         return object
     
     def update(self, instance, validated_data):
-        status_paid_token = ConfigProject.objects.get(token="joined_payment_status_paid_token").value
-        status_cancel_token = ConfigProject.objects.get(token="joined_payment_status_cancelled_token").value
         status_token = validated_data.pop('status_token', None)
+        # Acció d'escriptura: si falta la configuració, 400 abans de desar res (no es pot decidir si cal marcar com a pagats)
+        status_paid_token = get_configured_token("joined_payment_status_paid_token") if status_token else None
         payment_method_id = validated_data.pop('payment_method_id', None)
         user = self.context['request'].user
         

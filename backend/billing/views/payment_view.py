@@ -25,6 +25,7 @@ from rest_framework.filters import OrderingFilter
 from billing.utils.commitment_return_service import (
     CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return
 )
+from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
 from billing.utils.payment_return_warnings import is_rectified_invoice
 from billing.utils.remittance_mark_service import payment_in_pending_remittance
@@ -598,16 +599,20 @@ class PaymentViewSet(viewsets.ModelViewSet):
             pay_method = PaymentType.objects.get(id=payment_method)
         except:
             pay_method = PaymentType.objects.get(token=payment.payment_type_token)
-        paid_status_token = ConfigProject.objects.get(token='payment_status_paid_token').value
-        status_cancelled_token = ConfigProject.objects.get(token='payment_status_cancelled_token').value
+        # Estats configurats: si en falta algun, 400 abans de fer cap escriptura (l'acció és atòmica)
+        paid_status = get_configured_status(PaymentStatus, 'payment_status_paid_token')
+        cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
+        paid_status_token = paid_status.token
+        status_cancelled_token = cancelled_status.token
         used_token = status_cancelled_token if payment.invoice and payment.invoice.return_token else paid_status_token
+        used_status = cancelled_status if used_token == status_cancelled_token else paid_status
         
         if amount == None:
             amount = payment.amount
         
         invoice = payment.invoice
         if invoice:
-            payoff_token = ConfigProject.objects.get(token='invoice_status_payoff_token').value
+            payoff_token = get_configured_token('invoice_status_payoff_token')
             is_negative_non_payoff_invoice = (
                 invoice.total_final is not None
                 and invoice.total_final < 0
@@ -626,7 +631,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
             if not payment_date:
                 return Response({"error": "Payment date is required."}, status=status.HTTP_400_BAD_REQUEST)
             payment = Payment.objects.select_for_update().get(id=payment.id)
-            piggy_status_token = ConfigProject.objects.get(token='payment_status_piggy_token').value
+            piggy_status_token = get_configured_token('payment_status_piggy_token')
             if payment.status and payment.status.token in (paid_status_token, status_cancelled_token, piggy_status_token):
                 return Response({"error": "Payment already settled."}, status=status.HTTP_400_BAD_REQUEST)
             if payment.remittances.filter(sent_at__isnull=True).exists():
@@ -641,12 +646,12 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 disconnect_payment_signals()
                 try:
                     invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
-                    paid_invoice_token = ConfigProject.objects.get(token='invoice_status_paid_token').value
-                    paid_status = InvoiceStatus.objects.get(token=paid_invoice_token)
+                    paid_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
+                    paid_invoice_token = paid_invoice_status.token
                     update_fields = ['payment_type_final', 'payment_type_token_final']
                     if not invoice.status or invoice.status.token != paid_invoice_token:
-                        log_invoice_status(invoice, paid_status, user)
-                        invoice.status = paid_status
+                        log_invoice_status(invoice, paid_invoice_status, user)
+                        invoice.status = paid_invoice_status
                         update_fields.append('status')
                     invoice.payment_type_final = pay_method.name
                     invoice.payment_type_token_final = pay_method.token
@@ -718,14 +723,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 raise Exception("Piggy bank not found for manual payment")
         
         og_status = payment.status
-        payment.status = PaymentStatus.objects.get(token=used_token)
+        payment.status = used_status
         payment.payment_type = pay_method.name
         payment.payment_type_token = pay_method.token
         payment.payment_date = payment_date
         payment.paid_at = payment_date
         payment.save()
         payment.refresh_from_db()
-        paid_status = PaymentStatus.objects.get(token=paid_status_token)
         if payment.movements.count() == 0 or payment.movements.order_by('-movement_date').first().movement_date != payment.payment_date:
             new_status = paid_status
             payment.status = og_status

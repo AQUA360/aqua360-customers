@@ -84,6 +84,12 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     context['with_payment_summary'] = self.action == 'list'
     return context
    
+  def perform_update(self, serializer):
+    # Atòmic: els signals post_save de la factura (p. ex. cancel·lació) poden fallar amb un 400
+    # si falta un estat configurat; així la factura no es queda mig desada.
+    with transaction.atomic():
+      serializer.save()
+
   @action(detail=True, methods=['put'], url_path='return')
   def return_invoice(self, request, pk=None):
     invoice = self.get_object()
