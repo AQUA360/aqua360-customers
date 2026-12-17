@@ -34,6 +34,7 @@ from billing.utils.payment_service import (
     get_status_map,
     split_general_payment,
 )
+from billing.utils.joined_payment_service import close_joined_payments_of_payments
 from billing.utils.remittance_mark_service import in_pending_remittance
 from billing.utils.estimated_reading_value import get_displayed_reading_value
 from decouple import config
@@ -926,7 +927,7 @@ class InvoicePaidSerializer(serializers.Serializer):
 
         return data
 
-    def update(self, validated_data):
+    def update(self, validated_data, user=None):
         #invoice type invoice to avoid getting budgets
         invoice_type_invoice_token = _config_value("invoice_type_invoice_token")
         if not invoice_type_invoice_token:
@@ -995,6 +996,12 @@ class InvoicePaidSerializer(serializers.Serializer):
 
                     payment.payment_date = timezone.now().date()
                     payment.save()
+
+                # Si el rebut és d'un pagament agrupat i ja són tots pagats, l'agrupat es tanca
+                # (també si la factura ja estava pagada: arregla els agrupats que van quedar pendents)
+                close_joined_payments_of_payments(
+                    payments, user, "Tots els rebuts s'han pagat per l'oficina virtual"
+                )
 
             invoice.refresh_from_db()
 
