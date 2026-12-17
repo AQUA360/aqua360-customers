@@ -230,6 +230,21 @@ def get_contract_unpaid_joined_payments(contract_id):
     } for joined_payment in joined_payments]
 
 
+def get_contract_debt_payment_ids(contract):
+    """(ids dels pagaments que compten al deute, ids dels que es poden liquidar) d'un contracte.
+
+    El detall del deute i els informes de pagaments pendents en mostren la unió, de manera que
+    surten els mateixos pagaments (també els terminis dels compromisos de pagament).
+    """
+    debt_payment_ids = set(Payment.objects.filter(
+        invoice__contract_id=contract.id,
+        status__isnull=False,
+        amount__gt=0,
+    ).exclude(status__token__in=CONTRACT_DEBT_EXCLUDED_STATUS_TOKENS).values_list('id', flat=True))
+    settleable_payment_ids = set(get_pending_payments(contract=contract).values_list('id', flat=True))
+    return debt_payment_ids, settleable_payment_ids
+
+
 def get_contract_debt_detail(contract_id):
     """
     Pagaments que formen el deute del contracte (els mateixos que suma
@@ -241,12 +256,7 @@ def get_contract_debt_detail(contract_id):
     from django.shortcuts import get_object_or_404
     contract = get_object_or_404(Contract, id=contract_id)
     
-    debt_payment_ids = set(Payment.objects.filter(
-        invoice__contract_id=contract.id,
-        status__isnull=False,
-        amount__gt=0,
-    ).exclude(status__token__in=CONTRACT_DEBT_EXCLUDED_STATUS_TOKENS).values_list('id', flat=True))
-    settleable_payment_ids = set(get_pending_payments(contract=contract).values_list('id', flat=True))
+    debt_payment_ids, settleable_payment_ids = get_contract_debt_payment_ids(contract)
     
     joined_payment_status_tokens = get_active_joined_payment_status_tokens()
     payments = Payment.objects.filter(

@@ -3870,6 +3870,21 @@ def generate_massive_invoice_download(self, invoice_ids, base_url, in_zip=True):
 
 
 @shared_task(bind=True)
+def generate_invoice_summary_report(self, invoice_ids, base_url, file_format='pdf'):
+  """Resum de les factures filtrades (PDF o XLSX); torna l'URL del fitxer temporal."""
+  from billing.utils.invoice_report_service import render_report, save_temp_report, summary_report
+
+  progress_recorder = ProgressRecorder(self)
+  if not invoice_ids:
+    return {'status': 'error', 'message': 'No invoices found'}
+  progress_recorder.set_progress(0, 2)
+  content, name = render_report(summary_report(invoice_ids), file_format)
+  file_url = save_temp_report(content, name, base_url)
+  progress_recorder.set_progress(2, 2)
+  return {'file_url': file_url, 'status': 'ok'}
+
+
+@shared_task(bind=True)
 def generate_sepa_document(self, request_data):
   """
   Background SEPA document generation for `SEPAPaymentDocumentGenerateViewSet.put()`.

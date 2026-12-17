@@ -11,6 +11,7 @@ const props = defineProps({
 });
 
 const { t } = useI18n();
+const pinnedContractCoversPage = usePinnedContractCoversPage();
 const emit = defineEmits(['change']);
 const { $CommitmentDepositApiService, $PaymentCommitmentApiService } = useNuxtApp();
 
@@ -281,25 +282,27 @@ onMounted(async () => {
                 </button>
             </div>
         </div>
-        <div v-if="showRegion == true" role="region" id="right_page"
-            class="fixed h-full border-l border-gray-100 top-0 right-0 transition-transform duration-500 ease py-2 text-base bg-white z-10 w-[47%] overflow-y-auto overflow-x-hidden"
-            :class="{
-                'translate-x-0': showRegion,
-                'translate-x-full': !showRegion,
-
-            }">
-            <div id="region_nav" class="mb-3 px-3">
-                <button @click="closeAllRegions()"
-                    class="px-2 py-1 text-sky-500 hover:bg-slate-200 active:bg-slate-300">
-                    <Icon name="fa6-solid:angles-right" class="text-slate-500" />
-                </button>
-            </div>
-            <div class="px-10">
-                <PersonBankSelect v-if="showRegionComponent === 'PersonBankSelect'"
-                    :title="`${$t('common.select')} ${$t('common.iban')}`" :persons="[depositData.contract.holder]"
-                    @selected-item="onPersonBankSelected" />
-            </div>
+        <!-- Selector d'IBAN: tercera regió que cobreix tota la segona -->
+        <Teleport to="body">
+      <Transition enter-active-class="transition-transform duration-500 ease-out"
+        leave-active-class="transition-transform duration-500 ease-in" enter-from-class="translate-x-full"
+        enter-to-class="translate-x-0" leave-from-class="translate-x-0" leave-to-class="translate-x-full">
+        <div v-if="showRegion" role="region"
+          class="fixed top-0 right-0 h-full w-[48vw] border-l border-gray-100 bg-white shadow-2xl text-base flex flex-col overflow-hidden"
+          :class="pinnedContractCoversPage ? 'z-[44]' : 'z-[105]'">
+          <div class="mb-3 px-3 py-2">
+            <button @click="closeAllRegions()" class="px-2 py-1 text-sky-500 hover:bg-slate-200 active:bg-slate-300">
+              <Icon name="fa6-solid:angles-right" class="text-slate-500" />
+            </button>
+          </div>
+          <div class="pl-10 flex-1 overflow-y-auto pb-24 pr-2">
+            <PersonBankSelect v-if="showRegionComponent === 'PersonBankSelect'"
+              :title="`${$t('common.select')} ${$t('common.iban')}`" :persons="[depositData.contract.holder]"
+              @selected-item="onPersonBankSelected" />
+          </div>
         </div>
+      </Transition>
+    </Teleport>
     </div>
 
 </template>

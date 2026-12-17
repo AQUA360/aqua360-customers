@@ -397,8 +397,9 @@ def execute_report(generator_func_name, report_data, task=None, skip_general_rep
   from statistics.utils.report_wallet_service import (
     generate_wallet_summary, generate_wallet_bank_list, generate_wallet_bank_summary, generate_wallet_bank_detailed_summary, generate_wallet_cash_detailed_summary,
     generate_wallet_unpaid_detailed_summary, generate_wallet_unpaid_summary, generate_wallet_all_unpaid_summary, generate_total_customers_debt_summary,
-    generate_sgt_txt_report, generate_pending_invoices_values_report
+    generate_sgt_txt_report
   )
+  from billing.utils.invoice_report_service import generate_pending_invoices_values_report
   from statistics.utils.report_wallet_debt_balance_service import generate_wallet_debt_balance_at_date_report
   from statistics.utils.report_contract_export_service import generate_contracts_export_report
   from statistics.utils.report_contract_invoice_reading_summary_service import (
