@@ -37,6 +37,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   }, // L'entitat té el format del número de factura (number_format)
+  readOnly: {
+    type: Boolean,
+    default: false,
+  }, // Només lectura: res d'edició, reordenació ni canvi de la sèrie per defecte
   hasChangeOfNameCheck: {
     type: Boolean,
     default: false
@@ -291,7 +295,7 @@ onMounted(() => {
           maxWidth: '100%',
           maxHeight: 'calc(100vh - 250px)'
         }"  >
-          <Draggable v-model="items" itemKey="id" handle=".handle-move" class="dragArea" @end="onDraggableEnd">
+          <Draggable v-model="items" itemKey="id" handle=".handle-move" class="dragArea" :disabled="readOnly" @end="onDraggableEnd">
             <template #item="{ element: item }">
               <div class="text-base border-b items-center bg-white" :style="gridStyle">
                 <span class="text-slate-900 p-1 border-r border-slate-100 handle-move cursor-move h-full flex items-center justify-center">
@@ -305,7 +309,8 @@ onMounted(() => {
                   <EditFieldDialog v-else class="w-full" :entity=entity property="token" :id=item.id :value=item.token @changed="handleChanged" ></EditFieldDialog>
                 </span>
                 <span class="text-slate-900 p-1 border-r border-slate-100 font-semibold h-full flex items-center" :class="{ 'grid grid-cols-[1fr,50px]': hasDescription }">
-                  <EditFieldDialog class="w-full" :entity=entity property="name" :id=item.id :value=item.name @changed="handleChanged" inputClass="font-semibold"  >
+                  <span v-if="readOnly" class="w-full">{{ item.name }}</span>
+                  <EditFieldDialog v-else class="w-full" :entity=entity property="name" :id=item.id :value=item.name @changed="handleChanged" inputClass="font-semibold"  >
                   </EditFieldDialog>
                   <abbr :title="item.description" v-if="hasDescription" class="ml-1 text-slate-500 font-semibold">
                     <Icon name="fa6-solid:circle-info" class="text-slate-300" />
@@ -335,11 +340,11 @@ onMounted(() => {
                   </EditFieldDialog>
                 </span>
                 <span v-if="hasNumberFormat" class="text-slate-900 p-1 border-r border-slate-100 h-full flex items-center">
-                  <InvoiceSerieNumberFormatField :id="item.id" :value="item.number_format" @changed="handleChanged" />
+                  <InvoiceSerieNumberFormatField :id="item.id" :value="item.number_format" :disabled="readOnly" @changed="handleChanged" />
                 </span>
                 <span class="text-slate-900 p-1 border-r border-slate-100 h-full flex items-center justify-center">
                   <input type="radio" name="default" class="ml-2" :value="item.id" :checked="item.is_default"
-                    @change="onRadioDefaultChange(item.id)" />
+                    :disabled="readOnly" @change="onRadioDefaultChange(item.id)" />
                 </span>
                 <span class="text-slate-900 p-1 flex gap-2 h-full items-center justify-center">
                   <button @click="onDelete(item.id)" :disabled="blockTokenEdits"

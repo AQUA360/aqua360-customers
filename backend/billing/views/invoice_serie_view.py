@@ -5,18 +5,18 @@ from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 
 from billing.models import InvoiceSerie
 from billing.serializers.value_objects_serializer import InvoiceSerieSerializer
-from billing.permissions import InvoicePermission
+from billing.permissions import CustomersAccountWritePermission, InvoicePermission
 from billing.utils.invoice_serie_rule_audit import log_change
 class InvoiceSerieViewSet(viewsets.ModelViewSet):
     queryset = InvoiceSerie.objects.all().order_by('position')
     serializer_class = InvoiceSerieSerializer
-    permission_classes = [IsAuthenticated, InvoicePermission]
+    permission_classes = [IsAuthenticated, InvoicePermission, CustomersAccountWritePermission]
     
     @action(detail=False, methods=['get'], url_path='number-format-preview')
     def number_format_preview(self, request):
         """Vista prèvia d'un format de número (?format=...) i variables disponibles."""
         from billing.utils.invoice_number_format import (
-            VARIABLE_EXAMPLES, InvoiceNumberFormatError, preview_number_format)
+            VARIABLE_EXAMPLES, InvoiceNumberFormatError, error_code, preview_number_format)
         variables = [{'token': key, 'example': example} for key, example in VARIABLE_EXAMPLES.items()]
         number_format = request.query_params.get('format', '')
         if not number_format:
@@ -25,7 +25,7 @@ class InvoiceSerieViewSet(viewsets.ModelViewSet):
             return Response({'variables': variables, 'error': None,
                              'preview': preview_number_format(number_format)})
         except InvoiceNumberFormatError as error:
-            return Response({'variables': variables, 'preview': None, 'error': str(error)})
+            return Response({'variables': variables, 'preview': None, 'error': error_code(error)})
 
     # Les sèries marquen el prefix del número de factura: tots els canvis queden a
     # l'historial (`InvoiceSerieRuleLog`).

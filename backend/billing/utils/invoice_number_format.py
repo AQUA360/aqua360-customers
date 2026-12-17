@@ -22,12 +22,27 @@ NUMBER_VARIABLE = 'NUM'
 DEFAULT_NUMBER_WIDTH = 6
 MAX_NUMBER_WIDTH = 12
 SEQUENCE_KEY_PREFIX = 'F|'
+MAX_SKIPPED_NUMBERS = 10000
 
 _TOKEN_RE = re.compile(r'\{([A-Z0-9_]+)(?::(\d+))?\}')
 
 
 class InvoiceNumberFormatError(ValueError):
     """Format de número de factura no vàlid o que no es pot renderitzar."""
+
+
+# Codis d'error coneguts que veu el client: mai el text de l'excepció (CodeQL: information
+# exposure through an exception). Si el codi no és aquí, es retorna `invalid`.
+ERROR_CODES = (
+    'empty', 'braces', 'unknown_variable', 'number_width', 'variable_width',
+    'number_count', 'too_long', 'result_too_long', 'counter_out_of_sync',
+)
+
+
+def error_code(error):
+    """Codi constant d'un `InvoiceNumberFormatError`, per mostrar-lo a l'usuari."""
+    raw = str(error).split(':')[0]
+    return next((code for code in ERROR_CODES if code == raw), 'invalid')
 
 
 def _token_or_id(obj):
@@ -177,9 +192,17 @@ def generate_formatted_serie_final(serie, invoice, exclude_status_token=None):
                     start_from = max(start_from, int(match.group(1)))
             seq = InvoiceSequence.objects.create(prefix=sequence_key, last_number=start_from)
 
-        seq.last_number += 1
+        # El comptador pot anar per darrere de números ja emessos (p. ex. si la sèrie ha
+        # canviat de format o s'ha esborrat el format): se salten els que ja existeixen,
+        # perquè `Invoice.serie_final` és únic.
+        for _ in range(MAX_SKIPPED_NUMBERS):
+            seq.last_number += 1
+            result = ''.join(p[1] if p[0] == 'text' else f'{seq.last_number:0{p[1]}d}' for p in parts)
+            if not Invoice.objects.filter(serie_final=result).exists():
+                break
+        else:
+            raise InvoiceNumberFormatError('counter_out_of_sync')
         seq.save(update_fields=['last_number'])
-        result = ''.join(p[1] if p[0] == 'text' else f'{seq.last_number:0{p[1]}d}' for p in parts)
 
     if len(result) > SERIE_FINAL_MAX_LENGTH:
         raise InvoiceNumberFormatError('result_too_long')

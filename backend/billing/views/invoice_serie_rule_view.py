@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from billing.models import InvoiceSerieRule, InvoiceSerieRuleLog
-from billing.permissions import InvoicePermission
+from billing.permissions import CustomersAccountWritePermission, InvoicePermission
 from billing.serializers.value_objects_serializer import InvoiceSerieRuleLogSerializer, InvoiceSerieRuleSerializer
 from billing.utils.invoice_serie_origin import is_serie_by_origin_disabled
 from billing.utils.invoice_serie_rule_audit import (
@@ -35,7 +35,7 @@ class InvoiceSerieRuleViewSet(viewsets.ModelViewSet):
         'serie', 'origin', 'invoice_type', 'product'
     ).order_by('position', 'id')
     serializer_class = InvoiceSerieRuleSerializer
-    permission_classes = [IsAuthenticated, InvoicePermission]
+    permission_classes = [IsAuthenticated, InvoicePermission, CustomersAccountWritePermission]
 
     def _ensure_enabled(self):
         if is_serie_by_origin_disabled():
@@ -113,7 +113,8 @@ class InvoiceSerieRuleViewSet(viewsets.ModelViewSet):
         if not is_confirmed(request):
             return _confirmation_required("Es canviarà l'ordre en què s'avaluen les regles: guanya la primera que coincideix.")
         with transaction.atomic():
-            for position, rule_id in enumerate(ids, start=1):
+            # Es desa l'ordre sencer (també les regles que no s'han enviat), el mateix que es registra.
+            for position, rule_id in enumerate(new_order, start=1):
                 InvoiceSerieRule.objects.filter(id=rule_id).update(position=position)
             rules = {rule.id: rule for rule in self.get_queryset().filter(id__in=new_order)}
             order_text = ' | '.join(describe_rule(rule_snapshot(rules[rule_id])) for rule_id in new_order if rule_id in rules)

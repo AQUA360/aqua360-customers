@@ -32,7 +32,7 @@ def get_invoice_business_kind(invoice):
     return_fee_token = ConfigProject.objects.filter(
         token='invoice_return_price_rate_token'
     ).exclude(value__isnull=True).exclude(value='').values_list('value', flat=True).first()
-    if return_fee_token and invoice.line_items.filter(price_rate__token=return_fee_token).exists():
+    if return_fee_token and invoice.line_items.filter(is_active=True, price_rate__token=return_fee_token).exists():
         return KIND_UNPAID_FEE
     configured = dict(
         ConfigProject.objects.filter(
@@ -67,7 +67,7 @@ def get_serie_for_invoice(invoice):
     def product_ids():
         if 'products' not in cache:
             cache['products'] = set(
-                invoice.line_items.exclude(product__isnull=True).values_list('product_id', flat=True)
+                invoice.line_items.filter(is_active=True).exclude(product__isnull=True).values_list('product_id', flat=True)
             )
         return cache['products']
 

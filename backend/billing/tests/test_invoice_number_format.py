@@ -5,7 +5,7 @@ from django.test import SimpleTestCase, TestCase
 
 from billing.models import Invoice, InvoiceSequence, InvoiceSerie
 from billing.utils.invoice_number_format import (
-    InvoiceNumberFormatError, generate_formatted_serie_final, preview_number_format,
+    InvoiceNumberFormatError, error_code, generate_formatted_serie_final, preview_number_format,
     validate_number_format,
 )
 from billing.utils.invoice_service import generate_serie_final
@@ -26,6 +26,14 @@ class TestNumberFormatValidation(SimpleTestCase):
         for bad in ('{FOO}{NUM}', '{NUM}{', '}{NUM}', '{NUM:0}', '{NUM:99}', '{ANY:4}{NUM}'):
             with self.assertRaises(InvoiceNumberFormatError, msg=bad):
                 validate_number_format(bad)
+
+    def test_error_codes_are_constants_never_exception_text(self):
+        for bad, expected in (('{FOO}{NUM}', 'unknown_variable'), ('{SERIE}', 'number_count'),
+                              ('{NUM}{', 'braces'), ('{NUM:99}', 'number_width'), ('', 'empty')):
+            with self.assertRaises(InvoiceNumberFormatError) as ctx:
+                validate_number_format(bad)
+            self.assertEqual(error_code(ctx.exception), expected)
+        self.assertEqual(error_code(InvoiceNumberFormatError('qualsevol cosa')), 'invalid')
 
     def test_too_long(self):
         with self.assertRaises(InvoiceNumberFormatError):
@@ -72,6 +80,21 @@ class TestGenerateFormattedSerieFinal(TestCase):
         ])
         self.assertEqual(generate_formatted_serie_final(serie, self.invoice), 'FC/0042/2026')
 
+    def test_formatted_counter_skips_numbers_already_issued(self):
+        serie = self.serie('{SERIE}/{ANY}/{NUM:3}')
+        generate_formatted_serie_final(serie, self.invoice)  # comptador a 1
+        # Números emesos per un altre camí (p. ex. abans d'esborrar o canviar el format)
+        Invoice.objects.bulk_create([Invoice(serie_final='FC/2026/002'), Invoice(serie_final='FC/2026/003')])
+        self.assertEqual(generate_formatted_serie_final(serie, self.invoice), 'FC/2026/004')
+
+    def test_legacy_counter_skips_numbers_issued_with_a_format(self):
+        # La sèrie va tenir un format propi (comptador a part) i després se n'ha esborrat.
+        InvoiceSerie.objects.create(token='FC', name='FC')
+        InvoiceSequence.objects.create(prefix='FC/202612', last_number=41)
+        Invoice.objects.bulk_create([Invoice(serie_final='FC/202612/000042')])
+        self.assertEqual(generate_serie_final('FC', '202612', invoice=self.invoice), 'FC/202612/000043')
+        self.assertEqual(InvoiceSequence.objects.get(prefix='FC/202612').last_number, 43)
+
     def test_generate_serie_final_uses_format_only_when_configured(self):
         self.serie('{SERIE}.{NUM:2}', 'FZ')
         self.assertEqual(generate_serie_final('FZ', '202612', invoice=self.invoice), 'FZ.01')
@@ -91,3 +114,31 @@ class TestSerieSerializerNumberFormat(TestCase):
         bad = InvoiceSerieSerializer(data={'token': 'X3', 'name': 'X3', 'number_format': '{SERIE}/{ANY}'})
         self.assertFalse(bad.is_valid())
         self.assertIn('number_format', bad.errors)
+
+
+class TestCustomersAccountWritePermission(SimpleTestCase):
+    """La numeració de les factures només la modifica el compte `customers`."""
+
+    def _allowed(self, method, username, authenticated=True, superuser=False):
+        from rest_framework.test import APIRequestFactory
+        from billing.permissions import CustomersAccountWritePermission
+        request = getattr(APIRequestFactory(), method.lower())('/x/')
+        request.user = SimpleNamespace(username=username, is_authenticated=authenticated, is_superuser=superuser)
+        return CustomersAccountWritePermission().has_permission(request, None)
+
+    def test_reading_is_open(self):
+        self.assertTrue(self._allowed('GET', 'maria'))
+
+    def test_only_customers_account_can_write(self):
+        for method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+            self.assertTrue(self._allowed(method, 'customers'), method)
+            self.assertFalse(self._allowed(method, 'maria'), method)
+            self.assertFalse(self._allowed(method, 'maria', superuser=True), method)  # superusuari qualsevol: no
+            self.assertFalse(self._allowed(method, 'customers', authenticated=False), method)
+
+    def test_series_and_rule_viewsets_use_it_but_not_the_read_only_ones(self):
+        from billing.permissions import CustomersAccountWritePermission
+        from billing.views.invoice_serie_rule_view import InvoiceSerieRuleViewSet
+        from billing.views.invoice_serie_view import InvoiceSerieViewSet
+        for viewset in (InvoiceSerieViewSet, InvoiceSerieRuleViewSet):
+            self.assertIn(CustomersAccountWritePermission, viewset.permission_classes)

@@ -16,6 +16,7 @@ import AccountValuesRegion from '~/components/molecules/AccountValuesRegion.vue'
 import MeterDictionaryList from '~/components/organisms/MeterDictionaryList.vue';
 const { $ConfigProjectApiService } = useNuxtApp();
 import { usePermissions } from '~/middleware/permission';
+import { CANONICAL_SUPERUSER_USERNAME } from '~/utils/roles';
 import { useToast } from 'vue-toastification';
 
 const { t } = useI18n();
@@ -31,6 +32,8 @@ const toggleRegion = (force) => {
 }
 
 const { permissions, loading } = usePermissions();
+// La numeració de les factures (sèries, format i regles) només la modifica el compte customers.
+const canEditInvoiceSeries = computed(() => permissions.value?.user?.username === CANONICAL_SUPERUSER_USERNAME);
 
 const configureColor = ref(false);
 const configureMandatory = ref(false);
@@ -504,14 +507,15 @@ getConfigProject();
         </button>
       </div>
       <div class="pl-10 h-full">
-        <ConfigList v-if="RegionActive == 'ConfigListEntity' && configListEntity" :title="configListTitle"
+        <ConfigList v-if="RegionActive == 'ConfigListEntity' && configListEntity" :key="configListEntity" :title="configListTitle"
           :entity="configListEntity" :hasColor="configureColor" :hasMandatoryCheck="configureMandatory"
           :hasDescription="configureDescription" :blockEdits="blockEdits" :hasSerieDigits="configureSerieDigits"
-          :hasChangeOfNameCheck="configureChangeOfName" :hasNumberFormat="configureNumberFormat" />
+          :hasChangeOfNameCheck="configureChangeOfName" :hasNumberFormat="configureNumberFormat"
+          :readOnly="configListEntity === 'billing/invoice-serie' && !canEditInvoiceSeries" />
         <VariableTypeEdit v-if="RegionActive == 'VariableType'" />
         <OrderReasonEdit v-if="RegionActive == 'OrderReason'" />
         <BailTypeEdit v-if="RegionActive == 'BailType'" />
-        <InvoiceSerieRulesEdit v-if="RegionActive == 'InvoiceSerieRules'" />
+        <InvoiceSerieRulesEdit v-if="RegionActive == 'InvoiceSerieRules'" :readOnly="!canEditInvoiceSeries" />
         <InvoiceSequencesList v-if="RegionActive == 'InvoiceSequences'" />
         <BankConfigList v-if="RegionActive == 'Bank'" />
         <IncidentSettings v-if="RegionActive == 'IncidentSettings'" />

@@ -3665,10 +3665,15 @@ def generate_serie_final(serie_token, date_str, invoice_type=None, exclude_statu
                     start_from = 0
             seq = InvoiceSequence.objects.create(prefix=sequence_prefix, last_number=start_from)
 
-        seq.last_number = seq.last_number + 1
-        next_num = seq.last_number
+        # Si el comptador va per darrere de números ja emessos (p. ex. després d'haver tingut
+        # la sèrie amb un format propi), se salten els que ja existeixen: `serie_final` és únic.
+        for _ in range(10000):
+            seq.last_number = seq.last_number + 1
+            candidate = f"{prefix}/{seq.last_number:06d}"
+            if not Invoice.objects.filter(serie_final=candidate).exists():
+                break
         seq.save(update_fields=['last_number'])
-        return f"{prefix}/{next_num:06d}"
+        return candidate
 
 
 # AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest

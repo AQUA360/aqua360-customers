@@ -9,8 +9,11 @@ from django.utils import timezone
 
 from billing.models import InvoiceSerieRuleLog
 
-# Camps que decideixen la sèrie d'una factura. La resta (nom, posició) no la canvia.
-BEHAVIOR_FIELDS = ('serie', 'origin', 'invoice_type', 'business_kind', 'product', 'is_active')
+# Camps que decideixen la sèrie d'una factura; es comparen pels identificadors, no per l'etiqueta
+# (dos orígens poden dir-se igual). La posició també compta: la primera regla que coincideix guanya.
+# Només el nom no la canvia.
+BEHAVIOR_FIELDS = ('serie_id', 'origin_id', 'invoice_type_id', 'business_kind', 'product_id', 'is_active', 'position')
+ID_KEYS = {'serie': 'serie_id', 'origin': 'origin_id', 'invoice_type': 'invoice_type_id', 'product': 'product_id'}
 FIELD_LABELS = {
     'name': 'Nom', 'serie': 'Sèrie', 'origin': 'Origen', 'invoice_type': 'Tipus de factura',
     'business_kind': 'Tipus de negoci', 'product': 'Producte', 'is_active': 'Activa', 'position': 'Posició',
@@ -31,6 +34,8 @@ def rule_snapshot(rule):
     kinds = dict(rule.BUSINESS_KIND_CHOICES)
     return {
         'name': rule.name or '',
+        'serie_id': rule.serie_id, 'origin_id': rule.origin_id,
+        'invoice_type_id': rule.invoice_type_id, 'product_id': rule.product_id,
         'serie': rule.serie.token if rule.serie_id else None,
         'origin': rule.origin.name if rule.origin_id else None,
         'invoice_type': rule.invoice_type.name if rule.invoice_type_id else None,
@@ -50,11 +55,23 @@ def describe_rule(snapshot):
     return text if snapshot.get('is_active') else f"{text} (inactiva)"
 
 
+def _display_with_id(snapshot, field):
+    text = _display(snapshot.get(field))
+    key = ID_KEYS.get(field)
+    return f"{text} (#{snapshot.get(key)})" if key and snapshot.get(key) is not None else text
+
+
 def diff_snapshots(before, after):
-    return [
-        {'field': field, 'label': FIELD_LABELS[field], 'old': _display(before.get(field)), 'new': _display(after.get(field))}
-        for field in FIELD_LABELS if before.get(field) != after.get(field)
-    ]
+    changes = []
+    for field in FIELD_LABELS:
+        key = ID_KEYS.get(field)
+        if before.get(field) == after.get(field) and (not key or before.get(key) == after.get(key)):
+            continue
+        same_label = before.get(field) == after.get(field)
+        show = _display_with_id if same_label else (lambda snapshot, name: _display(snapshot.get(name)))
+        changes.append({'field': field, 'label': FIELD_LABELS[field],
+                        'old': show(before, field), 'new': show(after, field)})
+    return changes
 
 
 def affects_numbering(before, after):

@@ -147,6 +147,15 @@ class TestInvoiceSerieRules(TestCase):
         no_lines = self._invoice('F-2', self.water_origin)
         self.assertIsNone(get_serie_for_invoice(no_lines))
 
+    def test_les_linies_inactives_no_trien_la_serie(self, *mocks):
+        fee = Product.objects.create(token='Q2', name='Quota 2')
+        InvoiceSerieRule.objects.create(serie=self.fdf, product=fee, position=1)
+        invoice = self._invoice('F-3', self.water_origin)
+        line = InvoiceLineItem.objects.create(invoice=invoice, product=fee, name='q')
+        self.assertEqual(get_serie_for_invoice(invoice), self.fdf)
+        InvoiceLineItem.objects.filter(pk=line.pk).update(is_active=False)  # com fa destroy()
+        self.assertIsNone(get_serie_for_invoice(invoice))
+
     def test_regles_inactives_s_ignoren(self, *mocks):
         InvoiceSerieRule.objects.create(
             serie=self.fdf, origin=self.bail_origin, position=1, is_active=False)
@@ -347,12 +356,55 @@ class TestSerieRulesConfirmationAndHistory(TestCase):
     def setUp(self):
         from django.contrib.auth.models import User
         from rest_framework.test import APIClient
-        self.user = User.objects.create_superuser('auditor', 'a@example.com', 'x')
+        # Només el compte `customers` pot escriure sèries i regles (CustomersAccountWritePermission)
+        self.user = User.objects.create_superuser('customers', 'a@example.com', 'x')
         self.client = APIClient()
         self.client.force_authenticate(self.user)
         self.fc = InvoiceSerie.objects.create(token='FC', name='Ordinària')
         self.fdf = InvoiceSerie.objects.create(token='FDF', name='Fiança')
         self.origin = ProductOrigin.objects.create(token='aigua', name='Aigua')
+
+    def test_canviar_la_posicio_d_una_regla_activa_demana_confirmacio_pero_el_nom_no(self):
+        rule = self._create()
+        response = self.client.patch(f'{self.URL}{rule.id}/', {'position': 5}, format='json')
+        self.assertEqual(response.status_code, 409)
+        rule.refresh_from_db()
+        self.assertEqual(rule.position, 1)
+        self.assertEqual(self.client.patch(f'{self.URL}{rule.id}/', {'name': 'Un altre nom'}, format='json').status_code, 200)
+
+    def test_es_compara_per_identificador_no_per_nom(self):
+        from billing.utils.invoice_serie_rule_audit import affects_numbering, diff_snapshots, rule_snapshot
+        other = ProductOrigin.objects.create(token='altres', name='Aigua')  # mateix nom, un altre origen
+        rule = self._create()
+        before = rule_snapshot(rule)
+        rule.origin = other
+        after = rule_snapshot(rule)
+        self.assertEqual(before['origin'], after['origin'])
+        self.assertTrue(affects_numbering(before, after))
+        change = [c for c in diff_snapshots(before, after) if c['field'] == 'origin']
+        self.assertEqual(len(change), 1)
+        self.assertNotEqual(change[0]['old'], change[0]['new'])
+
+    def test_reordenar_desa_l_ordre_sencer_que_es_registra(self):
+        rules = [self._create(name=f'R{i}', position=i) for i in (1, 2, 3)]
+        response = self.client.post(self.URL + 'update-positions/?confirm=1', [rules[2].id], format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        ordered = list(InvoiceSerieRule.objects.order_by('position', 'id').values_list('id', flat=True))
+        self.assertEqual(ordered, [rules[2].id, rules[0].id, rules[1].id])
+        self.assertEqual(sorted(InvoiceSerieRule.objects.values_list('position', flat=True)), [1, 2, 3])
+
+    def test_un_altre_superusuari_pot_llegir_pero_no_escriure(self):
+        from django.contrib.auth.models import User
+        other = User.objects.create_superuser('altre', 'o@example.com', 'x')
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.get(self.URL).status_code, 200)
+        self.assertEqual(self.client.get('/billing/invoice-serie/').status_code, 200)
+        self.assertEqual(self.client.post(self.URL, self._rule(), format='json').status_code, 403)
+        self.assertEqual(self.client.post('/billing/invoice-serie/', {'token': 'ZZ', 'name': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.client.put(f'/billing/invoice-serie/{self.fc.id}/', {'number_format': '{NUM}'}, format='json').status_code, 403)
+        self.assertFalse(InvoiceSerieRule.objects.exists())
+        self.fc.refresh_from_db()
+        self.assertFalse(self.fc.number_format)
 
     def _rule(self, **extra):
         data = {'name': 'Aigua', 'serie': self.fdf.id, 'origin': self.origin.id, 'position': 1}
@@ -452,7 +504,7 @@ class TestSerieRulesConfirmationAndHistory(TestCase):
         data = response.json()
         data = data.get('results', data)
         self.assertEqual([row['action'] for row in data], ['rule_updated', 'rule_created'])
-        self.assertEqual(data[0]['user_name'], 'auditor')
+        self.assertEqual(data[0]['user_name'], 'customers')
         self.assertEqual(self.client.post('/billing/invoice-serie-rule-log/', {}, format='json').status_code, 405)
         self.assertEqual(self.client.delete(f"/billing/invoice-serie-rule-log/{data[0]['id']}/").status_code, 405)
 

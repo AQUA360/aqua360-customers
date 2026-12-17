@@ -18,13 +18,13 @@ class InvoiceSerieSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
     def validate_number_format(self, value):
-        from billing.utils.invoice_number_format import InvoiceNumberFormatError, validate_number_format
+        from billing.utils.invoice_number_format import InvoiceNumberFormatError, error_code, validate_number_format
         if value in (None, ''):
             return None
         try:
             validate_number_format(value)
         except InvoiceNumberFormatError as error:
-            raise serializers.ValidationError(str(error))
+            raise serializers.ValidationError(error_code(error))
         return value
 
     def validate_token(self, value):

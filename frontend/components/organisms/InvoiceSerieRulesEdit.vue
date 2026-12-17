@@ -4,6 +4,11 @@ import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import H1Region from '~/components/atoms/H1Region.vue';
 
+const props = defineProps({
+  // Només el compte customers pot modificar sèries i regles; la resta, només ho veu.
+  readOnly: { type: Boolean, default: false },
+});
+
 const { t } = useI18n();
 const toast = useToast();
 const { $apiManager } = useNuxtApp();
@@ -59,20 +64,34 @@ const loadLogs = async () => {
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString() : '');
 
+// El paginador de l'API no accepta `page_size`: se segueix `next` fins a tenir totes les files,
+// perquè ni les opcions ni la reordenació treballin amb només la primera pàgina.
+const fetchAll = async (path) => {
+  let next = url(path);
+  const all = [];
+  for (let guard = 0; next && guard < 200; guard += 1) {
+    const response = await $apiManager.fetch(next, 'GET');
+    if (Array.isArray(response)) return response;
+    all.push(...(response?.results ?? []));
+    next = response?.next || null;
+  }
+  return all;
+};
+
 const getData = async () => {
   pending.value = true;
   error.value = false;
   try {
-    const [ruleResponse, serieResponse, originResponse, typeResponse] = await Promise.all([
-      $apiManager.fetch(url('/billing/invoice-serie-rule/?page_size=500'), 'GET'),
-      $apiManager.fetch(url('/billing/invoice-serie/?page_size=200'), 'GET'),
-      $apiManager.fetch(url('/pricing/product-origin/?page_size=200'), 'GET'),
-      $apiManager.fetch(url('/billing/invoice-type/?page_size=200'), 'GET'),
+    const [ruleList, serieList, originList, typeList] = await Promise.all([
+      fetchAll('/billing/invoice-serie-rule/'),
+      fetchAll('/billing/invoice-serie/'),
+      fetchAll('/pricing/product-origin/'),
+      fetchAll('/billing/invoice-type/'),
     ]);
-    rules.value = asList(ruleResponse);
-    series.value = asList(serieResponse);
-    origins.value = asList(originResponse);
-    invoiceTypes.value = asList(typeResponse);
+    rules.value = ruleList;
+    series.value = serieList;
+    origins.value = originList;
+    invoiceTypes.value = typeList;
     await loadLogs();
   } catch (e) {
     error.value = true;
@@ -243,6 +262,9 @@ onMounted(getData);
   </div>
   <div v-else class="pr-4">
     <H1Region class="mb-3">{{ $t('billing_block.series_rules') }}</H1Region>
+    <p v-if="readOnly" class="mb-2 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs border-amber-200 bg-amber-50 text-amber-800">
+      <Icon name="fa6-solid:lock" class="h-3 w-3" />{{ $t('billing_block.series_read_only_customers') }}
+    </p>
     <p class="text-sm text-slate-500 mb-1">{{ $t('billing_block.series_rules_help') }}</p>
     <p class="text-sm text-slate-500 mb-3">{{ $t('billing_block.series_rules_counter_help') }}</p>
 
@@ -268,40 +290,41 @@ onMounted(getData);
     <div v-for="(rule, index) in rules" :key="rule.id"
       :class="['grid grid-cols-[4rem,1fr,1fr,1fr,1fr,5rem] gap-2 border-b items-center p-1', rule.is_active ? 'bg-white' : 'bg-slate-100 text-slate-400']">
       <span class="flex gap-1">
-        <button class="px-1 hover:bg-slate-200 rounded" :title="$t('common.move_up')" @click="move(index, -1)">
+        <button class="px-1 hover:bg-slate-200 rounded disabled:opacity-30" :disabled="readOnly" :title="$t('common.move_up')" @click="move(index, -1)">
           <Icon name="fa6-solid:arrow-up" />
         </button>
-        <button class="px-1 hover:bg-slate-200 rounded" @click="move(index, 1)">
+        <button class="px-1 hover:bg-slate-200 rounded disabled:opacity-30" :disabled="readOnly" @click="move(index, 1)">
           <Icon name="fa6-solid:arrow-down" />
         </button>
       </span>
-      <select class="input !py-1" :value="rule.origin ?? ''" :disabled="savingId === rule.id"
+      <select class="input !py-1" :value="rule.origin ?? ''" :disabled="readOnly || savingId === rule.id"
         :title="rule.business_kind && !rule.origin ? $t('billing_block.series_rules_kind_rule_hint') : ''"
         @change="patchRule(rule, 'origin', $event)">
         <option value="">{{ rule.business_kind && !rule.origin ? kindLabel(rule.business_kind) : '—' }}</option>
         <option v-for="origin in origins" :key="origin.id" :value="origin.id">{{ origin.name }}</option>
       </select>
-      <select class="input !py-1" :value="rule.invoice_type ?? ''" :disabled="savingId === rule.id"
+      <select class="input !py-1" :value="rule.invoice_type ?? ''" :disabled="readOnly || savingId === rule.id"
         @change="patchRule(rule, 'invoice_type', $event)">
         <option value="">—</option>
         <option v-for="type in invoiceTypes" :key="type.id" :value="type.id">{{ type.name }}</option>
       </select>
       <span class="text-sm truncate" :title="rule.product_name">{{ rule.product_name || '—' }}</span>
-      <select class="input !py-1" :value="rule.serie ?? ''" :disabled="savingId === rule.id"
+      <select class="input !py-1" :value="rule.serie ?? ''" :disabled="readOnly || savingId === rule.id"
         @change="patchRule(rule, 'serie', $event)">
         <option v-for="serie in series" :key="serie.id" :value="serie.id">{{ serie.token }} · {{ serie.name }}</option>
       </select>
       <span class="flex gap-2 justify-end">
-        <button class="hover:bg-slate-200 rounded px-1" :title="$t('common.active')" @click="toggleActive(rule)">
+        <button class="hover:bg-slate-200 rounded px-1 disabled:opacity-30" :disabled="readOnly" :title="$t('common.active')" @click="toggleActive(rule)">
           <Icon :name="rule.is_active ? 'fa6-solid:toggle-on' : 'fa6-solid:toggle-off'" class="text-slate-500" />
         </button>
-        <button class="hover:bg-slate-200 rounded px-1" @click="removeRule(rule)">
+        <button class="hover:bg-slate-200 rounded px-1 disabled:opacity-30" :disabled="readOnly" @click="removeRule(rule)">
           <Icon name="fa6-solid:trash-can" class="text-slate-500" />
         </button>
       </span>
     </div>
     <p v-if="!rules.length" class="text-slate-500 p-2">{{ $t('common.no_results') }}</p>
 
+    <template v-if="!readOnly">
     <H1Region class="mt-6 mb-2">{{ $t('billing_block.series_rules_new') }}</H1Region>
     <div class="grid grid-cols-[1fr,1fr,1fr,1fr] gap-2 items-start">
       <select v-model="newRule.origin" class="input !py-1">
@@ -339,6 +362,8 @@ onMounted(getData);
       </button>
     </div>
     <p v-if="newSerieError" class="text-sm text-red-600 mt-1">{{ newSerieError }}</p>
+
+    </template>
 
     <H1Region class="mt-6 mb-2">{{ $t('billing_block.series_history') }}</H1Region>
     <p class="text-sm text-slate-500 mb-2">{{ $t('billing_block.series_history_help') }}</p>
