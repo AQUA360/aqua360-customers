@@ -120,8 +120,8 @@ class TestManualPaymentWithBalance(TestCase):
     def test_pagament_ja_pagat_no_es_torna_a_cobrar(self):
         self.piggy_bank.amount = Decimal('100.00')
         self.piggy_bank.save()
-        self.payment.status = PaymentStatus.objects.get(token='PAID')
-        self.payment.save()
+        # Sense save(): així cap senyal de pagament no retoca l'estat «pagat».
+        Payment.objects.filter(pk=self.payment.pk).update(status=PaymentStatus.objects.get(token='PAID'))
 
         response = self.pay()
 
