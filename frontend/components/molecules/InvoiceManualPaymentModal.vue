@@ -58,6 +58,24 @@ const selectedPaymentType = computed(() => {
   return paymentTypes.value.find((paymentType) => paymentType.id == paymentMethod.value) || null;
 });
 
+// Cobrament en efectiu: s'indica l'efectiu lliurat pel client i es calcula el
+// canvi a tornar. És només una ajuda a la finestra: no es desa enlloc.
+const isCash = computed(() => selectedPaymentType.value?.token == 'CASH');
+const cashDelivered = ref(null);
+const cashDeliveredAmount = computed(() => {
+  const value = Number(String(cashDelivered.value ?? '').replace(',', '.'));
+  return cashDelivered.value === null || cashDelivered.value === '' || Number.isNaN(value) ? null : value;
+});
+const cashChange = computed(() => {
+  if (cashDeliveredAmount.value === null) return null;
+  return Math.round((cashDeliveredAmount.value - leftToPay.value) * 100) / 100;
+});
+// L'efectiu lliurat no pot ser inferior a l'import: el cobrament és sempre per l'import sencer.
+const insufficientCash = computed(() =>
+  isCash.value && cashDeliveredAmount.value !== null && cashChange.value < 0);
+
+watch(paymentMethod, () => { cashDelivered.value = null; });
+
 const invoiceIssueDate = computed(() => {
   const issueDate = invoice.value?.issue_date;
   if (!issueDate) return null;
@@ -138,6 +156,7 @@ const close = () => {
   isOpen.value = false;
   paymentDate.value = null;
   paymentMethod.value = null;
+  cashDelivered.value = null;
   paymentTypes.value = [];
   invoice.value = null;
   emit('close');
@@ -179,7 +198,7 @@ const getUnpaidPayments = async () => {
 };
 
 const pay = async () => {
-  if (paying.value || insufficientBalance.value) return;
+  if (paying.value || insufficientBalance.value || insufficientCash.value) return;
 
   if (paymentDate.value && invoiceIssueDate.value && paymentDate.value < invoiceIssueDate.value) {
     toast.error(t('warning_block.warning_payment_date_before_invoice_issue_date'));
@@ -221,7 +240,14 @@ const pay = async () => {
     emit('paid');
   } catch (err) {
     console.error(err);
-    toast.error(err?.data?.error || t('common.error'));
+    if (err?.data?.code === 'payment_already_settled' || err?.status === 409 || err?.response?.status === 409) {
+      // L'OV (o una altra pantalla) ja l'ha cobrat: no s'ha registrat res de nou.
+      toast.warning(t('warning_block.warning_payment_already_settled'));
+      close();
+      emit('paid');
+    } else {
+      toast.error(err?.data?.error || t('common.error'));
+    }
   } finally {
     paying.value = false;
   }
@@ -300,11 +326,27 @@ defineExpose({ open, loading });
               <label class="block font-medium text-slate-500 mb-2">{{ t('billing_block.total_to_pay') }}</label>
               <input type="number" :disabled="true" :value="leftToPay" class="input">
             </div>
+            <div v-if="isCash" class="mt-3 flex items-start gap-4" id="invoice_manual_payment_cash">
+              <div>
+                <label class="block font-medium text-slate-500 mb-2">{{ t('billing_block.cash_delivered') }}</label>
+                <input type="number" min="0" step="0.01" v-model="cashDelivered" class="input"
+                  id="invoice_manual_payment_cash_delivered">
+              </div>
+              <div>
+                <label class="block font-medium text-slate-500 mb-2">{{ t('billing_block.cash_change_to_return') }}</label>
+                <input type="text" :disabled="true" class="input" id="invoice_manual_payment_cash_change"
+                  :value="cashChange === null || cashChange < 0 ? '' : formatMoneyWithCurrency(cashChange)">
+              </div>
+            </div>
+            <p v-if="isCash && cashDeliveredAmount === null" class="mt-2 text-sm text-slate-500"
+              id="invoice_manual_payment_cash_hint">
+              {{ t('billing_block.cash_empty_hint') }}
+            </p>
           </div>
         </div>
         <div class="flex justify-end">
           <button class="button-primary flex items-center justify-center gap-2" @click="pay"
-            :disabled="paying || insufficientBalance || !paymentDate || !paymentMethod || paymentMethod == ''">
+            :disabled="paying || insufficientBalance || insufficientCash || !paymentDate || !paymentMethod || paymentMethod == ''">
             <Icon v-if="paying" name="fa6-solid:spinner" class="animate-spin" />
             <span v-if="!paying">{{ $t('common.save') }}</span>
             <span v-else>{{ $t('common.processing') }}</span>

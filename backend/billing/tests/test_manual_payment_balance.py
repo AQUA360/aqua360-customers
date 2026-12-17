@@ -117,6 +117,21 @@ class TestManualPaymentWithBalance(TestCase):
         self.piggy_bank.refresh_from_db()
         self.assertEqual(self.piggy_bank.amount, Decimal('0.00'))
 
+    def test_pagament_ja_pagat_no_es_torna_a_cobrar(self):
+        self.piggy_bank.amount = Decimal('100.00')
+        self.piggy_bank.save()
+        self.payment.status = PaymentStatus.objects.get(token='PAID')
+        self.payment.save()
+
+        response = self.pay()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data['code'], 'payment_already_settled')
+        self.piggy_bank.refresh_from_db()
+        self.assertEqual(self.piggy_bank.amount, Decimal('100.00'))
+        self.assertFalse(self.piggy_bank.movements.exists())
+        self.assertFalse(self.payment.movements.exists())
+
 
 class TestInvoiceDetailBalance(TestCase):
     """El detall de la factura porta el saldo, igual que el llistat: el modal de
@@ -149,3 +164,4 @@ class TestInvoiceDetailBalance(TestCase):
             full.get_contract_piggy_bank(self.invoice), minimal.get_contract_piggy_bank(self.invoice))
         self.assertEqual(
             full.get_person_piggy_bank(self.invoice), minimal.get_person_piggy_bank(self.invoice))
+
