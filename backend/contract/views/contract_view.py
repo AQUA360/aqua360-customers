@@ -20,6 +20,9 @@ from contract.filters.contract_filter import ContractFilter
 
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
+from documentmanager.utils.dni_preview_service import claim_preview
+from contract.utils.documentation_file_rules import is_dni_documentation_type, validate_dni_file
+from documentmanager.utils.dni_masking_service import mask_uploaded_file
 from contract.utils.contract_pdf_service import contract_change_use_type_communication_pdf
 from coredata.utils.address_utils import get_address_complete_without_city
 from coredata.utils.name_utils import generate_token
@@ -237,8 +240,15 @@ class ContractViewSet(viewsets.ModelViewSet):
     def upload_contract_document(self, request, pk):
         set_current_user(request.user)
         instance = self.get_object()
-        is_contract = request.data.get('is_contract', False)
+        # Multipart: arriba com a text ('true'/'false'); sense el camp, és fals.
+        is_contract = str(request.data.get('is_contract', False)).strip().lower() == 'true'
         file = request.FILES.getlist('file') or None
+        # Amb fitxer i token, el token s'ignora (no es reclama ni s'esborra): només es fa servir sense fitxer.
+        preview_token = request.data.get('dni_preview_token', None)
+        claim = None
+        if preview_token and not file:
+            claim = claim_preview(request.user, preview_token)
+            file = [claim.file]
         contract_type_id = request.data.get('contract_type', None)
         text = request.data.get('text', None)
 
@@ -247,20 +257,35 @@ class ContractViewSet(viewsets.ModelViewSet):
         except Exception as e:
             contract_type = None
 
-        if not file:
-            raise ValidationError("File is required")
-        service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
-        document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name.replace(' ', '_').replace('/', '_'), instance.created_at)
-        if is_contract.upper() == 'TRUE':
-            instance.contract_file = document
-            instance.save()
-        else:
-            new_documentation = ContractRequestDocumentation.objects.create(
-                contract=instance,
-                file=document,
-                contract_type=contract_type,
-                text=text,
-            )
+        try:
+            if not file:
+                raise ValidationError("File is required")
+            if not is_contract and is_dni_documentation_type(contract_type):
+                validate_dni_file(file[0])
+            if is_contract or is_dni_documentation_type(contract_type):
+                # El gestor de pujades només revisa els noms d'identitat: aquí se sap pel tipus, o perquè és
+                # el contracte signat (pot dur una fotocòpia del DNI escanejada). Si ja s'ha revisat, o ve
+                # d'una previsualització, no es torna a fer.
+                file[0] = mask_uploaded_file(file[0], source='contracte')
+            service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
+            document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name.replace(' ', '_').replace('/', '_'), instance.created_at)
+            if is_contract:
+                instance.contract_file = document
+                instance.save()
+            else:
+                new_documentation = ContractRequestDocumentation.objects.create(
+                    contract=instance,
+                    file=document,
+                    contract_type=contract_type,
+                    text=text,
+                )
+            if claim:
+                claim.finish()
+        except Exception:
+            if claim:
+                claim.release()
+            raise
+
         serializer = ContractSerializer(instance, context=self.get_serializer_context())
 
         return Response(serializer.data, status=status.HTTP_200_OK)
