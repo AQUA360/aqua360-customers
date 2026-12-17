@@ -71,8 +71,10 @@ const cashChange = computed(() => {
   return Math.round((cashDeliveredAmount.value - leftToPay.value) * 100) / 100;
 });
 // L'efectiu lliurat no pot ser inferior a l'import: el cobrament és sempre per l'import sencer.
+// Es compara l'efectiu directament amb l'import (sense arrodonir): el canvi
+// arrodonit només serveix per mostrar-lo.
 const insufficientCash = computed(() =>
-  isCash.value && cashDeliveredAmount.value !== null && cashChange.value < 0);
+  isCash.value && cashDeliveredAmount.value !== null && cashDeliveredAmount.value < leftToPay.value);
 
 watch(paymentMethod, () => { cashDelivered.value = null; });
 
@@ -218,6 +220,9 @@ const pay = async () => {
   };
 
   paying.value = true;
+  // Rebuts ja cobrats en aquesta operació: cada cobrament és una petició i una
+  // transacció pròpia, així que un 409 posterior no desfà els anteriors.
+  let collectedCount = 0;
   try {
     const unpaidPayments = await getUnpaidPayments();
     if (!unpaidPayments.length) {
@@ -233,6 +238,7 @@ const pay = async () => {
         payment_method: operation.paymentMethod,
         amount: operation.isBalance ? payment.amount : null,
       });
+      collectedCount += 1;
     }
 
     toast.success(t('common.correct_save'));
@@ -241,8 +247,11 @@ const pay = async () => {
   } catch (err) {
     console.error(err);
     if (err?.data?.code === 'payment_already_settled' || err?.status === 409 || err?.response?.status === 409) {
-      // L'OV (o una altra pantalla) ja l'ha cobrat: no s'ha registrat res de nou.
-      toast.warning(t('warning_block.warning_payment_already_settled'));
+      // El rebut ja no es pot cobrar (l'OV o una altra pantalla l'ha cobrat, o
+      // és anul·lat). Si abans ja se n'havia cobrat algun, es diu que cal revisar el pendent.
+      toast.warning(collectedCount > 0
+        ? t('warning_block.warning_payment_partially_settled', { count: collectedCount })
+        : t('warning_block.warning_payment_already_settled'));
       close();
       emit('paid');
     } else {

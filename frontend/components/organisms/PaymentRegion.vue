@@ -240,6 +240,14 @@ const manualPayment = async () => {
 
   } catch (err) {
     console.error(err)
+    if (err?.data?.code === 'payment_already_settled' || err?.status === 409 || err?.response?.status === 409) {
+      // El rebut ja no es pot cobrar (cobrat o anul·lat mentre el modal era obert):
+      // es tanca i s'actualitza el detall perquè no es repeteixi el cobrament.
+      toast.warning(t('warning_block.warning_payment_already_settled'))
+      openLiquidateModal.value = false
+      getData(false)
+      emit('close', true)
+    }
   }
 }
 
