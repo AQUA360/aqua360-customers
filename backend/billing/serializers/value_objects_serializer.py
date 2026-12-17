@@ -27,6 +27,62 @@ class InvoiceSerieSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(str(error))
         return value
 
+    def validate_token(self, value):
+        # El token és el prefix del número de factura (`FDF/202612/000001`): ha de ser
+        # únic (es busca per token) i no pot portar el separador.
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError('El token de la sèrie és obligatori.')
+        if '/' in value or any(char.isspace() for char in value):
+            raise serializers.ValidationError('El token no pot contenir «/» ni espais.')
+        duplicated = InvoiceSerie.objects.filter(token=value)
+        if self.instance is not None:
+            duplicated = duplicated.exclude(pk=self.instance.pk)
+        if duplicated.exists():
+            raise serializers.ValidationError('Ja hi ha una sèrie amb aquest token.')
+        return value
+
+class InvoiceSerieRuleSerializer(serializers.ModelSerializer):
+    serie_token = serializers.CharField(source='serie.token', read_only=True)
+    serie_name = serializers.CharField(source='serie.name', read_only=True)
+    origin_name = serializers.CharField(source='origin.name', read_only=True, default=None)
+    invoice_type_name = serializers.CharField(source='invoice_type.name', read_only=True, default=None)
+    product_name = serializers.CharField(source='product.name', read_only=True, default=None)
+
+    class Meta:
+        model = InvoiceSerieRule
+        fields = '__all__'
+
+    def validate(self, attrs):
+        def value(name):
+            if name in attrs:
+                return attrs[name]
+            return getattr(self.instance, name, None) if self.instance else None
+
+        # Sense cap criteri la regla encaixaria amb totes les factures: per a això hi ha
+        # la sèrie ordinària configurada, no una regla.
+        if not any(value(name) for name in ('origin', 'invoice_type', 'business_kind', 'product')):
+            raise serializers.ValidationError(
+                'Cal informar almenys un criteri (origen, tipus de factura, tipus de negoci o producte).'
+            )
+        return attrs
+
+
+class InvoiceSerieRuleLogSerializer(serializers.ModelSerializer):
+    user_name = serializers.SerializerMethodField()
+    action_label = serializers.CharField(source='get_action_display', read_only=True)
+
+    class Meta:
+        model = InvoiceSerieRuleLog
+        fields = '__all__'
+        read_only_fields = [field.name for field in InvoiceSerieRuleLog._meta.fields]
+
+    def get_user_name(self, obj):
+        if not obj.user_id:
+            return None
+        return obj.user.get_full_name() or obj.user.get_username()
+
+
 class InvoiceSequenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = InvoiceSequence
