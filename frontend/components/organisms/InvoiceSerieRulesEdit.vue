@@ -242,24 +242,22 @@ onMounted(getData);
       <ul class="mt-2 space-y-1 list-disc pl-5">
         <li><b>{{ $t('common.origins') }}:</b> {{ $t('billing_block.series_rules_col_origin') }}</li>
         <li><b>{{ $t('billing_block.series_rules_invoice_type') }}:</b> {{ $t('billing_block.series_rules_col_invoice_type') }}</li>
-        <li><b>{{ $t('billing_block.series_rules_business_kind') }}:</b> {{ $t('billing_block.series_rules_col_business_kind') }}</li>
         <li><b>{{ $t('billing_block.series_rules_product') }}:</b> {{ $t('billing_block.series_rules_col_product') }}</li>
         <li><b>{{ $t('billing_block.series') }}:</b> {{ $t('billing_block.series_rules_col_serie') }}</li>
       </ul>
     </details>
 
-    <div class="grid grid-cols-[4rem,1fr,1fr,1fr,1fr,1fr,5rem] gap-2 border-b text-slate-400 p-1 text-sm">
+    <div class="grid grid-cols-[4rem,1fr,1fr,1fr,1fr,5rem] gap-2 border-b text-slate-400 p-1 text-sm">
       <span>#</span>
       <span :title="$t('billing_block.series_rules_col_origin')">{{ $t('common.origins') }}</span>
       <span :title="$t('billing_block.series_rules_col_invoice_type')">{{ $t('billing_block.series_rules_invoice_type') }}</span>
-      <span :title="$t('billing_block.series_rules_col_business_kind')">{{ $t('billing_block.series_rules_business_kind') }}</span>
       <span :title="$t('billing_block.series_rules_col_product')">{{ $t('billing_block.series_rules_product') }}</span>
       <span :title="$t('billing_block.series_rules_col_serie')">{{ $t('billing_block.series') }}</span>
       <span></span>
     </div>
 
     <div v-for="(rule, index) in rules" :key="rule.id"
-      :class="['grid grid-cols-[4rem,1fr,1fr,1fr,1fr,1fr,5rem] gap-2 border-b items-center p-1', rule.is_active ? 'bg-white' : 'bg-slate-100 text-slate-400']">
+      :class="['grid grid-cols-[4rem,1fr,1fr,1fr,1fr,5rem] gap-2 border-b items-center p-1', rule.is_active ? 'bg-white' : 'bg-slate-100 text-slate-400']">
       <span class="flex gap-1">
         <button class="px-1 hover:bg-slate-200 rounded" :title="$t('common.move_up')" @click="move(index, -1)">
           <Icon name="fa6-solid:arrow-up" />
@@ -268,7 +266,10 @@ onMounted(getData);
           <Icon name="fa6-solid:arrow-down" />
         </button>
       </span>
-      <select class="input !py-1" :value="rule.origin ?? ''" :disabled="savingId === rule.id"
+      <span v-if="rule.business_kind && !rule.origin" class="text-sm truncate" :title="kindLabel(rule.business_kind)">
+        {{ kindLabel(rule.business_kind) }}
+      </span>
+      <select v-else class="input !py-1" :value="rule.origin ?? ''" :disabled="savingId === rule.id"
         @change="patchRule(rule, 'origin', $event)">
         <option value="">—</option>
         <option v-for="origin in origins" :key="origin.id" :value="origin.id">{{ origin.name }}</option>
@@ -277,13 +278,6 @@ onMounted(getData);
         @change="patchRule(rule, 'invoice_type', $event)">
         <option value="">—</option>
         <option v-for="type in invoiceTypes" :key="type.id" :value="type.id">{{ type.name }}</option>
-      </select>
-      <select class="input !py-1" :value="rule.business_kind ?? ''" :disabled="savingId === rule.id"
-        :class="{ '!border-amber-400': rule.origin && rule.business_kind }"
-        :title="rule.origin && rule.business_kind ? $t('billing_block.series_rules_origin_kind_warning') : ''"
-        @change="patchRule(rule, 'business_kind', $event)">
-        <option value="">—</option>
-        <option v-for="kind in BUSINESS_KINDS" :key="kind" :value="kind">{{ kindLabel(kind) }}</option>
       </select>
       <span class="text-sm truncate" :title="rule.product_name">{{ rule.product_name || '—' }}</span>
       <select class="input !py-1" :value="rule.serie ?? ''" :disabled="savingId === rule.id"
@@ -302,7 +296,7 @@ onMounted(getData);
     <p v-if="!rules.length" class="text-slate-500 p-2">{{ $t('common.no_results') }}</p>
 
     <H1Region class="mt-6 mb-2">{{ $t('billing_block.series_rules_new') }}</H1Region>
-    <div class="grid grid-cols-[1fr,1fr,1fr,1fr,1fr] gap-2 items-start">
+    <div class="grid grid-cols-[1fr,1fr,1fr,1fr] gap-2 items-start">
       <select v-model="newRule.origin" class="input !py-1">
         <option :value="null">{{ $t('common.origins') }}</option>
         <option v-for="origin in origins" :key="origin.id" :value="origin.id">{{ origin.name }}</option>
@@ -310,10 +304,6 @@ onMounted(getData);
       <select v-model="newRule.invoice_type" class="input !py-1">
         <option :value="null">{{ $t('billing_block.series_rules_invoice_type') }}</option>
         <option v-for="type in invoiceTypes" :key="type.id" :value="type.id">{{ type.name }}</option>
-      </select>
-      <select v-model="newRule.business_kind" class="input !py-1">
-        <option :value="null">{{ $t('billing_block.series_rules_business_kind') }}</option>
-        <option v-for="kind in BUSINESS_KINDS" :key="kind" :value="kind">{{ kindLabel(kind) }}</option>
       </select>
       <v-select :model-value="selectedProduct" :options="productResults" label="name" :filterable="false"
         :loading="productLoading" :placeholder="$t('billing_block.series_rules_product_placeholder')"
@@ -325,11 +315,6 @@ onMounted(getData);
         <option :value="null">{{ $t('billing_block.series') }}</option>
         <option v-for="serie in series" :key="serie.id" :value="serie.id">{{ serie.token }} · {{ serie.name }}</option>
       </select>
-    </div>
-    <div v-if="newRule.origin && newRule.business_kind"
-      class="mt-2 inline-flex items-start gap-1.5 rounded-md border px-2 py-1 text-[11px] leading-4 border-amber-200 bg-amber-50 text-amber-800">
-      <Icon name="fa6-solid:circle-info" class="mt-0.5 h-3 w-3 flex-shrink-0" />
-      <span>{{ $t('billing_block.series_rules_origin_kind_warning') }}</span>
     </div>
     <div class="flex items-center gap-3 mt-3">
       <button class="button-secondary" :disabled="!canCreate" @click="createRule">{{ $t('common.add') }}</button>
