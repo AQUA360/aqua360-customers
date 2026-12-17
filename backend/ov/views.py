@@ -590,7 +590,7 @@ class InvoicePaidView(APIView):
         serializer = InvoicePaidSerializer(data=request.data)
         if serializer.is_valid():
             try:
-                invoice = serializer.update(serializer.validated_data)
+                invoice = serializer.update(serializer.validated_data, request.user)
             except InvoiceInPendingRemittance:
                 return Response(
                     {

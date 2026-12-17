@@ -17,7 +17,7 @@
 * Instalar las dependencias: `pip install -r requirements.ubuntu.txt`
 * Migrar la base de datos: `(env)$ python manage.py migrate` (creará las tablas)
 * Crear un superusuario: `(env)$ python manage.py createsuperuser`
-* Cargar tablas maestras iniciales: `(env)$ python manage.py loaddata initial_data/ca/*.json`
+* Cargar tablas maestras iniciales: `(env)$ python manage.py loaddata initial_data/es/*.json initial_data/es/config_project/local/ConfigProject.json`
 * Comprobar que funciona: `(env)$ python3 manage.py runserver 0.0.0.0:8000` y acceder a `/admin/`
 
 ## Dev
@@ -76,7 +76,7 @@ server {
 
 * Tablas maestras:
 ```
-python manage.py dumpdata coredata.ConfigProject > initial_data/ca/coredata.ConfigProject.json
+python manage.py dumpdata coredata.ConfigProject > initial_data/ca/config_project/local/ConfigProject.json
 python manage.py dumpdata coredata.StreetNumberType > initial_data/ca/coredata.StreetNumberType.json
 python manage.py dumpdata coredata.CNAE > initial_data/ca/coredata.CNAE.json
 

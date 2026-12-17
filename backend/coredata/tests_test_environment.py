@@ -67,7 +67,7 @@ class BarcodeTests(TestCase):
 class MailBlockTests(SimpleTestCase):
     args = (["a@example.com"], "Assumpte", "<p>x</p>", "from@example.com", [])
 
-    @override_settings(ENV="test")
+    @override_settings(ENV="test", TEST_EMAIL_RECIPIENT="")
     def test_no_mail_sent_in_test(self):
         from communication.utils import communication_service as cs
         with mock.patch.object(cs, "EmailMultiAlternatives") as email_cls:
@@ -138,7 +138,7 @@ class StampTests(SimpleTestCase):
 
 
 class SendTestEmailCommandTests(SimpleTestCase):
-    @override_settings(ENV="test")
+    @override_settings(ENV="test", TEST_EMAIL_RECIPIENT="")
     def test_command_blocked_in_test(self):
         from django.core.management import call_command
         from django.core.management.base import CommandError

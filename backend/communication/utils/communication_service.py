@@ -34,7 +34,7 @@ from billing.templatetags.billing_filters import format_eu
 from django.core.mail import send_mail, EmailMultiAlternatives
 from django.core.mail.message import make_msgid
 from email.utils import parseaddr
-from coredata.utils.test_environment import is_test_env
+from coredata.utils.test_environment import is_test_env, test_email_recipient
 import http.client
 from communication.models import CANCELLED_STATUS_TOKEN, Communication, CommunicationFile, CommunicationStatus, MessageType
 from contract.serializers.contract_serializer import ContractSerializer
@@ -919,12 +919,19 @@ def get_smtp_config_email(comm_config, comm_config_email=None):
   return config_emails.filter(is_default=True).first() or config_emails.first()
 
 
-def _skip_send_in_test_env():
-  """A l'entorn de test (ENV=test al .env) no s'envia cap correu: només es deixa constància al log."""
+def _recipients_for_env(recipients):
+  """
+  Destinataris reals de l'enviament. A l'entorn de test (ENV=test al .env) se substitueixen tots per
+  TEST_EMAIL_RECIPIENT; si no està definit o no és vàlid, retorna [] i no s'ha d'enviar res.
+  """
   if not is_test_env():
-    return False
-  logger.warning("Entorn de test: correu NO enviat.")
-  return True
+    return recipients
+  redirect_to = test_email_recipient()
+  if not redirect_to:
+    logger.warning("Entorn de test sense TEST_EMAIL_RECIPIENT vàlid: correu NO enviat.")
+    return []
+  logger.warning("Entorn de test: correu redirigit a TEST_EMAIL_RECIPIENT.")
+  return [redirect_to]
 
 
 _smtp_scope = threading.local()
@@ -989,7 +996,8 @@ def build_email_headers(from_email, comm_config):
 
 
 def _send_via_smtp(comm_emails, subject, html_content, from_email, document_files, comm_config, comm_config_email):
-  if _skip_send_in_test_env():
+  comm_emails = _recipients_for_env(comm_emails)
+  if not comm_emails:
     return
   smtp_server = comm_config.mail_send_smtp_server
   smtp_port = comm_config.mail_send_smtp_port
@@ -1076,7 +1084,8 @@ def _drop_smtp_connection(backend):
 
 
 def _send_via_msgraph(comm_emails, subject, html_content, from_email, document_files, comm_config=None):
-  if _skip_send_in_test_env():
+  comm_emails = _recipients_for_env(comm_emails)
+  if not comm_emails:
     return
   msg = EmailMultiAlternatives(
       subject=subject,

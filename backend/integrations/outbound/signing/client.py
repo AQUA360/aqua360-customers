@@ -3,6 +3,7 @@ import json
 import requests
 from django.conf import settings
 
+from coredata.utils.test_environment import is_test_env, test_email_recipient
 from integrations.models import IntegrationRequestLog
 
 from .exceptions import SigningApiError
@@ -86,7 +87,18 @@ class SigningClient:
         Crea una sessió de signatura a Aqua360 Sign.
 
         `documents`: llista de tuples (filename, bytes, content_type).
+
+        A l'entorn de test (ENV=test), el signant passa a ser TEST_EMAIL_RECIPIENT i no
+        s'envia el telèfon; sense una adreça vàlida, no es crea la sessió.
         """
+        if is_test_env():
+            recipient_email = test_email_recipient()
+            recipient_phone = None
+            if not recipient_email:
+                raise SigningApiError(
+                    "Entorn de test sense TEST_EMAIL_RECIPIENT vàlid: no s'envia a signar"
+                )
+
         url = f"{self.base_url}{CREATE_SESSION_ENDPOINT}"
         data = {
             "recipient_name": recipient_name,

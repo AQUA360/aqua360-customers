@@ -30,6 +30,8 @@ from billing.models import (
     GeneralPaymentSepaDocument,
     Invoice,
     InvoiceStatus,
+    JoinedPayment,
+    JoinedPaymentStatus,
     Payment,
     PaymentMovement,
     PaymentRemittance,
@@ -72,7 +74,12 @@ from contract.models import (
 )
 from contract.utils.contract_pdf_service import ContractPdfGenerationError
 from documentmanager.models import Document
-from logger.models import LogContractRequestStatus, LogIncidentStatusChange, LogInvoiceDataChange
+from logger.models import (
+    LogContractRequestStatus,
+    LogIncidentStatusChange,
+    LogInvoiceDataChange,
+    LogJoinedPaymentStatusChange,
+)
 from notification.models import Incident, IncidentStatus, IncidentType
 from order.models import OrderType
 from pricing.models import (
@@ -11302,6 +11309,89 @@ class DirectDebitTpvOVTests(TestCase):
         self.assertTrue(response.data["already_paid"])
         inactive.refresh_from_db()
         self.assertEqual(inactive.status, self.pending)
+
+    # /ov/invoice/paid/ i pagaments agrupats
+
+    def _joined(self, *invoices, status_token="1", is_active=True):
+        for config_token, token, name in (
+            ("joined_payment_status_paid_token", "0", "Pagat"),
+            ("joined_payment_status_pending_token", "1", "Pendent"),
+            ("joined_payment_status_cancelled_token", "2", "Anul·lat"),
+        ):
+            ConfigProject.objects.update_or_create(token=config_token, defaults={"value": token})
+            JoinedPaymentStatus.objects.get_or_create(token=token, defaults={"name": name})
+        joined = JoinedPayment.objects.create(
+            token="JOINED-1",
+            contract=self.contract,
+            status=JoinedPaymentStatus.objects.get(token=status_token),
+            payment_type=self.bank_transfer,
+            payment_type_name=self.bank_transfer.name,
+            payment_type_token=self.bank_transfer.token,
+            is_active=is_active,
+        )
+        for invoice in invoices:
+            joined.payments.add(*invoice.payments.all())
+        return joined
+
+    def test_paid_closes_joined_payment_when_all_its_receipts_are_paid(self):
+        first, second = self._invoice(), self._invoice()
+        joined = self._joined(first, second)
+
+        self.assertEqual(self._paid(first).status_code, 200)
+        joined.refresh_from_db()
+        self.assertEqual(joined.status.token, "1")
+
+        self.assertEqual(self._paid(second).status_code, 200)
+        joined.refresh_from_db()
+        self.assertEqual(joined.status.token, "0")
+        self.assertEqual(joined.payment_date, timezone.now().date())
+        log = LogJoinedPaymentStatusChange.objects.get(object=joined)
+        self.assertEqual(log.previous_status.token, "1")
+        self.assertEqual(log.current_status.token, "0")
+        self.assertEqual(log.user, self.user)
+        # Només un registre: el tancament de l'agrupat no se'n duplica
+        self.assertEqual(LogJoinedPaymentStatusChange.objects.filter(object=joined).count(), 1)
+
+    def test_paid_ignores_inactive_receipts_when_closing_joined_payment(self):
+        invoice = self._invoice()
+        inactive = Payment.objects.create(
+            invoice=invoice, amount=Decimal("5.00"), status=self.pending, is_active=False
+        )
+        joined = self._joined(invoice)
+        joined.payments.add(inactive)
+
+        self.assertEqual(self._paid(invoice).status_code, 200)
+
+        joined.refresh_from_db()
+        self.assertEqual(joined.status.token, "0")
+
+    def test_paid_on_already_paid_invoice_closes_stale_joined_payment(self):
+        invoice = self._invoice(status="0", payment_status=self.paid)
+        joined = self._joined(invoice)
+
+        response = self._paid(invoice)
+
+        self.assertTrue(response.data["already_paid"])
+        joined.refresh_from_db()
+        self.assertEqual(joined.status.token, "0")
+
+    def test_paid_does_not_reopen_cancelled_or_inactive_joined_payment(self):
+        invoice = self._invoice()
+        cancelled = self._joined(invoice, status_token="2")
+        inactive = JoinedPayment.objects.create(
+            token="JOINED-2", contract=self.contract, status=cancelled.status, is_active=False
+        )
+        inactive.payments.add(*invoice.payments.all())
+        inactive.status = JoinedPaymentStatus.objects.get(token="1")
+        inactive.save()
+
+        self.assertEqual(self._paid(invoice).status_code, 200)
+
+        cancelled.refresh_from_db()
+        inactive.refresh_from_db()
+        self.assertEqual(cancelled.status.token, "2")
+        self.assertEqual(inactive.status.token, "1")
+        self.assertFalse(LogJoinedPaymentStatusChange.objects.exists())
 
     # /ov/invoice/quick-pay/
 

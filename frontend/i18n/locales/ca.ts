@@ -3636,6 +3636,8 @@ export default {
     accounting_pricing_token_per_item_hint: 'Pots agrupar valors sota l\'identificador d\'aquest formulari o assignar-ne un propi a cada fila. El no seleccionat segueix amb el codi per defecte.',
     accounting_pricing_use_default_token: 'Fer servir l\'identificador d\'aquest formulari (sense token personalitzat)',
     accounting_pricing_default_values: 'Valors per defecte',
+    accounting_pricing_scope_title: 'Àmbit',
+    accounting_pricing_advanced_title: 'Declaració i agrupació',
     accounting_pricing_default_values_hint: 'Aquests valors s\'apliquen a les files que facin servir els valors per defecte. Les files personalitzades han de tenir el seu propi codi i nom.',
     accounting_pricing_token_return: 'Codi de retorn',
     accounting_pricing_token_return_hint: 'Si la línia declarada és negativa o és una desdeclaració, aquest codi substitueix el codi del concepte comptable.',

@@ -13,11 +13,12 @@ from django.core.files.storage import default_storage
 from decimal import Decimal
 from django.db.models import Count, Prefetch, Q, Sum
 from django.http import JsonResponse
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.template.loader import render_to_string
 from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from xhtml2pdf import pisa
-from billing.models import JoinedPayment, Payment, PaymentRemittance, PaymentStatus
+from billing.models import JoinedPayment, JoinedPaymentStatus, Payment, PaymentRemittance, PaymentStatus
 from billing.serializers.payment_serializer import PaymentListSerializer
 from billing.utils.barcode_service import generate_barcode, get_payments_company_bank
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, get_use_exploitation_token_for_payment
@@ -307,6 +308,71 @@ def register_joined_payment_log(joined_payment, previous_status, current_status,
         current_status=current_status,
         observation=observation,
         user=user
+    )
+
+
+def close_joined_payment_if_all_paid(joined_payment, user=None, observation=None):
+    """Marca com a pagat un pagament agrupat quan tots els seus rebuts actius ja són pagats.
+
+    Serveix per als cobraments fets per una altra via (oficina virtual, TPV, cobrament
+    manual de cada rebut), que no passen per l'agrupat. No genera moviments ni toca els
+    rebuts ni les factures: ja estan pagats. Si l'agrupat és pagat, anul·lat o inactiu,
+    o li falta algun rebut per pagar, no fa res. Retorna True si l'ha marcat com a pagat.
+    """
+    paid_token = ConfigProject.objects.filter(token="joined_payment_status_paid_token").values_list("value", flat=True).first()
+    cancelled_token = ConfigProject.objects.filter(token="joined_payment_status_cancelled_token").values_list("value", flat=True).first()
+    payment_paid_token = ConfigProject.objects.filter(token="payment_status_paid_token").values_list("value", flat=True).first()
+    if not paid_token or not payment_paid_token:
+        return False
+    paid_status = JoinedPaymentStatus.objects.filter(token=paid_token).first()
+    if not paid_status:
+        return False
+
+    joined_payment = JoinedPayment.objects.select_for_update().get(pk=joined_payment.pk)
+    if not joined_payment.is_active:
+        return False
+    current_token = joined_payment.status.token if joined_payment.status else None
+    if current_token in (paid_token, cancelled_token):
+        return False
+
+    payments = list(joined_payment.payments.filter(is_active=True).select_related("status"))
+    if not payments or any(
+        not payment.status or payment.status.token != payment_paid_token for payment in payments
+    ):
+        return False
+
+    payment_dates = [payment.payment_date for payment in payments if payment.payment_date]
+    joined_payment.payment_date = max(payment_dates) if payment_dates else timezone.now().date()
+    payment_type_tokens = {payment.payment_type_token for payment in payments}
+    if len(payment_type_tokens) == 1:
+        payment_type = PaymentType.objects.filter(token=payment_type_tokens.pop()).first()
+        if payment_type:
+            joined_payment.payment_type = payment_type
+            joined_payment.payment_type_name = payment_type.name
+            joined_payment.payment_type_token = payment_type.token
+
+    previous_status = joined_payment.status
+    joined_payment.status = paid_status
+    joined_payment.save()
+    register_joined_payment_log(
+        joined_payment,
+        previous_status,
+        paid_status,
+        observation or "Tots els rebuts s'han pagat per una altra via",
+        user,
+    )
+    return True
+
+
+def close_joined_payments_of_payments(payments, user=None, observation=None):
+    """Tanca els pagaments agrupats pendents que tenen algun d'aquests rebuts i ja són tots pagats."""
+    payment_ids = [payment.id for payment in payments]
+    if not payment_ids:
+        return 0
+    joined_payments = JoinedPayment.objects.filter(payments__id__in=payment_ids, is_active=True).distinct()
+    return sum(
+        1 for joined_payment in joined_payments
+        if close_joined_payment_if_all_paid(joined_payment, user, observation)
     )
 
 

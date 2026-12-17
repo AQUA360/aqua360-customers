@@ -316,20 +316,27 @@ def wallet_payment_deposit_update(payment, user):
     PaymentCommitmentSaveSerializer(commitment_deposit, context={'user': user}).create(payment_data)
     
 def update_deposit(invoice_payment):
-    status_paid = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
+    status_paid = get_configured_status(PaymentStatus, 'payment_status_paid_token')
     if invoice_payment.status != status_paid:
         return
     
-    status_cancelled_token = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
-    commitment_deposits = CommitmentDeposit.objects.filter(invoices=invoice_payment.invoice).exclude(status__token=status_cancelled_token)
-    paid_status = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value)
-    partially_paid_status = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_partially_paid_token').value)
-    if commitment_deposits.exists():
-        for deposit in commitment_deposits:
-            if deposit.remaining == 0 and deposit.remaining_to_share == 0:
-                deposit.status = paid_status
-            else:
-                if deposit.status.token != paid_status.token:
-                    deposit.status = partially_paid_status
-            #deposit.remaining_to_share -= invoice_payment.amount
-            deposit.save()
+    # Sense factura no hi ha cap dipòsit associat (filtrar per factura nul·la agafaria dipòsits sense factures)
+    if invoice_payment.invoice_id is None:
+        return
+    commitment_deposits = CommitmentDeposit.objects.filter(invoices=invoice_payment.invoice)
+    # Un pagament sense dipòsit de compromís no depèn de la configuració d'estats de dipòsit
+    if not commitment_deposits.exists():
+        return
+    
+    status_cancelled_token = get_configured_token('commitment_deposit_status_cancelled_token')
+    commitment_deposits = commitment_deposits.exclude(status__token=status_cancelled_token)
+    paid_status = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_paid_token')
+    partially_paid_status = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_partially_paid_token')
+    for deposit in commitment_deposits:
+        if deposit.remaining == 0 and deposit.remaining_to_share == 0:
+            deposit.status = paid_status
+        else:
+            if deposit.status.token != paid_status.token:
+                deposit.status = partially_paid_status
+        #deposit.remaining_to_share -= invoice_payment.amount
+        deposit.save()
