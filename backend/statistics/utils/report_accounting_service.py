@@ -522,7 +522,7 @@ def generate_accounting_traceability_report(request, black_fill, white_bold_font
             ]
             if not entries:
                 payment_sheet.append(
-                    base + ['', not_accounted, '', '', amount, '', 0.0, 0.0, '', 0.0, 0.0] + tail + ['', grouped_payment]
+                    base + ['', not_accounted, '', amount, '', 0.0, 0.0, '', 0.0, 0.0] + tail + ['', grouped_payment]
                 )
                 _summarize(payment_tab, not_accounted)
                 continue
