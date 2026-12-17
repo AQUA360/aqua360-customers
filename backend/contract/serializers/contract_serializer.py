@@ -139,6 +139,16 @@ def person_full_name(person):
     return f"{person.name or ''} {person.surname or ''}".strip()
 
 
+def _commitment_deposit_status_tokens(*config_tokens):
+    """Tokens dels estats de dipòsit de compromís configurats que existeixen de debò.
+
+    Si falta la configuració o l'estat, aquell estat no s'exclou (abans fallava amb
+    DoesNotExist i la fitxa del contracte donava un error 500).
+    """
+    values = ConfigProject.objects.filter(token__in=config_tokens).values_list('value', flat=True)
+    return list(CommitmentDepositStatus.objects.filter(token__in=list(values)).values_list('token', flat=True))
+
+
 class ContractSerializer(serializers.ModelSerializer):
     supply_point_default = SupplyPointMinimalSerializer(read_only=True, required=False, allow_null=True)
     supply_points = serializers.SerializerMethodField()
@@ -346,8 +356,9 @@ class ContractSerializer(serializers.ModelSerializer):
         return debt_view.debt_amount if debt_view else 0
     
     def get_total_in_commitment_deposits(self, obj):
-        commitment_deposit_status_cancelled_token = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
-        commitments = obj.commitment_deposits.exclude(status__token=commitment_deposit_status_cancelled_token).distinct()
+        commitments = obj.commitment_deposits.exclude(
+            status__token__in=_commitment_deposit_status_tokens('commitment_deposit_status_cancelled_token')
+        ).distinct()
         if commitments:
             return sum(comm.remaining for comm in commitments)
         return 0
@@ -447,9 +458,11 @@ class ContractSerializer(serializers.ModelSerializer):
             return obj.incidents.filter(is_active=True).count()
         
     def get_active_commitment_deposits(self, obj):
-        deposit_paid_token = ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value
-        deposit_cancelled_token = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
-        commitment_deposits = obj.commitment_deposits.exclude(status__token__in=[deposit_paid_token, deposit_cancelled_token])
+        commitment_deposits = obj.commitment_deposits.exclude(
+            status__token__in=_commitment_deposit_status_tokens(
+                'commitment_deposit_status_paid_token', 'commitment_deposit_status_cancelled_token'
+            )
+        )
         
         return commitment_deposits.count()
 
