@@ -279,6 +279,8 @@ onMounted(getData);
         <option v-for="type in invoiceTypes" :key="type.id" :value="type.id">{{ type.name }}</option>
       </select>
       <select class="input !py-1" :value="rule.business_kind ?? ''" :disabled="savingId === rule.id"
+        :class="{ '!border-amber-400': rule.origin && rule.business_kind }"
+        :title="rule.origin && rule.business_kind ? $t('billing_block.series_rules_origin_kind_warning') : ''"
         @change="patchRule(rule, 'business_kind', $event)">
         <option value="">—</option>
         <option v-for="kind in BUSINESS_KINDS" :key="kind" :value="kind">{{ kindLabel(kind) }}</option>
@@ -323,6 +325,11 @@ onMounted(getData);
         <option :value="null">{{ $t('billing_block.series') }}</option>
         <option v-for="serie in series" :key="serie.id" :value="serie.id">{{ serie.token }} · {{ serie.name }}</option>
       </select>
+    </div>
+    <div v-if="newRule.origin && newRule.business_kind"
+      class="mt-2 inline-flex items-start gap-1.5 rounded-md border px-2 py-1 text-[11px] leading-4 border-amber-200 bg-amber-50 text-amber-800">
+      <Icon name="fa6-solid:circle-info" class="mt-0.5 h-3 w-3 flex-shrink-0" />
+      <span>{{ $t('billing_block.series_rules_origin_kind_warning') }}</span>
     </div>
     <div class="flex items-center gap-3 mt-3">
       <button class="button-secondary" :disabled="!canCreate" @click="createRule">{{ $t('common.add') }}</button>
