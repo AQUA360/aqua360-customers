@@ -498,23 +498,24 @@ def check_cancel_invoice(sender, instance, **kwargs):
     if hasattr(instance, '_skip_signal_updating_verifactu'):
         return
 
-    # L'estat de pagament «cancel·lat» es resol abans de desconnectar els signals i de tocar res:
-    # si falta, error de validació (400) i no queden signals desconnectats ni abonaments a mitges.
+    # El token d'anul·lació de factura es llegeix una sola vegada i es reutilitza. L'estat de pagament
+    # «cancel·lat» es resol abans de desconnectar els signals i de tocar res: si falta, error de validació
+    # (400) i no queden signals desconnectats ni abonaments a mitges. Si hi ha pagaments a anul·lar,
+    # el bucle sempre té un estat resolt (mai None).
+    status_cancelled_token = ConfigProject.objects.get(token='invoice_status_cancelled_token').value if instance.id else None
+    cancels_invoice = bool(instance.id and instance.status and instance.status.token == status_cancelled_token)
+    invoice_payments = list(Payment.objects.filter(invoice=instance)) if cancels_invoice else []
     payment_cancelled_status = None
-    if instance.id and instance.status:
-        invoice_cancelled_token = ConfigProject.objects.filter(token='invoice_status_cancelled_token').values_list('value', flat=True).first()
-        if invoice_cancelled_token and instance.status.token == invoice_cancelled_token and Payment.objects.filter(invoice=instance).exists():
-            from billing.utils.commitment_deposit_service import get_configured_status
-            payment_cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
+    if invoice_payments:
+        from billing.utils.commitment_deposit_service import get_configured_status
+        payment_cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
 
     post_save.disconnect(check_paid_invoice, sender=Invoice)
     post_save.disconnect(create_payment_invoice, sender=Invoice)
     post_save.disconnect(update_payment, sender=Payment)
     pre_save.disconnect(update_contract_debt, sender=Payment)
-    if instance.id:
-        status_cancelled_token = ConfigProject.objects.get(token='invoice_status_cancelled_token').value
-        if instance.status and instance.status.token == status_cancelled_token:
-            invoice_payments = Payment.objects.filter(invoice=instance)
+    if cancels_invoice:
+        if True:
             status_payment_paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
             for payment in invoice_payments:
                 if payment.status.token == status_payment_paid_token:

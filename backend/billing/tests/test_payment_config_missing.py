@@ -55,6 +55,7 @@ class PaymentConfigMissingTests(TestCase):
         cls.jp_paid = JoinedPaymentStatus.objects.create(token='JP_PAID', name='Pagat', position=1)
         cls.jp_pending = JoinedPaymentStatus.objects.create(token='JP_PENDING', name='Pendent', position=2)
         PaymentType.objects.create(token='CARD', name='Targeta')
+        PaymentType.objects.create(token='BALANCE', name='Saldo')
 
     def setUp(self):
         self.contract = Contract.objects.create(token='C-CONFIG')
@@ -278,3 +279,56 @@ class PaymentConfigMissingTests(TestCase):
         self.assertEqual(invoice.status.token, 'IS_CANCELLED')
         self.assertEqual(piggy.amount, Decimal('100.00'))
         self.assertEqual(Payment.objects.get(id=self.payment.id).status, self.status['-6'])
+
+    # Revisió: tokens nuls no s'han de comparar com si fossin estats vàlids
+
+    def test_get_joined_payments_with_a_null_status_token_and_missing_config_does_not_allow_change(self):
+        null_status = JoinedPaymentStatus.objects.create(token=None, name='Sense token', position=9)
+        joined = self.make_joined_payment(null_status)
+        for config_token in ('joined_payment_status_paid_token', 'joined_payment_status_cancelled_token'):
+            self.remove(config_token)
+        obj = SimpleNamespace(payments=Payment.objects.filter(id=self.payment.id))
+        for get_joined_payments, target in [
+            (PaymentSerializer().get_joined_payments, self.payment),
+            (InvoiceFullSerializer().get_joined_payments, obj),
+            (CommitmentDepositSerializer().get_joined_payments, obj),
+        ]:
+            data = get_joined_payments(target)
+            self.assertEqual([row['id'] for row in data], [joined.id])
+            self.assertFalse(data[0]['allow_change'])
+
+    def test_joined_payment_update_without_payment_paid_status_is_a_validation_error_and_leaves_no_log(self):
+        from logger.models import LogJoinedPaymentStatusChange
+        joined = self.make_joined_payment(self.jp_pending)
+        self.remove('payment_status_paid_token')
+        before = LogJoinedPaymentStatusChange.objects.count()
+        serializer = JoinedPaymentSaveSerializer(joined, context={'request': SimpleNamespace(user=None)})
+        with self.assertRaises(ValidationError):
+            serializer.update(joined, {'status_token': 'JP_PAID'})
+        self.assertEqual(LogJoinedPaymentStatusChange.objects.count(), before)
+        joined.refresh_from_db()
+        self.assertEqual(joined.status, self.jp_pending)
+
+    def test_manual_payment_negative_balance_path_resolves_every_status_before_writing(self):
+        from django.db import transaction
+        from billing.models import PaymentMovement
+        balance = PaymentType.objects.get(token='BALANCE')
+        for with_invoice in (True, False):
+            for config_token, missing in [
+                ('payment_status_piggy_token', 'config'), ('payment_status_piggy_token', 'status'),
+                ('invoice_status_paid_token', 'config'), ('invoice_status_paid_token', 'status'),
+            ]:
+                with self.subTest(with_invoice=with_invoice, config_token=config_token, missing=missing):
+                    with transaction.atomic():
+                        sid = transaction.savepoint()
+                        Payment.objects.filter(id=self.payment.id).update(
+                            amount=Decimal('-100.00'), invoice=self._invoice(total=-100) if with_invoice else None)
+                        self.remove(config_token, missing)
+                        request = SimpleNamespace(user=None, data={
+                            'id': self.payment.id, 'payment_date': '2026-11-30', 'payment_method': balance.id, 'amount': '-100.00'})
+                        movements = PaymentMovement.objects.count()
+                        with self.assertRaises(ValidationError):
+                            PaymentViewSet().manual_payment(request)
+                        self.assertEqual(Payment.objects.get(id=self.payment.id).status, self.status['1'])
+                        self.assertEqual(PaymentMovement.objects.count(), movements)
+                        transaction.savepoint_rollback(sid)

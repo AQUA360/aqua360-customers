@@ -81,7 +81,7 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
                 'payment_date': joined_payment.payment_date,
                 'due_date': joined_payment.due_date,
                 'total_final': joined_payment.total_final,
-                'allow_change': joined_payment.status.token == status_paid_token or joined_payment.status.token == status_cancel_token 
+                'allow_change': bool(joined_payment.status.token) and joined_payment.status.token in [token for token in (status_paid_token, status_cancel_token) if token] 
             })
         return joined_data
     
