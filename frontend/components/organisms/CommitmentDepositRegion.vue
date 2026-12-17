@@ -370,7 +370,9 @@ onMounted(async () => {
             }}
           </DropdownOption>
           <DropdownOption :name="t('common.return_action') + ' ' + t('billing_block.payment')"
-            @click="showDetail('ReturnCommitmentPaymentRegion', props.id)" :disabled="!allowChanges">
+            :title="data.status.token == cancelStatusDepositToken ? t('informative_block.commitment_cancelled_no_return') : undefined"
+            @click="showDetail('ReturnCommitmentPaymentRegion', props.id)"
+            :disabled="!allowChanges || data.status.token == cancelStatusDepositToken">
             <Icon name="fa6-solid:arrow-rotate-left" class="display-inline mr-2" /> {{ t('common.return_action') }} {{
               t('billing_block.payment') }}
           </DropdownOption>
@@ -383,7 +385,9 @@ onMounted(async () => {
             :name="t('contract_block.save_balance')" @click="saveBalance">
             <Icon name="fa6-solid:circle-xmark" class="display-inline mr-2" /> {{ t('contract_block.save_balance') }}
           </DropdownOption>
-          <DropdownOption :disabled="data.status.token == paidStatusDepositToken || !allowChanges"
+          <!-- Un compromís cancel·lat no es pot tornar a cancel·lar (duplicaria el registre i la cascada) -->
+          <DropdownOption :disabled="data.status.token == paidStatusDepositToken || data.status.token == cancelStatusDepositToken || !allowChanges"
+            :title="data.status.token == cancelStatusDepositToken ? t('informative_block.commitment_already_cancelled') : undefined"
             :name="t('common.cancel') + ' ' + t('claim_block.commitment')" @click="cancelDeposit">
             <Icon name="fa6-solid:circle-xmark" class="display-inline mr-2" /> {{ t('common.cancel') }} {{
               t('claim_block.commitment') }}

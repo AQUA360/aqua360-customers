@@ -88,6 +88,7 @@ PyMuPDF==1.25.4
 pyparsing==3.2.5
 pypdf==6.21.4
 pyproject_hooks==1.2.0
+pytesseract==0.3.13
 python-barcode==0.15.1
 python-bidi==0.6.7
 python-dateutil==2.9.0.post0

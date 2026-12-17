@@ -1,10 +1,12 @@
 import datetime
 import uuid
 from rest_framework import serializers
+from django.utils.translation import gettext as _
 
 from auth.serializers import UserMinimalSerializer
 from billing.serializers.value_objects_serializer import CommitmentDepositStatusSerializer
 from billing.utils.payment_service import log_payment_status
+from billing.utils.commitment_return_service import CommitmentReturnConflict
 from coredata.models import ConfigProject
 from logger.models import LogCommitmentDepositMovement
 from ..models import *
@@ -155,6 +157,11 @@ class CommitmentDepositSaveSerializer(serializers.ModelSerializer):
             status_cancel = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value)
             
             status_instance = CommitmentDepositStatus.objects.get(token=status_token)
+
+            # Cancel·lar un compromís ja cancel·lat no ha de crear un altre registre ni repetir la cascada
+            if (status_instance.token == status_cancel.token
+                    and instance.status_id and instance.status.token == status_cancel.token):
+                raise CommitmentReturnConflict(_("The payment commitment is already cancelled."))
             
             logger_data = {
                 'object': instance,

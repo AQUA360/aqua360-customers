@@ -230,6 +230,8 @@ class InvoiceModelPermission(DjangoModelViewPermissions):
     """Factures: veure demana `view_invoice`; les pantalles de contractes i reclamacions també les llegeixen."""
 
     read_fallback_perms = _CONTRACT_SCREENS + ('communication.view_communication',)
+    # Informes: són POST (filtres al cos) però només llegeixen
+    read_only_actions = ('summary_report', 'contract_unpaid_report', 'contract_history_report')
 
 
 class PaymentModelPermission(DjangoModelViewPermissions):

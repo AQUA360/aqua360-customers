@@ -1,5 +1,7 @@
 <script setup>
 import { ref } from 'vue'
+import DniPreviewModal from '~/components/molecules/DniPreviewModal.vue'
+import { isIdentityFileToPreview } from '~/utils/identityDocument'
 
 const props = defineProps({
   uploaded: String,
@@ -39,11 +41,10 @@ const resetInput = () => {
   }
 }
 
-const onSelectFile = () => {
-  const input = fileInput.value
-  const files = input.files
-  if (files && files[0]) {
-    const file = files[0]
+// Foto amb un nom d'identitat (dni, nif, nie): es previsualitza emmascarada abans d'emetre-la.
+const pendingFile = ref(null)
+
+const applyFile = (file) => {
     const reader = new FileReader()
     reader.onload = e => {
       imageData.value = e.target.result
@@ -51,7 +52,28 @@ const onSelectFile = () => {
     reader.readAsDataURL(file)
 
     emit('update', file)
+}
+
+const onSelectFile = () => {
+  const files = fileInput.value.files
+  if (files && files[0]) {
+    if (isIdentityFileToPreview(files[0])) {
+      pendingFile.value = files[0]
+      return
+    }
+    applyFile(files[0])
   }
+  resetInput();
+}
+
+const confirmPreview = (file) => {
+  pendingFile.value = null
+  applyFile(file)
+  resetInput();
+}
+
+const cancelPreview = () => {
+  pendingFile.value = null
   resetInput();
 }
 
@@ -94,6 +116,9 @@ watch(() => props.parentId, (newVal) => {
       @click="deleteImage">
       <Icon name="fa6-solid:trash" />
     </button>
+    <Teleport to="body">
+      <DniPreviewModal v-if="pendingFile" :file="pendingFile" @confirm="confirmPreview" @cancel="cancelPreview" />
+    </Teleport>
   </div>
 </template>
 

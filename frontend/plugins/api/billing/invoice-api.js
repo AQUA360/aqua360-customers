@@ -210,6 +210,41 @@ export default defineNuxtPlugin(nuxtApp => {
     }
 
 
+    // Summary report (one line per invoice) of the invoices matching the same filters as the list.
+    // Built in the background: returns `{ task_id }`; the result carries `file_url`.
+    const summaryReport = async (
+      format = 'pdf', excludedIds = [],
+      searchQuery = '', filters = [], contract = null,
+      is_invoice = null, origin = null, billing = null,
+      issue_date = null, due_date = null, serie = [],
+      total_final = null, payment_type_tokens = [], line_item = null,
+      total_final_range = null, person_id = null, invoice_kinds = [],
+    ) => {
+      const apiUrl = `${apiHost}${entity}summary-report/?` + buildInvoiceFilterQuery(
+        searchQuery, filters, contract, is_invoice, origin, billing,
+        issue_date, due_date, serie, total_final, payment_type_tokens,
+        line_item, total_final_range, person_id, invoice_kinds,
+      );
+      const response = await $apiManager.fetch(apiUrl, 'POST', {
+        format,
+        excluded_ids: excludedIds,
+      }, { 'Content-Type': 'application/json' });
+      if (!response?.task_id) throw new Error('Error: `task_id` no trobat');
+      return response;
+    }
+
+    // Contract reports (pending payments / billing history), as PDF or XLSX. Returns `{ file_url }`.
+    const contractReport = async (kind, contractId, format = 'pdf') => {
+      const response = await $apiManager.fetch(`${apiHost}${entity}contract-${kind}-report/`, 'POST', {
+        contract: contractId,
+        format,
+      }, { 'Content-Type': 'application/json' });
+      if (!response?.file_url) throw new Error('Error: `file_url` no trobat');
+      return response;
+    }
+    const contractUnpaidReport = (contractId, format = 'pdf') => contractReport('unpaid', contractId, format);
+    const contractHistoryReport = (contractId, format = 'pdf') => contractReport('history', contractId, format);
+
     // Server-side export (async). Mirrors getAll's filters/search/sort but POSTs
     // to `{entity}export/` so the backend builds the full, filter-aware XLSX as a
     // background task, returning `{ task_id }`. Same args as getAll (no page).
@@ -970,6 +1005,9 @@ export default defineNuxtPlugin(nuxtApp => {
     const apiService = {
       getAll,
       massiveDownload,
+      summaryReport,
+      contractUnpaidReport,
+      contractHistoryReport,
       getUnpaidFeesConfig,
       getUnpaidFeeInvoices,
       generateUnpaidFees,
