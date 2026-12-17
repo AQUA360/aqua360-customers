@@ -581,6 +581,30 @@ GET /gmao/v1/properties/?search=<text>[&page=<n>&limit=<n>]
 el número, la ciutat, el codi postal, el nom o la referència cadastral de l'immoble.
 Resposta paginada: `{count, page, limit, total_pages, results}`.
 
+### API HTTP per a un GMAO sense RabbitMQ
+
+Les mateixes accions que la integració per RabbitMQ, per REST. Document per passar al
+proveïdor: [`docs/integrations/gmao/http-api.md`](integrations/gmao/http-api.md)
+([castellà](integrations/gmao/http-api.es.md)).
+
+Per activar-la en una instal·lació:
+
+1. Crear l'usuari del grup `gmao` (vegeu *Autenticació*).
+2. Afegir al `.env` del backend:
+
+```env
+GMAO_HTTP_ENABLED=True
+# Servidor del GMAO: només se'n baixen les fotos dels informes
+GMAO_HOST=https://gmao.proveidor.example
+```
+
+3. Aplicar les migracions (`integrations.0009_gmaooutboundevent`) i reiniciar el backend.
+
+No cal RabbitMQ ni el servei `gmao-consumer`. Amb el flag actiu, l'aplicació es comporta
+com amb RabbitMQ actiu (les ordres noves neixen en estat *enviada* i cal que tinguin adreça)
+i els esdeveniments de sortida es desen a `GmaoOutboundEvent` fins que el GMAO els confirma.
+Els esdeveniments porten dades de contacte del client i no s'esborren fins a l'`ack`.
+
 ### Tests
 
 ```bash

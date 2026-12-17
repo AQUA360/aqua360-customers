@@ -715,6 +715,9 @@ def _resolve_rabbitmq_url(url, enabled, debug):
 
 RABBITMQ_URL = _resolve_rabbitmq_url(config("RABBITMQ_URL", default=""), RABBITMQ_ENABLED, DEBUG)
 
+# Integració amb un GMAO que no parla RabbitMQ: mateixes accions per HTTP, sota /gmao/v1/
+GMAO_HTTP_ENABLED = config("GMAO_HTTP_ENABLED", default=False, cast=bool)
+
 # Optional: when empty, the GMAO integration keeps the legacy single-queue behaviour
 INSTANCE_UID = config("INSTANCE_UID", default="").strip()
 
