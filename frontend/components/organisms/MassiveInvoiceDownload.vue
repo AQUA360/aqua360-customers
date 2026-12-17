@@ -100,7 +100,7 @@ const searchData = async (page = 1) => {
       null, false, props.contract_id,
       true, null, null,
       startIssueDate.value && endIssueDate.value ? { start_date: startIssueDate.value, end_date: endIssueDate.value } : null,
-      startTotalFinalAmount.value && endTotalFinalAmount.value ? { start_date: startTotalFinalAmount.value, end_date: endTotalFinalAmount.value } : null, [],
+      null, [],
       null, [], null,
       startTotalFinalAmount.value || endTotalFinalAmount.value ? { start_date: startTotalFinalAmount.value || null, end_date: endTotalFinalAmount.value || null } : null,
       props.person_id || null
@@ -147,7 +147,7 @@ const downloadInvoices = async () => {
       "", selectedInvoiceStatuses.value.map(status => status.code) || [], props.contract_id,
       true, null, null,
       startIssueDate.value && endIssueDate.value ? { start_date: startIssueDate.value, end_date: endIssueDate.value } : null,
-      startTotalFinalAmount.value && endTotalFinalAmount.value ? { start_date: startTotalFinalAmount.value, end_date: endTotalFinalAmount.value } : null, [],
+      null, [],
       null, [], null,
       startTotalFinalAmount.value || endTotalFinalAmount.value ? { start_date: startTotalFinalAmount.value || null, end_date: endTotalFinalAmount.value || null } : null,
       props.person_id || null
@@ -166,7 +166,7 @@ const generateSummaryReport = (format) => $InvoiceApiService.summaryReport(
   "", selectedInvoiceStatuses.value.map(status => status.code) || [], props.contract_id,
   true, null, null,
   startIssueDate.value && endIssueDate.value ? { start_date: startIssueDate.value, end_date: endIssueDate.value } : null,
-  startTotalFinalAmount.value && endTotalFinalAmount.value ? { start_date: startTotalFinalAmount.value, end_date: endTotalFinalAmount.value } : null, [],
+  null, [],
   null, [], null,
   startTotalFinalAmount.value || endTotalFinalAmount.value ? { start_date: startTotalFinalAmount.value || null, end_date: endTotalFinalAmount.value || null } : null,
   props.person_id || null

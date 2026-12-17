@@ -32,14 +32,22 @@ export function useInvoiceReportDownload(generate) {
   const download = async (format) => {
     if (busyFormat.value) return false;
     busyFormat.value = format;
+    // El navegador només deixa obrir una pestanya dins d'un clic: es reserva abans d'esperar l'informe
+    const reservedTab = format === 'pdf' ? window.open('', '_blank') : null;
     try {
       const response = await generate(format);
       const fileUrl = response?.file_url || (response?.task_id ? await waitForFile(response.task_id) : null);
       if (!fileUrl) throw new Error('No report file');
       // El PDF s'obre en una pestanya; l'XLSX es descarrega
-      await openAuthenticatedFileUrl(fileUrl, format === 'pdf');
+      if (format === 'pdf' && !reservedTab) {
+        // Pestanya bloquejada: es descarrega el PDF en lloc de perdre'l
+        await openAuthenticatedFileUrl(fileUrl, false, fileUrl.split('/').pop());
+      } else {
+        await openAuthenticatedFileUrl(fileUrl, format === 'pdf', undefined, reservedTab);
+      }
       return true;
     } catch (err) {
+      reservedTab?.close();
       console.error(err);
       toast.error(t('common.error'));
       return false;

@@ -7,7 +7,7 @@ class FileNotFoundError extends Error {
   }
 }
 
-function openBlobInNewTab(blob: Blob): void {
+function openBlobInNewTab(blob: Blob, reservedWindow?: Window | null): void {
   // Les imatges (p. ex. un plànol en JPG) es mostren amb el seu tipus; la resta, com a PDF.
   // Un SVG no: pot portar scripts, i la URL blob: té l'origen del frontend (i el token).
   const isRasterImage = blob.type.startsWith('image/') && blob.type !== 'image/svg+xml';
@@ -15,7 +15,13 @@ function openBlobInNewTab(blob: Blob): void {
     ? blob
     : new Blob([blob], { type: 'application/pdf' });
   const objectUrl = URL.createObjectURL(typedBlob);
-  const newWindow = window.open(objectUrl, '_blank');
+  // Si ja hi ha una pestanya reservada (oberta abans del treball asíncron), s'hi carrega el fitxer
+  let newWindow: Window | null = reservedWindow || null;
+  if (newWindow) {
+    newWindow.location.href = objectUrl;
+  } else {
+    newWindow = window.open(objectUrl, '_blank');
+  }
 
   if (!newWindow) {
     URL.revokeObjectURL(objectUrl);
@@ -107,7 +113,9 @@ export async function downloadInvoicePdf(invoice: any): Promise<void> {
   }
 }
 
-export async function openAuthenticatedFileUrl(url: string, is_pdf = true, downloadName?: string): Promise<void> {
+export async function openAuthenticatedFileUrl(
+  url: string, is_pdf = true, downloadName?: string, reservedWindow?: Window | null,
+): Promise<void> {
   const toast = useToast();
   const { $i18n } = useNuxtApp();
 
@@ -130,11 +138,12 @@ export async function openAuthenticatedFileUrl(url: string, is_pdf = true, downl
 
     const blob = await res.blob();
     if (is_pdf) {
-      openBlobInNewTab(blob);
+      openBlobInNewTab(blob, reservedWindow);
     } else {
       downloadBlob(blob, downloadName || filenameFromResponse(res, resolvedUrl));
     }
   } catch (error) {
+    reservedWindow?.close();
     console.error(error);
     if (error instanceof FileNotFoundError) {
       toast.error($i18n.t('common.file_not_found'));

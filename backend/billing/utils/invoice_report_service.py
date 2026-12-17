@@ -11,6 +11,7 @@ Informes de factures i de deute pendent, tots en aquest fitxer.
 Comparteixen: l'escriptura de l'Excel (`write_xlsx_sheet`), el contracte d'una factura
 (`invoice_contract_token`) i la limitació als contractes triats (`limit_to_selected_contracts`).
 """
+import uuid
 from collections import OrderedDict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -70,7 +71,7 @@ def _invoice_reference(invoice):
 
 
 def _sum_money(rows, key):
-    return sum((row[key] or Decimal('0') for row in rows), Decimal('0'))
+    return sum((row.get(key) or Decimal('0') for row in rows), Decimal('0'))
 
 
 BLACK_FILL = PatternFill(start_color="FF000000", end_color="FF000000", fill_type="solid")
@@ -84,8 +85,14 @@ def write_xlsx_sheet(sheet, titles, rows, header_fill=None, header_font=None, st
     """
     from statistics.views.reports_views import add_row, adjust_column_widths
     row = add_row(sheet, start_row, titles, fill=header_fill, font=header_font)
+    first_data_row = row + 1
     for data in rows:
         row = add_row(sheet, row, data)
+    # Els textos que comencen per = + - @ es desarien com a fórmula: es força el tipus text
+    for sheet_row in sheet.iter_rows(min_row=first_data_row, max_row=row):
+        for cell in sheet_row:
+            if isinstance(cell.value, str) and cell.value[:1] in ('=', '+', '-', '@'):
+                cell.data_type = 's'
     adjust_column_widths(sheet)
     return row
 
@@ -165,7 +172,8 @@ def unpaid_report(contract):
             'reference': _invoice_reference(invoice) if invoice else (
                 f"{_('Compromís')} {commitment.token}" if commitment else ''),
             'period': _period_label(cycles.get(invoice.id)) if invoice else '',
-            'iban': _invoice_iban(invoice, contract_iban),
+            # Un termini de compromís no té factura: surt el compte del propi pagament, si en té
+            'iban': _invoice_iban(invoice, payment.payment_bank or contract_iban),
             'due_date': payment.due_date,
             'amount': payment.amount,
             'status': payment.status.name if payment.status else '',
@@ -397,7 +405,9 @@ def save_temp_report(content, name, base_url, delay_seconds=2400):
     """Desa l'informe a un fitxer temporal i en torna l'URL (s'esborra al cap d'una estona)."""
     from statistics.utils.report_service import delete_file_later
     from urllib.parse import urljoin
-    saved_path = default_storage.save(f"tmp/invoice_reports/{name}", ContentFile(content, name=name))
+    # Nom no endevinable: la ruta de media només exigeix un usuari actiu
+    unique_name = f"{uuid.uuid4().hex}_{name}"
+    saved_path = default_storage.save(f"tmp/invoice_reports/{unique_name}", ContentFile(content, name=unique_name))
     delete_file_later(saved_path, delay_seconds=delay_seconds)
     return urljoin(base_url, default_storage.url(saved_path))
 
