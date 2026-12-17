@@ -17,6 +17,16 @@ class InvoiceSerieSerializer(serializers.ModelSerializer):
         model = InvoiceSerie
         fields = '__all__'
 
+    def validate_number_format(self, value):
+        from billing.utils.invoice_number_format import InvoiceNumberFormatError, validate_number_format
+        if value in (None, ''):
+            return None
+        try:
+            validate_number_format(value)
+        except InvoiceNumberFormatError as error:
+            raise serializers.ValidationError(str(error))
+        return value
+
 class InvoiceSequenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = InvoiceSequence

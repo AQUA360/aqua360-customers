@@ -145,6 +145,9 @@ class InvoiceSerie(models.Model):
     color = models.CharField(max_length=255, null=True, blank=True)
     position = models.IntegerField(null=True, blank=True)
     is_default = models.BooleanField(default=False)
+    # Format del número de factura amb variables, p. ex. "{SERIE}/{ANY}/{NUM:6}"
+    # (veure billing/utils/invoice_number_format.py). Buit: format de sempre.
+    number_format = models.CharField(max_length=100, null=True, blank=True)
 
     def __str__(self):
         return f"{self.name}"
@@ -917,7 +920,7 @@ class InvoiceLog(models.Model):
 class InvoiceSequence(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
-    prefix = models.CharField(max_length=32, unique=True)
+    prefix = models.CharField(max_length=255, unique=True)
     last_number = models.IntegerField(default=0)
 
     class Meta:

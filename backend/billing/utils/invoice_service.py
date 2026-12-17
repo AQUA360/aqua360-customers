@@ -3629,6 +3629,16 @@ def generate_serie_final(serie_token, date_str, invoice_type=None, exclude_statu
     """
     from django.db.models import Max
 
+    # Sèrie amb format propi (InvoiceSerie.number_format): el número es construeix
+    # amb les variables que ha triat l'usuari. Sense format, es fa com sempre.
+    if invoice is not None:
+        configured_serie = InvoiceSerie.objects.filter(token=serie_token).exclude(
+            number_format__isnull=True).exclude(number_format='').first()
+        if configured_serie:
+            from billing.utils.invoice_number_format import generate_formatted_serie_final
+            return generate_formatted_serie_final(
+                configured_serie, invoice, exclude_status_token=exclude_status_token)
+
     sequence_prefix = f"{serie_token}/{date_str}"
     if invoice_type:
         sequence_prefix = f"{sequence_prefix}/{invoice_type}"

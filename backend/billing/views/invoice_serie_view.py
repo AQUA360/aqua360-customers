@@ -11,6 +11,21 @@ class InvoiceSerieViewSet(viewsets.ModelViewSet):
     serializer_class = InvoiceSerieSerializer
     permission_classes = [IsAuthenticated, InvoicePermission]
     
+    @action(detail=False, methods=['get'], url_path='number-format-preview')
+    def number_format_preview(self, request):
+        """Vista prèvia d'un format de número (?format=...) i variables disponibles."""
+        from billing.utils.invoice_number_format import (
+            VARIABLE_EXAMPLES, InvoiceNumberFormatError, preview_number_format)
+        variables = [{'token': key, 'example': example} for key, example in VARIABLE_EXAMPLES.items()]
+        number_format = request.query_params.get('format', '')
+        if not number_format:
+            return Response({'variables': variables, 'preview': None, 'error': None})
+        try:
+            return Response({'variables': variables, 'error': None,
+                             'preview': preview_number_format(number_format)})
+        except InvoiceNumberFormatError as error:
+            return Response({'variables': variables, 'preview': None, 'error': str(error)})
+
     @action(detail=False, methods=['post'], url_path='update-positions')
     def update_positions(self, request):
         updated_positions = []
