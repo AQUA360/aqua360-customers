@@ -47,7 +47,7 @@ def create_defaults(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('billing', '0358_invoiceserierule'),
+        ('billing', '0359_invoiceserierule'),
         ('pricing', '0154_move_origin_serie_to_rules'),
         ('coredata', '0168_merge_20261211_1400'),
     ]

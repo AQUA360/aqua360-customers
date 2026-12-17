@@ -19,7 +19,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('pricing', '0153_disable_serie_by_origin_custom_numbering'),
-        ('billing', '0358_invoiceserierule'),
+        ('billing', '0359_invoiceserierule'),
     ]
 
     operations = [

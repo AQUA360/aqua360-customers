@@ -257,7 +257,7 @@ class TestSerieRulesPersonalized(TestCase):
     def _run_defaults(self):
         import importlib
         from django.apps import apps
-        migration = importlib.import_module('billing.migrations.0359_default_invoice_serie_rules')
+        migration = importlib.import_module('billing.migrations.0360_default_invoice_serie_rules')
         migration.create_defaults(apps, None)
 
     def _prepare_installation(self):

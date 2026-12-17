@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('billing', '0357_joinedpaymentnumber'),
+        ('billing', '0358_paymentcommitmentallocation'),
         ('pricing', '0153_disable_serie_by_origin_custom_numbering'),
     ]
 
