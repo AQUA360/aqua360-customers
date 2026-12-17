@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>{{ title }}</title>
+    <style>
+        @page {
+            size: {% if landscape %}A4 landscape{% else %}A4 portrait{% endif %};
+            margin: 1.5cm 1.2cm;
+        }
+
+        body {
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: {{ font_size }}pt;
+            color: #111;
+        }
+
+        h1 {
+            font-size: 13pt;
+            margin: 0;
+        }
+
+        .today {
+            text-align: right;
+            font-size: 9pt;
+        }
+
+        .header {
+            margin: 14px 0 12px 0;
+            font-size: 9pt;
+        }
+
+
+        table.report th {
+            border-bottom: 1px solid #111;
+            padding: 3px 4px;
+            text-align: left;
+        }
+
+        table.report td {
+            padding: 2px 4px;
+        }
+
+        .right,
+        table.report th.right {
+            text-align: right;
+        }
+
+        tr.totals td {
+            border-top: 1px solid #111;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+    <table width="100%">
+        <tr>
+            <td>
+                <h1>{{ title }}</h1>
+            </td>
+            <td class="today">{{ today }}</td>
+        </tr>
+    </table>
+
+    <div class="header">
+        {% for label, value in header %}
+        <b>{{ label }}:</b> {{ value }}<br />
+        {% endfor %}
+    </div>
+
+    <table class="report" width="100%" cellpadding="2" cellspacing="0">
+        <thead>
+            <tr>
+                {% for column in columns %}
+                <th width="{{ column.width }}%" {% if column.kind == 'money' %}class="right" {% endif %}>{{ column.label }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                {% for cell in row %}
+                <td {% if cell.right %}class="right" {% endif %}>{{ cell.text }}</td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+            {% if has_totals %}
+            <tr class="totals">
+                {% for cell in totals %}
+                <td {% if cell.right %}class="right" {% endif %}>{{ cell.text }}</td>
+                {% endfor %}
+            </tr>
+            {% endif %}
+        </tbody>
+    </table>
+</body>
+
+</html>

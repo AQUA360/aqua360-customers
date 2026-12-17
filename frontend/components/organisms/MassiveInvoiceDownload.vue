@@ -7,6 +7,7 @@ import { useToast } from 'vue-toastification';
 import H1Region from '~/components/atoms/H1Region.vue';
 import SelectorType from '../atoms/SelectorType.vue';
 import Pagination from '~/components/molecules/Pagination.vue';
+import InvoiceReportButtons from '~/components/molecules/InvoiceReportButtons.vue';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -159,6 +160,18 @@ const downloadInvoices = async () => {
   }
 }
 
+// Resum (una línia per factura) del mateix conjunt filtrat que la descàrrega, en PDF o XLSX
+const generateSummaryReport = (format) => $InvoiceApiService.summaryReport(
+  format, excludedInvoices.value,
+  "", selectedInvoiceStatuses.value.map(status => status.code) || [], props.contract_id,
+  true, null, null,
+  startIssueDate.value && endIssueDate.value ? { start_date: startIssueDate.value, end_date: endIssueDate.value } : null,
+  startTotalFinalAmount.value && endTotalFinalAmount.value ? { start_date: startTotalFinalAmount.value, end_date: endTotalFinalAmount.value } : null, [],
+  null, [], null,
+  startTotalFinalAmount.value || endTotalFinalAmount.value ? { start_date: startTotalFinalAmount.value || null, end_date: endTotalFinalAmount.value || null } : null,
+  props.person_id || null
+);
+
 const onDownloadTaskRefresh = async () => {
   const taskId = downloadTaskId.value;
   try {
@@ -257,6 +270,8 @@ onMounted(() => {
                     {{ pagination.total - excludedInvoices.length }}
                   </span>
                 </button>
+                <InvoiceReportButtons :label="t('common.summary_report')" :generate="generateSummaryReport"
+                  :disabled="!pagination.total" />
               </div>
             </div>
 

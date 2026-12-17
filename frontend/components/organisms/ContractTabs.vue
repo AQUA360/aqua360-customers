@@ -16,6 +16,7 @@ import OrderMiniDetail from '~/components/molecules/OrderMiniDetail.vue';
 import CalendarTaskList from '~/components/molecules/CalendarTaskList.vue';
 import VariablesBonificationsChange from '~/components/atoms/VariablesBonificationsChange.vue';
 import InvoiceMiniDetail from '~/components/molecules/InvoiceMiniDetail.vue';
+import InvoiceReportModal from '~/components/molecules/InvoiceReportModal.vue';
 import { formatDate } from '~/utils/date';
 import { formatMoneyWithCurrency } from '~/utils/money';
 import HolderChange from '~/components/atoms/HolderChange.vue';
@@ -87,6 +88,7 @@ watch(() => props.payments_count, () => { loadedPaymentsCount.value = null; });
 
 const emit = defineEmits([
   'show-detail',
+  'close-subregion',
   'change',
   'update-active-tab',
   'update:observation-count',
@@ -100,6 +102,15 @@ const emit = defineEmits([
 const { t, locale } = useI18n();
 
 const { $ConfigProjectApiService, $InvoiceApiService } = useNuxtApp();
+
+// Històric de facturacions del contracte (PDF o XLSX), triat en un modal des del menú dels tres punts
+const showHistoryReportModal = ref(false);
+// El modal es mostra sol: es tanca la subregió oberta (detall d'una factura, etc.) perquè no quedi al darrere
+const openHistoryReportModal = () => {
+  emit('close-subregion');
+  showHistoryReportModal.value = true;
+};
+const generateHistoryReport = (format) => $InvoiceApiService.contractHistoryReport(props.contract.id, format);
 
 const router = useRouter();
 
@@ -928,6 +939,10 @@ const groupedPriceRates = computed(() => {
               <Icon name="fa6-solid:layer-group" class="display-inline mr-2" />
               {{ t('contract_block.general_invoices') }}
             </DropdownOption>
+            <DropdownOption @click="openHistoryReportModal">
+              <Icon name="fa6-solid:file-lines" class="display-inline mr-2" />
+              {{ t('common.billing_history_report') }}
+            </DropdownOption>
             <DropdownOption @click="showDetail('MassiveInvoiceDownload', null)">
               <Icon name="fa6-solid:download" class="display-inline mr-2" />
               {{ t('common.massive_invoice_download') }}
@@ -936,6 +951,9 @@ const groupedPriceRates = computed(() => {
         </div>
         </template>
       </div>
+
+      <InvoiceReportModal :show="showHistoryReportModal" :title="t('common.billing_history_report')"
+        :generate="generateHistoryReport" @close="showHistoryReportModal = false" />
 
       <AtomsTabs v-if="contract.general_invoice">
         <li class="me-2">
