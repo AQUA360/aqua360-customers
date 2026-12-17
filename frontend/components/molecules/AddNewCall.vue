@@ -87,6 +87,15 @@ const canPickContractContact = computed(() =>
     isManual.value && !!contract.value?.id && channelContactOptions.value.length > 0
 )
 
+const singleContactOption = computed(() =>
+    channelContactOptions.value.length === 1 ? channelContactOptions.value[0] : null
+)
+
+const autoSelectSingleContact = () => {
+    if (!canPickContractContact.value || freeContactEntry.value || !singleContactOption.value) return
+    selectedContactOption.value = singleContactOption.value
+}
+
 const callDurationMs = computed(() => {
     if (!call_start.value || !call_end.value) return null
     const ms = new Date(call_end.value) - new Date(call_start.value)
@@ -143,6 +152,7 @@ watch(selectedContactOption, (opt) => {
 watch(channel, () => {
     selectedContactOption.value = null
     freeContactEntry.value = false
+    autoSelectSingleContact()
 })
 
 watch(freeContactEntry, (free) => {
@@ -152,6 +162,8 @@ watch(freeContactEntry, (free) => {
         if (isManual.value && !props.data?.contact) {
             contact.value = null
         }
+    } else {
+        autoSelectSingleContact()
     }
 })
 
@@ -388,6 +400,7 @@ onMounted(async () => {
         if (match) selectedContactOption.value = match
         else freeContactEntry.value = true
     }
+    autoSelectSingleContact()
 })
 
 </script>
@@ -490,9 +503,14 @@ onMounted(async () => {
                         </button>
                     </div>
 
-                    <v-select v-if="canPickContractContact && !freeContactEntry" v-model="selectedContactOption"
-                        :options="channelContactOptions" class="w-full text-sm"
-                        :placeholder="$t('contract_block.select_contract_contact')" />
+                    <template v-if="canPickContractContact && !freeContactEntry">
+                        <p v-if="singleContactOption"
+                            class="w-full px-3 py-2 rounded-lg bg-slate-50 ring-1 ring-slate-200 text-sm text-slate-700 truncate">
+                            {{ singleContactOption.label }}
+                        </p>
+                        <v-select v-else v-model="selectedContactOption" :options="channelContactOptions"
+                            class="w-full text-sm" :placeholder="$t('contract_block.select_contract_contact')" />
+                    </template>
                     <template v-else>
                         <input v-if="channel === 'PHONE'" type="text" v-model="phone" class="input w-full text-sm"
                             @blur="matchContactByValue" />
