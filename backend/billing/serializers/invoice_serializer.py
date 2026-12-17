@@ -485,8 +485,9 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
     
     def get_joined_payments(self, obj):
         joined_payments = JoinedPayment.objects.filter(payments__in=obj.payments.all()).order_by('-created_at')
-        status_paid_token = ConfigProject.objects.get(token="joined_payment_status_paid_token").value
-        status_cancel_token = ConfigProject.objects.get(token="joined_payment_status_cancelled_token").value
+        # Lectura: si falta la configuració no es peta, simplement no es permet canviar
+        status_paid_token = ConfigProject.objects.filter(token="joined_payment_status_paid_token").values_list('value', flat=True).first()
+        status_cancel_token = ConfigProject.objects.filter(token="joined_payment_status_cancelled_token").values_list('value', flat=True).first()
         joined_data = []
         for joined_payment in joined_payments:
             joined_data.append({
@@ -498,7 +499,7 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
                 'payment_date': joined_payment.payment_date,
                 'due_date': joined_payment.due_date,
                 'total_final': joined_payment.total_final,
-                'allow_change': joined_payment.status.token == status_paid_token or joined_payment.status.token == status_cancel_token 
+                'allow_change': bool(joined_payment.status.token) and joined_payment.status.token in [token for token in (status_paid_token, status_cancel_token) if token] 
             })
         return joined_data
     
