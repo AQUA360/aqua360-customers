@@ -87,8 +87,11 @@ const exportPublicCuts = async () => {
     // Accept-Language amb l'idioma de l'app (com fa $apiManager): sense això l'Excel surt en el del navegador.
     const { $i18n } = useNuxtApp();
     const locale = $i18n?.locale?.value;
+    // Mateixa explotació seleccionada que fa servir la llista (localStorage 'exploitation', un id numèric).
+    const exploitation = localStorage.getItem('exploitation');
+    const query = exploitation && /^\d+$/.test(exploitation) ? `?exploitation=${exploitation}` : '';
     await openAuthenticatedFileUrl(
-      '/service/supply-cut/export-public-xlsx/', false, 'public_supply_cuts.xlsx', undefined,
+      `/service/supply-cut/export-public-xlsx/${query}`, false, 'public_supply_cuts.xlsx', undefined,
       locale ? { 'Accept-Language': locale } : undefined,
     );
   } catch {
