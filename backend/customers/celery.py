@@ -68,7 +68,7 @@ beat_schedule = {
     },
     'generate-daily-documents': {
         'task': 'statistics.tasks.generate_daily_documents',
-        'schedule': crontab(minute=30, hour=22),  
+        'schedule': crontab(minute=30, hour=23),  
     },
     # 'create-billings': {
     #     'task': 'billing.tasks.create_billings',
