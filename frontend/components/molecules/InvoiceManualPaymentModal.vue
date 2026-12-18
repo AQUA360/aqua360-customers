@@ -30,7 +30,15 @@ const paymentTypes = ref([]);
 const skippedPaymentStatusTokens = ref([]);
 let dateCheckTimeout = null;
 
-const leftToPay = computed(() => Number(invoice.value?.left_to_pay ?? 0));
+// Rebuts que es cobraran (els mateixos que envia pay()): el pendent real. Sense
+// la llista, es fa servir l'import pendent de la factura.
+const pendingPayments = ref(null);
+const leftToPay = computed(() => {
+  if (pendingPayments.value) {
+    return Math.round(pendingPayments.value.reduce((sum, payment) => sum + Number(payment.amount || 0), 0) * 100) / 100;
+  }
+  return Number(invoice.value?.left_to_pay ?? 0);
+});
 
 const availableBalance = computed(() => {
   return invoice.value?.contract_piggy_bank || invoice.value?.person_piggy_bank || 0;
@@ -161,6 +169,7 @@ const close = () => {
   cashDelivered.value = null;
   paymentTypes.value = [];
   invoice.value = null;
+  pendingPayments.value = null;
   emit('close');
 };
 
@@ -178,6 +187,12 @@ const open = async () => {
     await loadSkippedPaymentStatusTokens();
     await loadCommitmentBlockedStatusTokens();
     await loadPaymentTypes();
+    try {
+      pendingPayments.value = await getUnpaidPayments();
+    } catch (err) {
+      console.error(err);
+      pendingPayments.value = null;
+    }
     isOpen.value = true;
   } catch (err) {
     console.error(err);

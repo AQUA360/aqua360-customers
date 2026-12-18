@@ -271,7 +271,10 @@ class TestManualPaymentNegativeToBalance(TestCase):
 
     def test_no_abona_dues_vegades(self):
         self.assertEqual(self.pay('-12.00').status_code, 200)
-        self.assertEqual(self.pay('-12.00').status_code, 400)
+        # El rebut ja és liquidat: el segon cobrament es rebutja sense abonar res.
+        second = self.pay('-12.00')
+        self.assertEqual(second.status_code, 409)
+        self.assertEqual(second.data.get('code'), 'payment_already_settled')
 
         self.piggy_bank.refresh_from_db()
         self.assertEqual(self.piggy_bank.amount, Decimal('17.00'))
