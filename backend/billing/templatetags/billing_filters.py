@@ -598,12 +598,15 @@ def prioritize_custom_order(items):
     )
 
 def _is_leak_by_token(item):
-    """Fuita confirmada per la configuració de la línia (quantity 'diferencia_fuita*')."""
+    """Fuita confirmada per la configuració de la línia (quantity 'diferencia_fuita').
+
+    'diferencia_fuita_consum' no és fuita: és el consum total d'una línia variable normal.
+    """
     if not item:
         return False
     line_item_type = _item_attr(item, 'line_item_type')
     quantity = getattr(line_item_type, 'quantity', None) if line_item_type else None
-    return str(getattr(quantity, 'token', '') or '').startswith('diferencia_fuita')
+    return str(getattr(quantity, 'token', '') or '') == 'diferencia_fuita'
 
 @register.filter
 def is_leak_item(item):
