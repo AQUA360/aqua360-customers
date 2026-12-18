@@ -270,6 +270,15 @@ const pay = async () => {
       close();
       emit('paid');
     } else {
+      // Si ja s'havien cobrat rebuts, es torna a llegir el pendent perquè el
+      // canvi i l'efectiu es calculin sobre el que queda realment per cobrar.
+      if (collectedCount > 0) {
+        try {
+          pendingPayments.value = await getUnpaidPayments();
+        } catch (reloadErr) {
+          console.error(reloadErr);
+        }
+      }
       toast.error(err?.data?.error || t('common.error'));
     }
   } finally {
