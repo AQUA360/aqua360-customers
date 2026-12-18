@@ -240,10 +240,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
             except Exception as e:
                 print(e)
         # Configuració d'estats: si en falta alguna, 400 abans de fer cap escriptura (en lloc d'un 500)
-        payment_paid_token = get_configured_token('payment_status_paid_token')
-        invoice_paid_token = get_configured_token('invoice_status_paid_token')
+        payment_paid_token = get_configured_status(PaymentStatus, 'payment_status_paid_token').token
+        invoice_paid_token = get_configured_status(InvoiceStatus, 'invoice_status_paid_token').token
         payment_returned_status = get_configured_status(PaymentStatus, 'payment_status_returned_token')
-        payment_cancelled_token = get_configured_token('payment_status_cancelled_token')
+        payment_cancelled_token = get_configured_status(PaymentStatus, 'payment_status_cancelled_token').token
+        # Tokens que llegeixen log_payment_status i generate_payment_movement (ConfigProject.get): han d'existir i ser únics
+        get_configured_token('payment_status_piggy_token')
+        get_configured_token('payment_status_payoff_token')
         invoice_cancelled_token = ConfigProject.objects.filter(token='invoice_status_cancelled_token').values_list('value', flat=True).first()
         invoice_confirmed_status = get_configured_status(InvoiceStatus, 'invoice_status_confirmed_token')
         invoice_expired_status = get_configured_status(InvoiceStatus, 'invoice_status_expired_token')

@@ -515,6 +515,7 @@ class TestManageRejectionMissingConfig(InvalidAccountReturnBase):
     CONFIG_TOKENS = (
         'payment_status_paid_token', 'invoice_status_paid_token', 'payment_status_returned_token',
         'payment_status_cancelled_token', 'invoice_status_confirmed_token', 'invoice_status_expired_token',
+        'payment_status_piggy_token', 'payment_status_payoff_token',
     )
 
     def assert_rejected_without_writes(self, response):
@@ -534,9 +535,21 @@ class TestManageRejectionMissingConfig(InvalidAccountReturnBase):
                     transaction.set_rollback(True)
 
     def test_config_token_pointing_to_missing_status(self):
-        for token in ('payment_status_returned_token', 'invoice_status_confirmed_token', 'invoice_status_expired_token'):
+        for token in (
+            'payment_status_returned_token', 'invoice_status_confirmed_token', 'invoice_status_expired_token',
+            'payment_status_paid_token', 'payment_status_cancelled_token', 'invoice_status_paid_token',
+        ):
             with self.subTest(token=token):
                 with transaction.atomic():
                     ConfigProject.objects.filter(token=token).update(value='STATUS_THAT_DOES_NOT_EXIST')
+                    self.assert_rejected_without_writes(self.post_return(self.invalid_motive))
+                    transaction.set_rollback(True)
+
+    def test_duplicated_config_token(self):
+        # Dues files de ConfigProject amb el mateix token: configuració ambigua, 400 sense escriure res
+        for token in self.CONFIG_TOKENS:
+            with self.subTest(token=token):
+                with transaction.atomic():
+                    ConfigProject.objects.create(token=token, value='DUPLICATED')
                     self.assert_rejected_without_writes(self.post_return(self.invalid_motive))
                     transaction.set_rollback(True)

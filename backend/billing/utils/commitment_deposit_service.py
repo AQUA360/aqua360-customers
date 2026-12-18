@@ -15,8 +15,9 @@ from notification.models import Notification
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
 
 def get_configured_token(config_token):
-    """Valor (token d'estat) configurat al ConfigProject. Si falta, error de validació (400) en lloc d'un 500."""
-    value = ConfigProject.objects.filter(token=config_token).values_list('value', flat=True).first()
+    """Valor (token d'estat) configurat al ConfigProject. Si falta, és buit o està duplicat, error de validació (400) en lloc d'un 500."""
+    values = list(ConfigProject.objects.filter(token=config_token).values_list('value', flat=True)[:2])
+    value = values[0] if len(values) == 1 else None
     if not value:
         raise ValidationError({'detail': _("A required status is not configured.")})
     return value
@@ -24,8 +25,8 @@ def get_configured_token(config_token):
 
 def get_configured_status(model, config_token):
     """Estat configurat al ConfigProject. Si falta la configuració o l'estat, error de validació (400) en lloc d'un 500."""
-    value = ConfigProject.objects.filter(token=config_token).values_list('value', flat=True).first()
-    status = model.objects.filter(token=value).first() if value else None
+    value = get_configured_token(config_token)
+    status = model.objects.filter(token=value).first()
     if status is None:
         raise ValidationError({'detail': _("A required status is not configured.")})
     return status
