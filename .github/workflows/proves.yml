@@ -116,6 +116,14 @@ jobs:
           pg_dump --version
       - name: Dependències
         run: pip install -r requirements.ubuntu.txt
+      - name: Comprova els fitxers d'idioma
+        # El mateix que fa compilemessages a l'arrencada: un msgid repetit (també entre una
+        # entrada obsoleta i una d'activa) fa caure el backend en desplegar.
+        run: |
+          for idioma in locale/*/LC_MESSAGES/django.po; do
+            echo "msgfmt -c $idioma"
+            msgfmt -c -o /dev/null "$idioma"
+          done
       - name: Restaura l'esquema de test
         id: esquema
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

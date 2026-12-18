@@ -5675,12 +5675,6 @@ msgstr "Total Pendiente"
 #~ msgid "Unusually low reading"
 #~ msgstr "Lectura inusualmente baja"
 
-#~ msgid "Ordres de Treball"
-#~ msgstr "Órdenes de Trabajo"
-
-#~ msgid "Estadístiques"
-#~ msgstr "Estadísticas"
-
 #~ msgid "Resum de facturació"
 #~ msgstr "Resumen de facturación"
 
