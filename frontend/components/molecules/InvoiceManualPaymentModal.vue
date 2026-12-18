@@ -30,7 +30,15 @@ const paymentTypes = ref([]);
 const skippedPaymentStatusTokens = ref([]);
 let dateCheckTimeout = null;
 
-const leftToPay = computed(() => Number(invoice.value?.left_to_pay ?? 0));
+// Rebuts que es cobraran (els mateixos que envia pay()): el pendent real. Sense
+// la llista, es fa servir l'import pendent de la factura.
+const pendingPayments = ref(null);
+const leftToPay = computed(() => {
+  if (pendingPayments.value) {
+    return Math.round(pendingPayments.value.reduce((sum, payment) => sum + Number(payment.amount || 0), 0) * 100) / 100;
+  }
+  return Number(invoice.value?.left_to_pay ?? 0);
+});
 
 const availableBalance = computed(() => {
   return invoice.value?.contract_piggy_bank || invoice.value?.person_piggy_bank || 0;
@@ -57,6 +65,26 @@ const canCreateCommitment = computed(() => {
 const selectedPaymentType = computed(() => {
   return paymentTypes.value.find((paymentType) => paymentType.id == paymentMethod.value) || null;
 });
+
+// Cobrament en efectiu: s'indica l'efectiu lliurat pel client i es calcula el
+// canvi a tornar. És només una ajuda a la finestra: no es desa enlloc.
+const isCash = computed(() => selectedPaymentType.value?.token == 'CASH');
+const cashDelivered = ref(null);
+const cashDeliveredAmount = computed(() => {
+  const value = Number(String(cashDelivered.value ?? '').replace(',', '.'));
+  return cashDelivered.value === null || cashDelivered.value === '' || Number.isNaN(value) ? null : value;
+});
+const cashChange = computed(() => {
+  if (cashDeliveredAmount.value === null) return null;
+  return Math.round((cashDeliveredAmount.value - leftToPay.value) * 100) / 100;
+});
+// L'efectiu lliurat no pot ser inferior a l'import: el cobrament és sempre per l'import sencer.
+// Es compara l'efectiu directament amb l'import (sense arrodonir): el canvi
+// arrodonit només serveix per mostrar-lo.
+const insufficientCash = computed(() =>
+  isCash.value && cashDeliveredAmount.value !== null && cashDeliveredAmount.value < leftToPay.value);
+
+watch(paymentMethod, () => { cashDelivered.value = null; });
 
 const invoiceIssueDate = computed(() => {
   const issueDate = invoice.value?.issue_date;
@@ -138,8 +166,10 @@ const close = () => {
   isOpen.value = false;
   paymentDate.value = null;
   paymentMethod.value = null;
+  cashDelivered.value = null;
   paymentTypes.value = [];
   invoice.value = null;
+  pendingPayments.value = null;
   emit('close');
 };
 
@@ -157,6 +187,12 @@ const open = async () => {
     await loadSkippedPaymentStatusTokens();
     await loadCommitmentBlockedStatusTokens();
     await loadPaymentTypes();
+    try {
+      pendingPayments.value = await getUnpaidPayments();
+    } catch (err) {
+      console.error(err);
+      pendingPayments.value = null;
+    }
     isOpen.value = true;
   } catch (err) {
     console.error(err);
@@ -179,7 +215,7 @@ const getUnpaidPayments = async () => {
 };
 
 const pay = async () => {
-  if (paying.value || insufficientBalance.value) return;
+  if (paying.value || insufficientBalance.value || insufficientCash.value) return;
 
   if (paymentDate.value && invoiceIssueDate.value && paymentDate.value < invoiceIssueDate.value) {
     toast.error(t('warning_block.warning_payment_date_before_invoice_issue_date'));
@@ -199,6 +235,9 @@ const pay = async () => {
   };
 
   paying.value = true;
+  // Rebuts ja cobrats en aquesta operació: cada cobrament és una petició i una
+  // transacció pròpia, així que un 409 posterior no desfà els anteriors.
+  let collectedCount = 0;
   try {
     const unpaidPayments = await getUnpaidPayments();
     if (!unpaidPayments.length) {
@@ -214,6 +253,7 @@ const pay = async () => {
         payment_method: operation.paymentMethod,
         amount: operation.isBalance ? payment.amount : null,
       });
+      collectedCount += 1;
     }
 
     toast.success(t('common.correct_save'));
@@ -221,7 +261,26 @@ const pay = async () => {
     emit('paid');
   } catch (err) {
     console.error(err);
-    toast.error(err?.data?.error || t('common.error'));
+    if (err?.data?.code === 'payment_already_settled' || err?.status === 409 || err?.response?.status === 409) {
+      // El rebut ja no es pot cobrar (l'OV o una altra pantalla l'ha cobrat, o
+      // és anul·lat). Si abans ja se n'havia cobrat algun, es diu que cal revisar el pendent.
+      toast.warning(collectedCount > 0
+        ? t('warning_block.warning_payment_partially_settled', { count: collectedCount })
+        : t('warning_block.warning_payment_already_settled'));
+      close();
+      emit('paid');
+    } else {
+      // Si ja s'havien cobrat rebuts, es torna a llegir el pendent perquè el
+      // canvi i l'efectiu es calculin sobre el que queda realment per cobrar.
+      if (collectedCount > 0) {
+        try {
+          pendingPayments.value = await getUnpaidPayments();
+        } catch (reloadErr) {
+          console.error(reloadErr);
+        }
+      }
+      toast.error(err?.data?.error || t('common.error'));
+    }
   } finally {
     paying.value = false;
   }
@@ -300,11 +359,27 @@ defineExpose({ open, loading });
               <label class="block font-medium text-slate-500 mb-2">{{ t('billing_block.total_to_pay') }}</label>
               <input type="number" :disabled="true" :value="leftToPay" class="input">
             </div>
+            <div v-if="isCash" class="mt-3 flex items-start gap-4" id="invoice_manual_payment_cash">
+              <div>
+                <label class="block font-medium text-slate-500 mb-2">{{ t('billing_block.cash_delivered') }}</label>
+                <input type="number" min="0" step="0.01" v-model="cashDelivered" class="input"
+                  id="invoice_manual_payment_cash_delivered">
+              </div>
+              <div>
+                <label class="block font-medium text-slate-500 mb-2">{{ t('billing_block.cash_change_to_return') }}</label>
+                <input type="text" :disabled="true" class="input" id="invoice_manual_payment_cash_change"
+                  :value="cashChange === null || cashChange < 0 ? '' : formatMoneyWithCurrency(cashChange)">
+              </div>
+            </div>
+            <p v-if="isCash && cashDeliveredAmount === null" class="mt-2 text-sm text-slate-500"
+              id="invoice_manual_payment_cash_hint">
+              {{ t('billing_block.cash_empty_hint') }}
+            </p>
           </div>
         </div>
         <div class="flex justify-end">
           <button class="button-primary flex items-center justify-center gap-2" @click="pay"
-            :disabled="paying || insufficientBalance || !paymentDate || !paymentMethod || paymentMethod == ''">
+            :disabled="paying || insufficientBalance || insufficientCash || !paymentDate || !paymentMethod || paymentMethod == ''">
             <Icon v-if="paying" name="fa6-solid:spinner" class="animate-spin" />
             <span v-if="!paying">{{ $t('common.save') }}</span>
             <span v-else>{{ $t('common.processing') }}</span>

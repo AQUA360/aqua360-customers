@@ -1314,6 +1314,35 @@ class InvoiceFilterAlignmentTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self._tokens(response.data), {"INV-002"})
 
+    def test_unpayed_exc_joined_payment_excludes_invoices_in_active_joined_payment(self):
+        from billing.models import JoinedPayment, JoinedPaymentStatus
+
+        JOINED_PENDING = "JP-PENDING"
+        ConfigProject.objects.update_or_create(
+            token="joined_payment_status_pending_token",
+            defaults={"value": JOINED_PENDING},
+        )
+        joined_status = JoinedPaymentStatus.objects.create(
+            token=JOINED_PENDING, name="Pendent"
+        )
+        payment = Payment.objects.create(
+            token="PAY-JP-1", amount=10, invoice=self.sent_invoice
+        )
+        joined = JoinedPayment.objects.create(
+            token="JP-1", number="05000000001", status=joined_status
+        )
+        joined.payments.add(payment)
+        params = {"contract_token": PLAIN_TOKEN, "statuses": "2,3"}
+
+        sense_filtre = self.client.get(reverse("unpayed-invoices-ov"), params)
+        amb_filtre = self.client.get(
+            reverse("unpayed-invoices-ov"), {**params, "exc_joined_payment": "true"}
+        )
+
+        self.assertEqual(self._tokens(sense_filtre.data), {"INV-001", "INV-002"})
+        self.assertEqual(amb_filtre.status_code, 200)
+        self.assertEqual(self._tokens(amb_filtre.data), {"INV-002"})
+
     def test_list_unknown_contract_returns_404(self):
         response = self.client.get(
             reverse("invoices-ov"), {"contract_token": "NO-SUCH-TOKEN"}
