@@ -760,6 +760,8 @@ GISWATER_SYNC_CONNECS_MINUTE = config(
 GISWATER_SYNC_SUPPLY_CUTS_ENABLED = config(
     "GISWATER_SYNC_SUPPLY_CUTS_ENABLED", default=False, cast=bool
 )
+# Talls públics (OV i Excel): només els que han començat en els últims N dies (valor fix).
+PUBLIC_SUPPLY_CUTS_DAYS = 30
 GISWATER_SYNC_SUPPLY_CUTS_MINUTES = config(
     "GISWATER_SYNC_SUPPLY_CUTS_MINUTES", default=60, cast=int
 )

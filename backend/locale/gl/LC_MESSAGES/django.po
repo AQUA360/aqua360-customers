@@ -5809,3 +5809,55 @@ msgstr "Desde"
 #: statistics/utils/report_incident_audit_service.py
 msgid "To"
 msgstr "Ata"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Cut"
+msgstr "Corte"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Cause"
+msgstr "Motivo"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast start"
+msgstr "Inicio previsto"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast end"
+msgstr "Fin previsto"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast end (note)"
+msgstr "Fin previsto (nota)"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Actual start"
+msgstr "Inicio real"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Affected supply points"
+msgstr "Puntos de subministración afectados"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Affected connections"
+msgstr "Conexións afectadas"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Exploitations"
+msgstr "Explotacións"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Addresses"
+msgstr "Enderezos"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Partial addresses"
+msgstr "Enderezos parciais"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Public supply cuts"
+msgstr "Cortes de subministración públicos"
+
+#: service/utils/supply_cut_public_service.py
+msgid "No forecast end date"
+msgstr "sen data de fin prevista"

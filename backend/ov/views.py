@@ -169,6 +169,9 @@ from ov.serializers import (
 from pagination.ov_pagination import OVLimitPagination, OVConsumptionPagination
 from ov.parsers import LimitedJSONParser
 from ov.permissions import IsOVUser
+from service.utils.supply_cut_public_service import (
+    build_public_rows, public_supply_cuts_queryset, restrict_to_recent_window,
+)
 from ov.throttles import (
     ContractProcedureThrottle,
     ContractTerminationProcedureThrottle,
@@ -4976,3 +4979,39 @@ class ContractChangeProcedureOVView(APIView):
                 "contract_request_token": open_request.token,
             }
         return None
+
+
+class PublicSupplyCutsOVView(APIView):
+    """GET /ov/supply-cuts/[?exploitation=<id>][&exploitation_token=<token>][&page=<n>][&limit=<n>]
+
+    Talls de subministrament planificats i accidentals que es poden publicar (Giswater,
+    motiu temporal, vigents i que afecten més d'un punt). Només lectura. Per cada tall:
+    motiu, estat, dates, explotacions i adreces (carrer i rang de números); mai dades de
+    titulars, contractes, identificadors de punts ni coordenades.
+    """
+
+    permission_classes = [IsAuthenticated, IsOVUser]
+    pagination_class = OVLimitPagination
+    throttle_classes = [OVGeneralThrottle]
+
+    def get(self, request):
+        exploitation = (request.query_params.get("exploitation") or "").strip()
+        if exploitation and not exploitation.isdigit():
+            return Response(
+                {"error": "Invalid exploitation"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        exploitation_token = (request.query_params.get("exploitation_token") or "").strip()
+
+        # Finestra fixa dels últims dies (settings.PUBLIC_SUPPLY_CUTS_DAYS), no és cap paràmetre.
+        queryset = restrict_to_recent_window(public_supply_cuts_queryset(
+            exploitation_id=int(exploitation) if exploitation else None,
+            exploitation_token=exploitation_token or None,
+        ))
+        paginator = self.pagination_class()
+        try:
+            page = paginator.paginate_queryset(queryset, request, view=self)
+        except NotFound:
+            return Response(
+                {"error": "Invalid page"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return paginator.get_paginated_response(build_public_rows(page))

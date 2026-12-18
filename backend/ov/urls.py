@@ -44,6 +44,7 @@ from .views import (
     ProcedureTariffDictionaryOVView,
     PropertiesOVView,
     AddressesOVView,
+    PublicSupplyCutsOVView,
 )
 
 urlpatterns = [
@@ -277,5 +278,6 @@ urlpatterns = [
     path("properties/", PropertiesOVView.as_view(), name="properties-ov"),
     # /ov/addresses/?search=<text>
     path("addresses/", AddressesOVView.as_view(), name="addresses-ov"),
+    # /ov/supply-cuts/?exploitation=<id>&page=<n>&limit=<n>
+    path("supply-cuts/", PublicSupplyCutsOVView.as_view(), name="supply-cuts-ov"),
 ]
-

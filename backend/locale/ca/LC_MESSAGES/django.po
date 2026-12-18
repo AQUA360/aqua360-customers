@@ -7205,3 +7205,55 @@ msgstr "Des de"
 #: statistics/utils/report_incident_audit_service.py
 msgid "To"
 msgstr "Fins a"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Cut"
+msgstr "Tall"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Cause"
+msgstr "Motiu"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast start"
+msgstr "Inici previst"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast end"
+msgstr "Fi prevista"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast end (note)"
+msgstr "Fi prevista (nota)"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Actual start"
+msgstr "Inici real"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Affected supply points"
+msgstr "Punts de subministrament afectats"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Affected connections"
+msgstr "Connexions afectades"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Exploitations"
+msgstr "Explotacions"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Addresses"
+msgstr "Adreces"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Partial addresses"
+msgstr "Adreces parcials"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Public supply cuts"
+msgstr "Talls de subministrament públics"
+
+#: service/utils/supply_cut_public_service.py
+msgid "No forecast end date"
+msgstr "sense data de fi prevista"
