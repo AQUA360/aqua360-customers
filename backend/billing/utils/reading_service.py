@@ -1294,6 +1294,25 @@ def check_overflow_value(reading, previous_reading):
     calc_value = reading.reading_value - previous_reading.reading_value if previous_reading and previous_reading.reading_value else 0
   return calc_value
 
+def get_reading_consumption_factors():
+  """Factors (mínim, màxim) que defineixen el marge de consum esperat d'una
+  lectura respecte del consum mitjà. Configurables amb
+  reading_consumption_min_factor i reading_consumption_max_factor."""
+  defaults = {'reading_consumption_min_factor': 0.3, 'reading_consumption_max_factor': 1.7}
+  values = dict(defaults)
+  for config in ConfigProject.objects.filter(token__in=defaults):
+    try:
+      value = float(str(config.value).replace(',', '.'))
+    except (TypeError, ValueError):
+      continue
+    if value > 0:
+      values[config.token] = value
+  min_factor = values['reading_consumption_min_factor']
+  max_factor = values['reading_consumption_max_factor']
+  if min_factor > max_factor:
+    return defaults['reading_consumption_min_factor'], defaults['reading_consumption_max_factor']
+  return min_factor, max_factor
+
 def check_unusual_consumption(reading, calc_value):
   
   # Get minimum consumption for warning from ConfigProject
