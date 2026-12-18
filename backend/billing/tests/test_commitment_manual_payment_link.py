@@ -373,3 +373,26 @@ class CommitmentManualPaymentLinkTests(TestCase):
         self.assertEqual(piggy_bank.amount, Decimal('50.00'))
         self.assertEqual(requested.status, self.payment_status['1'])
         self.assertFalse(PiggyBankMovement.objects.filter(piggy_bank=piggy_bank).exists())
+
+    def test_partial_payment_on_a_deposit_without_status_marks_it_as_partially_paid(self):
+        # L'estat del dipòsit és nullable: un pagament parcial no ha de petar
+        CommitmentDeposit.objects.filter(id=self.deposit.id).update(status=None)
+        for index in range(3):
+            self.add_quota(index, 'PC_PENDING')
+
+        self.enter_payment(amount='100.00')
+
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.status, self.deposit_status['CD_PARTIAL'])
+        self.assertEqual(self.deposit.remaining, Decimal('200.00'))
+
+    def test_full_payment_on_a_deposit_without_status_marks_it_as_paid(self):
+        CommitmentDeposit.objects.filter(id=self.deposit.id).update(status=None)
+        for index in range(3):
+            self.add_quota(index, 'PC_PENDING')
+
+        self.enter_payment(amount='300.00')
+
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.status, self.deposit_status['CD_PAID'])
+        self.assertEqual(self.deposit.remaining, Decimal('0.00'))

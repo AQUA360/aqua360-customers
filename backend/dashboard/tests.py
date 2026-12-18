@@ -163,6 +163,7 @@ class TestCards(DashboardTestCase):
     def test_reading_batches_progress(self):
         """Check pending batch progress excludes control readings."""
         pending = ReadingBatchStatus.objects.create(token='1', name='Pendent')
+        billing_pending = ReadingBatchStatus.objects.create(token='2', name='Pendent de facturació')
         billed = ReadingBatchStatus.objects.create(token='3', name='Facturat')
         batch = ReadingBatch.objects.create(name='Lot actual', status=pending)
         ReadingBatch.objects.create(name='Lot vell', status=billed)
@@ -180,18 +181,22 @@ class TestCards(DashboardTestCase):
         self.assertEqual((item['readings_total'], item['readings_read'], item['progress']), (4, 2, 50))
 
     def test_reading_batches_map_batches(self):
-        """Check the card map lists only recent pending and pending-to-process batches."""
+        """Check the card map lists only recent pending, pending-to-process, processing and pending-billing batches."""
         pending = ReadingBatchStatus.objects.create(token='1', name='Pendent')
         to_process = ReadingBatchStatus.objects.create(token='4', name='Pendent de processar')
+        processing = ReadingBatchStatus.objects.create(token='5', name='Processant')
+        billing_pending = ReadingBatchStatus.objects.create(token='2', name='Pendent de facturació')
         billed = ReadingBatchStatus.objects.create(token='3', name='Facturat')
         ReadingBatch.objects.create(name='Lot pendent', status=pending)
         ReadingBatch.objects.create(name='Lot per processar', status=to_process)
+        ReadingBatch.objects.create(name='Lot processant', status=processing)
+        ReadingBatch.objects.create(name='Lot pendent facturar', status=billing_pending)
         ReadingBatch.objects.create(name='Lot facturat', status=billed)
         old = ReadingBatch.objects.create(name='Lot vell', status=pending)
         ReadingBatch.objects.filter(pk=old.pk).update(created_at=timezone.now() - datetime.timedelta(days=120))
 
         data = self.client.get(data_url('reading_batches_in_progress')).data['data']
-        self.assertEqual({i['name'] for i in data['map_batches']}, {'Lot pendent', 'Lot per processar'})
+        self.assertEqual({i['name'] for i in data['map_batches']}, {'Lot pendent', 'Lot per processar', 'Lot processant', 'Lot pendent facturar'})
 
 
 class TestUserIsolation(DashboardTestCase):

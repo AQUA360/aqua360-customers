@@ -3,6 +3,7 @@ from django_filters import rest_framework as filters
 from coredata.models import ConfigProject
 from ..models import Invoice
 from ..utils.invoice_period import filter_period_year
+from ..utils.invoice_serie_origin import BAIL_ORIGIN_TOKEN
 from django.db.models import Q
 from functools import reduce
 from operator import and_
@@ -21,6 +22,8 @@ class InvoiceFilter(filters.FilterSet):
         'other': 'origin_other_token',
     }
     INVOICE_KIND_UNPAID_FEE = 'unpaid_fee'
+    # Devolucions de fiança: origen «Fiança» (token fix, no depèn del ConfigProject).
+    INVOICE_KIND_BAIL = 'bail'
 
     search = filters.CharFilter(method='filter_search')
     contract = filters.CharFilter(
@@ -225,6 +228,10 @@ class InvoiceFilter(filters.FilterSet):
                     )
                 query |= origin_query
                 matched = True
+
+        if self.INVOICE_KIND_BAIL in kinds:
+            query |= Q(origin__token=BAIL_ORIGIN_TOKEN)
+            matched = True
 
         if not matched:
             return queryset

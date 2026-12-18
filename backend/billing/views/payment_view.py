@@ -239,16 +239,17 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 reject = all_rejections.get(id=main_return_reason)
             except Exception as e:
                 print(e)
-        payment_paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
-        invoice_paid_token = ConfigProject.objects.get(token='invoice_status_paid_token').value
-        payment_returned_token = ConfigProject.objects.get(token='payment_status_returned_token').value
-        payment_returned_status = PaymentStatus.objects.get(token=payment_returned_token)
-        payment_cancelled_token = ConfigProject.objects.get(token='payment_status_cancelled_token').value
+        # Configuració d'estats: si en falta alguna, 400 abans de fer cap escriptura (en lloc d'un 500)
+        payment_paid_token = get_configured_status(PaymentStatus, 'payment_status_paid_token').token
+        invoice_paid_token = get_configured_status(InvoiceStatus, 'invoice_status_paid_token').token
+        payment_returned_status = get_configured_status(PaymentStatus, 'payment_status_returned_token')
+        payment_cancelled_token = get_configured_status(PaymentStatus, 'payment_status_cancelled_token').token
+        # Tokens que llegeixen log_payment_status i generate_payment_movement (ConfigProject.get): han d'existir i ser únics
+        get_configured_token('payment_status_piggy_token')
+        get_configured_token('payment_status_payoff_token')
         invoice_cancelled_token = ConfigProject.objects.filter(token='invoice_status_cancelled_token').values_list('value', flat=True).first()
-        invoice_confirmed_token = ConfigProject.objects.get(token='invoice_status_confirmed_token').value
-        invoice_status_expired_token = ConfigProject.objects.get(token='invoice_status_expired_token').value
-        invoice_confirmed_status = InvoiceStatus.objects.get(token=invoice_confirmed_token)
-        invoice_expired_status = InvoiceStatus.objects.get(token=invoice_status_expired_token)
+        invoice_confirmed_status = get_configured_status(InvoiceStatus, 'invoice_status_confirmed_token')
+        invoice_expired_status = get_configured_status(InvoiceStatus, 'invoice_status_expired_token')
         
         payments_to_return_ids = [
             pid
@@ -594,7 +595,9 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         print("is_piggy_contract: ", is_piggy_contract)
         
-        payment = Payment.objects.get(id=payment_id)
+        # Es bloqueja el pagament: si l'OV (o una altra pantalla) l'ha cobrat
+        # mentrestant, no es torna a registrar el cobrament ni a descomptar el saldo.
+        payment = Payment.objects.select_for_update().get(id=payment_id)
         try:
             pay_method = PaymentType.objects.get(id=payment_method)
         except:
@@ -604,6 +607,15 @@ class PaymentViewSet(viewsets.ModelViewSet):
         cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
         paid_status_token = paid_status.token
         status_cancelled_token = cancelled_status.token
+        settled_status_tokens = {paid_status_token, status_cancelled_token}
+        piggy_status = ConfigProject.objects.filter(token='payment_status_piggy_token').first()
+        if piggy_status:
+            settled_status_tokens.add(piggy_status.value)
+        if payment.status and payment.status.token in settled_status_tokens:
+            return Response(
+                {"error": "Payment already settled.", "code": "payment_already_settled"},
+                status=status.HTTP_409_CONFLICT,
+            )
         used_token = status_cancelled_token if payment.invoice and payment.invoice.return_token else paid_status_token
         used_status = cancelled_status if used_token == status_cancelled_token else paid_status
         

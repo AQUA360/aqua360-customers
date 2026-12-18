@@ -240,7 +240,10 @@ const load = async () => {
     let routes, results;
     if (progressMode.value) {
       const batches = batchList.value;
-      const all = await Promise.all(batches.map(b => $ReadingBatchApiService.getPositionsProgress(b.id)));
+      // Un lot no disponible (p. ex. ja no actiu) no ha de treure les capes dels altres lots
+      const settled = await Promise.allSettled(batches.map(b => $ReadingBatchApiService.getPositionsProgress(b.id)));
+      if (settled.length && settled.every(r => r.status === 'rejected')) throw settled[0].reason;
+      const all = settled.map(r => (r.status === 'fulfilled' ? r.value : null));
       // Una ruta pot ser a diversos lots: l'id inclou el lot; amb diversos lots, el nom també
       routes = all.flatMap((data, i) => (data?.routes || []).map(r => ({
         ...r,
