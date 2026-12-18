@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Case, CharField, Count, F, Func, IntegerField, Q, Value, When
 from django.utils import timezone
 
 from coredata.models import ConfigProject
@@ -439,3 +439,68 @@ def finish_cut(supply_cut, user=None, observation=None):
     supply_cut.save(update_fields=['status', 'updated_at'])
     close_supply_cut(supply_cut, user=user, observation=observation)
     return supply_cut
+
+
+class _JsonbTypeof(Func):
+    function = 'jsonb_typeof'
+    output_field = CharField()
+
+
+class _JsonbArrayLength(Func):
+    function = 'jsonb_array_length'
+    output_field = IntegerField()
+
+
+def public_supply_cuts(exploitation_id=None, exploitation_token=None, now=None):
+    """Talls que es poden publicar (OV i Excel de la pantalla de talls).
+
+    Només talls de Giswater, vius (actius, sense revisió, ni estat tancat ni de
+    quarantena), amb motiu temporal i que afecten més d'un punt: més d'un punt de
+    subministrament distint a Customers, o més d'una connexió a l'última resposta de
+    Giswater (`giswater_connec_ids`, pot ser nul o no ser una llista). Un tall Planificat
+    obsolet (sense `date_end` o amb `date_end` passada, vegeu `planned_cut_is_stale`) no hi és.
+
+    La finestra dels últims dies la posa la vista (`restrict_to_recent_window`), no aquesta funció.
+    Anota `affected_points` i `affected_connections`. Ordenat per `date_start`.
+    """
+    now = now or timezone.now()
+    queryset = (
+        SupplyCut.objects
+        .filter(
+            source=SupplyCut.SOURCE_GISWATER,
+            is_active=True,
+            requires_review=False,
+            cause__isnull=False,
+            cause__is_temporary=True,
+            status__isnull=False,
+            status__requires_review=False,
+        )
+        .exclude(status__token__in=closed_status_tokens())
+        .exclude(
+            Q(status__token=PLANNED_STATUS_TOKEN)
+            & (Q(date_end__isnull=True) | Q(date_end__lt=now))
+        )
+        .annotate(
+            affected_points=Count('supply_points', distinct=True),
+            _connec_json_type=_JsonbTypeof('giswater_connec_ids'),
+        )
+        .annotate(
+            # jsonb_typeof és NULL si la columna és NULL: el When no es compleix i queda 0.
+            affected_connections=Case(
+                When(_connec_json_type='array', then=_JsonbArrayLength('giswater_connec_ids')),
+                default=Value(0),
+                output_field=IntegerField(),
+            ),
+        )
+        .filter(Q(affected_points__gt=1) | Q(affected_connections__gt=1))
+        .select_related('cause', 'status')
+        .order_by(F('date_start').asc(nulls_last=True), 'id')
+    )
+    # Subconsulta (no un filtre directe): un filtre sobre la mateixa relació reduiria el Count.
+    if exploitation_id is not None:
+        queryset = queryset.filter(pk__in=SupplyCut.objects.filter(
+            supply_points__connection__exploitation_id=exploitation_id).values('pk'))
+    if exploitation_token:
+        queryset = queryset.filter(pk__in=SupplyCut.objects.filter(
+            supply_points__connection__exploitation__token=exploitation_token).values('pk'))
+    return queryset

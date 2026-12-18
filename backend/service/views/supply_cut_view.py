@@ -723,6 +723,66 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         task = sync_giswater_suply_cuts_task.delay()
         return Response({'task_id': task.id}, status=status.HTTP_202_ACCEPTED)
 
+    @action(detail=False, methods=['get'], url_path='export-public-xlsx')
+    def export_public_xlsx(self, request):
+        """Excel dels talls públics: el mateix subconjunt i columnes que `GET /ov/supply-cuts/`.
+
+        Filtre opcional per explotació (`exploitation` o `exploitation_token`). Només lectura:
+        el permís és el de lectura del viewset (`view_supplycut`).
+        """
+        from io import BytesIO
+
+        from django.http import HttpResponse
+        from django.utils.translation import gettext
+        from openpyxl import Workbook
+
+        from documentmanager.utils.csv_safety import csv_safe_value
+        from service.utils.supply_cut_public_service import (
+            PUBLIC_COLUMN_LABELS, PUBLIC_FIELDS, build_public_rows, public_supply_cuts_queryset,
+            restrict_to_recent_window, InvalidExploitation, parse_exploitation_id,
+        )
+
+        try:
+            exploitation_id = parse_exploitation_id(request.query_params.get('exploitation'))
+        except InvalidExploitation:
+            return Response({'error': 'Invalid exploitation'}, status=status.HTTP_400_BAD_REQUEST)
+        exploitation_token = (request.query_params.get('exploitation_token') or '').strip()
+        # Mateix subconjunt que l'OV, també limitat a la finestra fixa dels últims dies.
+        rows = build_public_rows(restrict_to_recent_window(public_supply_cuts_queryset(
+            exploitation_id=exploitation_id,
+            exploitation_token=exploitation_token or None,
+        )))
+
+        def cell(field, value):
+            if value is None:
+                return ''
+            if field in ('date_start', 'date_end', 'exec_start'):
+                return timezone.localtime(value).strftime('%d/%m/%Y %H:%M')
+            if field == 'exploitations':
+                return csv_safe_value('; '.join(item['name'] or '' for item in value))
+            if field == 'addresses':
+                return csv_safe_value('\n'.join(value))
+            if field == 'partial_addresses':
+                return gettext('Yes') if value else gettext('No')
+            if isinstance(value, str):
+                return csv_safe_value(value)
+            return value
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = str(gettext('Public supply cuts'))[:31]
+        sheet.append([str(PUBLIC_COLUMN_LABELS[field]) for field in PUBLIC_FIELDS])
+        for row in rows:
+            sheet.append([cell(field, row[field]) for field in PUBLIC_FIELDS])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        response = HttpResponse(
+            buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = 'attachment; filename="public_supply_cuts.xlsx"'
+        return response
+
     @action(detail=False, methods=['get'], url_path='permissions')
     def permissions(self, request):
         pk = request.query_params.get('id')

@@ -9,6 +9,7 @@ import Pagination from '~/components/molecules/Pagination.vue';
 import H1 from '~/components/atoms/H1.vue';
 import SupplyCutRegion from '~/components/organisms/SupplyCutRegion.vue';
 import DataTable from '~/components/organisms/DataTable.vue';
+import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -75,6 +76,29 @@ const stopGiswaterSyncPolling = () => {
     giswaterSyncInterval = null;
   }
   syncingGiswater.value = false;
+};
+
+const exportingPublicCuts = ref(false);
+// Excel amb els talls públics (els mateixos que publica l'OV), independent dels filtres de la llista.
+const exportPublicCuts = async () => {
+  if (exportingPublicCuts.value) return;
+  exportingPublicCuts.value = true;
+  try {
+    // Accept-Language amb l'idioma de l'app (com fa $apiManager): sense això l'Excel surt en el del navegador.
+    const { $i18n } = useNuxtApp();
+    const locale = $i18n?.locale?.value;
+    // Mateixa explotació seleccionada que fa servir la llista (localStorage 'exploitation', un id numèric).
+    const exploitation = localStorage.getItem('exploitation');
+    const query = exploitation && /^\d+$/.test(exploitation) ? `?exploitation=${exploitation}` : '';
+    await openAuthenticatedFileUrl(
+      `/service/supply-cut/export-public-xlsx/${query}`, false, 'public_supply_cuts.xlsx', undefined,
+      locale ? { 'Accept-Language': locale } : undefined,
+    );
+  } catch {
+    // openAuthenticatedFileUrl ja ha mostrat l'error
+  } finally {
+    exportingPublicCuts.value = false;
+  }
 };
 
 const syncGiswater = async () => {
@@ -400,6 +424,11 @@ watch(() => route.query, () => {
           :disabled="syncingGiswater" @click="syncGiswater">
           <Icon name="fa6-solid:arrows-rotate" :class="{ 'animate-spin': syncingGiswater }" />
           {{ $t('service_block.sync_giswater') }}
+        </button>
+        <button v-if="permissions?.can_view" type="button" class="button-secondary flex items-center gap-2"
+          :disabled="exportingPublicCuts" @click="exportPublicCuts">
+          <Icon name="fa6-solid:file-excel" />
+          {{ $t('service_block.export_public_supply_cuts') }}
         </button>
         <NuxtLink v-if="permissions?.can_add" to="/service/supply-cut/add" class="button-primary">{{ $t('service_block.new_supply_cut') }}</NuxtLink>
       </div>
