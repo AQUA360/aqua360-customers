@@ -122,7 +122,8 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
             }
             notification = Notification.objects.create(**notification_save)
     else:
-        if deposit.status.token != commitment_deposit_paid.token:
+        # L'estat del dipòsit és nullable: si no n'hi ha, també s'ha de marcar com a parcial
+        if not deposit.status or deposit.status.token != commitment_deposit_paid.token:
             deposit.status = commitment_deposit_partially_paid
             log.current_status = commitment_deposit_partially_paid
     
