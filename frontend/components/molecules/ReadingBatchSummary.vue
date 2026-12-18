@@ -135,14 +135,15 @@ const setPendingCounters = () => {
   numPendingNoRouteSupplyPoints.value = c.no_route_supply_points_count || 0;
 };
 
-const loadPendingCounters = async () => {
+const loadPendingCounters = async (applyEmpty = false) => {
   if (!batch_id.value) return;
   try {
     const data = await $ReadingBatchApiService.getSummary(batch_id.value);
     if (data?.counters_pending) {
       const cp = data.counters_pending;
       const hasData = (cp.assigned_readings || 0) + (cp.already_billed || 0) > 0;
-      if (hasData) {
+      // Després d'excloure, un lot buit (tot a zero) també és un resum vàlid
+      if (hasData || applyEmpty) {
         pendingCounters.value = cp;
         setPendingCounters();
       }
@@ -200,15 +201,19 @@ const openPendingDetail = (filter, titleKey) => {
 const excludePendingReading = async (supply) => {
   if (!supply.reading_ids?.length) return;
   if (!confirm(t('confirmation_text_block.confirm_exclude_reading_long'))) return;
+  const filter = pendingRegionFilter.value;
   try {
     for (const readingId of supply.reading_ids) {
-      await $ReadingBatchApiService.excludeReading({ id: readingId });
+      await $ReadingBatchApiService.excludeReading({ id: readingId, only_without_value: true });
     }
-    showPendingReadings.value = showPendingReadings.value.filter(s => s.id !== supply.id);
-    loadPendingCounters();
   } catch (e) {
     console.error(e);
     toast.error(t('billing_block.error_exclude_reading'));
+  } finally {
+    // Es torna a consultar el servidor (també si ha fallat a mitges): les lectures que
+    // no s'han excloses continuen al detall i no es reenvien les ja excloses.
+    if (pendingRegionFilter.value === filter) await getPendingReadings(filter, 1);
+    loadPendingCounters(true);
   }
 };
 

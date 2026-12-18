@@ -185,6 +185,7 @@ class TestCards(DashboardTestCase):
         pending = ReadingBatchStatus.objects.create(token='1', name='Pendent')
         to_process = ReadingBatchStatus.objects.create(token='4', name='Pendent de processar')
         processing = ReadingBatchStatus.objects.create(token='5', name='Processant')
+        billing_pending = ReadingBatchStatus.objects.create(token='2', name='Pendent de facturació')
         billed = ReadingBatchStatus.objects.create(token='3', name='Facturat')
         ReadingBatch.objects.create(name='Lot pendent', status=pending)
         ReadingBatch.objects.create(name='Lot per processar', status=to_process)

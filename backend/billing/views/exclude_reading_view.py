@@ -32,6 +32,13 @@ class ExcludeReadingView(views.APIView):
             if id is None:
                 return Response({"error": "Missing id"}, status=status.HTTP_404_NOT_FOUND)
             reading = Reading.objects.get(id=id)
+            # Comprovació d'elegibilitat vigent: la pantalla pot haver carregat la llista
+            # abans que algú n'introduís el valor.
+            if request.data.get('only_without_value') and reading.reading_value is not None:
+                return Response(
+                    {"error": "The reading already has a value."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             pending_status = ReadingBatchStatus.objects.get(is_default=True)
             # Lot d'origen "real": si la lectura ja és dins d'un lot d'excloses
             # (p.ex. es torna a excloure), fem servir el seu origen per evitar
