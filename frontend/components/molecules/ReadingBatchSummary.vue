@@ -135,14 +135,15 @@ const setPendingCounters = () => {
   numPendingNoRouteSupplyPoints.value = c.no_route_supply_points_count || 0;
 };
 
-const loadPendingCounters = async () => {
+const loadPendingCounters = async (applyEmpty = false) => {
   if (!batch_id.value) return;
   try {
     const data = await $ReadingBatchApiService.getSummary(batch_id.value);
     if (data?.counters_pending) {
       const cp = data.counters_pending;
       const hasData = (cp.assigned_readings || 0) + (cp.already_billed || 0) > 0;
-      if (hasData) {
+      // Després d'excloure, un lot buit (tot a zero) també és un resum vàlid
+      if (hasData || applyEmpty) {
         pendingCounters.value = cp;
         setPendingCounters();
       }
@@ -195,6 +196,25 @@ const openPendingDetail = (filter, titleKey) => {
   pendingRegionTitle.value = t(titleKey);
   showPendingRegion.value = true;
   getPendingReadings(filter, 1);
+};
+
+const excludePendingReading = async (supply) => {
+  if (!supply.reading_ids?.length) return;
+  if (!confirm(t('confirmation_text_block.confirm_exclude_reading_long'))) return;
+  const filter = pendingRegionFilter.value;
+  try {
+    for (const readingId of supply.reading_ids) {
+      await $ReadingBatchApiService.excludeReading({ id: readingId, only_without_value: true });
+    }
+  } catch (e) {
+    console.error(e);
+    toast.error(t('billing_block.error_exclude_reading'));
+  } finally {
+    // Es torna a consultar el servidor (també si ha fallat a mitges): les lectures que
+    // no s'han excloses continuen al detall i no es reenvien les ja excloses.
+    if (pendingRegionFilter.value === filter) await getPendingReadings(filter, 1);
+    loadPendingCounters(true);
+  }
 };
 
 const sortPendingBy = (key) => {
@@ -848,7 +868,8 @@ watch(() => props.batch_id, (newVal) => {
       </div>
       <div class="px-10 flex flex-col flex-1 min-h-0">
         <h1 class="text-2xl font-bold mb-4">{{ pendingRegionTitle }}</h1>
-        <div class="grid grid-cols-[1.5fr,2fr,2fr,1fr,1fr] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-400 items-end">
+        <div class="grid gap-2 px-4 divide-x divide-gray-200 border-b border-gray-400 items-end"
+          :class="pendingRegionFilter === 'no_reading_value' ? 'grid-cols-[1.5fr,2fr,2fr,1fr,1fr,100px]' : 'grid-cols-[1.5fr,2fr,2fr,1fr,1fr]'">
           <TableHeader class="p-3 font-bold" :label="$t('contract')" sortKey="contract" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
             :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
           <TableHeader class="p-3 font-bold" :label="$t('common.roles.HOLDER')" sortKey="holder" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
@@ -859,10 +880,12 @@ watch(() => props.batch_id, (newVal) => {
             :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
           <TableHeader class="p-3 font-bold" :label="$t('billing_block.reading_date')" sortKey="last_reading_date" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
             :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
+          <span v-if="pendingRegionFilter === 'no_reading_value'" class="p-3 font-bold">{{ $t('billing_block.exclude') }}</span>
         </div>
         <div class="overflow-y-auto flex-grow pb-10" @scroll="onPendingScroll">
           <div v-for="supply in showPendingReadings" :key="supply.id"
-            class="grid grid-cols-[1.5fr,2fr,2fr,1fr,1fr] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-100 items-center min-h-[40px]">
+            class="grid gap-2 px-4 divide-x divide-gray-200 border-b border-gray-100 items-center min-h-[40px]"
+            :class="pendingRegionFilter === 'no_reading_value' ? 'grid-cols-[1.5fr,2fr,2fr,1fr,1fr,100px]' : 'grid-cols-[1.5fr,2fr,2fr,1fr,1fr]'">
             <div class="p-3 text-sm">
               <a v-if="supply.contracts?.length > 0" href="#" class="text-sky-600 font-bold hover:underline" @click.prevent="openRegion('contract', supply.contracts[0].id)">
                 {{ supply.contracts[0].token }}
@@ -876,6 +899,10 @@ watch(() => props.batch_id, (newVal) => {
             <div class="p-3 text-sm truncate">{{ supply.address_complete || '-' }}</div>
             <div class="p-3 text-sm font-mono">{{ supply.last_reading_value ?? '-' }}</div>
             <div class="p-3 text-sm text-slate-500">{{ supply.last_reading_date ?? '-' }}</div>
+            <div v-if="pendingRegionFilter === 'no_reading_value'" class="p-2">
+              <button v-if="supply.reading_ids?.length" @click="excludePendingReading(supply)" class="button-warning">
+                {{ $t('billing_block.exclude') }}</button>
+            </div>
           </div>
           <div v-if="loadingPendingReadings" class="text-center py-4 text-sm text-slate-500">
             {{ $t('common.loading') }}...

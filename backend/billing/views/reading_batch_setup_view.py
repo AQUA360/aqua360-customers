@@ -14,6 +14,7 @@ from django.db.models import F, OuterRef, Q, Prefetch, Subquery, Value
 from django.db.models.functions import Coalesce
 
 from billing.models import ReadingBatch, Reading
+from billing.utils.reading_filters import PENDING_READING_FILTER
 from contract.models import Contract
 from billing.serializers.reading_serializer import ReadingSerializer
 from coredata.models import ConfigProject
@@ -251,6 +252,21 @@ class ReadingBatchSetupViewSet(viewsets.ViewSet):
                     } for sp in serialized_supply_points]
                 else:
                     response = SupplyPointMinimalContractsSerializer(paginated_queryset, many=True).data
+                    if filter == 'no_reading_value':
+                        # Ids de les lectures sense valor de cada punt de subministrament,
+                        # perquè el frontend les pugui excloure del lot.
+                        page_ids = [sp.id for sp in paginated_queryset]
+                        reading_ids_by_sp = {}
+                        for sp_id, reading_id in reading_batch.readings.filter(
+                            is_control=False,
+                            reading_value__isnull=True,
+                            supply_point_id__in=page_ids,
+                        ).filter(PENDING_READING_FILTER).order_by('id').values_list('supply_point_id', 'id'):
+                            reading_ids_by_sp.setdefault(sp_id, []).append(reading_id)
+                        response = [
+                            {**item, 'reading_ids': reading_ids_by_sp.get(item['id'], [])}
+                            for item in response
+                        ]
 
                 return paginator.get_paginated_response(response)
 

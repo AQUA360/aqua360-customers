@@ -2747,6 +2747,7 @@ export default {
     error_exclude_invoice: 'Error excluding the invoice',
     correct_exclude_mass: 'Pre-invoices deleted. Readings moved to the excluded batch',
     error_exclude_mass: 'Error excluding the invoices',
+    error_exclude_reading: 'Error excluding the reading',
     correct_mark_reviewed_range: 'Invoices marked as reviewed successfully',
     correct_unmark_reviewed_range: 'Invoices unmarked as reviewed successfully',
     error_mark_reviewed_range: 'Error marking the invoices as reviewed',

@@ -2801,6 +2801,7 @@ export default {
     error_exclude_invoice: 'Error al excloure la factura',
     correct_exclude_mass: 'Pre-factures eliminades. Les lectures han passat al lot d\'excloses',
     error_exclude_mass: 'Error al excloure les factures',
+    error_exclude_reading: 'Error al excloure la lectura',
     correct_mark_reviewed_range: 'Factures marcades com a revisades correctament',
     correct_unmark_reviewed_range: 'Factures desmarcades com a revisades correctament',
     error_mark_reviewed_range: 'Error al marcar les factures com a revisades',

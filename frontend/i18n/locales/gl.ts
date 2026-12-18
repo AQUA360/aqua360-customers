@@ -2747,6 +2747,7 @@ export default {
     error_exclude_invoice: 'Erro ao excluír a factura',
     correct_exclude_mass: 'Prefacturas eliminadas. As lecturas pasaron ao lote de excluídas',
     error_exclude_mass: 'Erro ao excluír as facturas',
+    error_exclude_reading: 'Erro ao excluír a lectura',
     correct_mark_reviewed_range: 'Facturas marcadas como revisadas correctamente',
     correct_unmark_reviewed_range: 'Facturas desmarcadas como revisadas correctamente',
     error_mark_reviewed_range: 'Erro ao marcar as facturas como revisadas',
