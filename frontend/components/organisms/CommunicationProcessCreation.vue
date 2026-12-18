@@ -467,6 +467,9 @@ const onSupplyCutsChange = (ids) => {
   supplyCutIds.value = ids || [];
 }
 
+// Límit de mida de la petició de desar el procés: 2,5 MiB de Django menys un marge.
+const MAX_SAVE_REQUEST_BYTES = 2.4 * 1024 * 1024;
+
 const save = async () => {
   saving.value = true;
   try {
@@ -493,8 +496,7 @@ const save = async () => {
         }
         return person;
       });
-    // Qui queda fora del procés i per què (la llista del pas 6). Es desa amb el
-    // procés, només al primer lot.
+    // Qui queda fora del procés i per què (la llista del pas 6). Es desa amb el procés.
     const contractIds = (contracts) => (contracts || []).map(c => (typeof c === 'object' ? c.id : c));
     const exclusions = notReceivingPersons.value.map(p => ({
       id: p.id,
@@ -502,81 +504,64 @@ const save = async () => {
       contracts: contractIds(toRaw(p.contracts)),
       reasons: [...p.reasons],
     }));
-    const chunkSize = 500;
-
-    const personChunks = []
-    for (let i = 0; i < saving_persons.length; i += chunkSize) {
-      personChunks.push(saving_persons.slice(i, i + chunkSize));
-    }
-
-    let allSuccessful = true;
-
-    // One token for the whole save: the server uses it to tell "this user is
-    // launching another batch of the same run" apart from "this is a genuinely
-    // concurrent process", so batch 2 is not blocked by batch 1.
-    const runToken = [Date.now().toString(36), Math.random().toString(36).slice(2, 10)].join('-');
+    const rawFinalData = toRaw(finalData.value);
+    const rawMessageData = toRaw(messageData.value);
+    const rawObjectSearchData = toRaw(objectSearchData.value);
+    const rawCompany = toRaw(company.value);
     const supplyCutIds = collectSupplyCutIds();
 
-    for (let i = 0; i < personChunks.length; i++) {
-      const rawFinalData = toRaw(finalData.value);
-      const rawMessageData = toRaw(messageData.value);
-      const rawObjectSearchData = toRaw(objectSearchData.value);
-      const rawCompany = toRaw(company.value);
-
-      const save_data = {
-        og_id: props.request?.id,
-        persons: JSON.parse(JSON.stringify(personChunks[i])),
-        description: personChunks.length > 1 ? `${rawFinalData.description} - ${t('common.batch')} ${i + 1}/${personChunks.length}` : rawFinalData.description,
-        due_date: rawFinalData.due_date,
-        messages_data: rawFinalData.messages_data ? JSON.parse(JSON.stringify(toRaw(rawFinalData.messages_data))) : null,
-        attach_letter: attachments.value.attach_letter,
-        attach_reading_invoices: hasReadings.value && attachments.value.attach_reading_invoices,
-        // Gestió d'impagats: el checkbox del pas 4 (valor de la plantilla si no s'ha tocat)
-        attach_claim_documents: isClaimRequest.value ? (rawMessageData.attach_claim_documents ?? null) : null,
-        company_id: rawCompany?.id,
-        company_config_email_id: rawFinalData.company_config_email?.id,
-        message_template_id: rawMessageData.message_template,
-        message_types_ids: rawMessageData.message_types ? rawMessageData.message_types.map(mt => mt.id) : [],
-        message_type_names: rawMessageData.message_type_names,
-        fixed_data: rawObjectSearchData?.entity ? rawObjectSearchData.entity : null,
-        fixed_data_id: rawObjectSearchData?.id ? rawObjectSearchData.id : null,
-        batch_number: i + 1,
-        attach_invoices: invoicesContext.value === 'billing' && attachments.value.attach_invoices,
-        attach_readings: invoicesAttached.value && attachments.value.attach_readings,
-        invoice_email_delivery: attachments.value.invoice_email_delivery || null,
-        total_batches: personChunks.length,
-        use_type_id: rawFinalData.use_type?.value || null,
-        run_token: runToken,
-      }
-
-      if (supplyCutIds.length) {
-        save_data.supply_cuts = supplyCutIds;
-      }
-      // Un esborrany reobert no torna a fer la cerca: es conserven les exclusions que ja té.
-      if (i === 0 && !props.request?.id) {
-        save_data.excluded_persons = exclusions;
-      }
-      
-      const response = await $CommunicationProcessApiService.save(save_data);
-      
-      if (!response) {
-        allSuccessful = false;
-        toast.error(t('common.error_save') + ` - Batch ${i + 1}/${personChunks.length}`);
-        break;
-      }
+    // Un sol procés amb tots els destinataris.
+    const save_data = {
+      og_id: props.request?.id,
+      persons: JSON.parse(JSON.stringify(saving_persons)),
+      description: rawFinalData.description,
+      due_date: rawFinalData.due_date,
+      messages_data: rawFinalData.messages_data ? JSON.parse(JSON.stringify(toRaw(rawFinalData.messages_data))) : null,
+      attach_letter: attachments.value.attach_letter,
+      attach_reading_invoices: hasReadings.value && attachments.value.attach_reading_invoices,
+      // Gestió d'impagats: el checkbox del pas 4 (valor de la plantilla si no s'ha tocat)
+      attach_claim_documents: isClaimRequest.value ? (rawMessageData.attach_claim_documents ?? null) : null,
+      company_id: rawCompany?.id,
+      company_config_email_id: rawFinalData.company_config_email?.id,
+      message_template_id: rawMessageData.message_template,
+      message_types_ids: rawMessageData.message_types ? rawMessageData.message_types.map(mt => mt.id) : [],
+      message_type_names: rawMessageData.message_type_names,
+      fixed_data: rawObjectSearchData?.entity ? rawObjectSearchData.entity : null,
+      fixed_data_id: rawObjectSearchData?.id ? rawObjectSearchData.id : null,
+      attach_invoices: invoicesContext.value === 'billing' && attachments.value.attach_invoices,
+      attach_readings: invoicesAttached.value && attachments.value.attach_readings,
+      invoice_email_delivery: attachments.value.invoice_email_delivery || null,
+      use_type_id: rawFinalData.use_type?.value || null,
     }
-      
-    if (allSuccessful) {
-      toast.success(t('common.correct_save'));
-      return navigateTo('/communication/process-communications/')
-      // if (route?.query?.claim_request_id){
-      //   return navigateTo('/billing/claim-managements/edit/' + route.query.claim_request_id)
-      // } else if (route?.query?.billing_id){
-      //   return navigateTo('/billing/billing/edit/' + route.query.billing_id)
-      // } else {
-      //   return navigateTo('/communication/process-communications/')
-      // }
+
+    if (supplyCutIds.length) {
+      save_data.supply_cuts = supplyCutIds;
     }
+    // Un esborrany reobert no torna a fer la cerca: es conserven les exclusions que ja té.
+    if (!props.request?.id) {
+      save_data.excluded_persons = exclusions;
+    }
+
+    // El servidor rebutja cossos de més de 2,5 MiB sense un missatge clar: es comprova abans
+    // d'enviar i es deixa un marge per a les capçaleres.
+    const requestBytes = new Blob([JSON.stringify(save_data)]).size;
+    if (requestBytes > MAX_SAVE_REQUEST_BYTES) {
+      toast.error(t('communication_process_actions.request_too_large', {
+        count: saving_persons.length,
+        size: (requestBytes / (1024 * 1024)).toFixed(1),
+      }));
+      return;
+    }
+
+    const response = await $CommunicationProcessApiService.save(save_data);
+
+    if (!response) {
+      toast.error(t('common.error_save'));
+      return;
+    }
+
+    toast.success(t('common.correct_save'));
+    return navigateTo('/communication/process-communications/')
   } catch (err) {
     console.error(err)
     // The server rejects a save when another process is already running for the

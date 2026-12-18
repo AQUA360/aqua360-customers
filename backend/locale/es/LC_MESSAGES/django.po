@@ -5675,12 +5675,6 @@ msgstr "Total Pendiente"
 #~ msgid "Unusually low reading"
 #~ msgstr "Lectura inusualmente baja"
 
-#~ msgid "Ordres de Treball"
-#~ msgstr "Órdenes de Trabajo"
-
-#~ msgid "Estadístiques"
-#~ msgstr "Estadísticas"
-
 #~ msgid "Resum de facturació"
 #~ msgstr "Resumen de facturación"
 
@@ -6732,6 +6726,10 @@ msgstr "La información del compromiso no es coherente."
 msgid "The balance does not cover the whole requested payment."
 msgstr "El saldo no cubre todo el pago solicitado."
 
+#: billing/utils/commitment_deposit_service.py
+msgid "A required status is not configured."
+msgstr "Falta configurar un estado necesario."
+
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The installment of the selected payment cannot be identified."
 msgstr "No se puede identificar la cuota del pago seleccionado."
@@ -7191,3 +7189,111 @@ msgstr "Fecha de envío de la remesa"
 #: statistics/utils/report_accounting_service.py
 msgid "Estat de la remesa"
 msgstr "Estado de la remesa"
+
+#: billing/views/generate_invoice_budget_view.py
+msgid "The budget to convert into an invoice must be specified."
+msgstr "Hay que indicar el presupuesto que se quiere pasar a factura."
+
+#: billing/views/generate_invoice_budget_view.py
+msgid "The budget does not exist or does not belong to this connection request."
+msgstr "El presupuesto no existe o no pertenece a esta solicitud de acometida."
+
+#: billing/views/payment_commitment_view.py
+msgid "Missing required fields: 'payment_id'."
+msgstr "Faltan campos obligatorios: 'payment_id'."
+
+#: billing/views/payment_commitment_view.py
+msgid "Error returning payment."
+msgstr "Error al devolver el pago."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned: the status configuration is incomplete."
+msgstr "No se puede devolver el pago: la configuración de los estados está incompleta."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned because it is not linked to a commitment deposit."
+msgstr "No se puede devolver el pago porque no está vinculado a ningún depósito de compromiso."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned because the payment commitment is cancelled. When a commitment is cancelled its installments are voided and cannot be reopened; the payment is not modified."
+msgstr "No se puede devolver el pago porque el compromiso de pago está cancelado. Al cancelar un compromiso, las cuotas quedan anuladas y ya no se pueden volver a abrir; el pago no se modifica."
+
+#: billing/utils/commitment_return_service.py
+msgid "This payment has already been returned; it cannot be returned twice."
+msgstr "Este pago ya ha sido devuelto; no se puede devolver dos veces."
+
+#: billing/serializers/commitment_deposit_serializer.py
+msgid "The payment commitment is already cancelled."
+msgstr "El compromiso de pago ya está cancelado."
+
+#: billing/views/payment_view.py
+msgid "The payment has not been returned to the commitment because the payment commitment is cancelled; the commitment is not modified."
+msgstr "El pago no se ha devuelto al compromiso porque el compromiso de pago está cancelado; el compromiso no se modifica."
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "From"
+msgstr "Desde"
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "To"
+msgstr "Hasta"
+
+#: notification/utils/incident_reports.py
+msgid "Frau"
+msgstr "Fraude"
+
+#: notification/utils/incident_reports.py
+msgid "Pressupost"
+msgstr "Presupuesto"
+
+#: notification/utils/incident_reports.py
+msgid "Reclamació"
+msgstr "Reclamación"
+
+#: notification/utils/incident_reports.py
+msgid "Tancada"
+msgstr "Cerrada"
+
+#: notification/utils/incident_reports.py
+msgid "Oberta"
+msgstr "Abierta"
+
+#: notification/utils/incident_reports.py
+msgid "Telèfon"
+msgstr "Teléfono"
+
+#: notification/utils/incident_reports.py
+msgid "Possible fuita"
+msgstr "Posible fuga"
+
+#: notification/utils/incident_reports.py
+msgid "Creuament dades de comptadors"
+msgstr "Cruce de datos de contadores"
+
+#: notification/utils/incident_reports.py
+msgid "Verificació comptador"
+msgstr "Verificación de contador"
+
+#: notification/utils/incident_reports.py
+msgid "Correu electrònic"
+msgstr "Correo electrónico"
+
+#: notification/utils/incident_reports.py
+msgid "Correu postal"
+msgstr "Correo postal"
+
+#: notification/utils/incident_reports.py
+msgid "App de lectures"
+msgstr "App de lecturas"
+
+#: statistics/serializers.py
+msgid "Estadístiques"
+msgstr "Estadísticas"
+
+#: statistics/serializers.py
+msgid "Ordre de treball"
+msgstr "Orden de trabajo"
+
+#: statistics/serializers.py
+msgid "Ordres de Treball"
+msgstr "Órdenes de Trabajo"

@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 
 from datetime import timedelta
 from pathlib import Path
+import hashlib
+import hmac
 import os
 import re
 from urllib.parse import unquote, urlsplit
@@ -80,6 +82,13 @@ SECRET_KEY = _resolve_secret_key(config("SECRET_KEY", default=""), DEBUG)
 MEDIA_URL = "/media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 
+# Cada fitxer pujat passa pel servei d'emmascarament de DNI (només actua si el ConfigProject
+# DNI_MASKING_ENABLED és 'true'); són els gestors per defecte de Django amb aquesta revisió.
+FILE_UPLOAD_HANDLERS = [
+    "documentmanager.upload_handlers.DniMaskingMemoryUploadHandler",
+    "documentmanager.upload_handlers.DniMaskingTemporaryUploadHandler",
+]
+
 DOMAIN_MEDIA = config("DOMAIN_MEDIA", default="")
 
 # Trust the X-Forwarded-Proto header set by the reverse proxy (nginx/traefik in Docker).
@@ -139,6 +148,16 @@ ENV = config("ENV", default="")
 # de prod a test (coredata/utils/db_sync_service.py). Només si ENV és test, staging o local.
 DB_SYNC_CONTROL_DIR = config("DB_SYNC_CONTROL_DIR", default=str(BASE_DIR / "sync-control"))
 LANGUAGE = _resolve_language(config("LANGUAGE", default=DEFAULT_LANGUAGE_CODE))
+
+# Codi de verificació antifrau dels documents del client (factures, documents de pagament...).
+# Es mostra a la pantalla de la factura; als PDF només hi surt a les plantilles que hi posin
+# {{ verification_code }} (les plantilles per defecte no el porten).
+# Clau del codi (HMAC). Per defecte es deriva de SECRET_KEY (amb una etiqueta pròpia, així no s'hi
+# pot arribar des del codi); DOCUMENT_VERIFICATION_KEY al .env la fa independent. Si la clau canvia,
+# els codis calculats deixen de coincidir amb els ja emesos.
+DOCUMENT_VERIFICATION_KEY = config("DOCUMENT_VERIFICATION_KEY", default="") or hmac.new(
+    SECRET_KEY.encode(), b"document-verification", hashlib.sha256
+).hexdigest()
 
 VERIFACTU_ENABLED = config("VERIFACTU_ENABLED", default=False, cast=bool)
 # Verifactu SOAP Configuration
@@ -325,6 +344,10 @@ EMAIL_HOST = config("EMAIL_HOST", default="localhost")
 EMAIL_PORT = config("EMAIL_PORT", default=25, cast=int)
 EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
+
+# Només amb ENV=test: tots els correus (també els d'Aqua360 Sign) s'envien a aquesta adreça en lloc
+# del destinatari real. Buida: a test no s'envia cap correu ni cap document a signar.
+TEST_EMAIL_RECIPIENT = config("TEST_EMAIL_RECIPIENT", default="")
 
 SMS_APP_URL = config("SMS_APP_URL", default="")
 SMS_API_KEY = config("SMS_API_KEY", default="")
@@ -691,6 +714,9 @@ def _resolve_rabbitmq_url(url, enabled, debug):
 
 
 RABBITMQ_URL = _resolve_rabbitmq_url(config("RABBITMQ_URL", default=""), RABBITMQ_ENABLED, DEBUG)
+
+# Integració amb un GMAO que no parla RabbitMQ: mateixes accions per HTTP, sota /gmao/v1/
+GMAO_HTTP_ENABLED = config("GMAO_HTTP_ENABLED", default=False, cast=bool)
 
 # Optional: when empty, the GMAO integration keeps the legacy single-queue behaviour
 INSTANCE_UID = config("INSTANCE_UID", default="").strip()

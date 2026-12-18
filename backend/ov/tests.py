@@ -30,6 +30,8 @@ from billing.models import (
     GeneralPaymentSepaDocument,
     Invoice,
     InvoiceStatus,
+    JoinedPayment,
+    JoinedPaymentStatus,
     Payment,
     PaymentMovement,
     PaymentRemittance,
@@ -72,7 +74,12 @@ from contract.models import (
 )
 from contract.utils.contract_pdf_service import ContractPdfGenerationError
 from documentmanager.models import Document
-from logger.models import LogContractRequestStatus, LogIncidentStatusChange, LogInvoiceDataChange
+from logger.models import (
+    LogContractRequestStatus,
+    LogIncidentStatusChange,
+    LogInvoiceDataChange,
+    LogJoinedPaymentStatusChange,
+)
 from notification.models import Incident, IncidentStatus, IncidentType
 from order.models import OrderType
 from pricing.models import (
@@ -1306,6 +1313,35 @@ class InvoiceFilterAlignmentTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self._tokens(response.data), {"INV-002"})
+
+    def test_unpayed_exc_joined_payment_excludes_invoices_in_active_joined_payment(self):
+        from billing.models import JoinedPayment, JoinedPaymentStatus
+
+        JOINED_PENDING = "JP-PENDING"
+        ConfigProject.objects.update_or_create(
+            token="joined_payment_status_pending_token",
+            defaults={"value": JOINED_PENDING},
+        )
+        joined_status = JoinedPaymentStatus.objects.create(
+            token=JOINED_PENDING, name="Pendent"
+        )
+        payment = Payment.objects.create(
+            token="PAY-JP-1", amount=10, invoice=self.sent_invoice
+        )
+        joined = JoinedPayment.objects.create(
+            token="JP-1", number="05000000001", status=joined_status
+        )
+        joined.payments.add(payment)
+        params = {"contract_token": PLAIN_TOKEN, "statuses": "2,3"}
+
+        sense_filtre = self.client.get(reverse("unpayed-invoices-ov"), params)
+        amb_filtre = self.client.get(
+            reverse("unpayed-invoices-ov"), {**params, "exc_joined_payment": "true"}
+        )
+
+        self.assertEqual(self._tokens(sense_filtre.data), {"INV-001", "INV-002"})
+        self.assertEqual(amb_filtre.status_code, 200)
+        self.assertEqual(self._tokens(amb_filtre.data), {"INV-002"})
 
     def test_list_unknown_contract_returns_404(self):
         response = self.client.get(
@@ -3208,6 +3244,22 @@ class PropertiesOVTests(TestCase):
             ],
         )
 
+    def test_street_type_amb_abreviatura_buida_retorna_null(self):
+        empty_type = StreetType.objects.create(abbreviation="", name="")
+        street = Street.objects.create(name="Sense Tipus", type=empty_type)
+        Property.objects.create(
+            token="PR-EMPTY-TYPE",
+            name="Casa sense tipus",
+            address_street=street,
+            is_active=True,
+        )
+
+        response = self._search("Sense Tipus")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertIsNone(response.data["results"][0]["street_type"])
+
     def test_search_by_number_matches_exact_value(self):
         response = self._search("123")
 
@@ -3468,6 +3520,27 @@ class AddressesOVTests(TestCase):
 
     def _addresses(self, response):
         return [item["address"] for item in response.data["results"]]
+
+    def test_street_type_amb_abreviatura_buida_retorna_null(self):
+        from coredata.models import Address
+
+        empty_type = StreetType.objects.create(abbreviation="", name="")
+        street = Street.objects.create(
+            name="Sense Tipus", type=empty_type, city=self.address_2n1a.city
+        )
+        address = Address.objects.create(
+            street=street,
+            city=self.address_2n1a.city,
+            country=self.address_2n1a.country,
+            postal_code="08800",
+        )
+        SupplyPoint.objects.create(token="SP-ADDR-EMPTY-TYPE", address=address)
+
+        response = self._search("Sense Tipus")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertIsNone(response.data["results"][0]["street_type"])
 
     def test_nucli_surt_sempre_i_separa_els_grups(self):
         from coredata.models import Address
@@ -4206,31 +4279,189 @@ class AddressesOVTests(TestCase):
         self.assertEqual(self._tariff_tokens(), ["PT-B1", "PT-B2", "PT-SH"])
         self.assertEqual(self._change_of_name(), ["PK-A-CH"])
 
-    def test_open_request_blocks_packages_but_not_current_tariffs(self):
+    def _open_request(self, token, request_type=None, point=None, **fields):
+        fields.setdefault("status", self.request_draft)
+        fields.setdefault("is_active", True)
+        fields.setdefault("supply_point_default", point or self._point())
+        return ContractRequest.objects.create(
+            token=token, type=request_type, **fields
+        )
+
+    def _open_package(self):
+        package = self._info()["registration_procedure_type"]
+        return package["token"] if package else None
+
+    def test_open_request_offers_its_package_and_keeps_current_tariffs(self):
         self._setup_packages()
         point = self._point()
         self._contract("CT-PT-15", point, self.family_a)
         self._set_type(self.type_1)
-        ContractRequest.objects.create(
-            token="RQ-PT-1", supply_point_default=point,
-            status=self.request_draft, is_active=True,
-        )
+        self._open_request("RQ-PT-1", self.a_exempt, point)
 
         info = self._info()
+        self.assertEqual(info["registration_procedure_type"]["token"], "PK-A-EX")
+        self.assertEqual(
+            set(info["registration_procedure_type"]),
+            {"token", "name", "has_persons", "registration_tariffs", "registration_price"},
+        )
         self.assertEqual(info["change_of_name_procedure_types"], [])
+        self.assertIsNone(info["reconnection_procedure_type"])
         self.assertEqual(len(info["current_tariffs"]), 3)
 
-    def test_open_request_linked_through_supply_points_blocks_packages(self):
+    def test_open_request_linked_through_supply_points_offers_its_package(self):
         self._setup_packages()
         point = self._point()
         self._contract("CT-PT-16", point, self.family_a)
         self._set_type(self.type_1)
-        contract_request = ContractRequest.objects.create(
-            token="RQ-PT-2", status=self.request_draft, is_active=True
+        contract_request = self._open_request(
+            "RQ-PT-2", self.a_exempt, supply_point_default=None
         )
         contract_request.supply_points.set([point])
 
+        self.assertEqual(self._open_package(), "PK-A-EX")
         self.assertEqual(self._change_of_name(), [])
+
+    def test_open_request_has_priority_over_an_active_contract(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-18", point, self.family_a)
+        self._set_type(self.type_1)
+        self.assertEqual(self._change_of_name(), ["PK-A-CH"])
+        self.assertIsNone(self._open_package())
+        self._open_request("RQ-PT-3", self.a_2, point)
+
+        info = self._info()
+        self.assertEqual(info["registration_procedure_type"]["token"], "PK-A-2")
+        self.assertEqual(info["change_of_name_procedure_types"], [])
+        self.assertIsNone(info["reconnection_procedure_type"])
+
+    def test_open_request_has_priority_over_reconnection(self):
+        self._reconnection_setup()
+        self._cut()
+        self._open_request("RQ-PT-RC", self.a_exempt)
+
+        info = self._info()
+        self.assertIsNone(info["reconnection_procedure_type"])
+        self.assertEqual(info["registration_procedure_type"]["token"], "PK-A-EX")
+
+    def test_open_request_package_does_not_depend_on_the_point_type(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-19", point, self.family_a)
+        # Paquet sense cap tipus de punt marcat, i punt sense tipus
+        free = self._free_package("PK-OPEN-FREE")
+        self._set_type(None)
+        self._open_request("RQ-PT-4", free, point)
+        self.assertEqual(self._open_package(), "PK-OPEN-FREE")
+        # Paquet marcat només amb un altre tipus
+        self._set_type(self.type_3)
+        self._open_request("RQ-PT-5", self.a_1, point, requested_at=timezone.now())
+        self.assertEqual(self._open_package(), "PK-A-1")
+
+    def test_open_request_package_ignores_the_meter(self):
+        self._registration_setup()
+        old = self._free_package("PK-OPEN-OLD", [self.type_1])
+        old.meter_calibers.set([self.caliber_big])
+        # Comptador antic d'un altre calibre i sense dades: igualment el paquet
+        self._meter(caliber=self.caliber_small, installation_at=date(2000, 1, 1))
+        self._open_request("RQ-PT-6", old)
+        self.assertEqual(self._open_package(), "PK-OPEN-OLD")
+
+    def test_open_request_of_change_of_name_type_uses_registration_format(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-20", point, self.family_a)
+        self._set_type(self.type_1)
+        self._open_request("RQ-PT-7", self.a_change, point)
+
+        package = self._info()["registration_procedure_type"]
+        self.assertEqual(package["token"], "PK-A-CH")
+        self.assertIn("registration_tariffs", package)
+        self.assertIn("registration_price", package)
+        self.assertNotIn("change_of_name_tariffs", package)
+
+    def test_open_request_without_usable_type_offers_no_package(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-21", point, self.family_a)
+        self._set_type(self.type_1)
+        no_token = self._free_package("PK-OPEN-NOTOKEN", [self.type_1])
+        ContractRequestType.objects.filter(pk=no_token.pk).update(token="")
+        for token, request_type in (
+            ("RQ-PT-NT", None),
+            ("RQ-PT-IN", self.a_inactive),
+            ("RQ-PT-TK", no_token),
+        ):
+            self._open_request(token, request_type, point)
+
+        info = self._info()
+        self.assertIsNone(info["registration_procedure_type"])
+        # Segueix bloquejat: sense canvi de titular, amb les tarifes actuals
+        self.assertEqual(info["change_of_name_procedure_types"], [])
+        self.assertEqual(len(info["current_tariffs"]), 3)
+
+    def test_most_recent_usable_open_request_wins(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-22", point, self.family_a)
+        self._set_type(self.type_1)
+        now = timezone.now()
+        self._open_request(
+            "RQ-PT-OLD", self.a_1, point, requested_at=now - timedelta(days=10)
+        )
+        self._open_request(
+            "RQ-PT-MID", self.a_2, point, requested_at=now - timedelta(days=5)
+        )
+        self.assertEqual(self._open_package(), "PK-A-2")
+
+        # La més recent sense tipus no és utilitzable: cau a la següent
+        self._open_request("RQ-PT-NEW", None, point, requested_at=now)
+        self.assertEqual(self._open_package(), "PK-A-2")
+
+        # Tipus inactiu a la més recent: també cau a la següent
+        self._open_request(
+            "RQ-PT-NEWEST", self.a_inactive, point,
+            requested_at=now + timedelta(days=1),
+        )
+        self.assertEqual(self._open_package(), "PK-A-2")
+
+    def test_open_requests_without_date_fall_back_to_the_highest_id(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-23", point, self.family_a)
+        self._set_type(self.type_1)
+        self._open_request("RQ-PT-ND1", self.a_1, point)
+        self._open_request("RQ-PT-ND2", self.a_2, point)
+        self.assertEqual(self._open_package(), "PK-A-2")
+        # Amb data, passa per davant de les sense
+        self._open_request(
+            "RQ-PT-D", self.a_1, point, requested_at=timezone.now()
+        )
+        self.assertEqual(self._open_package(), "PK-A-1")
+
+    def test_open_requests_from_both_links_are_ordered_together(self):
+        self._setup_packages()
+        point = self._point()
+        self._contract("CT-PT-24", point, self.family_a)
+        self._set_type(self.type_1)
+        now = timezone.now()
+        self._open_request(
+            "RQ-PT-DEF", self.a_1, point, requested_at=now - timedelta(days=3)
+        )
+        linked = self._open_request(
+            "RQ-PT-M2M", self.a_2, supply_point_default=None, requested_at=now
+        )
+        linked.supply_points.set([point])
+        self.assertEqual(self._open_package(), "PK-A-2")
+
+    def test_open_request_on_a_point_without_contract_offers_nothing(self):
+        self._setup_packages()
+        self._set_type(self.type_1)
+        self._open_request("RQ-PT-NC", self.a_1)
+
+        info = self._info()
+        self.assertIsNone(info["registration_procedure_type"])
+        self.assertEqual(info["current_tariffs"], [])
 
     def test_finalized_cancelled_or_inactive_request_does_not_block(self):
         self._setup_packages()
@@ -4264,10 +4495,15 @@ class AddressesOVTests(TestCase):
         self._contract("CT-PT-Q2", self._point("SP-ADDR-3"), self.family_b)
         self._set_type(self.type_2, token="SP-ADDR-3")
         self._contract("CT-PT-Q3", self._point("SP-ADDR-5"), [self.rate_shared])
-        ContractRequest.objects.create(
-            token="RQ-PT-Q", supply_point_default=self._point("SP-ADDR-5"),
-            status=self.request_draft, is_active=True,
+        self._open_request(
+            "RQ-PT-Q", self.a_change, self._point("SP-ADDR-5"),
+            requested_at=timezone.now(),
         )
+        self._open_request("RQ-PT-Q2", self.a_1, self._point("SP-ADDR-5"))
+        linked = self._open_request(
+            "RQ-PT-Q3", self.a_2, supply_point_default=None
+        )
+        linked.supply_points.set([self._point("SP-ADDR-3")])
         with CaptureQueriesContext(connection) as several_points:
             response = self._search("Major 21 1r")
         points = response.data["results"][0]["supply_points"]
@@ -4276,7 +4512,15 @@ class AddressesOVTests(TestCase):
                 [p["token"] for p in sp["change_of_name_procedure_types"]]
                 for sp in points
             ],
-            [["PK-A-CH"], ["PK-A-CH"], []],
+            [["PK-A-CH"], [], []],
+        )
+        self.assertEqual(
+            [
+                sp["registration_procedure_type"]
+                and sp["registration_procedure_type"]["token"]
+                for sp in points
+            ],
+            [None, "PK-A-2", "PK-A-CH"],
         )
         self.assertEqual(len(one_point), len(several_points))
 
@@ -4483,15 +4727,13 @@ class AddressesOVTests(TestCase):
         self.assertEqual(info["current_tariffs"], [])
         self.assertEqual(info["registration_procedure_type"]["token"], "PK-REG-NEW")
 
-    def test_open_request_blocks_registration(self):
+    def test_open_request_replaces_the_registration_package(self):
         self._registration_setup()
         self._meter(installation_at=date.today())
-        ContractRequest.objects.create(
-            token="RQ-REG-1", supply_point_default=self._point(),
-            status=self.request_draft, is_active=True,
-        )
+        self.assertEqual(self._registration(), "PK-REG-NEW")
+        self._open_request("RQ-REG-1", self.reg_old)
 
-        self.assertIsNone(self._registration())
+        self.assertEqual(self._registration(), "PK-REG-OLD")
 
     def test_unmarked_inheritance_package_is_not_offered_to_active_points(self):
         self._setup_packages()
@@ -11133,6 +11375,89 @@ class DirectDebitTpvOVTests(TestCase):
         self.assertTrue(response.data["already_paid"])
         inactive.refresh_from_db()
         self.assertEqual(inactive.status, self.pending)
+
+    # /ov/invoice/paid/ i pagaments agrupats
+
+    def _joined(self, *invoices, status_token="1", is_active=True):
+        for config_token, token, name in (
+            ("joined_payment_status_paid_token", "0", "Pagat"),
+            ("joined_payment_status_pending_token", "1", "Pendent"),
+            ("joined_payment_status_cancelled_token", "2", "Anul·lat"),
+        ):
+            ConfigProject.objects.update_or_create(token=config_token, defaults={"value": token})
+            JoinedPaymentStatus.objects.get_or_create(token=token, defaults={"name": name})
+        joined = JoinedPayment.objects.create(
+            token="JOINED-1",
+            contract=self.contract,
+            status=JoinedPaymentStatus.objects.get(token=status_token),
+            payment_type=self.bank_transfer,
+            payment_type_name=self.bank_transfer.name,
+            payment_type_token=self.bank_transfer.token,
+            is_active=is_active,
+        )
+        for invoice in invoices:
+            joined.payments.add(*invoice.payments.all())
+        return joined
+
+    def test_paid_closes_joined_payment_when_all_its_receipts_are_paid(self):
+        first, second = self._invoice(), self._invoice()
+        joined = self._joined(first, second)
+
+        self.assertEqual(self._paid(first).status_code, 200)
+        joined.refresh_from_db()
+        self.assertEqual(joined.status.token, "1")
+
+        self.assertEqual(self._paid(second).status_code, 200)
+        joined.refresh_from_db()
+        self.assertEqual(joined.status.token, "0")
+        self.assertEqual(joined.payment_date, timezone.now().date())
+        log = LogJoinedPaymentStatusChange.objects.get(object=joined)
+        self.assertEqual(log.previous_status.token, "1")
+        self.assertEqual(log.current_status.token, "0")
+        self.assertEqual(log.user, self.user)
+        # Només un registre: el tancament de l'agrupat no se'n duplica
+        self.assertEqual(LogJoinedPaymentStatusChange.objects.filter(object=joined).count(), 1)
+
+    def test_paid_ignores_inactive_receipts_when_closing_joined_payment(self):
+        invoice = self._invoice()
+        inactive = Payment.objects.create(
+            invoice=invoice, amount=Decimal("5.00"), status=self.pending, is_active=False
+        )
+        joined = self._joined(invoice)
+        joined.payments.add(inactive)
+
+        self.assertEqual(self._paid(invoice).status_code, 200)
+
+        joined.refresh_from_db()
+        self.assertEqual(joined.status.token, "0")
+
+    def test_paid_on_already_paid_invoice_closes_stale_joined_payment(self):
+        invoice = self._invoice(status="0", payment_status=self.paid)
+        joined = self._joined(invoice)
+
+        response = self._paid(invoice)
+
+        self.assertTrue(response.data["already_paid"])
+        joined.refresh_from_db()
+        self.assertEqual(joined.status.token, "0")
+
+    def test_paid_does_not_reopen_cancelled_or_inactive_joined_payment(self):
+        invoice = self._invoice()
+        cancelled = self._joined(invoice, status_token="2")
+        inactive = JoinedPayment.objects.create(
+            token="JOINED-2", contract=self.contract, status=cancelled.status, is_active=False
+        )
+        inactive.payments.add(*invoice.payments.all())
+        inactive.status = JoinedPaymentStatus.objects.get(token="1")
+        inactive.save()
+
+        self.assertEqual(self._paid(invoice).status_code, 200)
+
+        cancelled.refresh_from_db()
+        inactive.refresh_from_db()
+        self.assertEqual(cancelled.status.token, "2")
+        self.assertEqual(inactive.status.token, "1")
+        self.assertFalse(LogJoinedPaymentStatusChange.objects.exists())
 
     # /ov/invoice/quick-pay/
 

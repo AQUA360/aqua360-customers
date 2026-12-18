@@ -30,10 +30,11 @@ export const checkPermission = async (service) => {
         // Be flexible with the naming conventions from the backend
         return {
             can_change: data.can_change || data.can_edit || data.change || data.edit || false, 
-            can_view: data.can_view || data.view || false
+            can_view: data.can_view || data.view || false,
+            can_add: data.can_add || data.add || false
         };
     } catch (error) {
         console.log(error);
-        return {can_change: false, can_view: false};
+        return {can_change: false, can_view: false, can_add: false};
     }
 }

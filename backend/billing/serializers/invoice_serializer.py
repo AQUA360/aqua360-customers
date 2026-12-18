@@ -367,6 +367,25 @@ class InvoiceSaveSerializer(PdfPageCountMixin, serializers.ModelSerializer):
         model = Invoice
         fields = '__all__'
 
+class InvoiceElectronicTotalsSerializer(serializers.BaseSerializer):
+    """Només els imports que necessita l'XML de factura electrònica (Facturae):
+    subtotal, IVA i base per tipus d'IVA, i total.
+
+    Són els mateixos valors que retorna `InvoiceFullSerializer` (surten de `get_totals`),
+    però sense serialitzar la resta de la factura (empreses, línies, adreces, contracte...),
+    que feia centenars de consultes per factura i no es feia servir per a l'XML.
+    """
+
+    def to_representation(self, instance):
+        subtotal, taxes, taxes_base, total = get_totals(instance)
+        return {
+            'subtotal': subtotal,
+            'taxes': taxes,
+            'taxes_base': taxes_base,
+            'total': total,
+        }
+
+
 class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializers.ModelSerializer):
     contract_piggy_bank = serializers.SerializerMethodField()
     person_piggy_bank = serializers.SerializerMethodField()
@@ -407,6 +426,7 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
     remittance_mark = serializers.SerializerMethodField()
     # Mètode de pagament canviat pel sistema (retorn SEPA o domiciliació bloquejada per deute)
     payment_method_alert = serializers.SerializerMethodField()
+    verification_code = serializers.SerializerMethodField()
     
     status_token = serializers.CharField(write_only=True, required=False, allow_null=True)
     delete_payments = serializers.BooleanField(write_only=True, required=False, allow_null=True)
@@ -416,6 +436,10 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
         model = Invoice
         fields = '__all__'
  
+
+    def get_verification_code(self, obj):
+        from billing.utils.invoice_verification import invoice_verification_code
+        return invoice_verification_code(obj)
 
     def get_payment_method_alert(self, obj):
         """Avís per a la fitxa de la factura; no es calcula en llistes (faria consultes per factura)."""
@@ -461,8 +485,9 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
     
     def get_joined_payments(self, obj):
         joined_payments = JoinedPayment.objects.filter(payments__in=obj.payments.all()).order_by('-created_at')
-        status_paid_token = ConfigProject.objects.get(token="joined_payment_status_paid_token").value
-        status_cancel_token = ConfigProject.objects.get(token="joined_payment_status_cancelled_token").value
+        # Lectura: si falta la configuració no es peta, simplement no es permet canviar
+        status_paid_token = ConfigProject.objects.filter(token="joined_payment_status_paid_token").values_list('value', flat=True).first()
+        status_cancel_token = ConfigProject.objects.filter(token="joined_payment_status_cancelled_token").values_list('value', flat=True).first()
         joined_data = []
         for joined_payment in joined_payments:
             joined_data.append({
@@ -474,7 +499,7 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
                 'payment_date': joined_payment.payment_date,
                 'due_date': joined_payment.due_date,
                 'total_final': joined_payment.total_final,
-                'allow_change': joined_payment.status.token == status_paid_token or joined_payment.status.token == status_cancel_token 
+                'allow_change': bool(joined_payment.status.token) and joined_payment.status.token in [token for token in (status_paid_token, status_cancel_token) if token] 
             })
         return joined_data
     

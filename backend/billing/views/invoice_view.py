@@ -84,6 +84,12 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     context['with_payment_summary'] = self.action == 'list'
     return context
    
+  def perform_update(self, serializer):
+    # Atòmic: els signals post_save de la factura (p. ex. cancel·lació) poden fallar amb un 400
+    # si falta un estat configurat; així la factura no es queda mig desada.
+    with transaction.atomic():
+      serializer.save()
+
   @action(detail=True, methods=['put'], url_path='return')
   def return_invoice(self, request, pk=None):
     invoice = self.get_object()
@@ -603,6 +609,56 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     base_url = request.build_absolute_uri('/')
     task = generate_massive_invoice_download.delay(invoice_ids, base_url, in_zip)
     return Response({"task_id": task.id}, status=status.HTTP_202_ACCEPTED)
+
+  @action(detail=False, methods=['post'], url_path='summary-report')
+  def summary_report(self, request):
+    """Resum (una línia per factura) de les factures filtrades, llevat de les excloses; es genera en segon pla."""
+    from billing.tasks import generate_invoice_summary_report
+    from billing.utils.invoice_report_service import REPORT_FORMATS
+    file_format = request.data.get('format', 'pdf')
+    if file_format not in REPORT_FORMATS:
+        return Response({"error": "Unsupported format"}, status=status.HTTP_400_BAD_REQUEST)
+
+    queryset = Invoice.objects.all().filter(is_active=True)
+    if 'is_excluded' not in request.query_params:
+        queryset = queryset.filter(is_excluded=False)
+    queryset = self.filter_queryset(queryset)
+    excluded_ids = request.data.get('excluded_ids', [])
+    if excluded_ids:
+        queryset = queryset.exclude(id__in=excluded_ids)
+
+    invoice_ids = list(queryset.values_list('id', flat=True).distinct())
+    if not invoice_ids:
+        return Response({"error": "No invoices found"}, status=status.HTTP_404_NOT_FOUND)
+
+    task = generate_invoice_summary_report.delay(invoice_ids, request.build_absolute_uri('/'), file_format)
+    return Response({"task_id": task.id}, status=status.HTTP_202_ACCEPTED)
+
+  def _contract_report(self, request, build_report):
+    from billing.utils.invoice_report_service import REPORT_FORMATS, render_report, save_temp_report
+    contract_id = request.data.get('contract')
+    file_format = request.data.get('format', 'pdf')
+    if not contract_id:
+        return Response({"error": "contract is required"}, status=status.HTTP_400_BAD_REQUEST)
+    if file_format not in REPORT_FORMATS:
+        return Response({"error": "Unsupported format"}, status=status.HTTP_400_BAD_REQUEST)
+    contract = Contract.objects.filter(id=contract_id).select_related('holder').first()
+    if not contract:
+        return Response({"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND)
+    content, name = render_report(build_report(contract), file_format)
+    return Response({"file_url": save_temp_report(content, name, request.build_absolute_uri('/'))})
+
+  @action(detail=False, methods=['post'], url_path='contract-unpaid-report')
+  def contract_unpaid_report(self, request):
+    """Pagaments pendents d'un contracte (només informatiu), en PDF o XLSX."""
+    from billing.utils.invoice_report_service import unpaid_report
+    return self._contract_report(request, unpaid_report)
+
+  @action(detail=False, methods=['post'], url_path='contract-history-report')
+  def contract_history_report(self, request):
+    """Històric de facturacions d'un contracte, en PDF o XLSX."""
+    from billing.utils.invoice_report_service import history_report
+    return self._contract_report(request, history_report)
 
   @action(detail=False, methods=['get'], url_path='unpaid-fees/config')
   def unpaid_fees_config(self, request):

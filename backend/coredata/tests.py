@@ -235,6 +235,67 @@ class SpanishBicTests(TestCase):
         self.assertEqual(resolve_account_bic('DE89370400440532013000', 'COBADEFFXXX'), 'COBADEFFXXX')
 
 
+class PersonDetailWithoutDepositStatusTests(TestCase):
+    """Fitxa i llistat de persones: no peten si falta la configuració o l'estat de dipòsit pagat."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+        from coredata.models import Person
+
+        user = get_user_model().objects.create_superuser('deposit-status', 'deposit-status@example.com', 'x')
+        self.client = APIClient()
+        self.client.force_authenticate(user)
+        self.person = Person.objects.create(token='P-DEPOSIT', name='Titular')
+
+    def _detail(self):
+        return self.client.get(f'/coredata/person/{self.person.id}/')
+
+    def test_fitxa_sense_config_ni_estat(self):
+        response = self._detail()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['commitment_deposits'], 0)
+
+    def test_fitxa_amb_config_apuntant_a_estat_inexistent(self):
+        from coredata.models import ConfigProject
+
+        ConfigProject.objects.create(token='commitment_deposit_status_paid_token', value='NO-EXISTEIX')
+        response = self._detail()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['commitment_deposits'], 0)
+
+    def test_sense_estat_pagat_compta_tots_els_diposits(self):
+        from billing.models import CommitmentDeposit
+
+        CommitmentDeposit.objects.create(token='CD-1', customer_token_final=self.person.token)
+        response = self._detail()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['commitment_deposits'], 1)
+
+    def test_amb_estat_pagat_nomes_compta_els_pendents(self):
+        from billing.models import CommitmentDeposit, CommitmentDepositStatus
+        from coredata.models import ConfigProject
+
+        paid = CommitmentDepositStatus.objects.create(token='PAID')
+        pending = CommitmentDepositStatus.objects.create(token='PENDING')
+        ConfigProject.objects.create(token='commitment_deposit_status_paid_token', value='PAID')
+        CommitmentDeposit.objects.create(token='CD-PAID', customer_token_final=self.person.token, status=paid)
+        CommitmentDeposit.objects.create(token='CD-PENDING', customer_token_final=self.person.token, status=pending)
+        response = self._detail()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['commitment_deposits'], 1)
+
+    def test_serialitzadors_minims_sense_estat(self):
+        from coredata.serializers import PersonContractMinimalSerializer, PersonMinimalSerializer
+
+        for serializer in (PersonMinimalSerializer, PersonContractMinimalSerializer):
+            self.assertEqual(serializer(self.person).data['commitment_deposits'], 0)
+
+    def test_llistat_sense_estat(self):
+        response = self.client.get('/coredata/person/')
+        self.assertEqual(response.status_code, 200)
+
+
 class PersonBankResolveTests(TestCase):
     """`resolve`: amb el mateix IBAN es desen totes les dades al compte; amb un IBAN nou se'n crea un altre."""
 

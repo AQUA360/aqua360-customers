@@ -13,7 +13,7 @@ class ProvinceViewSet(viewsets.ModelViewSet):
     """
     API endpoint that allows Street to be viewed or edited.
     """
-    queryset = Province.objects.all().order_by('name')
+    queryset = Province.objects.select_related('country').order_by('name')
     serializer_class = ProvinceSerializer
     permission_classes = [IsAuthenticated, AddressPermission]
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]

@@ -1,0 +1,100 @@
+[
+    {
+        "model": "billing.invoiceserierule",
+        "pk": 1,
+        "fields": {
+            "name": "Consum",
+            "position": 1,
+            "is_active": true,
+            "serie": 1,
+            "origin": null,
+            "invoice_type": null,
+            "business_kind": "consumption",
+            "product": null
+        }
+    },
+    {
+        "model": "billing.invoiceserierule",
+        "pk": 2,
+        "fields": {
+            "name": "Altes",
+            "position": 2,
+            "is_active": true,
+            "serie": 1,
+            "origin": null,
+            "invoice_type": null,
+            "business_kind": "registration",
+            "product": null
+        }
+    },
+    {
+        "model": "billing.invoiceserierule",
+        "pk": 3,
+        "fields": {
+            "name": "Escomeses",
+            "position": 3,
+            "is_active": true,
+            "serie": 1,
+            "origin": null,
+            "invoice_type": null,
+            "business_kind": "connection",
+            "product": null
+        }
+    },
+    {
+        "model": "billing.invoiceserierule",
+        "pk": 4,
+        "fields": {
+            "name": "Subministrament",
+            "position": 4,
+            "is_active": true,
+            "serie": 1,
+            "origin": null,
+            "invoice_type": null,
+            "business_kind": "supply",
+            "product": null
+        }
+    },
+    {
+        "model": "billing.invoiceserierule",
+        "pk": 5,
+        "fields": {
+            "name": "Altres",
+            "position": 5,
+            "is_active": true,
+            "serie": 1,
+            "origin": null,
+            "invoice_type": null,
+            "business_kind": "other",
+            "product": null
+        }
+    },
+    {
+        "model": "billing.invoiceserierule",
+        "pk": 6,
+        "fields": {
+            "name": "Despeses d'impagats",
+            "position": 6,
+            "is_active": true,
+            "serie": 1,
+            "origin": null,
+            "invoice_type": null,
+            "business_kind": "unpaid_fee",
+            "product": null
+        }
+    },
+    {
+        "model": "billing.invoiceserierule",
+        "pk": 7,
+        "fields": {
+            "name": "Fiances",
+            "position": 7,
+            "is_active": true,
+            "serie": 1,
+            "origin": null,
+            "invoice_type": null,
+            "business_kind": "bail",
+            "product": null
+        }
+    }
+]

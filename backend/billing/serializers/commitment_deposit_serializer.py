@@ -1,10 +1,12 @@
 import datetime
 import uuid
 from rest_framework import serializers
+from django.utils.translation import gettext as _
 
 from auth.serializers import UserMinimalSerializer
 from billing.serializers.value_objects_serializer import CommitmentDepositStatusSerializer
 from billing.utils.payment_service import log_payment_status
+from billing.utils.commitment_return_service import CommitmentReturnConflict
 from coredata.models import ConfigProject
 from logger.models import LogCommitmentDepositMovement
 from ..models import *
@@ -65,8 +67,9 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
     
     def get_joined_payments(self, obj):
         joined_payments = JoinedPayment.objects.filter(payments__in=obj.payments.all()).order_by('-created_at')
-        status_paid_token = ConfigProject.objects.get(token="joined_payment_status_paid_token").value
-        status_cancel_token = ConfigProject.objects.get(token="joined_payment_status_cancelled_token").value
+        # Lectura: si falta la configuració no es peta, simplement no es permet canviar
+        status_paid_token = ConfigProject.objects.filter(token="joined_payment_status_paid_token").values_list('value', flat=True).first()
+        status_cancel_token = ConfigProject.objects.filter(token="joined_payment_status_cancelled_token").values_list('value', flat=True).first()
         joined_data = []
         for joined_payment in joined_payments:
             joined_data.append({
@@ -78,7 +81,7 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
                 'payment_date': joined_payment.payment_date,
                 'due_date': joined_payment.due_date,
                 'total_final': joined_payment.total_final,
-                'allow_change': joined_payment.status.token == status_paid_token or joined_payment.status.token == status_cancel_token 
+                'allow_change': bool(joined_payment.status.token) and joined_payment.status.token in [token for token in (status_paid_token, status_cancel_token) if token] 
             })
         return joined_data
     
@@ -155,6 +158,11 @@ class CommitmentDepositSaveSerializer(serializers.ModelSerializer):
             status_cancel = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value)
             
             status_instance = CommitmentDepositStatus.objects.get(token=status_token)
+
+            # Cancel·lar un compromís ja cancel·lat no ha de crear un altre registre ni repetir la cascada
+            if (status_instance.token == status_cancel.token
+                    and instance.status_id and instance.status.token == status_cancel.token):
+                raise CommitmentReturnConflict(_("The payment commitment is already cancelled."))
             
             logger_data = {
                 'object': instance,

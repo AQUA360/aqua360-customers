@@ -1,13 +1,15 @@
 <script setup>
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
-import { usePermissions } from '~/middleware/permission';
+import { usePermissions, checkPermission } from '~/middleware/permission';
 import H1Region from '../atoms/H1Region.vue';
 import ButtonSeleccio from '../atoms/ButtonSeleccio.vue';
 import MeterDetail from './MeterDetail.vue';
 import AddMeters from './AddMeters.vue';
 import FieldDetail from '../atoms/FieldDetail.vue';
 import ReadingDetail from './ReadingDetail.vue';
+import MeterEdit from '../organisms/MeterEdit.vue';
+import MeterModeButtons from '../atoms/MeterModeButtons.vue';
 import { format } from 'date-fns';
 
 const { t } = useI18n();
@@ -27,6 +29,8 @@ const emit = defineEmits(['save']);
 
 const attemptedSave = ref(false);
 const saving = ref(null);
+const savingMode = ref(false);
+const meterPermissions = ref(null);
 
 const selectedMeter = ref(null);
 const showMeters = ref([])
@@ -89,6 +93,41 @@ const setMeter = async function (meter) {
   selectedMeter.value = meter;
   showMeters.value = [meter];
   toggleRegion(false);
+}
+
+const showCreateMeter = function () {
+  showRegionDetailComponent.value = 'CreateMeter';
+  regionDetailId.value = null;
+  toggleRegion(true);
+}
+
+// Com al pas 6 de la sol·licitud: el comptador creat queda triat per desar-lo al punt
+// pel camí habitual del canvi de comptador.
+const handleMeterCreated = async function (meter) {
+  await setMeter(meter);
+}
+
+// Punt sense comptador: fictici o «sense comptador» (amb ordre d'instal·lació) es desen directament.
+const setMeterMode = async function (mode) {
+  if (savingMode.value || saving.value) return;
+  const confirmMessage = mode === 'none'
+    ? t('confirmation_text_block.confirm_set_without_meter')
+    : t('confirmation_text_block.confirm_set_fictional_meter');
+  if (!confirm(confirmMessage)) return;
+
+  savingMode.value = true;
+  try {
+    const response = await $SupplyPointApiService.setMeterMode({ supply_point_id: props.id, mode });
+    if (response) {
+      toast.success(t('billing_block.correct_manual_reading'));
+      emit('save', null);
+    }
+  } catch (error) {
+    console.error(error);
+    toast.error(error?.data?.error || error?.message || t('common.error'));
+  } finally {
+    savingMode.value = false;
+  }
 }
 
 const getMeterData = async function () {
@@ -201,6 +240,7 @@ const isValid = function () {
 }
 
 onMounted(async () => {
+  checkPermission($MeterApiService).then((data) => { meterPermissions.value = data; }).catch(() => {});
   new_reading.value = createEmptyReading(true);
   if (props.meter_id) {
     previous_reading.value = createEmptyReading(false);
@@ -233,6 +273,11 @@ onMounted(async () => {
         <label class="text-[10px] font-semibold text-slate-500 uppercase tracking-[0.08em]">
           {{ $t('service_block.new_meter') }}
         </label>
+        <div v-if="!meter_id && !selectedMeter" class="mt-2">
+          <MeterModeButtons :disabled="savingMode || saving" :can-create-meter="!!meterPermissions?.can_add"
+            @fictional="setMeterMode('fictional')" @without-meter="setMeterMode('none')"
+            @new-meter="showCreateMeter" />
+        </div>
         <div v-if="!selectedMeter" class="flex items-center mt-2">
           <ButtonSeleccio @click="showDetail('AddMeters', null)">
             {{ $t('common.select') }} {{ $t('meter').toLowerCase() }}
@@ -374,6 +419,8 @@ onMounted(async () => {
       <div class="px-10">
         <AddMeters v-if="showRegionDetailComponent === 'AddMeters'" :selected_items="showMeters" :multiple="false"
           @item-clicked="setMeter" />
+        <MeterEdit v-if="showRegionDetailComponent === 'CreateMeter'" :isSubRegion="true"
+          @created="handleMeterCreated" />
         <ReadingDetail v-if="showRegionDetailComponent === 'ReadingDetail'" :meter_id="regionDetailId"
           :isSubRegion="true" />
       </div>

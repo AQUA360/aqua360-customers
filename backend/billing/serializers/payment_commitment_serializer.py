@@ -7,8 +7,8 @@ from rest_framework import serializers
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositSerializer
 from billing.serializers.value_objects_serializer import PaymentCommitmentStatusSerializer
 from billing.utils.commitment_deposit_service import (
-    add_new_payment_deposit, add_wallet_payment, get_requested_payment_quota, get_requested_payments,
-    get_unrequested_amount
+    add_new_payment_deposit, add_wallet_payment, get_configured_status, get_requested_payment_quota,
+    get_requested_payments, get_unrequested_amount
 )
 from contract.models import PiggyBankMovement
 from coredata.models import ConfigProject
@@ -120,7 +120,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             validated_data['commitment_deposit'] = commitment_deposit
             
             if not is_guide:
-                payment_commitment_paid = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_paid_token').value)
+                payment_commitment_paid = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_paid_token')
                 validated_data['status'] = payment_commitment_paid
         
         if payment_type_id:
@@ -170,7 +170,8 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             user = self.context.get('user') or (request.user if request else None)
             add_new_payment_deposit(
                 payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif, confirmed_only=confirmed_only,
-                confirmed_quota_id=confirmed_quota_id)
+                confirmed_quota_id=confirmed_quota_id,
+                source_payment=Payment.objects.filter(id=payment_id).first() if is_wallet and payment_id else None)
         
         return payment
     
@@ -208,8 +209,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         linked_payment.payment_date = validated_data.get('payment_date') or linked_payment.payment_date
         linked_payment._confirmed_only = True
         linked_payment._confirmed_quota_id = get_requested_payment_quota(linked_payment).id
-        linked_payment.status = PaymentStatus.objects.get(
-            token=ConfigProject.objects.get(token='payment_status_paid_token').value)
+        linked_payment.status = get_configured_status(PaymentStatus, 'payment_status_paid_token')
         linked_payment.save()
         
         return PaymentCommitment.objects.filter(

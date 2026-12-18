@@ -17,6 +17,7 @@ from billing.models import Invoice, InvoiceTemplate
 from billing.signals import check_paid_invoice, create_payment_invoice
 from billing.utils.barcode_service import generate_barcode, get_barcode_values
 from billing.utils.invoice_service import get_totals, reading_has_blocking_invoices
+from billing.utils.invoice_verification import invoice_verification_code
 from billing.utils.pdf_overlap import client_info_overlaps_header, count_pdf_pages
 from billing.utils.message_service import invoice_add_messages
 from billing.utils.connection_request_invoice import (
@@ -29,7 +30,11 @@ from django.db.models.signals import post_save
 from django.conf import settings
 from coredata.models import ConfigProject
 from coredata.serializers import AddressSerializer
-from coredata.utils.address_utils import get_address_complete_without_city, get_address_extra
+from coredata.utils.address_utils import (
+    get_address_city_name,
+    get_address_complete_without_city,
+    get_address_extra,
+)
 from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from coredata.utils.template_utils import resolve_document_language, resolve_template_path
 from documentmanager.utils.sign_certificate_service import sign_pdf
@@ -39,6 +44,7 @@ from service.models import Company, Exploitation
 from service.serializers.company_bank_serializer import CompanyBankSerializer
 from service.serializers.company_serializer import CompanySerializer
 from service.utils.company_bank_service import get_company_bank
+from service.utils.exploitation_logo import exploitation_logo_path
 from verifactu.utils.qr_service import generate_qr_base64
 fake = Faker()
 
@@ -266,6 +272,9 @@ def generate(context, invoice, exploitation, temporary=False):
         messages = invoice_add_messages(invoice)
         # Use exploitation parameter if available, otherwise fall back to invoice.exploitation
         exploitation_obj = exploitation if exploitation else (invoice.exploitation if invoice.exploitation else None)
+        # El logo és només el de l'explotació de la factura: l'explotació de reserva de sota
+        # serveix per a l'empresa i no ha d'aportar el logo d'una altra
+        logo_exploitation = invoice.exploitation
         if not exploitation_obj:
             default_company = Company.objects.filter(is_default=True, is_active=True).first() or Company.objects.filter(is_active=True).first()
             if default_company:
@@ -377,7 +386,7 @@ def generate(context, invoice, exploitation, temporary=False):
             meter_change_readings = []
 
         exploitation_image = None
-        exploitation_image_path = exploitation_obj.logo.path if exploitation_obj and exploitation_obj.logo else None
+        exploitation_image_path = exploitation_logo_path(logo_exploitation)
         '''
         if os.path.exists(exploitation_image_path):
             try:
@@ -451,7 +460,7 @@ def generate(context, invoice, exploitation, temporary=False):
                 att_to = contract.address_contact.attention_to
                 physical_address = get_address_complete_without_city(contract.address_contact.address, include_extra=False) if contract.address_contact and contract.address_contact.address else None
                 physical_address_extra = get_address_extra(contract.address_contact.address)
-                physical_location = contract.address_contact.address.postal_code + ' ' + contract.address_contact.address.city.name if contract.address_contact and contract.address_contact.address else None
+                physical_location = ' '.join(filter(None, [contract.address_contact.address.postal_code, get_address_city_name(contract.address_contact.address)])) if contract.address_contact and contract.address_contact.address else None
                 physical_person = str(contract.address_contact.person) if contract.address_contact and contract.address_contact.person else None
             if not is_connection_request:
                 supply_address = AddressSerializer(contract.supply_point_default.address).data if contract.supply_point_default and contract.supply_point_default.address else None
@@ -479,7 +488,7 @@ def generate(context, invoice, exploitation, temporary=False):
         if not is_connection_request and not physical_address and contract.supply_point_default and contract.supply_point_default.address:
             physical_address = get_address_complete_without_city(contract.supply_point_default.address, include_extra=False)
             physical_address_extra = get_address_extra(contract.supply_point_default.address)
-            physical_location = contract.supply_point_default.address.postal_code + ' ' + contract.supply_point_default.address.city.name if contract.supply_point_default and contract.supply_point_default.address else None
+            physical_location = ' '.join(filter(None, [contract.supply_point_default.address.postal_code, get_address_city_name(contract.supply_point_default.address)])) if contract.supply_point_default and contract.supply_point_default.address else None
         
         if not physical_person:
             physical_person = invoice.customer_final
@@ -644,6 +653,7 @@ def generate(context, invoice, exploitation, temporary=False):
             'tertiary_color': tertiary_color if is_digital else None,
             'show_meter': show_meter,
             'verifactu_qr': verifactu_qr_base64,
+            'verification_code': invoice_verification_code(invoice),
             'qr_web': qr_web,
             'meter_change_readings': meter_change_readings,
             'ov_image': ov_image,

@@ -89,6 +89,7 @@ def _load_sgt_txt_config():
         product_sewer_token=ConfigProject.objects.get(token='product_sewer_token').value,
         product_aca_token=ConfigProject.objects.get(token='token_product_aca').value,
         part_fixa_token=ArticleCode.objects.get(token='part_fixa').token,
+        part_variable_token=ArticleCode.objects.get(token='part_variable').token,
     )
 
 
@@ -96,7 +97,8 @@ def _get_code_values(config):
     return [
         {"code": "42", "product_token": config.product_water_token, "is_variable": True, "is_fix": False, "is_tax": False, "is_aca": False},
         {"code": "62", "product_token": config.product_water_token, "is_variable": True, "is_fix": True, "is_tax": True, "is_aca": False},
-        {"code": "32", "product_token": config.product_aca_token, "is_variable": True, "is_fix": True, "is_tax": False, "is_aca": True},
+        {"code": "31", "product_token": config.product_aca_token, "is_variable": False, "is_fix": True, "is_tax": False, "is_aca": True},
+        {"code": "32", "product_token": config.product_aca_token, "is_variable": True, "is_fix": False, "is_tax": False, "is_aca": True},
         {"code": "15", "product_token": config.product_sewer_token, "is_variable": True, "is_fix": True, "is_tax": False, "is_aca": False},
         {"code": "2B", "product_token": config.product_meter_token, "is_variable": True, "is_fix": True, "is_tax": False, "is_aca": False},
         {"code": "63", "product_token": config.product_meter_token, "is_variable": True, "is_fix": True, "is_tax": True, "is_aca": False},
@@ -155,6 +157,25 @@ def _get_matrix_lines(invoice, code_values, config):
     return matrix_lines_content
 
 
+def _aca_column(line, config):
+    """Columna del cànon on va una línia: part fixa, específic, general o part variable.
+
+    La part fixa es reconeix per l'article del tipus de concepte; l'específic i el general
+    (ús industrial / municipal) pel nom; la part variable és la resta de línies amb l'article
+    de part variable. Les línies antigues sense article continuen anant a general.
+    """
+    line_type = line.line_item_type
+    article_token = line_type.article.token if line_type and line_type.article else None
+    name = (line_type.name if line_type else '') or ''
+    if article_token == config.part_fixa_token:
+        return 'part_fixa'
+    if any(sub in name for sub in ('ESPECÍFIC', 'ESPECIFIC')):
+        return 'especific'
+    if article_token == config.part_variable_token and 'GENERAL' not in name:
+        return 'part_variable'
+    return 'general'
+
+
 def _get_desc_lines(invoice, contract, holder, config):
     desc_lines_content = ""
     reading = None
@@ -170,21 +191,14 @@ def _get_desc_lines(invoice, contract, holder, config):
 
     total_water_import = str(format_eu(sum(line.price for line in invoice.line_items.filter(product__token=config.product_water_token, line_item_type__price__isnull=False)), 2))[:8]
     total_water_variable_import = str(format_eu(sum(line.price for line in invoice.line_items.filter(product__token=config.product_water_token, line_item_type__price__isnull=True)), 2))[:7]
-    total_aca_fixa_import = str(format_eu(
-        sum(
-            line.price
-            for line in invoice.line_items.filter(product__token=config.product_aca_token)
-            if any(sub in (line.line_item_type.name or '') for sub in ['ESPECÍFIC', 'ESPECIFIC'])
-        ), 2)
-    )[:9]
-
-    total_aca_variable_import = str(format_eu(
-        sum(
-            line.price
-            for line in invoice.line_items.filter(product__token=config.product_aca_token)
-            if not any(sub in (line.line_item_type.name or '') for sub in ['ESPECÍFIC', 'ESPECIFIC'])
-        ), 2)
-    )[:13]
+    aca_lines = list(aca_line_items.select_related('line_item_type__article'))
+    aca_import = {kind: 0 for kind in ('part_variable', 'part_fixa', 'especific', 'general')}
+    for line in aca_lines:
+        aca_import[_aca_column(line, config)] += line.price or 0
+    total_aca_part_variable_import = str(format_eu(aca_import['part_variable'], 2))[:11]
+    total_aca_part_fixa_import = str(format_eu(aca_import['part_fixa'], 2))[:11]
+    total_aca_fixa_import = str(format_eu(aca_import['especific'], 2))[:9]
+    total_aca_variable_import = str(format_eu(aca_import['general'], 2))[:13]
     total_clv_fixa_import = str(format_eu(sum(line.price for line in invoice.line_items.filter(product__token=config.product_sewer_token, line_item_type__price__isnull=False)), 2))[:11]
     total_clv_variable_import = str(format_eu(sum(line.price for line in invoice.line_items.filter(product__token=config.product_sewer_token, line_item_type__price__isnull=True)), 2))[:10]
     total_meter_import = str(format_eu(sum(line.price for line in invoice.line_items.filter(product__token=config.product_meter_token)), 2))[:9]
@@ -232,11 +246,15 @@ def _get_desc_lines(invoice, contract, holder, config):
     desc_lines_content += import_line
     desc_lines_content += repeat_to_at_least_length(' ', len_import_line)
 
-    line_item_names_line = "Aigua    C.Especific    C.General    Clav.Fix    Clav.Var    Conserv    Bonif"
+    line_item_names_line = "Aigua    C.Part Var    C.Part Fix    C.Especific    C.General    Clav.Fix    Clav.Var    Conserv    Bonif"
     desc_lines_content += line_item_names_line
 
     desc_lines_content += repeat_to_at_least_length(' ', 9 - len(total_water_variable_import))
     desc_lines_content += total_water_variable_import
+    desc_lines_content += repeat_to_at_least_length(' ', 14 - len(total_aca_part_variable_import))
+    desc_lines_content += total_aca_part_variable_import
+    desc_lines_content += repeat_to_at_least_length(' ', 14 - len(total_aca_part_fixa_import))
+    desc_lines_content += total_aca_part_fixa_import
     desc_lines_content += repeat_to_at_least_length(' ', 11 - len(total_aca_fixa_import))
     desc_lines_content += total_aca_fixa_import
     desc_lines_content += repeat_to_at_least_length(' ', 15 - len(total_aca_variable_import))
@@ -252,6 +270,10 @@ def _get_desc_lines(invoice, contract, holder, config):
 
     desc_lines_content += repeat_to_at_least_length(' ', 9 - len(tax_water_variable_import))
     desc_lines_content += tax_water_variable_import
+    desc_lines_content += repeat_to_at_least_length(' ', 14 - len(tax_aca_import))
+    desc_lines_content += tax_aca_import
+    desc_lines_content += repeat_to_at_least_length(' ', 14 - len(tax_aca_import))
+    desc_lines_content += tax_aca_import
     desc_lines_content += repeat_to_at_least_length(' ', 11 - len(tax_aca_import))
     desc_lines_content += tax_aca_import
     desc_lines_content += repeat_to_at_least_length(' ', 16 - len(tax_aca_import))

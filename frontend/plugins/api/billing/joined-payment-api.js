@@ -167,6 +167,17 @@ export default defineNuxtPlugin(nuxtApp => {
       throw error;
     }
   }
+
+  const returnPayment = async (id, payload = null) => {
+    const apiUrl = `${apiHost}${entity}${id}/return-payment/`;
+    try {
+      const response = await $apiManager.fetch(apiUrl, 'PUT', payload, { 'Content-Type': 'application/json' })
+      return response;
+    } catch (error) {
+      throw error;
+    }
+  }
+
   const apiService = {
     getAll,
     exportData,
@@ -177,6 +188,7 @@ export default defineNuxtPlugin(nuxtApp => {
     getContractPayments,
     generatePaymentProofDoc,
     generatePDF,
+    returnPayment,
   };
 
   nuxtApp.provide(provideName, apiService);

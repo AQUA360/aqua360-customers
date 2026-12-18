@@ -4,7 +4,11 @@ La persona d'una sol·licitud pot no tenir encara cap contracte ni adreça de
 contacte: l'adreça de la factura es busca només a la mateixa sol·licitud i a la
 persona, mai a contractes o punts d'altres llocs.
 """
-from coredata.utils.address_utils import get_address_complete_without_city
+from coredata.utils.address_utils import (
+    get_address_city_name,
+    get_address_complete_without_city,
+    get_address_province_name,
+)
 
 
 def _connection_request_location(connection_request):
@@ -32,8 +36,8 @@ def get_address_fields(address):
     return {
         'address': get_address_complete_without_city(address),
         'postal_code': address.postal_code,
-        'city': address.city.name if address.city else None,
-        'province': address.province.name if address.province else None,
+        'city': get_address_city_name(address),
+        'province': get_address_province_name(address),
         'country': address.country.name if address.country else None,
         'country_iso': address.country.iso_code if address.country else None,
     }

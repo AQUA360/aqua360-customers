@@ -257,6 +257,30 @@ class CitySerializer(serializers.ModelSerializer):
         model = City
         fields = '__all__'
 
+class PostalCodeLightSerializer(serializers.ModelSerializer):
+    """Codi postal sense la llista de municipis (M2M): els mateixos camps que
+    PostalCodeSerializer menys `cities`, que paga una consulta per codi."""
+    class Meta:
+        model = PostalCode
+        exclude = ['cities']
+
+
+class CityLightSerializer(serializers.ModelSerializer):
+    """Municipi amb la província com a PK (sense niuar) i codis postals lleugers.
+    Pensat per a llistes que ja filtren per província; cal prefetch de postal_codes."""
+    postal_codes = PostalCodeLightSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = City
+        fields = '__all__'
+
+
+class CityWithProvinceLightSerializer(CityLightSerializer):
+    """Com CityLightSerializer però amb província i país niuats (mateix JSON que CitySerializer
+    per a aquests camps) i els codis postals lleugers. Cal select_related('province__country')."""
+    province = ProvinceSerializer(read_only=True)
+
+
 class CityMinimalSerializer(serializers.ModelSerializer):
     class Meta:
         model = City
@@ -1186,6 +1210,20 @@ class PersonRecordSerializer(serializers.ModelSerializer):
         model = PersonRecord
         fields = '__all__'
 
+def _pending_commitment_deposits(person_token):
+    """Dipòsits de compromís d'una persona que no estan en estat pagat.
+
+    Si falta la configuració de l'estat pagat o l'estat mateix, no s'exclou cap dipòsit
+    (abans fallava amb DoesNotExist i la fitxa de persona donava un error 500).
+    """
+    deposits = CommitmentDeposit.objects.filter(customer_token_final=person_token)
+    paid_token = ConfigProject.objects.filter(token='commitment_deposit_status_paid_token').values_list('value', flat=True).first()
+    deposit_paid = CommitmentDepositStatus.objects.filter(token=paid_token).first() if paid_token else None
+    if deposit_paid is not None:
+        deposits = deposits.exclude(status=deposit_paid)
+    return deposits
+
+
 class PersonSerializer(serializers.ModelSerializer):
     addresses = PersonAddressSerializer(many=True, required=False, allow_null=True)
     contacts = PersonContactSerializer(many=True, required=False, allow_null=True)
@@ -1549,8 +1587,7 @@ class PersonSerializer(serializers.ModelSerializer):
         from billing.models import Payment, PaymentStatus
         from django.db.models import Sum
         
-        deposit_paid = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value)
-        commitment_deposit = CommitmentDeposit.objects.filter(customer_token_final=instance.token).exclude(status=deposit_paid)
+        commitment_deposit = _pending_commitment_deposits(instance.token)
         representation['commitment_deposits'] = commitment_deposit.count()
         
         representation['full_name'] = f"{instance.name} {instance.surname}" if not instance.is_juridic else instance.name
@@ -1638,8 +1675,7 @@ class PersonContractMinimalSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         representation = super().to_representation(instance)
         
-        deposit_paid = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value)
-        commitment_deposit = CommitmentDeposit.objects.filter(customer_token_final=instance.token).exclude(status=deposit_paid)
+        commitment_deposit = _pending_commitment_deposits(instance.token)
         
         representation['commitment_deposits'] = commitment_deposit.count()
         
@@ -1697,8 +1733,7 @@ class PersonMinimalSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         representation = super().to_representation(instance)
         
-        deposit_paid = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value)
-        commitment_deposit = CommitmentDeposit.objects.filter(customer_token_final=instance.token).exclude(status=deposit_paid)
+        commitment_deposit = _pending_commitment_deposits(instance.token)
         
         representation['commitment_deposits'] = commitment_deposit.count()
         

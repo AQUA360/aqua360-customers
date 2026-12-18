@@ -771,10 +771,16 @@ class TestIncidentCustomerCommunications(IncidentTestBase):
         self.assertIn('LLEI-PROTECCIO-XYZ', html)
         self.assertIn('id="footer_content"', html)
 
-    def test_receipt_rows_are_grouped_in_two_columns(self):
-        """Check that the request data is paired two by two, filling the last row."""
+    def test_receipt_keeps_paired_rows_for_personalized_templates(self):
+        """Check that the context keeps the four-element rows that the previous templates iterate."""
         from notification.utils.incident_utils import _pair_rows
         self.assertEqual(_pair_rows([('a', '1'), ('b', '2'), ('c', '3')]), [('a', '1', 'b', '2'), ('c', '3', '', '')])
+
+    def test_receipt_rows_are_split_in_two_independent_columns(self):
+        """Check that the request data is split in two columns, the first one being the longer."""
+        from notification.utils.incident_utils import _split_columns
+        self.assertEqual(_split_columns([('a', '1'), ('b', '2'), ('c', '3')]), ([('a', '1'), ('b', '2')], [('c', '3')]))
+        self.assertEqual(_split_columns([]), ([], []))
 
     def test_receipt_html_has_timeline_without_internal_events(self):
         """Check that the receipt lists the timeline but not internal observations or the resolution while open."""
@@ -1105,6 +1111,39 @@ class TestIncidentReports(IncidentTestBase):
                 self.assertEqual(extension, fmt)
                 self.assertTrue(content.startswith(b'%PDF') if fmt == 'pdf' else content[:2] == b'PK', (kind, fmt))
 
+    def test_audit_reports_are_available_from_the_reports_page(self):
+        """Check that every audit report is registered, generated and saved from the reports page."""
+        from notification.utils.incident_reports import REPORT_KINDS
+        from statistics.models import AvailableReport
+        from statistics.utils.report_incident_audit_service import AUDIT_GENERATORS
+        from statistics.tasks import execute_report
+        today = timezone.localdate().isoformat()
+        for kind in REPORT_KINDS:
+            function_name = f'incident_audit_{kind}_report'
+            available = AvailableReport.objects.get(function_name=function_name)
+            self.assertTrue(available.allow_pdf_export)
+            self.assertIn('date_range', available.required_fields)
+            self.assertIn(function_name, AUDIT_GENERATORS)
+            document_id, filename = execute_report(function_name, {'date_range': [today, today], 'name': available.name})
+            self.assertTrue(document_id, kind)
+            self.assertTrue(filename.endswith('.xlsx'), kind)
+
+    def test_audit_report_filters_by_date_range(self):
+        """Check that only the managements registered in the date range are included."""
+        from statistics.utils.report_incident_audit_service import AUDIT_GENERATORS
+        saved = {}
+        generator = AUDIT_GENERATORS['incident_audit_registry_report']
+        with mock.patch('statistics.utils.report_incident_audit_service.save_report',
+                        side_effect=lambda content, **kwargs: saved.setdefault('wb', content) and 1):
+            today = timezone.localdate()
+            generator(mock.Mock(data={'date_range': [today.isoformat(), today.isoformat()]}), None, None)
+            self.assertEqual(saved['wb'].worksheets[0].max_row - 1, 2)
+            saved.clear()
+            old = (today - datetime.timedelta(days=30)).isoformat()
+            generator(mock.Mock(data={'date_range': [old, old]}), None, None)
+            self.assertEqual(saved['wb'].worksheets[0].max_row - 1, 0)
+
+    @override_settings(LANGUAGE_CODE='en')
     def test_satisfaction_summary_counts_only_customer_service(self):
         """Check the average rating, the response rate and that non-SAC types are left out."""
         from notification.utils.incident_reports import build_report
@@ -1114,6 +1153,7 @@ class TestIncidentReports(IncidentTestBase):
         self.assertEqual(summary['Average rating'], '5.0 / 5')
         self.assertEqual(summary['Rating rate'], '100.0 %')
 
+    @override_settings(LANGUAGE_CODE='en')
     def test_compliance_and_indicators_totals(self):
         """Check the compliance summary and that the indicators add up to the total."""
         from notification.utils.incident_reports import build_report

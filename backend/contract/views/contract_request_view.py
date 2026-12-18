@@ -18,10 +18,14 @@ from django.utils.translation import gettext as _
 from contract.filters.contract_request_filter import ContractRequestFilter
 from contract.middleware import set_current_user
 from contract.permissions import ContractRequestPermission, ContractRequestReadPermission, required_permission_class
+from documentmanager.utils.dni_preview_service import claim_preview
+from contract.utils.documentation_file_rules import is_dni_documentation_type, validate_dni_file
+from documentmanager.utils.dni_masking_service import mask_uploaded_file
 from contract.utils.default_clauses import apply_default_clauses
 from contract.models import (ContractRequest, ContractDocumentationType, ContractRequestDocumentation)
 from contract.serializers.contract_request_serializer import (ContractRequestSerializer, ContractRequestSaveSerializer, ContractRequestListSerializer)
 from contract.utils.contract_service import contract_create
+from contract.utils.contract_service import ContractRequestUnpaidInvoiceError
 from contract.utils.contract_token_service import (
     generate_contract_request_token,
     next_contract_request_token,
@@ -155,6 +159,12 @@ class ContractRequestViewSet(viewsets.ModelViewSet):
         set_current_user(request.user)
         instance = self.get_object()
         file = request.FILES.getlist('file') or None
+        # Amb fitxer i token, el token s'ignora (no es reclama ni s'esborra): només es fa servir sense fitxer.
+        preview_token = request.data.get('dni_preview_token', None)
+        claim = None
+        if preview_token and not file:
+            claim = claim_preview(request.user, preview_token)
+            file = [claim.file]
         contract_type_id = request.data.get('contract_type', None)
         text = request.data.get('text', None)
 
@@ -163,17 +173,30 @@ class ContractRequestViewSet(viewsets.ModelViewSet):
         except Exception as e:
             contract_type = None
 
-        if not file:
-            raise ValidationError("File is required")
-        service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
-        document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name, instance.created_at)
+        try:
+            if not file:
+                raise ValidationError("File is required")
+            if is_dni_documentation_type(contract_type):
+                validate_dni_file(file[0])
+                # El gestor de pujades només revisa els noms d'identitat: aquí se sap pel tipus (si ja
+                # s'ha revisat, o ve d'una previsualització, no es torna a fer).
+                file[0] = mask_uploaded_file(file[0], source='sol·licitud')
+            service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
+            document = upload_document(file[0], 'CONTRACT', 'CONTRACT', instance.id, instance.token, '', service, file[0].name, instance.created_at)
 
-        new_documentation = ContractRequestDocumentation.objects.create(
-            contract_request=instance,
-            file=document,
-            contract_type=contract_type,
-            text=text,
-        )
+            new_documentation = ContractRequestDocumentation.objects.create(
+                contract_request=instance,
+                file=document,
+                contract_type=contract_type,
+                text=text,
+            )
+            if claim:
+                claim.finish()
+        except Exception:
+            if claim:
+                claim.release()
+            raise
+
         serializer = ContractRequestSerializer(instance, context=self.get_serializer_context())
 
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -304,11 +327,19 @@ class ContractRequestCreateContractView(APIView):
                     "error": "La sol·licitud conté dades incompletes o incorrectes per poder crear el contracte.",
                     "errors": errors
                 }, status=status.HTTP_400_BAD_REQUEST)
-            contract_request = contract_create(request.user, id)
+            # contract_create retorna un Contract (nou o ja existent), no la sol·licitud:
+            # per serialitzar-la, la tornem a llegir.
+            contract_create(request.user, id)
+            contract_request = ContractRequest.objects.get(id=id)
             serializer = ContractRequestSerializer(contract_request, context={'request': request})
             return Response(serializer.data, status=status.HTTP_200_OK)
         except ContractRequest.DoesNotExist:
             return Response({"error": "ContractRequest not found"}, status=status.HTTP_404_NOT_FOUND)
+        except ContractRequestUnpaidInvoiceError as e:
+            return Response({
+                "error": "La sol·licitud té una factura sense cobrar.",
+                "errors": e.errors,
+            }, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             logger.exception("Error inesperat")
             return Response({"error": gettext("An unexpected error has occurred.")}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

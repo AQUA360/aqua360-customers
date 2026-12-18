@@ -230,6 +230,8 @@ class InvoiceModelPermission(DjangoModelViewPermissions):
     """Factures: veure demana `view_invoice`; les pantalles de contractes i reclamacions també les llegeixen."""
 
     read_fallback_perms = _CONTRACT_SCREENS + ('communication.view_communication',)
+    # Informes: són POST (filtres al cos) però només llegeixen
+    read_only_actions = ('summary_report', 'contract_unpaid_report', 'contract_history_report')
 
 
 class PaymentModelPermission(DjangoModelViewPermissions):
@@ -281,3 +283,21 @@ class SmartMeteringSettingsPermission(permissions.BasePermission):
         if request.method == 'OPTIONS':
             return True
         return can_edit_config_project(user) or user.has_perm('billing.view_readingbatch')
+
+
+class CustomersAccountWritePermission(permissions.BasePermission):
+    """Lectura per a qui ja la tingui; escriptura només per al compte tècnic `customers`.
+
+    La numeració legal de les factures (sèries, format del número i regles) la configura
+    el compte `customers`, com la configuració del projecte: ni un superusuari qualsevol
+    ni un administrador hi entren pel simple fet de ser-ho. Es combina amb
+    `InvoicePermission`, que segueix exigint els permisos de factura.
+    """
+
+    message = "Només el compte customers pot modificar la numeració de les factures."
+
+    def has_permission(self, request, view):
+        from auth.roles import is_customers_account
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return is_customers_account(request.user)

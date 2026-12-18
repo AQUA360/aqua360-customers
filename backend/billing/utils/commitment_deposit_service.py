@@ -1,7 +1,12 @@
 from django.db import transaction
+from django.utils.translation import gettext as _
 from decimal import Decimal
 import uuid
-from billing.models import CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus
+from rest_framework.exceptions import ValidationError
+from billing.models import (
+    CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentAllocation,
+    PaymentCommitmentStatus, PaymentStatus,
+)
 from contract.models import PaymentType
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
@@ -9,9 +14,27 @@ from logger.models import LogCommitmentDepositMovement
 from notification.models import Notification
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
 
+def get_configured_token(config_token):
+    """Valor (token d'estat) configurat al ConfigProject. Si falta, és buit o està duplicat, error de validació (400) en lloc d'un 500."""
+    values = list(ConfigProject.objects.filter(token=config_token).values_list('value', flat=True)[:2])
+    value = values[0] if len(values) == 1 else None
+    if not value:
+        raise ValidationError({'detail': _("A required status is not configured.")})
+    return value
+
+
+def get_configured_status(model, config_token):
+    """Estat configurat al ConfigProject. Si falta la configuració o l'estat, error de validació (400) en lloc d'un 500."""
+    value = get_configured_token(config_token)
+    status = model.objects.filter(token=value).first()
+    if status is None:
+        raise ValidationError({'detail': _("A required status is not configured.")})
+    return status
+
+
 def get_requested_payments(deposit):
     """Pagaments del compromís ja sol·licitats i encara pendents de cobrar (sense factura)."""
-    pending_token = ConfigProject.objects.get(token='payment_status_pending_token').value
+    pending_token = get_configured_token('payment_status_pending_token')
     return Payment.objects.filter(
         commitment_deposit=deposit, invoice__isnull=True, status__token=pending_token,
     ).order_by('due_date', 'id')
@@ -21,7 +44,7 @@ def get_requested_payment_quota(payment):
     """Quota confirmada del compromís que correspon a un pagament sol·licitat (mateix venciment i import).
 
     Torna None si no n'hi ha cap o n'hi ha més d'una: aleshores no es pot identificar sense ambigüitat."""
-    confirmed_token = ConfigProject.objects.get(token='payment_commitment_status_confirmed_token').value
+    confirmed_token = get_configured_token('payment_commitment_status_confirmed_token')
     quotas = list(PaymentCommitment.objects.filter(
         commitment_deposit=payment.commitment_deposit, is_guide=True, status__token=confirmed_token,
         due_date=payment.due_date, amount=payment.amount)[:2])
@@ -33,8 +56,8 @@ def get_unrequested_amount(deposit):
 
     Les quotes confirmades ja tenen un pagament sol·licitat: no compten com a lliures."""
     free_tokens = [
-        ConfigProject.objects.get(token='payment_commitment_status_pending_token').value,
-        ConfigProject.objects.get(token='payment_commitment_status_partially_paid_token').value,
+        get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_pending_token').token,
+        get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_partially_paid_token').token,
     ]
     total = Decimal('0')
     quotes = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__token__in=free_tokens)
@@ -44,15 +67,17 @@ def get_unrequested_amount(deposit):
 
 
 def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None,
-                            confirmed_only=False, confirmed_quota_id=None):
+                            confirmed_only=False, confirmed_quota_id=None, source_payment=None):
+    # `payment` és el cobrament (PaymentCommitment no guia). `source_payment` és el Payment que s'ha cobrat,
+    # si ja existeix (cobrament des del senyal); si no, es crea aquí amb add_wallet_payment.
     print("1 - adding new payment to commitment deposit")
     deposit = payment.commitment_deposit
     if not deposit:
         return
     
-    payment_commitment_paid = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_paid_token').value)
-    payment_commitment_partially_paid = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_partially_paid_token').value)
-    payment_commitment_pending = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_pending_token').value)
+    payment_commitment_paid = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_paid_token')
+    payment_commitment_partially_paid = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_partially_paid_token')
+    payment_commitment_pending = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_pending_token')
     
     # Add confirmed status as valid for payment processing
     payment_commitment_confirmed = None
@@ -62,9 +87,9 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
     except (ConfigProject.DoesNotExist, PaymentCommitmentStatus.DoesNotExist):
         pass
     
-    commitment_deposit_paid = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value)
-    commitment_deposit_partially_paid = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_partially_paid_token').value)
-    commitment_deposit_cancelled = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
+    commitment_deposit_paid = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_paid_token')
+    commitment_deposit_partially_paid = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_partially_paid_token')
+    commitment_deposit_cancelled = get_configured_token('commitment_deposit_status_cancelled_token')
     
     if deposit.status and deposit.status.token == commitment_deposit_cancelled:
         return
@@ -97,14 +122,15 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
             }
             notification = Notification.objects.create(**notification_save)
     else:
-        if deposit.status.token != commitment_deposit_paid.token:
+        # L'estat del dipòsit és nullable: si no n'hi ha, també s'ha de marcar com a parcial
+        if not deposit.status or deposit.status.token != commitment_deposit_paid.token:
             deposit.status = commitment_deposit_partially_paid
             log.current_status = commitment_deposit_partially_paid
     
     deposit.save()
     #log.save()
     if not is_wallet:
-        add_wallet_payment(payment, user, True, company_bank=company_bank, new_payer_name=new_payer_name, new_payer_nif=new_payer_nif) 
+        source_payment = add_wallet_payment(payment, user, True, company_bank=company_bank, new_payer_name=new_payer_name, new_payer_nif=new_payer_nif)
     
     
     payments_currency = payment.currently_paid
@@ -124,6 +150,7 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
         deposit_guide_payments = deposit_guide_payments.filter(id=confirmed_quota_id)
     
     for com_payment in deposit_guide_payments:
+        paid_before = Decimal(com_payment.currently_paid or 0)
         left_to_pay = float(com_payment.amount) - float(com_payment.currently_paid)
 
         if left_to_pay > payments_currency and round(payments_currency, 3) > 0:
@@ -143,11 +170,17 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
         else:
             if payments_currency > 0:
                 com_payment.status = payment_commitment_partially_paid
+
+        # Es desa quant ha pagat aquest pagament de cada quota, per poder-ho desfer exactament en retornar-lo
+        applied = Decimal(com_payment.currently_paid or 0) - paid_before
+        if source_payment is not None and applied > 0:
+            PaymentCommitmentAllocation.objects.create(
+                payment=source_payment, payment_commitment=com_payment, amount=applied)
         
         if round(payments_currency, 3) <= 0:
             break
     
-    payment_status_paid = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
+    payment_status_paid = get_configured_status(PaymentStatus, 'payment_status_paid_token')
     payments_invoices = Payment.objects.filter(invoice__in=deposit.invoices.all()).exclude(status=payment_status_paid)
     usable_remaining = False
     counter = 0
@@ -174,8 +207,8 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
 def add_wallet_payment(commitment_payment, user, is_paid, wallet_payment_date=None, company_bank=None, new_payer_name=None, new_payer_nif=None):
     print("2 - adding new payment to commitment deposit")
     print("is paid: ", is_paid)
-    payment_paid = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
-    payment_pending = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_pending_token').value)
+    payment_paid = get_configured_status(PaymentStatus, 'payment_status_paid_token')
+    payment_pending = get_configured_status(PaymentStatus, 'payment_status_pending_token')
     
     with transaction.atomic():
         # Lock the commitment deposit to avoid collisions in token generation
@@ -258,8 +291,6 @@ def add_wallet_payment(commitment_payment, user, is_paid, wallet_payment_date=No
 def wallet_payment_deposit_update(payment, user):
     from billing.serializers.payment_commitment_serializer import PaymentCommitmentSaveSerializer
     
-    status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
-    
     commitment_deposit = payment.commitment_deposit
     """ payment._skip_signal = True
     #log_payment_status(payment, status, user)
@@ -280,25 +311,34 @@ def wallet_payment_deposit_update(payment, user):
         "is_wallet": True,
         "confirmed_only": getattr(payment, '_confirmed_only', False),
         "confirmed_quota_id": getattr(payment, '_confirmed_quota_id', None),
+        # El pagament cobrat: serveix per registrar a quines quotes s'ha aplicat
+        "payment_id": payment.id,
     }
     
     PaymentCommitmentSaveSerializer(commitment_deposit, context={'user': user}).create(payment_data)
     
 def update_deposit(invoice_payment):
-    status_paid = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
+    status_paid = get_configured_status(PaymentStatus, 'payment_status_paid_token')
     if invoice_payment.status != status_paid:
         return
     
-    status_cancelled_token = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
-    commitment_deposits = CommitmentDeposit.objects.filter(invoices=invoice_payment.invoice).exclude(status__token=status_cancelled_token)
-    paid_status = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value)
-    partially_paid_status = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_partially_paid_token').value)
-    if commitment_deposits.exists():
-        for deposit in commitment_deposits:
-            if deposit.remaining == 0 and deposit.remaining_to_share == 0:
-                deposit.status = paid_status
-            else:
-                if deposit.status.token != paid_status.token:
-                    deposit.status = partially_paid_status
-            #deposit.remaining_to_share -= invoice_payment.amount
-            deposit.save()
+    # Sense factura no hi ha cap dipòsit associat (filtrar per factura nul·la agafaria dipòsits sense factures)
+    if invoice_payment.invoice_id is None:
+        return
+    commitment_deposits = CommitmentDeposit.objects.filter(invoices=invoice_payment.invoice)
+    # Un pagament sense dipòsit de compromís no depèn de la configuració d'estats de dipòsit
+    if not commitment_deposits.exists():
+        return
+    
+    status_cancelled_token = get_configured_token('commitment_deposit_status_cancelled_token')
+    commitment_deposits = commitment_deposits.exclude(status__token=status_cancelled_token)
+    paid_status = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_paid_token')
+    partially_paid_status = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_partially_paid_token')
+    for deposit in commitment_deposits:
+        if deposit.remaining == 0 and deposit.remaining_to_share == 0:
+            deposit.status = paid_status
+        else:
+            if deposit.status.token != paid_status.token:
+                deposit.status = partially_paid_status
+        #deposit.remaining_to_share -= invoice_payment.amount
+        deposit.save()

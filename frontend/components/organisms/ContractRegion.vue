@@ -795,6 +795,7 @@ const addWalletBalance = () => {
           :permissions="permissions"
           :canChange="objectPermissions?.can_change"
           @show-detail="showDetail"
+          @close-subregion="closeSubRegion"
           @change="handleChange(false)"
           @update-active-tab="setActiveTab"
           @update:observation-count="updateObservationCount"

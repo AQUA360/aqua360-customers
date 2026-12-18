@@ -2809,7 +2809,7 @@
     },
     {
         "model": "coredata.configproject",
-        "pk": 238,
+        "pk": 274,
         "fields": {
             "created_at": "2026-03-31T15:00:00.000Z",
             "updated_at": "2026-03-31T15:00:00.000Z",
@@ -3155,7 +3155,7 @@
             "file": "BILLING"
         }
     },
-  {
+    {
         "model": "coredata.configproject",
         "pk": 266,
         "fields": {
@@ -3224,6 +3224,162 @@
             "token": "order_reason_non_payment_token",
             "name": "Token del motiu d'ordre impagament",
             "value": "non_payment",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 272,
+        "fields": {
+            "created_at": "2026-12-11T00:00:00.000Z",
+            "updated_at": "2026-12-11T00:00:00.000Z",
+            "token": "communication_send_batch_size",
+            "name": "Comunicacions que s'envien de cop en cada tanda d'enviament (nombre enter, mínim 1). Buit o invàlid: 12",
+            "value": "12",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 273,
+        "fields": {
+            "created_at": "2026-12-11T00:00:00.000Z",
+            "updated_at": "2026-12-11T00:00:00.000Z",
+            "token": "communication_send_batch_pause_seconds",
+            "name": "Segons d'espera entre una tanda d'enviament de comunicacions i la següent (nombre enter, mínim 1). Buit o invàlid: 30. Convé ajustar-ho als límits d'enviament del proveïdor de correu",
+            "value": "30",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 275,
+        "fields": {
+            "created_at": "2026-12-14T00:00:00.000Z",
+            "updated_at": "2026-12-14T00:00:00.000Z",
+            "token": "contract_request_require_paid_invoice",
+            "name": "No permetre crear el contracte fins que s'hagi cobrat la factura de la sol·licitud de contracte: true (es bloqueja mentre hi hagi una factura activa sense cobrar), false (no es comprova)",
+            "value": "false",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 52,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "billing_pdf_parallel_workers",
+            "name": "Facturació: PDF de les factures que es generen alhora (1 = un darrere l'altre; com a màxim, els processos del worker menys un)",
+            "value": "4",
+            "file": "Billing"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 54,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "budget_due_date_days",
+            "name": "Dies de venciment per defecte dels pressupostos",
+            "value": "60",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 162,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "claim_attached_documents",
+            "name": "Documents adjunts a les comunicacions d'impagats (a més del document del pas, que es tria a la plantilla): invoices (factures), payment_slips (fulls de pagament), separats per comes. Buit: cap",
+            "value": "invoices,payment_slips",
+            "file": "COMMUNICATION"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 277,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "incident_channel_app_token",
+            "name": "Incidències: token del canal de l'app de lectures",
+            "value": "app",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 276,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "incident_retention_years",
+            "name": "Incidències: anys de retenció",
+            "value": "5",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 278,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "odoo_daily_batches_send_on_create",
+            "name": "Enviar a Odoo els lots creats pels documents diaris d'integració: true (s'envien en crear-se), false (només es creen en estat Pendent i s'envien manualment un cop revisats)",
+            "value": "false",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 279,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "send_batch_status_finalized_token",
+            "name": "Token d'estat finalitzat d'un lot d'enviament (SendBatch)",
+            "value": "2",
+            "file": "General"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 280,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "send_batch_status_pending_token",
+            "name": "Token d'estat pendent d'un lot d'enviament (SendBatch)",
+            "value": "0",
+            "file": "General"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 281,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "send_batch_status_processing_token",
+            "name": "Token d'estat en procés d'un lot d'enviament (SendBatch)",
+            "value": "1",
+            "file": "General"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 282,
+        "fields": {
+            "created_at": "2026-12-16T00:00:00.000Z",
+            "updated_at": "2026-12-16T00:00:00.000Z",
+            "token": "use_exploitation_token_for_payment",
+            "name": "Utilitzar el token de l'explotació per a la facturació",
+            "value": "false",
             "file": null
         }
     }

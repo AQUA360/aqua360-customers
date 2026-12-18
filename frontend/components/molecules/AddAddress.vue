@@ -16,11 +16,14 @@ const { $AddressApiService, $StreetApiService, $CatastroApiService, $Exploitatio
 const toast = useToast();
 const exploitationStore = useExploitationStore();
 // El nucli només es veu si l'explotació activa el té activat
-const { enabled: nucliEnabled, label: nucliLabel } = useNucli(() => exploitationStore.current);
+const { enabled: nucliEnabled, label: nucliLabel, defaultValue: nucliDefault } = useNucli(() => exploitationStore.current);
 
 const isLoading = ref(true);
 
 var exploitations = null
+// Municipis ja baixats per província: evita repetir la mateixa crida (p. ex. en modificar una
+// adreça de la província per defecte). Només guarda respostes correctes i viu amb el component.
+const citiesByProvinceCache = new Map()
 
 const streetQuery = ref('');
 const selectedStreet = ref(null);
@@ -30,6 +33,10 @@ const creating_street = ref(false);
 const selectedItem = ref([]);
 
 const postal_code = ref('')
+// Província en text d'una adreça fora d'Espanya: no es mostra, però es conserva en desar
+const foreignProvinceName = ref(null)
+// País al qual pertany foreignProvinceName (no es perd si el selector es buida i es torna a triar el mateix)
+const foreignProvinceCountry = ref(null)
 const country = ref(null)
 const province = ref(null)
 const city = ref(null)
@@ -152,11 +159,18 @@ const setDefaultExploitationCity = async () => {
 
 const getData = async () => {
   loading.value = true;
-  await getExploitations();
-  await getCountries();
-  await getProvinces();
-  await getCities();
-  await getStreetTypes();
+  // Els tipus de via no depenen de país/província/municipi: es baixen en paral·lel.
+  // La cadena país -> província -> municipi continua en ordre (cada pas depèn de l'anterior).
+  await Promise.all([
+    (async () => {
+      // Només es necessiten les explotacions quan es limita a les seves ubicacions
+      if (props.onlyExploitation) await getExploitations();
+      await getCountries();
+      await getProvinces();
+      await getCities();
+    })(),
+    getStreetTypes(),
+  ]);
 
   if (props.selectedAddress) {
     await assignValues()
@@ -198,7 +212,7 @@ const resetValues = async () => {
   stair.value = '';
   building.value = '';
   address_extra.value = '';
-  nucli.value = '';
+  nucli.value = nucliDefault.value;
   await setDefaultExploitationCity();
 }
 
@@ -209,8 +223,25 @@ const assignValues = async () => {
     } else {
       country.value = countries.value.find(country => country.code == props.selectedAddress.country);
     }
-    if (provinces.value.length == 0) await getProvinces()
-    if (props.selectedAddress.province != null) {
+    // Adreça d'un país que no és Espanya: ni província ni ciutat enllaçades, només el text desat.
+    // No es precarrega cap valor per defecte (els que ha posat getData per al país per defecte).
+    const isForeign = !!country.value?.iso_code && country.value.iso_code !== 'ES';
+    isDefaultCountry.value = !isForeign;
+    if (isForeign) {
+      province.value = null;
+      const savedProvince = props.selectedAddress.province;
+      foreignProvinceName.value = props.selectedAddress.province_name
+        || (typeof savedProvince === 'string' ? savedProvince : savedProvince?.name)
+        || null;
+      foreignProvinceCountry.value = country.value?.code ?? null;
+      cities.value = [];
+      const savedCity = props.selectedAddress.city;
+      city.value = props.selectedAddress.city_name
+        || (typeof savedCity === 'string' ? savedCity : savedCity?.name)
+        || '';
+    }
+    if (!isForeign && provinces.value.length == 0) await getProvinces()
+    if (!isForeign && props.selectedAddress.province != null) {
       province.value = {
         code: props.selectedAddress.province?.id ? props.selectedAddress.province?.id : props.selectedAddress.province,
         label: props.selectedAddress.province_name? props.selectedAddress.province_name : props.selectedAddress.province.name
@@ -446,7 +477,12 @@ const getCities = async () => {
       loading_cities.value = false;
       return;
     }
-    const result = await $AddressApiService.getCitiesByProvince(province.value?.code);
+    const provinceCode = province.value?.code;
+    let result = provinceCode ? citiesByProvinceCache.get(provinceCode) : null;
+    if (!result) {
+      result = await $AddressApiService.getCitiesByProvince(provinceCode);
+      if (provinceCode) citiesByProvinceCache.set(provinceCode, result);
+    }
     result.results.forEach(city => {
       cities.value.push({
         label: city.name,
@@ -546,8 +582,8 @@ const save = async () => {
         number_type_type: streetNumberType.value,
       },
       country: country.value.code,
-      province: isDefaultCountry.value ? province.value?.code : null,
-      province_name: isDefaultCountry.value ? province.value?.label : null,
+      province: isDefaultCountry.value ? province.value?.code : foreignProvinceName.value,
+      province_name: isDefaultCountry.value ? province.value?.label : foreignProvinceName.value,
       city: !isManualCity.value ? city.value.code : city.value,
       city_name: !isManualCity.value ? city.value.label : city.value,
       floor: floor.value,
@@ -676,6 +712,9 @@ const handleSubRegionEvent = (event) => {
 
 const updateSelected = (e) => {
   if (e.entity == 'country') {
+    const wasDefaultCountry = isDefaultCountry.value;
+    // La província en text és d'un país concret: es descarta en canviar de país, també entre estrangers
+    if (e.id && foreignProvinceCountry.value !== e.id.code) foreignProvinceName.value = null;
     country.value = e.id;
     if (e.id.iso_code == 'ES') {
       isDefaultCountry.value = true;
@@ -684,6 +723,14 @@ const updateSelected = (e) => {
     else {
       isDefaultCountry.value = false;
       creating_street.value = true;
+    }
+    // En passar d'Espanya a un altre país (o al revés) no es conserva la ciutat ni la província
+    if (wasDefaultCountry !== isDefaultCountry.value) {
+      city.value = null;
+      province.value = null;
+      foreignProvinceName.value = null;
+      // Espanya només admet codis postals numèrics: es descarta el que tingui lletres
+      if (isDefaultCountry.value && !/^\d*$/.test(postal_code.value || '')) postal_code.value = '';
     }
     getProvinces();
   }
@@ -706,16 +753,18 @@ const updateSelected = (e) => {
   }
 }
 
+// Si la configuració de l'explotació arriba després d'obrir el formulari, s'omple el nucli
+// per defecte només en una adreça nova i sempre que l'usuari no hi hagi escrit res
+watch(nucliDefault, (value) => {
+  if (!props.selectedAddress && !nucli.value) nucli.value = value;
+});
+
 watch(() => props.selectedAddress, () => {
   if (props.selectedAddress == null) resetValues();
   else assignValues()
 });
 
 
-watch(isDefaultCountry, () => {
-  city.value = null;
-  province.value = null;
-});
 
 onMounted(() => {
   getData()
@@ -763,7 +812,10 @@ onMounted(() => {
       </div>
       <div class="mb-2">
         <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('address_block.postal_code') }} *</label>
-        <input maxlength="10" type="text" v-model="postal_code" v-numeric-only
+        <!-- A Espanya el codi postal és només numèric; a la resta de països pot dur lletres (AD700, L-1234...) -->
+        <input v-if="isDefaultCountry" maxlength="10" type="text" v-model="postal_code" v-numeric-only
+          :class="{ 'invalid': attemptedSave && postal_code == '' }" class="input" />
+        <input v-else maxlength="10" type="text" v-model="postal_code"
           :class="{ 'invalid': attemptedSave && postal_code == '' }" class="input" />
       </div>
       <hr class="mb-2 col-span-2" />

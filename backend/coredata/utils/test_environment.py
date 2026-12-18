@@ -6,6 +6,8 @@ L'entorn de test es detecta només pel valor d'`ENV` del `.env` (`ENV=test`).
 import copy
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 TEST_ENV_VALUE = "test"
 
@@ -14,6 +16,16 @@ TEST_IBAN = "ES0000000000000000000000"  # Dígits de control 00: cap banc no l'a
 TEST_BIC = "TESTESMMXXX"
 TEST_CREDITOR_ID = "TEST"
 TEST_BARCODE_TRANSMITTER = "00000000"
+
+
+def test_email_recipient():
+    """Adreça que rep tots els correus a test (`TEST_EMAIL_RECIPIENT`), o None si no n'hi ha cap de vàlida."""
+    address = (getattr(settings, "TEST_EMAIL_RECIPIENT", "") or "").strip()
+    try:
+        validate_email(address)
+    except ValidationError:
+        return None
+    return address
 
 
 def is_test_env():

@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from billing.models import Invoice, InvoiceClass, InvoiceLineItem, InvoiceSerie, InvoiceStatus, Message, Payment, PaymentStatus
-from billing.serializers.invoice_serializer import InvoiceFullSerializer
+from billing.serializers.invoice_serializer import InvoiceElectronicTotalsSerializer, InvoiceFullSerializer
 from billing.serializers.payment_serializer import PaymentSEPASerializer
 from billing.signals import create_payment_invoice
 from billing.utils.payment_service import get_payment_SEPA_data
@@ -28,6 +28,7 @@ from billing.views.invoice_pdf_view import InvoiceReportPDFDownloadViewSet, gene
 from contract.models import ContractRequest
 from coredata.utils.test_environment import neutralize_sepa_tree
 from coredata.models import Bank, ConfigProject, Country, Person, PersonContact
+from coredata.utils.address_utils import get_address_city_name, get_address_province_name
 from coredata.utils.other_utils import round_ceil
 from documentmanager.utils.main_utils import upload_document
 from documentmanager.utils.hdd_service import upload_to_hdd
@@ -247,12 +248,13 @@ def generate_xml(payment, invoice_inst=None):
     bank_transfer_token = ConfigProject.objects.get(token='bank_transfer_token').value
     cash_token = ConfigProject.objects.get(token='cash_token').value
     
-    invoice_ser = InvoiceFullSerializer(invoice)
-    taxes = invoice_ser.data['taxes']
+    # Només els imports (no cal serialitzar tota la factura)
+    invoice_totals = InvoiceElectronicTotalsSerializer(invoice).data
+    taxes = invoice_totals['taxes']
     #add to taxes, '0.00': 'subtotal'
-    taxes_base = invoice_ser.data['taxes_base']
-    subtotal = invoice_ser.data['subtotal']
-    total = invoice_ser.data['total']
+    taxes_base = invoice_totals['taxes_base']
+    subtotal = invoice_totals['subtotal']
+    total = invoice_totals['total']
     total_taxes = sum(taxes_base.values())
     total_left = subtotal - total_taxes
     if total_left != 0:
@@ -413,8 +415,8 @@ def generate_xml(payment, invoice_inst=None):
     addressInSpainAC = ET.SubElement(administrativeCentreF, "AddressInSpain")
     ET.SubElement(addressInSpainAC, "Address")  #WHICH ADDRESS TO USE?
     ET.SubElement(addressInSpainAC, "PostCode").text = contract.address_contact.address.postal_code if contract and contract.address_contact else invoice.postal_code_final
-    ET.SubElement(addressInSpainAC, "Town").text = contract.address_contact.address.city.name.upper() if contract and contract.address_contact else invoice.city_final.upper()
-    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else invoice.province_final.upper()
+    ET.SubElement(addressInSpainAC, "Town").text = (get_address_city_name(contract.address_contact.address) or "").upper() if contract and contract.address_contact else (invoice.city_final or "").upper()
+    ET.SubElement(addressInSpainAC, "Province").text = (get_address_province_name(contract.address_contact.address) or "").upper() if contract and contract.address_contact else (invoice.province_final or "").upper()
     ET.SubElement(addressInSpainAC, "CountryCode").text = "ESP"
     # CHECK LATER WHAT IS THIS INFORMATION
     ET.SubElement(administrativeCentreF, "CentreDescription")
@@ -428,8 +430,8 @@ def generate_xml(payment, invoice_inst=None):
     #TODO: ADD INFO LATER
     ET.SubElement(addressInSpainAC, "Address") #WHICH ADDRESS TO USE?
     ET.SubElement(addressInSpainAC, "PostCode").text = contract.address_contact.address.postal_code if contract and contract.address_contact else invoice.postal_code_final
-    ET.SubElement(addressInSpainAC, "Town").text = contract.address_contact.address.city.name.upper() if contract and contract.address_contact else invoice.city_final.upper()
-    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else invoice.province_final.upper()
+    ET.SubElement(addressInSpainAC, "Town").text = (get_address_city_name(contract.address_contact.address) or "").upper() if contract and contract.address_contact else (invoice.city_final or "").upper()
+    ET.SubElement(addressInSpainAC, "Province").text = (get_address_province_name(contract.address_contact.address) or "").upper() if contract and contract.address_contact else (invoice.province_final or "").upper()
     ET.SubElement(addressInSpainAC, "CountryCode").text = "ESP"
     ET.SubElement(administrativeCentreR, "CentreDescription").text
     #
@@ -442,8 +444,8 @@ def generate_xml(payment, invoice_inst=None):
     #TODO: FIND HOW TO OBTAIN THIS INFORMATION
     ET.SubElement(addressInSpainAC, "Address") #WHICH ADDRESS TO USE?   
     ET.SubElement(addressInSpainAC, "PostCode").text = contract.address_contact.address.postal_code if contract and contract.address_contact else invoice.postal_code_final
-    ET.SubElement(addressInSpainAC, "Town").text = contract.address_contact.address.city.name.upper() if contract and contract.address_contact else invoice.city_final.upper()
-    ET.SubElement(addressInSpainAC, "Province").text = contract.address_contact.address.province.name.upper() if contract and contract.address_contact else invoice.province_final.upper()
+    ET.SubElement(addressInSpainAC, "Town").text = (get_address_city_name(contract.address_contact.address) or "").upper() if contract and contract.address_contact else (invoice.city_final or "").upper()
+    ET.SubElement(addressInSpainAC, "Province").text = (get_address_province_name(contract.address_contact.address) or "").upper() if contract and contract.address_contact else (invoice.province_final or "").upper()
     ET.SubElement(addressInSpainAC, "CountryCode").text = "ESP"
     ET.SubElement(administrativeCentreR, "CentreDescription")
     
@@ -469,8 +471,8 @@ def generate_xml(payment, invoice_inst=None):
     else:
         overseasAddressAC = ET.SubElement(legalEntityBP, "OverseasAddress")
         ET.SubElement(overseasAddressAC, "Address").text = invoice.address_final.upper()
-        ET.SubElement(overseasAddressAC, "PostCodeAndTown").text = f"{invoice.postal_code_final} {invoice.city_final.upper()}".upper()
-        ET.SubElement(overseasAddressAC, "Province").text = invoice.province_final.upper()
+        ET.SubElement(overseasAddressAC, "PostCodeAndTown").text = f"{invoice.postal_code_final} {invoice.city_final or ''}".upper()
+        ET.SubElement(overseasAddressAC, "Province").text = (invoice.province_final or "").upper()
         ET.SubElement(overseasAddressAC, "CountryCode").text = country.iso_code
     # end if
     #
@@ -634,9 +636,9 @@ def generate_xml(payment, invoice_inst=None):
     ET.SubElement(attachment, "AttachmentFormat").text = "pdf"
     ET.SubElement(attachment, "AttachmentEncoding").text = "BASE64"
     ET.SubElement(attachment, "AttachmentDescription").text = f"{invoice.serie_final.replace('/', '')}.pdf"
+    # Attach the raw PDF (no ZIP compression). It is always rendered from the current invoice data:
+    # the stored PDF could be stale if the invoice lines were edited afterwards.
     _, _, pdf_buffer = generate_report_invoice_pdf(invoice, None, None, False)
-
-    # Attach the raw PDF (no ZIP compression)
     pdf_bytes = pdf_buffer.getvalue()
     ET.SubElement(attachment, "AttachmentData").text = base64.b64encode(pdf_bytes).decode('utf-8')
     

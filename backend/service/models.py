@@ -568,7 +568,9 @@ class Exploitation(models.Model):
     # Mostra el camp «nucli» als formularis d'adreça. Desactivar-lo només l'amaga: el valor
     # desat a les adreces es conserva.
     nucli_enabled = models.BooleanField(default=False)
-    # Nom amb què es mostra el camp «nucli»; buit = el literal per defecte del frontend
+    # Valor per defecte del camp «nucli» en crear una adreça nova (buit = sense valor).
+    nucli_default = models.CharField(max_length=255, blank=True, default='')
+    # Nom visible del camp «nucli» als formularis i fitxes; buit = el text per defecte traduït.
     nucli_label = models.CharField(max_length=255, blank=True, default='')
     
     class Meta:

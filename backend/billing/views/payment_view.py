@@ -22,6 +22,10 @@ from billing.filter.payment_filter import PaymentFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
 
+from billing.utils.commitment_return_service import (
+    CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return
+)
+from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
 from billing.utils.payment_return_warnings import is_rectified_invoice
 from billing.utils.remittance_mark_service import payment_in_pending_remittance
@@ -235,23 +239,17 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 reject = all_rejections.get(id=main_return_reason)
             except Exception as e:
                 print(e)
-        payment_paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
-        invoice_paid_token = ConfigProject.objects.get(token='invoice_status_paid_token').value
-        payment_returned_token = ConfigProject.objects.get(token='payment_status_returned_token').value
-        payment_returned_status = PaymentStatus.objects.get(token=payment_returned_token)
-        payment_cancelled_token = ConfigProject.objects.get(token='payment_status_cancelled_token').value
+        # Configuració d'estats: si en falta alguna, 400 abans de fer cap escriptura (en lloc d'un 500)
+        payment_paid_token = get_configured_status(PaymentStatus, 'payment_status_paid_token').token
+        invoice_paid_token = get_configured_status(InvoiceStatus, 'invoice_status_paid_token').token
+        payment_returned_status = get_configured_status(PaymentStatus, 'payment_status_returned_token')
+        payment_cancelled_token = get_configured_status(PaymentStatus, 'payment_status_cancelled_token').token
+        # Tokens que llegeixen log_payment_status i generate_payment_movement (ConfigProject.get): han d'existir i ser únics
+        get_configured_token('payment_status_piggy_token')
+        get_configured_token('payment_status_payoff_token')
         invoice_cancelled_token = ConfigProject.objects.filter(token='invoice_status_cancelled_token').values_list('value', flat=True).first()
-        invoice_confirmed_token = ConfigProject.objects.get(token='invoice_status_confirmed_token').value
-        invoice_status_expired_token = ConfigProject.objects.get(token='invoice_status_expired_token').value
-        commitment_deposit_paid_token = ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value
-        commitment_deposit_partially_paid_token = ConfigProject.objects.get(token='commitment_deposit_status_partially_paid_token').value
-        commitment_deposit_partially_paid_status = CommitmentDepositStatus.objects.get(token=commitment_deposit_partially_paid_token)
-        payment_commitment_paid_token = ConfigProject.objects.get(token='payment_commitment_status_paid_token').value
-        payment_commitment_pending_token = ConfigProject.objects.get(token='payment_commitment_status_pending_token').value
-        payment_commitment_paid_status = PaymentCommitmentStatus.objects.get(token=payment_commitment_paid_token)
-        payment_commitment_pending_status = PaymentCommitmentStatus.objects.get(token=payment_commitment_pending_token)
-        invoice_confirmed_status = InvoiceStatus.objects.get(token=invoice_confirmed_token)
-        invoice_expired_status = InvoiceStatus.objects.get(token=invoice_status_expired_token)
+        invoice_confirmed_status = get_configured_status(InvoiceStatus, 'invoice_status_confirmed_token')
+        invoice_expired_status = get_configured_status(InvoiceStatus, 'invoice_status_expired_token')
         
         payments_to_return_ids = [
             pid
@@ -266,6 +264,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
         invalid_account_tokens = get_invalid_account_reject_tokens()
         invalid_account_status = {}
         invalid_account_changes = []
+        # Pagaments retornats dels quals no s'ha tocat el compromís perquè està cancel·lat
+        commitment_return_skipped = set()
         
         try:
             remittance_return = None
@@ -377,104 +377,62 @@ class PaymentViewSet(viewsets.ModelViewSet):
 
                 returned_now = False
                 if not skip_return and ((payment.status.token == payment_paid_token and ((payment.invoice and payment.invoice.status and payment.invoice.status.token == invoice_paid_token) or payment.commitment_deposit)) or (payment.status.token == payment_cancelled_token)):
+                    # Els senyals són globals del procés: es reconnecten sempre (finally), també si hi ha un error
                     disconnect_payment_signals()
-                    today = timezone.now().date()
-                    if is_paid_by_direct_debit_with_other_method(payment, rjt_date):
-                        # Cobrat per domiciliació i després canviat de mètode sense retorn: es retorna
-                        # la domiciliació i es torna a cobrar pel mètode actual; la factura queda pagada
-                        try:
+                    try:
+                        today = timezone.now().date()
+                        if is_paid_by_direct_debit_with_other_method(payment, rjt_date):
+                            # Cobrat per domiciliació i després canviat de mètode sense retorn: es retorna
+                            # la domiciliació i es torna a cobrar pel mètode actual; la factura queda pagada
                             generate_method_change_rejection_movements(
                                 payment, payment_returned_status,
                                 rjt_date,
                                 direct_debit_movement.payment_bank if direct_debit_movement and direct_debit_movement.payment_bank else payment.payment_bank, request.user,
                                 return_motive,
                                 payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first())
-                        except Exception:
-                            # Els senyals són globals del procés: si no es reconnecten, les peticions
-                            # següents desarien pagaments i factures sense moviments ni canvis d'estat
-                            reconnect_payment_signals()
-                            raise
-                        payment.reject_date = rjt_date
-                        returned_now = True
-                    elif not last_movement or last_movement.current_status.token == payment_paid_token:
-                        movement_date = rjt_date
-                        log_payment_status(payment, payment_returned_status, request.user, movement_date)
-                        generate_payment_movement(
-                            payment, payment_returned_status,
-                            movement_date, 'DIRECT_DEBIT',
-                            direct_debit_movement.payment_bank if direct_debit_movement and direct_debit_movement.payment_bank else payment.payment_bank, request.user,
-                            return_motive,
-                            payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first())
-                        if payment.invoice:
-                            log_invoice_status(payment.invoice, invoice_confirmed_status, request.user)
-                        payment.status = payment_returned_status
-                        if rejection.get('rjt_dt'):
-                            payment.reject_date = rejection['rjt_dt'].split("T")[0] if isinstance(rejection['rjt_dt'], str) else rejection['rjt_dt']
-                        payment.save()
-                        returned_payment_ids.add(payment.id)
-                        returned_now = True
-                        if payment.invoice:
-                            payment.invoice.status = invoice_confirmed_status if payment.invoice.due_date > today else invoice_expired_status
-                            payment.invoice.save()
-                        if payment.commitment_deposit:
-                            LogCommitmentDepositMovement.objects.create(
-                                object=payment.commitment_deposit,
-                                previous_remaining=payment.commitment_deposit.remaining,
-                                current_remaining=payment.commitment_deposit.remaining + payment.amount,
-                            )
-                            if payment.commitment_deposit.status.token == commitment_deposit_paid_token:
-                                payment.commitment_deposit.status = commitment_deposit_partially_paid_status
-                            payment.commitment_deposit.remaining = float(payment.commitment_deposit.remaining) + float(payment.amount)
-                            payment.commitment_deposit.remaining_to_share = float(payment.commitment_deposit.remaining_to_share) - float(payment.amount)
-                            if payment.commitment_deposit.remaining_to_share < 0:
-                                payment.commitment_deposit.remaining_to_share = 0
-                            if payment.payment_type_token:
-                                payment_type_obj = PaymentType.objects.filter(token=payment.payment_type_token).first()
+                            payment.reject_date = rjt_date
+                            returned_now = True
+                        elif not last_movement or last_movement.current_status.token == payment_paid_token:
                             try:
-                                payment_to_return = PaymentCommitment.objects.filter(
-                                commitment_deposit=payment.commitment_deposit,
-                                is_guide=True,
-                                amount=payment.amount,
-                                status=payment_commitment_paid_status
-                                ).order_by('due_date').first()
-                                if payment_to_return:
-                                    payment_to_return.status = payment_commitment_pending_status
-                                    payment_to_return.currently_paid = 0
-                                    payment_to_return.save()
-                                else:
-                                    PaymentCommitment.objects.create(
-                                        token=f"{payment.commitment_deposit.token}{PaymentCommitment.objects.filter(commitment_deposit=payment.commitment_deposit).count() + 1}",
-                                        commitment_deposit=payment.commitment_deposit,
-                                        is_guide=True,
-                                        amount=payment.amount,
-                                        status=payment_commitment_pending_status,
-                                        due_date=payment.due_date,
-                                    )
-                            except PaymentCommitment.DoesNotExist as e:
-                                PaymentCommitment.objects.create(
-                                token=f"{payment.commitment_deposit.token}{PaymentCommitment.objects.filter(commitment_deposit=payment.commitment_deposit).count() + 1}",
-                                commitment_deposit=payment.commitment_deposit,
-                                is_guide=True,
-                                amount=payment.amount,
-                                status=payment_commitment_pending_status,
-                                due_date=payment.due_date,
-                                )
-                            except Exception as e:
-                                logger.exception("Error inesperat")
-                                return Response(
-                                    {"detail": "Error returning payment."},
-                                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
-                                )
-                            PaymentCommitment.objects.create(
-                                commitment_deposit=payment.commitment_deposit,
-                                payment_type=payment_type_obj,
-                                is_guide=False,
-                                currently_paid=payment.amount * -1,
-                                payment_date=payment.payment_date,
-                            )
-                            payment.commitment_deposit.save()
-                            
-                    reconnect_payment_signals()
+                                with transaction.atomic():
+                                    commitment_deposit = None
+                                    commitment_statuses = None
+                                    if payment.commitment_deposit_id:
+                                        # Bloqueja pagament i compromís i en rellegeix l'estat: un retorn manual
+                                        # concurrent o un compromís cancel·lat s'aturen aquí, sense escriure res
+                                        try:
+                                            commitment_deposit, commitment_statuses = lock_payment_for_return(payment)
+                                        except CommitmentCancelledError:
+                                            # Compromís cancel·lat: el pagament es retorna igualment, però el
+                                            # compromís (quotes, saldo, estat) no es modifica; s'avisa a la resposta
+                                            commitment_return_skipped.add(payment.id)
+                                    movement_date = rjt_date
+                                    log_payment_status(payment, payment_returned_status, request.user, movement_date)
+                                    generate_payment_movement(
+                                        payment, payment_returned_status,
+                                        movement_date, 'DIRECT_DEBIT',
+                                        direct_debit_movement.payment_bank if direct_debit_movement and direct_debit_movement.payment_bank else payment.payment_bank, request.user,
+                                        return_motive,
+                                        payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first())
+                                    if payment.invoice:
+                                        log_invoice_status(payment.invoice, invoice_confirmed_status, request.user)
+                                    payment.status = payment_returned_status
+                                    if rejection.get('rjt_dt'):
+                                        payment.reject_date = rejection['rjt_dt'].split("T")[0] if isinstance(rejection['rjt_dt'], str) else rejection['rjt_dt']
+                                    payment.save()
+                                    returned_payment_ids.add(payment.id)
+                                    returned_now = True
+                                    if payment.invoice:
+                                        payment.invoice.status = invoice_confirmed_status if payment.invoice.due_date > today else invoice_expired_status
+                                        payment.invoice.save()
+                                    if commitment_deposit:
+                                        apply_commitment_return(payment, commitment_deposit, commitment_statuses)
+                            except PaymentAlreadyReturnedError:
+                                # Un retorn manual concurrent ja l'ha retornat: no es torna a aplicar
+                                returned_payment_ids.discard(payment.id)
+                                returned_now = False
+                    finally:
+                        reconnect_payment_signals()
 
                 if return_motive and is_invalid_account_reject_token(return_motive.token, invalid_account_tokens):
                     change = None
@@ -613,6 +571,10 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 "prev_status": payment.status.name,
                 "prev_status_color": payment.status.color,
                 "invalid_account_status": invalid_account_status.get(payment.id),
+                "commitment_return_skipped": payment.id in commitment_return_skipped,
+                "commitment_return_message": (
+                    gettext("The payment has not been returned to the commitment because the payment commitment is cancelled; the commitment is not modified.")
+                    if payment.id in commitment_return_skipped else None),
             })
         
         
@@ -633,21 +595,36 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         print("is_piggy_contract: ", is_piggy_contract)
         
-        payment = Payment.objects.get(id=payment_id)
+        # Es bloqueja el pagament: si l'OV (o una altra pantalla) l'ha cobrat
+        # mentrestant, no es torna a registrar el cobrament ni a descomptar el saldo.
+        payment = Payment.objects.select_for_update().get(id=payment_id)
         try:
             pay_method = PaymentType.objects.get(id=payment_method)
         except:
             pay_method = PaymentType.objects.get(token=payment.payment_type_token)
-        paid_status_token = ConfigProject.objects.get(token='payment_status_paid_token').value
-        status_cancelled_token = ConfigProject.objects.get(token='payment_status_cancelled_token').value
+        # Estats configurats: si en falta algun, 400 abans de fer cap escriptura (l'acció és atòmica)
+        paid_status = get_configured_status(PaymentStatus, 'payment_status_paid_token')
+        cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
+        paid_status_token = paid_status.token
+        status_cancelled_token = cancelled_status.token
+        settled_status_tokens = {paid_status_token, status_cancelled_token}
+        piggy_status = ConfigProject.objects.filter(token='payment_status_piggy_token').first()
+        if piggy_status:
+            settled_status_tokens.add(piggy_status.value)
+        if payment.status and payment.status.token in settled_status_tokens:
+            return Response(
+                {"error": "Payment already settled.", "code": "payment_already_settled"},
+                status=status.HTTP_409_CONFLICT,
+            )
         used_token = status_cancelled_token if payment.invoice and payment.invoice.return_token else paid_status_token
+        used_status = cancelled_status if used_token == status_cancelled_token else paid_status
         
         if amount == None:
             amount = payment.amount
         
         invoice = payment.invoice
         if invoice:
-            payoff_token = ConfigProject.objects.get(token='invoice_status_payoff_token').value
+            payoff_token = get_configured_token('invoice_status_payoff_token')
             is_negative_non_payoff_invoice = (
                 invoice.total_final is not None
                 and invoice.total_final < 0
@@ -666,7 +643,14 @@ class PaymentViewSet(viewsets.ModelViewSet):
             if not payment_date:
                 return Response({"error": "Payment date is required."}, status=status.HTTP_400_BAD_REQUEST)
             payment = Payment.objects.select_for_update().get(id=payment.id)
-            piggy_status_token = ConfigProject.objects.get(token='payment_status_piggy_token').value
+            # Tot el que fa servir settle_negative_payment_to_piggy es resol abans d'escriure res: si en falta
+            # alguna cosa, 400 en lloc d'un 500. La config de factura pagada la llegeix sempre el helper;
+            # l'estat només quan el pagament té factura.
+            piggy_status_token = get_configured_status(PaymentStatus, 'payment_status_piggy_token').token
+            if payment.invoice_id:
+                get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
+            else:
+                get_configured_token('invoice_status_paid_token')
             if payment.status and payment.status.token in (paid_status_token, status_cancelled_token, piggy_status_token):
                 return Response({"error": "Payment already settled."}, status=status.HTTP_400_BAD_REQUEST)
             if payment.remittances.filter(sent_at__isnull=True).exists():
@@ -681,12 +665,12 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 disconnect_payment_signals()
                 try:
                     invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
-                    paid_invoice_token = ConfigProject.objects.get(token='invoice_status_paid_token').value
-                    paid_status = InvoiceStatus.objects.get(token=paid_invoice_token)
+                    paid_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
+                    paid_invoice_token = paid_invoice_status.token
                     update_fields = ['payment_type_final', 'payment_type_token_final']
                     if not invoice.status or invoice.status.token != paid_invoice_token:
-                        log_invoice_status(invoice, paid_status, user)
-                        invoice.status = paid_status
+                        log_invoice_status(invoice, paid_invoice_status, user)
+                        invoice.status = paid_invoice_status
                         update_fields.append('status')
                     invoice.payment_type_final = pay_method.name
                     invoice.payment_type_token_final = pay_method.token
@@ -758,14 +742,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 raise Exception("Piggy bank not found for manual payment")
         
         og_status = payment.status
-        payment.status = PaymentStatus.objects.get(token=used_token)
+        payment.status = used_status
         payment.payment_type = pay_method.name
         payment.payment_type_token = pay_method.token
         payment.payment_date = payment_date
         payment.paid_at = payment_date
         payment.save()
         payment.refresh_from_db()
-        paid_status = PaymentStatus.objects.get(token=paid_status_token)
         if payment.movements.count() == 0 or payment.movements.order_by('-movement_date').first().movement_date != payment.payment_date:
             new_status = paid_status
             payment.status = og_status

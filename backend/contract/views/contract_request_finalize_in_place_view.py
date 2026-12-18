@@ -10,6 +10,7 @@ from contract.permissions import ContractRequestPermission
 from coredata.models import ConfigProject
 from order.models import OrderStatus
 from contract.utils.contract_request_service import contract_request_finalize_in_place
+from contract.utils.contract_service import ContractRequestUnpaidInvoiceError
 from contract.serializers.contract_request_serializer import ContractRequestSerializer
 import logging
 
@@ -42,6 +43,11 @@ class FinalizeContractRequestInPlaceView(views.APIView):
             return Response({"error": "Status 'pendent' no trobat."}, status=status.HTTP_400_BAD_REQUEST)
         except OrderStatus.DoesNotExist:
             return Response({"error": "OrderStatus 'PENDING' no trobat."}, status=status.HTTP_400_BAD_REQUEST)
+        except ContractRequestUnpaidInvoiceError as e:
+            return Response({
+                "error": "La sol·licitud té una factura sense cobrar.",
+                "errors": e.errors,
+            }, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             logger.exception("Error inesperat")
             print(f"Ha ocorregut un error inesperat: {e}")

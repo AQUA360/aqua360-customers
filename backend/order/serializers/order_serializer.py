@@ -1,4 +1,5 @@
 import datetime
+from order.utils.gmao import gmao_enabled
 from logging import config
 from django.db import transaction
 from rest_framework import serializers
@@ -182,7 +183,7 @@ class OrderSaveSerializer(serializers.ModelSerializer):
         if default_status and not ("status" in validated_data):
             validated_data["status"] = default_status
 
-        if settings.RABBITMQ_ENABLED:
+        if gmao_enabled():
             
             config = ConfigProject.objects.filter(
                 token="sent_order_status_token"
@@ -319,7 +320,7 @@ class OrderSaveSerializer(serializers.ModelSerializer):
 
         # Amb el GMAO actiu, l'ordre s'hi envia en crear-la i el GMAO no
         # n'accepta cap sense adreça: no es crea.
-        if settings.RABBITMQ_ENABLED and not order_has_address(Order(**validated_data)):
+        if gmao_enabled() and not order_has_address(Order(**validated_data)):
             raise serializers.ValidationError({"address": [ORDER_WITHOUT_ADDRESS_ERROR]})
 
         # Inferred reason logic

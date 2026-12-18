@@ -1,5 +1,6 @@
 
 
+from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.test_environment import masked_account, masked_bank, masked_swift
 import base64
 from io import BytesIO
@@ -12,11 +13,12 @@ from django.core.files.storage import default_storage
 from decimal import Decimal
 from django.db.models import Count, Prefetch, Q, Sum
 from django.http import JsonResponse
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.template.loader import render_to_string
 from coredata.utils.pdf_utils import add_watermark_to_pdf, stamp_test_document
 from xhtml2pdf import pisa
-from billing.models import JoinedPayment, Payment, PaymentRemittance, PaymentStatus
+from billing.models import JoinedPayment, JoinedPaymentStatus, Payment, PaymentRemittance, PaymentStatus
 from billing.serializers.payment_serializer import PaymentListSerializer
 from billing.utils.barcode_service import generate_barcode, get_payments_company_bank
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, get_use_exploitation_token_for_payment
@@ -228,6 +230,21 @@ def get_contract_unpaid_joined_payments(contract_id):
     } for joined_payment in joined_payments]
 
 
+def get_contract_debt_payment_ids(contract):
+    """(ids dels pagaments que compten al deute, ids dels que es poden liquidar) d'un contracte.
+
+    El detall del deute i els informes de pagaments pendents en mostren la unió, de manera que
+    surten els mateixos pagaments (també els terminis dels compromisos de pagament).
+    """
+    debt_payment_ids = set(Payment.objects.filter(
+        invoice__contract_id=contract.id,
+        status__isnull=False,
+        amount__gt=0,
+    ).exclude(status__token__in=CONTRACT_DEBT_EXCLUDED_STATUS_TOKENS).values_list('id', flat=True))
+    settleable_payment_ids = set(get_pending_payments(contract=contract).values_list('id', flat=True))
+    return debt_payment_ids, settleable_payment_ids
+
+
 def get_contract_debt_detail(contract_id):
     """
     Pagaments que formen el deute del contracte (els mateixos que suma
@@ -239,12 +256,7 @@ def get_contract_debt_detail(contract_id):
     from django.shortcuts import get_object_or_404
     contract = get_object_or_404(Contract, id=contract_id)
     
-    debt_payment_ids = set(Payment.objects.filter(
-        invoice__contract_id=contract.id,
-        status__isnull=False,
-        amount__gt=0,
-    ).exclude(status__token__in=CONTRACT_DEBT_EXCLUDED_STATUS_TOKENS).values_list('id', flat=True))
-    settleable_payment_ids = set(get_pending_payments(contract=contract).values_list('id', flat=True))
+    debt_payment_ids, settleable_payment_ids = get_contract_debt_payment_ids(contract)
     
     joined_payment_status_tokens = get_active_joined_payment_status_tokens()
     payments = Payment.objects.filter(
@@ -306,6 +318,71 @@ def register_joined_payment_log(joined_payment, previous_status, current_status,
         current_status=current_status,
         observation=observation,
         user=user
+    )
+
+
+def close_joined_payment_if_all_paid(joined_payment, user=None, observation=None):
+    """Marca com a pagat un pagament agrupat quan tots els seus rebuts actius ja són pagats.
+
+    Serveix per als cobraments fets per una altra via (oficina virtual, TPV, cobrament
+    manual de cada rebut), que no passen per l'agrupat. No genera moviments ni toca els
+    rebuts ni les factures: ja estan pagats. Si l'agrupat és pagat, anul·lat o inactiu,
+    o li falta algun rebut per pagar, no fa res. Retorna True si l'ha marcat com a pagat.
+    """
+    paid_token = ConfigProject.objects.filter(token="joined_payment_status_paid_token").values_list("value", flat=True).first()
+    cancelled_token = ConfigProject.objects.filter(token="joined_payment_status_cancelled_token").values_list("value", flat=True).first()
+    payment_paid_token = ConfigProject.objects.filter(token="payment_status_paid_token").values_list("value", flat=True).first()
+    if not paid_token or not payment_paid_token:
+        return False
+    paid_status = JoinedPaymentStatus.objects.filter(token=paid_token).first()
+    if not paid_status:
+        return False
+
+    joined_payment = JoinedPayment.objects.select_for_update().get(pk=joined_payment.pk)
+    if not joined_payment.is_active:
+        return False
+    current_token = joined_payment.status.token if joined_payment.status else None
+    if current_token in (paid_token, cancelled_token):
+        return False
+
+    payments = list(joined_payment.payments.filter(is_active=True).select_related("status"))
+    if not payments or any(
+        not payment.status or payment.status.token != payment_paid_token for payment in payments
+    ):
+        return False
+
+    payment_dates = [payment.payment_date for payment in payments if payment.payment_date]
+    joined_payment.payment_date = max(payment_dates) if payment_dates else timezone.now().date()
+    payment_type_tokens = {payment.payment_type_token for payment in payments}
+    if len(payment_type_tokens) == 1:
+        payment_type = PaymentType.objects.filter(token=payment_type_tokens.pop()).first()
+        if payment_type:
+            joined_payment.payment_type = payment_type
+            joined_payment.payment_type_name = payment_type.name
+            joined_payment.payment_type_token = payment_type.token
+
+    previous_status = joined_payment.status
+    joined_payment.status = paid_status
+    joined_payment.save()
+    register_joined_payment_log(
+        joined_payment,
+        previous_status,
+        paid_status,
+        observation or "Tots els rebuts s'han pagat per una altra via",
+        user,
+    )
+    return True
+
+
+def close_joined_payments_of_payments(payments, user=None, observation=None):
+    """Tanca els pagaments agrupats pendents que tenen algun d'aquests rebuts i ja són tots pagats."""
+    payment_ids = [payment.id for payment in payments]
+    if not payment_ids:
+        return 0
+    joined_payments = JoinedPayment.objects.filter(payments__id__in=payment_ids, is_active=True).distinct()
+    return sum(
+        1 for joined_payment in joined_payments
+        if close_joined_payment_if_all_paid(joined_payment, user, observation)
     )
 
 
@@ -538,6 +615,7 @@ def generate_report_joined_payment_pdf(joined_payment, user, request = None):
             'payment_type_token': payment_type_token,
             'company_iban': company_iban,
             'company_swift': company_swift,
+            'verification_code': document_verification_code('payment', joined_payment.token, total) if joined_payment else None,
         }
         
         html_rendered = render_to_string(file_template, context)

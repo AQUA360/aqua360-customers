@@ -8,12 +8,15 @@ import ConfigList from '../../components/organisms/ConfigList.vue';
 import VariableTypeEdit from '../../components/organisms/VariableTypeEdit.vue';
 import OrderReasonEdit from '../../components/organisms/OrderReasonEdit.vue';
 import BailTypeEdit from '../../components/organisms/BailTypeEdit.vue';
+import InvoiceSerieRulesEdit from '../../components/organisms/InvoiceSerieRulesEdit.vue';
+import InvoiceSequencesList from '../../components/organisms/InvoiceSequencesList.vue';
 import BankConfigList from '~/components/organisms/BankConfigList.vue';
 import IncidentSettings from '~/components/organisms/IncidentSettings.vue';
 import AccountValuesRegion from '~/components/molecules/AccountValuesRegion.vue';
 import MeterDictionaryList from '~/components/organisms/MeterDictionaryList.vue';
 const { $ConfigProjectApiService } = useNuxtApp();
 import { usePermissions } from '~/middleware/permission';
+import { CANONICAL_SUPERUSER_USERNAME } from '~/utils/roles';
 import { useToast } from 'vue-toastification';
 
 const { t } = useI18n();
@@ -29,11 +32,14 @@ const toggleRegion = (force) => {
 }
 
 const { permissions, loading } = usePermissions();
+// La numeració de les factures (sèries, format i regles) només la modifica el compte customers.
+const canEditInvoiceSeries = computed(() => permissions.value?.user?.username === CANONICAL_SUPERUSER_USERNAME);
 
 const configureColor = ref(false);
 const configureMandatory = ref(false);
 const configureDescription = ref(false);
 const configureSerieDigits = ref(false);
+const configureNumberFormat = ref(false);
 const configureChangeOfName = ref(false);
 
 // Blocks GMAO edits when NUXT_EXTERNAL_GOT=True is set in .env
@@ -45,7 +51,7 @@ const configListTitle = ref(null);
 const configListEntity = ref(null);
 
 const RegionActive = ref(false);
-const showConfigList = (title, entity, hasColor = false, hasMandatoryCheck = false, hasDescription = false, blockEditsParam = false, hasSerieDigits = false, hasChangeOfNameCheck = false) => {
+const showConfigList = (title, entity, hasColor = false, hasMandatoryCheck = false, hasDescription = false, blockEditsParam = false, hasSerieDigits = false, hasChangeOfNameCheck = false, hasNumberFormat = false) => {
   configListTitle.value = title;
   configListEntity.value = entity;
   configureColor.value = hasColor
@@ -53,6 +59,7 @@ const showConfigList = (title, entity, hasColor = false, hasMandatoryCheck = fal
   configureDescription.value = hasDescription
   blockEdits.value = blockEditsParam
   configureSerieDigits.value = hasSerieDigits
+  configureNumberFormat.value = hasNumberFormat
   configureChangeOfName.value = hasChangeOfNameCheck
 
   console.log('blockEdits', blockEdits.value);
@@ -76,6 +83,19 @@ const isAcaOrg = computed(() => {
   );
   return String(item?.value ?? '').trim().toLowerCase() === 'aca';
 });
+// Les instal·lacions amb numeració pròpia (fitxers personalitzats) amaguen les regles de sèrie.
+const serieByOriginDisabled = ref(false);
+const loadSerieByOriginDisabled = async () => {
+  try {
+    const { $apiManager } = useNuxtApp();
+    const response = await $apiManager.fetch(
+      useRuntimeConfig().public.apiHost + '/coredata/config-project/invoice_serie_by_origin_disabled/value/', 'GET');
+    serieByOriginDisabled.value = String(response?.value ?? '').toLowerCase() === 'true';
+  } catch (error) {
+    serieByOriginDisabled.value = false;
+  }
+};
+loadSerieByOriginDisabled();
 const getConfigProject = async () => {
   const response = await $ConfigProjectApiService.getAll();
   config_projects.value = Array.isArray(response) ? response : [];
@@ -138,8 +158,8 @@ const showMeterDictionary = (title, kind) => {
 // o un panell lateral concret (`region`).
 // Les opcions de configuració van a la pestanya General i les taules simples
 // (estats, tipus, motius...) a Taules mestres.
-const list = (label, entity, hasColor = false, hasMandatoryCheck = false, hasDescription = false, blockEdits = false, hasSerieDigits = false, hasChangeOfNameCheck = false) => ({
-  label, entity, options: [hasColor, hasMandatoryCheck, hasDescription, blockEdits, hasSerieDigits, hasChangeOfNameCheck],
+const list = (label, entity, hasColor = false, hasMandatoryCheck = false, hasDescription = false, blockEdits = false, hasSerieDigits = false, hasChangeOfNameCheck = false, hasNumberFormat = false) => ({
+  label, entity, options: [hasColor, hasMandatoryCheck, hasDescription, blockEdits, hasSerieDigits, hasChangeOfNameCheck, hasNumberFormat],
 });
 const link = (label, to, visible = true) => ({ label, to, visible });
 const region = (label, regionKey) => ({ label, region: regionKey });
@@ -259,7 +279,9 @@ const settingsSections = computed(() => {
         list(lbl('billing_block.joined_payment', 'common.statuses'), 'billing/joined-payment-status', true, false, false, true),
         list(lbl('commitment_deposit', 'common.statuses'), 'billing/commitment-deposit-status', true, false, true, true),
         list(lbl('claim_block.commitment_payments', 'common.statuses'), 'billing/payment-commitment-status', true, false, true, true),
-        list(lbl('invoices', 'billing_block.series'), 'billing/invoice-serie', false, false, false, true),
+        list(lbl('invoices', 'billing_block.series'), 'billing/invoice-serie', false, false, false, true, false, false, true),
+        ...(serieByOriginDisabled.value ? [] : [region(lbl('invoices', 'billing_block.series_rules'), 'InvoiceSerieRules')]),
+        region(lbl('invoices', 'billing_block.series_counters'), 'InvoiceSequences'),
         list(lbl('invoices', 'common.type'), 'billing/invoice-type', false, false, false, true),
         list(lbl('invoices', 'billing_block.alerts'), 'billing/invoice-warnings', false, false, false, true),
         list(lbl('invoices', 'common.return_reason'), 'billing/reject-motive', false, false, false, true),
@@ -485,13 +507,16 @@ getConfigProject();
         </button>
       </div>
       <div class="pl-10 h-full">
-        <ConfigList v-if="RegionActive == 'ConfigListEntity' && configListEntity" :title="configListTitle"
+        <ConfigList v-if="RegionActive == 'ConfigListEntity' && configListEntity" :key="configListEntity" :title="configListTitle"
           :entity="configListEntity" :hasColor="configureColor" :hasMandatoryCheck="configureMandatory"
           :hasDescription="configureDescription" :blockEdits="blockEdits" :hasSerieDigits="configureSerieDigits"
-          :hasChangeOfNameCheck="configureChangeOfName" />
+          :hasChangeOfNameCheck="configureChangeOfName" :hasNumberFormat="configureNumberFormat"
+          :readOnly="configListEntity === 'billing/invoice-serie' && !canEditInvoiceSeries" />
         <VariableTypeEdit v-if="RegionActive == 'VariableType'" />
         <OrderReasonEdit v-if="RegionActive == 'OrderReason'" />
         <BailTypeEdit v-if="RegionActive == 'BailType'" />
+        <InvoiceSerieRulesEdit v-if="RegionActive == 'InvoiceSerieRules'" :readOnly="!canEditInvoiceSeries" />
+        <InvoiceSequencesList v-if="RegionActive == 'InvoiceSequences'" />
         <BankConfigList v-if="RegionActive == 'Bank'" />
         <IncidentSettings v-if="RegionActive == 'IncidentSettings'" />
         <AccountValuesRegion v-if="RegionActive == 'AccountValues'" @close="toggleRegion(false)" />

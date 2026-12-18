@@ -9,6 +9,8 @@ from got.serializers import ConnectionGotSerializer
 from got.models import OrderForm
 from order.models import Order
 from order.utils.order_address import order_has_address
+from order.utils.gmao import gmao_enabled
+from integrations.models import GmaoOutboundEvent
 
 logger = logging.getLogger(__name__)
 
@@ -221,8 +223,8 @@ def publish_event(key: str, payload: dict):
     GMAO l'ha d'usar com a routing key per respondre a l'exchange d'entrada
     (gmao-events-exchange). Si no esta definit, el missatge es igual que abans.
     """
-    if not settings.RABBITMQ_ENABLED:
-        return  # RabbitMQ deshabilitat per aquest client
+    if not gmao_enabled():
+        return  # Aquest client no té cap GMAO connectat
 
     # Add event type and instance UID to payload
     payload["key"] = key
@@ -236,6 +238,14 @@ def publish_event(key: str, payload: dict):
         # Sense el contingut: inclou nom, correu i telèfon del client.
         logger.error(f"Payload not JSON serializable for RabbitMQ event '{key}'")
         raise ValueError(f"Payload contains non-serializable objects: {e}")
+
+    if settings.GMAO_HTTP_ENABLED:
+        # El GMAO que va per HTTP se'l baixa de GET /gmao/v1/events/
+        GmaoOutboundEvent.objects.create(key=key, payload=json.loads(message_body))
+        logger.info(f"Stored GMAO event '{key}' for the HTTP API")
+
+    if not settings.RABBITMQ_ENABLED:
+        return
 
     # Sense el contingut del missatge: inclou nom, correu i telèfon del client.
     logger.info(f"Preparing to send RabbitMQ event '{key}' ({len(message_body)} bytes)")

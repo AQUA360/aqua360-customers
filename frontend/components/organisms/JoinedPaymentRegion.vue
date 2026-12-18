@@ -40,6 +40,7 @@ const statusPaidToken = ref(false)
 const statusCancelledToken = ref(false)
 
 const openLiquidateModal = ref(false);
+const openReturnModal = ref(false);
 const openModifyModal = ref(false);
 const openPaymentProofModal = ref(false);
 const cancelConfirmOpen = ref(false);
@@ -129,6 +130,7 @@ const modifyData = async (payment_date = null) => {
   } finally {
     openLiquidateModal.value = false;
     openModifyModal.value = false;
+    openReturnModal.value = false;
   }
 }
 
@@ -164,6 +166,12 @@ const updateSubRegion = function () {
 
 const openLiquidateMethod = () => {
   openLiquidateModal.value = true;
+  selectedPaymentDate.value = format(new Date(), 'yyyy-MM-dd');
+}
+
+const openReturnMethod = () => {
+  openReturnModal.value = true;
+  observation.value = ''
   selectedPaymentDate.value = format(new Date(), 'yyyy-MM-dd');
 }
 
@@ -256,6 +264,26 @@ const generatePaymentProofDocument = async () => {
   }
 }
 
+const returnPayment = async () => {
+  try {
+    const payload = {
+      id: props.id,
+      // date: selectedPaymentDate.value,
+      observation: observation.value,
+    }
+    const result = await $JoinedPaymentApiService.returnPayment(props.id, payload);
+    if (result) {
+      toast.success(t('common.correct_save'));
+      getData();
+    }
+  } catch (error) {
+    console.error(error);
+    toast.error(t('common.error'));
+  } finally {
+    openReturnModal.value = false;
+  }
+}
+
 let paymentDateCheckTimeout = null
 watch(selectedPaymentDate, () => {
   if (paymentDateCheckTimeout) clearTimeout(paymentDateCheckTimeout)
@@ -284,9 +312,10 @@ watch(selectedPaymentDate, () => {
       :class="{ 'h-full overflow-y-auto': !isSubRegion, 'mr-[47%]': SubRegion }">
       <JoinedPaymentModals v-if="data" v-model:liquidate-open="openLiquidateModal" v-model:modify-open="openModifyModal"
         v-model:selected-payment-date="selectedPaymentDate" v-model:selected-payment-method="selectedPaymentMethod"
-        v-model:selected-due-date="selectedDueDate" :joined-payment="data"
+        v-model:selected-due-date="selectedDueDate" v-model:return-open="openReturnModal"
+        :joined-payment="data"
         @modify-data="modifyData" v-model:observation="observation" v-model:generate-proof-open="openPaymentProofModal"
-        @generate-proof="generatePaymentProofDocument" />
+        @generate-proof="generatePaymentProofDocument" @return-payment="returnPayment" />
 
       <TypedConfirmationModal v-model:open="cancelConfirmOpen"
         :message="t('confirmation_text_block.confirm_cancel_joined_payment')"
@@ -325,6 +354,13 @@ watch(selectedPaymentDate, () => {
               :name="t('common.pay')" @click="openLiquidateMethod">
               <div class="flex items-center gap-2">
                 <Icon name="fa6-solid:coins" class="display-inline" /> {{ t('common.pay') }}
+              </div>
+            </DropdownOption>
+            <DropdownOption
+              :disabled="!(data.status?.token === statusPaidToken) && !(data.status?.token === statusCancelledToken)"
+              :name="t('common.return')" @click="openReturnMethod">
+              <div class="flex items-center gap-2">
+                <Icon name="fa6-solid:rotate-left" class="display-inline" /> {{ t('common.return') }}
               </div>
             </DropdownOption>
             <DropdownOption

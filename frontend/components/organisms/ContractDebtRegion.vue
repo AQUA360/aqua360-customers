@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import { format } from 'date-fns';
 import H1Region from '~/components/atoms/H1Region.vue';
+import InvoiceReportButtons from '~/components/molecules/InvoiceReportButtons.vue';
 import SelectPaymentType from '~/components/molecules/SelectPaymentType.vue';
 import PaymentRegion from './PaymentRegion.vue';
 import JoinedPaymentRegion from './JoinedPaymentRegion.vue';
@@ -34,7 +35,9 @@ const props = defineProps({
 
 const emit = defineEmits(['show-subregion', 'changed']);
 
-const { $PaymentApiService, $JoinedPaymentApiService, $ConfigProjectApiService } = useNuxtApp();
+const { $PaymentApiService, $JoinedPaymentApiService, $ConfigProjectApiService, $InvoiceApiService } = useNuxtApp();
+// Llistat de pagaments pendents del contracte (PDF o XLSX)
+const generateUnpaidReport = (format) => $InvoiceApiService.contractUnpaidReport(props.id, format);
 const pending = ref(true);
 const error = ref(null);
 const data = ref(null);
@@ -259,7 +262,11 @@ const showDetail = function (component, id) {
       <p v-if="error.message !== t('common.no_permissions')"><button @click="getData" class="underline text-sky-500 hover:no-underline">{{ $t('common.load_again') }}</button></p>
     </div>
     <div v-else-if="data" class="transition-all duration-500 ease" :class="{ 'mr-[48%]': SubRegion }">
-      <H1Region class="mb-1" icon="fa6-solid:money-bill-wave">{{ $t('billing_block.debt_detail') }}</H1Region>
+      <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <H1Region icon="fa6-solid:money-bill-wave">{{ $t('billing_block.debt_detail') }}</H1Region>
+        <InvoiceReportButtons :label="$t('common.unpaid_report')"
+          :generate="generateUnpaidReport" />
+      </div>
       <p class="mb-3 text-sm text-slate-500">{{ $t('contract') }} {{ data.contract?.token }}</p>
 
       <section class="mb-4 grid grid-cols-2 gap-2 text-sm">

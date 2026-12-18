@@ -6,7 +6,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.decorators import action
 from billing.filter.payment_commitment_filter import PaymentCommitmentFilter
-from billing.models import CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus, PaymentType
+from billing.models import CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus, PaymentType
 from billing.serializers.payment_commitment_serializer import (
     PaymentCommitmentSerializer,
     PaymentCommitmentSaveSerializer
@@ -20,7 +20,12 @@ from logger.models import LogCommitmentDepositMovement
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
 from django.db import transaction
 from billing.utils.commitment_deposit_service import add_wallet_payment
+from billing.utils.commitment_return_service import (
+    CommitmentReturnConflict, apply_commitment_return, lock_payment_for_return
+)
 import logging
+from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext as _
 
 logger = logging.getLogger(__name__)
 
@@ -49,108 +54,50 @@ class PaymentCommitmentViewSet(viewsets.ModelViewSet):
       user = request.user if request.user else None
       if not payment_id:
           return Response(
-              {"detail": "Missing required fields: 'payment_id'."},
+              {"detail": _("Missing required fields: 'payment_id'.")},
               status=status.HTTP_400_BAD_REQUEST
           )
+      payment = get_object_or_404(Payment, id=payment_id)
+
       disconnect_payment_signals()
-      payment = Payment.objects.get(id=payment_id)
-      now = timezone.now()
-      payment_status_returned = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_returned_token').value)
-      log_payment_status(
-        payment,
-        payment_status_returned,
-        user,
-        now
-      )
-      generate_payment_movement(
-        payment,
-        payment_status_returned,
-        now,
-        payment.payment_type_token,
-        payment.payment_bank,
-        user,
-        None,
-        payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first()
-      )
-      
-      payment.status = payment_status_returned
-      payment.save()
-      
-      deposit_paid = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value)
-      deposit_partially_paid = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_partially_paid_token').value)
-      pay_comm_paid = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_paid_token').value)
-      pay_comm_pending = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_pending_token').value)
-      pay_comm_confirmed = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_confirmed_token').value)
-      
-      commitment_deposit = payment.commitment_deposit
-      print("commitment_deposit")
-      print(commitment_deposit)
-      
-      LogCommitmentDepositMovement.objects.create(
-        timestamp=now,
-        object=commitment_deposit,
-        previous_remaining=commitment_deposit.remaining,
-        current_remaining=commitment_deposit.remaining + payment.amount,
-      )
-      
-      if commitment_deposit.status == deposit_paid:
-        commitment_deposit.status = deposit_partially_paid
-      commitment_deposit.remaining += payment.amount
-      if commitment_deposit.remaining_to_share > 0:
-        commitment_deposit.remaining_to_share -= payment.amount
-      
-      # Get the PaymentType object from the payment_type_token
-      payment_type_obj = None
-      if payment.payment_type_token:
-        payment_type_obj = PaymentType.objects.filter(token=payment.payment_type_token).first()
-      
       try:
-        payment_to_return = PaymentCommitment.objects.filter(
-          commitment_deposit=commitment_deposit,
-          is_guide=True,
-          amount=payment.amount,
-          status=pay_comm_paid
-        ).order_by('due_date').first()
-        if payment_to_return:
-          payment_to_return.status = pay_comm_confirmed
-          payment_to_return.currently_paid = 0
-          payment_to_return.save()
-        else:
-          PaymentCommitment.objects.create(
-            token=f"{commitment_deposit.token}{PaymentCommitment.objects.filter(commitment_deposit=commitment_deposit).count() + 1}",
-            commitment_deposit=commitment_deposit,
-            is_guide=True,
-            amount=payment.amount,
-            status=pay_comm_pending,
-            due_date=payment.due_date,
+        with transaction.atomic():
+          # Bloqueja pagament i compromís i en rellegeix l'estat; si no es pot retornar (configuració
+          # incompleta, compromís cancel·lat, pagament ja retornat...) respon 409 sense escriure res.
+          commitment_deposit, statuses = lock_payment_for_return(payment)
+          payment_status_returned = statuses['payment_status_returned_token']
+          now = timezone.now()
+          log_payment_status(
+            payment,
+            payment_status_returned,
+            user,
+            now
           )
-      except PaymentCommitment.DoesNotExist as e:
-        PaymentCommitment.objects.create(
-          token=f"{commitment_deposit.token}{PaymentCommitment.objects.filter(commitment_deposit=commitment_deposit).count() + 1}",
-          commitment_deposit=commitment_deposit,
-          is_guide=True,
-          amount=payment.amount,
-          status=pay_comm_pending,
-          due_date=payment.due_date,
-        )
-      except Exception as e:
+          generate_payment_movement(
+            payment,
+            payment_status_returned,
+            now,
+            payment.payment_type_token,
+            payment.payment_bank,
+            user,
+            None,
+            payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first()
+          )
+
+          payment.status = payment_status_returned
+          payment.save()
+
+          apply_commitment_return(payment, commitment_deposit, statuses, now)
+      except CommitmentReturnConflict:
+          raise
+      except Exception:
           logger.exception("Error inesperat")
           return Response(
-            {"detail": "Error returning payment."},
+            {"detail": _("Error returning payment.")},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
           )
-      print("here")
-      PaymentCommitment.objects.create(
-        commitment_deposit=commitment_deposit,
-        payment_type=payment_type_obj,
-        is_guide=False,
-        currently_paid=payment.amount * -1,
-        payment_date=payment.payment_date,
-      )
-     
-      
-      commitment_deposit.save()
-      reconnect_payment_signals()
+      finally:
+          reconnect_payment_signals()
       return Response({"ok": "ok"}, status=status.HTTP_200_OK)
 
   @action(detail=False, methods=['post'], url_path='bulk-save')

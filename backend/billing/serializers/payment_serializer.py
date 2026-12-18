@@ -1,10 +1,12 @@
+from django.db import transaction
+from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from billing.models import CommitmentDeposit, Payment, PaymentRemittance, PaymentStatus
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositSerializer
 from billing.serializers.invoice_serializer import InvoiceMinimalSerializer
 from billing.serializers.value_objects_serializer import PaymentStatusSerializer, PaymentStatusMinimalSerializer, RejectMotiveSerializer
-from billing.utils.commitment_deposit_service import update_deposit
+from billing.utils.commitment_deposit_service import get_configured_token, update_deposit
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
 from contract.serializers.contract_minimal_serializer import ContractMinimalSerializer
 from coredata.models import ConfigProject
@@ -73,8 +75,9 @@ class PaymentSerializer(serializers.ModelSerializer):
     
     def get_joined_payments(self, obj):
         joined_payments = obj.joined_payments.all()
-        status_paid_token = ConfigProject.objects.get(token="joined_payment_status_paid_token").value
-        status_cancel_token = ConfigProject.objects.get(token="joined_payment_status_cancelled_token").value
+        # Lectura: si falta la configuració no es peta, simplement no es permet canviar
+        status_paid_token = ConfigProject.objects.filter(token="joined_payment_status_paid_token").values_list('value', flat=True).first()
+        status_cancel_token = ConfigProject.objects.filter(token="joined_payment_status_cancelled_token").values_list('value', flat=True).first()
         joined_data = []
         for joined_payment in joined_payments:
             joined_data.append({
@@ -86,7 +89,7 @@ class PaymentSerializer(serializers.ModelSerializer):
                 'payment_date': joined_payment.payment_date,
                 'due_date': joined_payment.due_date,
                 'total_final': joined_payment.total_final,
-                'allow_change': joined_payment.status.token == status_paid_token or joined_payment.status.token == status_cancel_token 
+                'allow_change': bool(joined_payment.status.token) and joined_payment.status.token in [token for token in (status_paid_token, status_cancel_token) if token]
             })
         return joined_data
 
@@ -102,7 +105,10 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
         print("create payment")
         status_token = validated_data.pop('status_token', None)
         if status_token:
-            validated_data['status'] = PaymentStatus.objects.get(token=status_token)
+            status = PaymentStatus.objects.filter(token=status_token).first()
+            if status is None:
+                raise serializers.ValidationError({'detail': _("A required status is not configured.")})
+            validated_data['status'] = status
         return super(PaymentSaveSerializer, self).create(validated_data)
     
     def update(self, instance, validated_data):
@@ -110,7 +116,7 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
         status_token = validated_data.pop('status_token', None)
         # Un cobrament ja fet no pot canviar de mètode: no en quedaria cap moviment i la comptabilitat
         # continuaria dient el mètode original. Primer s'ha de fer el retorn i tornar-lo a pagar
-        paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
+        paid_token = get_configured_token('payment_status_paid_token')
         new_payment_type_token = validated_data.get('payment_type_token')
         if (instance.status and instance.status.token == paid_token
                 and (not status_token or status_token == paid_token)
@@ -121,27 +127,35 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
         due_date = validated_data.pop('due_date', None)
         if 'is_excluded' in validated_data and not status_token:
             disconnect_payment_signals()
-        if due_date:
-            instance.due_date = due_date
-            invoice = instance.invoice
-            if invoice.due_date < due_date:
-                invoice.due_date = due_date
-                invoice._skip_signal = True
-                invoice.save()
+        try:
+            # Atòmic: si falta un estat configurat (400), el pagament no es queda mig desat
+            with transaction.atomic():
+                if due_date:
+                    instance.due_date = due_date
+                    invoice = instance.invoice
+                    if invoice.due_date < due_date:
+                        invoice.due_date = due_date
+                        invoice._skip_signal = True
+                        invoice.save()
         
-        if status_token:
-            instance.status = PaymentStatus.objects.get(token=status_token)
+                if status_token:
+                    new_status = PaymentStatus.objects.filter(token=status_token).first()
+                    if new_status is None:
+                        raise serializers.ValidationError({'detail': _("A required status is not configured.")})
+                    instance.status = new_status
             
         
-        if validated_data.get('is_excluded') != None:
-            instance.is_excluded = validated_data.get('is_excluded')
+                if validated_data.get('is_excluded') != None:
+                    instance.is_excluded = validated_data.get('is_excluded')
         
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-        instance.save()
+                for attr, value in validated_data.items():
+                    setattr(instance, attr, value)
+                instance.save()
 
-        update_deposit(instance)
-        reconnect_payment_signals()
+                update_deposit(instance)
+        finally:
+            # Sempre es tornen a connectar els signals, encara que hi hagi hagut un error
+            reconnect_payment_signals()
         return instance
 
 class PaymentMinimalSerializer(serializers.ModelSerializer):

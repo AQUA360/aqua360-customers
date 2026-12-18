@@ -17,7 +17,7 @@
 * Install the dependencies: `pip install -r requirements.ubuntu.txt`
 * Migrate the database: `(env)$ python manage.py migrate` (this creates the tables)
 * Create a superuser: `(env)$ python manage.py createsuperuser`
-* Load the initial master tables: `(env)$ python manage.py loaddata initial_data/ca/*.json`
+* Load the initial master tables: `(env)$ python manage.py loaddata initial_data/ca/*.json initial_data/ca/config_project/local/ConfigProject.json`
 * Check that it works: `(env)$ python3 manage.py runserver 0.0.0.0:8000` and access `/admin/`
 
 ## Dev
@@ -76,7 +76,7 @@ server {
 
 * Master tables:
 ```
-python manage.py dumpdata coredata.ConfigProject > initial_data/ca/coredata.ConfigProject.json
+python manage.py dumpdata coredata.ConfigProject > initial_data/ca/config_project/local/ConfigProject.json
 python manage.py dumpdata coredata.StreetNumberType > initial_data/ca/coredata.StreetNumberType.json
 python manage.py dumpdata coredata.CNAE > initial_data/ca/coredata.CNAE.json
 

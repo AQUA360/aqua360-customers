@@ -68,3 +68,8 @@ plugins/exemple/
 - Un `urls.py` es publica a `/<nom>/`. Si aquest prefix ja el fa servir el producte, queda a `/plugins/<nom>/`.
 - El plugin llegeix els seus secrets de l'entorn. No s'afegeixen a `customers/settings.py`.
 - Un `QuerySet.update()` no dispara senyals de Django. El canvi ha de passar per `save()` del model.
+
+
+## Comprovar els plugins
+
+`python manage.py plugins_status` llista els plugins de `PLUGINS` i diu si estan carregats, amb rutes, senyals connectats i migracions al dia. Si el plugin porta `<app>/status.py` amb `plugin_status() -> {"active": bool, "detail": str}`, també en mostra l'estat propi (configuració, credencials). Surt amb error si algun plugin té problemes.

@@ -6,6 +6,7 @@ import math
 import os
 import time
 from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_date
+from billing.utils.invoice_serie_origin import get_bail_origin
 from coredata.utils.other_utils import round_ceil
 from django.conf import settings
 from django.db.models.signals import post_save, pre_save
@@ -30,7 +31,14 @@ from pricing.utils.tax_service import tax_by_percent
 from billing.models import AppliedAdjustment, EstimatedBag, Payment, Reading, ReadingBatch, InvoiceType, InvoiceCategory, InvoiceStatus, InvoiceSerie, InvoiceClass, Invoice, InvoiceLineItem, PaymentStatus, InvoiceSequence
 from django.db.models import Q
 
-from coredata.utils.address_utils import get_address_complete_without_city, get_address_complete_with_city
+from coredata.utils.address_utils import (
+    get_address_city_name,
+    get_address_complete_with_city,
+    get_address_complete_without_city,
+    get_address_country_iso,
+    get_address_location,
+    get_address_province_name,
+)
 from billing.utils.connection_request_invoice import format_location, get_address_fields, get_connection_request_billing_address
 
 from billing.utils.adjustment_service import calc_consumption_responsible, get_contract_min_persons
@@ -1154,13 +1162,13 @@ def generate_consumption_invoice_multiple(
             'payer_token_final': payer_token_final,
             'customer_tlf_final': contract_base.person_contact_sms.first().phone if contract_base.person_contact_sms.count() > 0 else None,
             'customer_email_final': contract_base.person_contact_email.email if contract_base.person_contact_email else None,
-            "country_final": address.country.iso_code if address else "-",
+            "country_final": get_address_country_iso(address) if address else "-",
             "customer_is_juridic": contract_base.holder.is_juridic,
             'address_final': get_address_complete_without_city(address) if address else "-",
             'postal_code_final': address.postal_code if address else None,
-            'city_final': address.city.name if address else None,
-            'province_final': address.province.name if address else None,
-            'location_final': f"{address.postal_code} {address.city}, {address.province} - {address.country}" if address else "-",
+            'city_final': get_address_city_name(address),
+            'province_final': get_address_province_name(address),
+            'location_final': get_address_location(address) if address else "-",
             'payment_type': payment_type_instance,
             'payment_type_final': payment_type_instance.name if payment_type_instance else "-",
             'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
@@ -1414,11 +1422,11 @@ def invoice_contract_generate(user, contract_request_id, title, payment_type, pa
                 'customer_tlf_final': contract.person_contact_sms.first().phone if contract.person_contact_sms.count() > 0 else None,
                 'customer_email_final': contract.person_contact_email.email if contract.person_contact_email else None,
                 'address_final': get_address_complete_without_city(address_billing.address) if address_billing else "-",
-                'location_final': f"{address_billing.address.postal_code} {address_billing.address.city}, {address_billing.address.province} - {address_billing.address.country}" if address_billing else "-",
+                'location_final': get_address_location(address_billing.address) if address_billing else "-",
                 'postal_code_final': address_billing.address.postal_code if address_billing else '-',
-                'city_final': address_billing.address.city.name if address_billing else '-',
-                'province_final': address_billing.address.province.name if address_billing else '-',
-                "country_final": address_billing.address.country.iso_code if address_billing else '-',
+                'city_final': get_address_city_name(address_billing.address) if address_billing else '-',
+                'province_final': get_address_province_name(address_billing.address) if address_billing else '-',
+                "country_final": get_address_country_iso(address_billing.address) if address_billing else '-',
                 'payment_type': payment_type_instance,
                 'payment_type_final': payment_type_instance.name,
                 'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
@@ -1600,7 +1608,7 @@ def invoice_generate_return_bail(user, contract_request_id, title, payment_type,
             is_invoice = invoice_type_token == ConfigProject.objects.get(token='invoice_type_invoice_token').value
             invoice_type = InvoiceType.objects.get(token=ConfigProject.objects.get(token=invoice_type_token).value)
             invoice_class = InvoiceClass.objects.get(token='OO') 
-            origin = ProductOrigin.objects.get(token=ConfigProject.objects.get(token='origin_contract_token').value)
+            origin = get_bail_origin() or ProductOrigin.objects.get(token=ConfigProject.objects.get(token='origin_contract_token').value)
             status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_pending_token').value)
             
             serie = InvoiceSerie.objects.get(token=ConfigProject.objects.get(token='token_pre_invoice_serie').value)
@@ -1631,11 +1639,11 @@ def invoice_generate_return_bail(user, contract_request_id, title, payment_type,
                 'customer_tlf_final': contract.person_contact_sms.first().phone if contract.person_contact_sms.count() > 0 else None,
                 'customer_email_final': contract.person_contact_email.email if contract.person_contact_email else None,
                 'address_final': get_address_complete_without_city(address_billing.address) if address_billing else "-",
-                'location_final': f"{address_billing.address.postal_code} {address_billing.address.city}, {address_billing.address.province} - {address_billing.address.country}" if address_billing else "-",
+                'location_final': get_address_location(address_billing.address) if address_billing else "-",
                 'postal_code_final': address_billing.address.postal_code if address_billing else "-",
-                'city_final': address_billing.address.city.name if address_billing else "-",
-                'province_final': address_billing.address.province.name if address_billing else "-",
-                "country_final": address_billing.address.country.iso_code if address_billing else "-",
+                'city_final': get_address_city_name(address_billing.address) if address_billing else "-",
+                'province_final': get_address_province_name(address_billing.address) if address_billing else "-",
+                "country_final": get_address_country_iso(address_billing.address) if address_billing else "-",
                 'payment_type': payment_type_instance,
                 'payment_type_final': payment_type_instance.name,
                 'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
@@ -1880,172 +1888,6 @@ def invoice_return_charge(invoice, title, return_reason=None, fee_price_rates=No
     
     return surcharge
 
-
-def invoice_connection_generate(user, connection_request_id, title, payment_type, payment_bank, company_bank, is_budget=False, electronic_invoice_data=None):
-    # print("creating invoice from connection request")
-    exploitation = None
-    connection_request = None
-    try:
-        connection_request = ConnectionRequest.objects.get(id=connection_request_id)
-        exploitation = connection_request.exploitation if connection_request.exploitation else None
-    except ConnectionRequest.DoesNotExist:
-        raise Exception("Connection request not found")
-    try:
-        product = Product.objects.get(token=ConfigProject.objects.get(token='product_connection_token').value)
-        price_rates = product.price_rates.filter(is_active=True).order_by('product__position')
-        invoice_line_items_data = []
-        for price_rate in price_rates:
-            # print(f"Price rate: {price_rate}")
-            
-            billing_range = price_rate.billing_range_active
-            if not billing_range:
-                # raise Exception(f"PriceRate {price_rate} doesn't have Billing range active")
-                pass  # log removed
-                continue
-            
-            line_item_types = billing_range.line_item_types.all()
-            if( not line_item_types ):
-                pass  # log removed
-                continue
-
-            for lit in line_item_types:
-                # print(f"Line item type: {lit}")
-                line_items = create_from_lineitemtype_connection(connection_request, lit, invoice_line_items_data)
-                if line_items:
-                    for line_item in line_items:
-                        # print(f"Line item: {line_item}")
-                        invoice_line_items_data.append(line_item)
-            
-            # Ens guardem l'exploitation per a la factura
-            if not exploitation and price_rate.product.exploitation:
-                exploitation = price_rate.product.exploitation
-
-    except Exception as e:
-        pass  # log removed
-        raise Exception("Error creating line items")
-    
-    
-    number = generate_invoice_id(exploitation_token=exploitation.token if exploitation else '0')
-    try:
-        # year = datetime.datetime.now().year
-        
-        origin = ProductOrigin.objects.get(token=ConfigProject.objects.get(token='origin_connection_token').value)
-        invoice_type_token = 'invoice_type_invoice_token' if not is_budget else 'invoice_type_budget_token'
-        invoice_type = InvoiceType.objects.get(token=ConfigProject.objects.get(token=invoice_type_token).value)
-        status = InvoiceStatus.objects.get(is_default=True)
-        
-        payment_type_instance = PaymentType.objects.get(id = payment_type)
-        payment_person_bank_instance = PersonBank.objects.get(id = payment_bank) if payment_bank else None
-        payment_company_bank_instance = CompanyBank.objects.get(id = company_bank) if company_bank else None
-        company = Company.objects.get(id=connection_request.company_id) if connection_request.company_id else None
-        person = Person.objects.get(id=connection_request.person_id) if connection_request.person_id else None
-        invoice_class = InvoiceClass.objects.get(token='OO') 
-        if company:
-            customer_final = f"{company.alias}"
-            customer_token_final = company.vat
-            payer_final = f"{company.alias}"
-            payer_token_final = company.vat
-            payment_bank_final = payment_company_bank_instance.iban if payment_company_bank_instance else None
-            payment_swift_final = payment_company_bank_instance.swift if payment_company_bank_instance else None
-            address = company.address if company else None
-            phone_final = company.contact_phone if company.contact_phone else company.phone
-            email_final = company.contact_email if company.contact_email else company.email
-        elif person:
-            customer_final = f"{person.name} {person.surname}" if person.surname else person.name
-            customer_token_final = person.token
-            payment_bank_final = payment_company_bank_instance.iban if payment_company_bank_instance else (payment_person_bank_instance.iban if payment_person_bank_instance else None)
-            payer_final = payment_person_bank_instance.name if payment_person_bank_instance else customer_final
-            payer_token_final = payment_person_bank_instance.dni if payment_person_bank_instance else customer_token_final
-            payment_swift_final = payment_company_bank_instance.swift if payment_company_bank_instance else (payment_person_bank_instance.swift if payment_person_bank_instance else None)
-            address = connection_request.address_billing.address if connection_request.address_billing else None
-            person_contact = PersonContact.objects.filter(person=person, is_default=True).first()
-            phone_final = person_contact.phone if person_contact else None
-            email_final = person_contact.email if person_contact else None
-        
-        """ if validate_nif(customer_token_final):
-            serie = InvoiceSerie.objects.get(token=ConfigProject.objects.get(token='token_ordinary_invoice_serie').value)
-        else:
-            serie = InvoiceSerie.objects.get(token=ConfigProject.objects.get(token='token_simplified_invoice_serie').value) """
-        serie = InvoiceSerie.objects.get(token=ConfigProject.objects.get(token='token_pre_invoice_serie').value)
-        from uuid import uuid4
-        serie_final_provisional = f"{serie.token}/PROV/{uuid4().hex}"
-        
-        data = {
-            'token': number,
-            'number': number,
-            'connection_request': connection_request,
-            'issue_date': datetime.datetime.now().date(),
-            'title_final': f'{invoice_type.name.upper()} {title}',
-            'exploitation': exploitation,
-            'company': exploitation.company,
-            'customer_final': customer_final,
-            'customer_token_final': customer_token_final,
-            'person': person,
-            'payer_final': payer_final,
-            'payer_token_final': payer_token_final,
-            "customer_is_juridic": True if company or person.is_juridic else False,
-            'customer_tlf_final': phone_final,
-            'customer_email_final': email_final,
-            'address_final': get_address_complete_without_city(address) if address else "-",
-            'location_final': f"{address.postal_code} {address.city}, {address.province} - {address.country}" if address else "-",
-            'postal_code_final': address.postal_code if address else None,
-            'city_final': address.city.name if address else None,
-            'province_final': address.province.name if address else None,
-            "country_final": address.country.iso_code,
-            'payment_type': payment_type_instance,
-            'payment_type_final': payment_type_instance.name if payment_type_instance else "-",
-            'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
-            'payment_bank': payment_person_bank_instance,
-            'payment_company_bank': payment_company_bank_instance,
-            'payment_bank_final': payment_bank_final,   
-            'payment_swift_final': payment_swift_final,
-            'dir3_final': None,
-            'accounting_office_final': connection_request.payment.accounting_office if connection_request.payment.accounting_office else None,
-            'managing_body_final': connection_request.payment.managing_body if connection_request.payment.managing_body else None,
-            'processing_unit_final': connection_request.payment.processing_unit if connection_request.payment.processing_unit else None,
-            'command_final': connection_request.payment.command if connection_request.payment.command else None,
-            'record_final': connection_request.payment.record if connection_request.payment.record else None,
-            'origin': origin,   
-            "is_confirmed": True,
-            "type": invoice_type,
-            'type_final': invoice_type.token if invoice_type else None,
-            "status": status,
-            'serie': serie,
-            'serie_final': serie_final_provisional,
-            'serie_token_final': serie.token,
-            'invoice_class': invoice_class,
-            'invoice_class_token_final': invoice_class.token
-        }
-
-        invoice = Invoice.objects.create(**data)
-        # print(f"invoice created: {invoice.id}")
-
-        k = 0
-        for line_item_data in invoice_line_items_data:
-            k += 1
-            adjustments = line_item_data.pop('adjustments', None)
-            line_item_data['token'] = f"{invoice.number}-{k}"
-            line_item_data['invoice'] = invoice
-            line_item = InvoiceLineItem.objects.create(**line_item_data)
-            # print(f"line item created: {line_item.id}")
-            
-
-        balance_line_taxes(invoice)
-
-        subtotal, taxes, taxes_base, total = get_totals(invoice)
-
-        serie_final = f"{serie.token}/{invoice.id}" if serie else f"{invoice.id}"
-        invoice.serie_final = serie_final
-        invoice.subtotal_final = subtotal   
-        invoice.total_final = total
-        invoice.left_to_pay = total
-        invoice.save()
-        confirm_invoice(invoice)
-    except Exception as e:
-        pass  # log removed
-        raise Exception("Error creating invoice")
-
-    return invoice
 
 def return_invoice(invoice, payment_type_id):
     from billing.signals import check_paid_invoice, create_payment_invoice
@@ -2942,11 +2784,11 @@ def invoice_contract_termination_generate(
             'customer_tlf_final': phone_final,
             'customer_email_final': email_final,
             'address_final': get_address_complete_without_city(address) if address else "-",
-            'location_final': f"{address.postal_code} {address.city}, {address.province} - {address.country}" if address else "-",
+            'location_final': get_address_location(address) if address else "-",
             'postal_code_final': address.postal_code if address else None,
-            'city_final': address.city.name if address else None,
-            'province_final': address.province.name if address else None,
-            "country_final": address.country.iso_code if address else None,
+            'city_final': get_address_city_name(address),
+            'province_final': get_address_province_name(address),
+            "country_final": get_address_country_iso(address),
             'payment_type': payment_type_instance,
             'payment_type_final': payment_type_instance.name if payment_type_instance else "-",
             'payment_type_token_final': payment_type_instance.token if payment_type_instance else "-",
@@ -3070,10 +2912,10 @@ def apply_holder_to_budget(invoice, person):
     if address:
         invoice.address_final = get_address_complete_without_city(address)
         invoice.postal_code_final = address.postal_code
-        invoice.city_final = address.city.name if address.city else None
-        invoice.province_final = address.province.name if address.province else None
+        invoice.city_final = get_address_city_name(address)
+        invoice.province_final = get_address_province_name(address)
         invoice.country_final = address.country.iso_code if address.country else "-"
-        invoice.location_final = f"{address.postal_code} {address.city}, {address.province} - {address.country}"
+        invoice.location_final = get_address_location(address)
 
     if payer_was_holder:
         invoice.payer_final = customer_name
@@ -3788,6 +3630,16 @@ def generate_serie_final(serie_token, date_str, invoice_type=None, exclude_statu
     """
     from django.db.models import Max
 
+    # Sèrie amb format propi (InvoiceSerie.number_format): el número es construeix
+    # amb les variables que ha triat l'usuari. Sense format, es fa com sempre.
+    if invoice is not None:
+        configured_serie = InvoiceSerie.objects.filter(token=serie_token).exclude(
+            number_format__isnull=True).exclude(number_format='').first()
+        if configured_serie:
+            from billing.utils.invoice_number_format import generate_formatted_serie_final
+            return generate_formatted_serie_final(
+                configured_serie, invoice, exclude_status_token=exclude_status_token)
+
     sequence_prefix = f"{serie_token}/{date_str}"
     if invoice_type:
         sequence_prefix = f"{sequence_prefix}/{invoice_type}"
@@ -3813,10 +3665,15 @@ def generate_serie_final(serie_token, date_str, invoice_type=None, exclude_statu
                     start_from = 0
             seq = InvoiceSequence.objects.create(prefix=sequence_prefix, last_number=start_from)
 
-        seq.last_number = seq.last_number + 1
-        next_num = seq.last_number
+        # Si el comptador va per darrere de números ja emessos (p. ex. després d'haver tingut
+        # la sèrie amb un format propi), se salten els que ja existeixen: `serie_final` és únic.
+        for _ in range(10000):
+            seq.last_number = seq.last_number + 1
+            candidate = f"{prefix}/{seq.last_number:06d}"
+            if not Invoice.objects.filter(serie_final=candidate).exists():
+                break
         seq.save(update_fields=['last_number'])
-        return f"{prefix}/{next_num:06d}"
+        return candidate
 
 
 # AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest

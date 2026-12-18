@@ -4718,6 +4718,10 @@ msgstr "The commitment is not consistent."
 msgid "The balance does not cover the whole requested payment."
 msgstr "The balance does not cover the whole requested payment."
 
+#: billing/utils/commitment_deposit_service.py
+msgid "A required status is not configured."
+msgstr "A required status is not configured."
+
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The installment of the selected payment cannot be identified."
 msgstr "The installment of the selected payment cannot be identified."
@@ -5177,3 +5181,51 @@ msgstr "Remittance send date"
 #: statistics/utils/report_accounting_service.py
 msgid "Estat de la remesa"
 msgstr "Remittance status"
+
+#: billing/views/generate_invoice_budget_view.py
+msgid "The budget to convert into an invoice must be specified."
+msgstr "The budget to convert into an invoice must be specified."
+
+#: billing/views/generate_invoice_budget_view.py
+msgid "The budget does not exist or does not belong to this connection request."
+msgstr "The budget does not exist or does not belong to this connection request."
+
+#: billing/views/payment_commitment_view.py
+msgid "Missing required fields: 'payment_id'."
+msgstr "Missing required fields: 'payment_id'."
+
+#: billing/views/payment_commitment_view.py
+msgid "Error returning payment."
+msgstr "Error returning payment."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned: the status configuration is incomplete."
+msgstr "The payment cannot be returned: the status configuration is incomplete."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned because it is not linked to a commitment deposit."
+msgstr "The payment cannot be returned because it is not linked to a commitment deposit."
+
+#: billing/utils/commitment_return_service.py
+msgid "The payment cannot be returned because the payment commitment is cancelled. When a commitment is cancelled its installments are voided and cannot be reopened; the payment is not modified."
+msgstr "The payment cannot be returned because the payment commitment is cancelled. When a commitment is cancelled its installments are voided and cannot be reopened; the payment is not modified."
+
+#: billing/utils/commitment_return_service.py
+msgid "This payment has already been returned; it cannot be returned twice."
+msgstr "This payment has already been returned; it cannot be returned twice."
+
+#: billing/serializers/commitment_deposit_serializer.py
+msgid "The payment commitment is already cancelled."
+msgstr "The payment commitment is already cancelled."
+
+#: billing/views/payment_view.py
+msgid "The payment has not been returned to the commitment because the payment commitment is cancelled; the commitment is not modified."
+msgstr "The payment has not been returned to the commitment because the payment commitment is cancelled; the commitment is not modified."
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "From"
+msgstr "From"
+
+#: statistics/utils/report_incident_audit_service.py
+msgid "To"
+msgstr "To"

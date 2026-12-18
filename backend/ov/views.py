@@ -543,6 +543,32 @@ class UnpayedInvoicesOVView(APIView):
                     payment_type_token_final__in=payment_type_tokens
                 )
 
+        # Opcional: `exc_joined_payment=true` treu les factures amb un rebut
+        # actiu dins d'un pagament agrupat actiu pendent o vençut, que ja el
+        # cobreix i no s'han de pagar per separat.
+        if (
+            (request.query_params.get("exc_joined_payment") or "").strip().lower()
+            == "true"
+        ):
+            joined_status_tokens = ConfigProject.objects.filter(
+                token__in=(
+                    "joined_payment_status_pending_token",
+                    "joined_payment_status_expired_token",
+                )
+            ).values_list("value", flat=True)
+            invoices_queryset = invoices_queryset.exclude(
+                Exists(
+                    Payment.objects.filter(
+                        invoice=OuterRef("pk"),
+                        is_active=True,
+                        joined_payments__is_active=True,
+                        joined_payments__status__token__in=list(
+                            joined_status_tokens
+                        ),
+                    )
+                )
+            )
+
         invoices = annotate_ov_returns(
             invoices_queryset.select_related("status", "payment_type", "contract")
         )
@@ -590,7 +616,7 @@ class InvoicePaidView(APIView):
         serializer = InvoicePaidSerializer(data=request.data)
         if serializer.is_valid():
             try:
-                invoice = serializer.update(serializer.validated_data)
+                invoice = serializer.update(serializer.validated_data, request.user)
             except InvoiceInPendingRemittance:
                 return Response(
                     {
@@ -2315,11 +2341,15 @@ def _supply_point_address_filters(token):
     return filters
 
 
-def _open_request_supply_point_ids(supply_point_ids):
-    """IDs dels punts (d'entre `supply_point_ids`) amb alguna sol·licitud de
-    contracte oberta: activa i ni finalitzada ni cancel·lada (mateix criteri
-    que `check_and_deactivate_supply_point_and_meter`). Vinculada pel punt per
-    defecte o pels punts de la sol·licitud. Dues consultes en bloc."""
+def _open_requests_by_supply_point(supply_point_ids):
+    """Sol·licituds de contracte obertes de cada punt (d'entre
+    `supply_point_ids`), `{supply_point_id: [request_type_id, ...]}`; només hi
+    surten els punts que en tenen alguna. «Oberta»: activa i ni finalitzada ni
+    cancel·lada (mateix criteri que `check_and_deactivate_supply_point_and_meter`).
+    Vinculada pel punt per defecte o pels punts de la sol·licitud. Cada llista va
+    de la més recent a la més antiga (`requested_at`, les sense data al final, i
+    a igualtat `id` més alt); `request_type_id` és `None` si no té tipus. Dues
+    consultes en bloc."""
     finalize_token = (
         _config_project_value("contract_request_finalize_token") or "3"
     )
@@ -2330,18 +2360,37 @@ def _open_request_supply_point_ids(supply_point_ids):
     open_requests = ContractRequest.objects.filter(is_active=True).exclude(
         status__token__in=closed_tokens
     )
-    blocked = set(
-        open_requests.filter(
-            supply_point_default_id__in=supply_point_ids
-        ).values_list("supply_point_default_id", flat=True)
-    )
-    blocked.update(
+    # {supply_point_id: {request_id: (requested_at, type_id)}}
+    found = defaultdict(dict)
+    for request_id, type_id, requested_at, supply_point_id in open_requests.filter(
+        supply_point_default_id__in=supply_point_ids
+    ).values_list("id", "type_id", "requested_at", "supply_point_default_id"):
+        found[supply_point_id][request_id] = (requested_at, type_id)
+    for supply_point_id, request_id, type_id, requested_at in (
         ContractRequest.supply_points.through.objects.filter(
             supplypoint_id__in=supply_point_ids,
             contractrequest__in=open_requests,
-        ).values_list("supplypoint_id", flat=True)
-    )
-    return blocked
+        ).values_list(
+            "supplypoint_id",
+            "contractrequest_id",
+            "contractrequest__type_id",
+            "contractrequest__requested_at",
+        )
+    ):
+        found[supply_point_id][request_id] = (requested_at, type_id)
+    result = {}
+    for supply_point_id, requests in found.items():
+        ordered = sorted(
+            requests.items(),
+            key=lambda item: (
+                item[1][0] is not None,
+                item[1][0].timestamp() if item[1][0] else 0,
+                item[0],
+            ),
+            reverse=True,
+        )
+        result[supply_point_id] = [type_id for _, (_, type_id) in ordered]
+    return result
 
 
 def _reference_contract_by_supply_point(supply_point_ids):
@@ -2456,8 +2505,13 @@ def _procedure_types_by_supply_point(supply_points):
 
     Cal que els punts portin el comptador carregat (`select_related("meter")`).
 
-    - Sol·licitud oberta al punt: cap paquet (les tarifes actuals es tornen
-      igualment). Punt sense cap contracte anterior: res (alta i primera
+    - Sol·licitud oberta al punt (activa i ni finalitzada ni cancel·lada): té
+      prioritat sobre el contracte, actiu o de baixa. Es retorna el seu paquet
+      a `registration_procedure_type` (format d'alta, també si és de canvi de
+      titular), sense filtrar per tipus de punt ni per comptador; sense canvi
+      de titular ni reenganxe. Amb diverses obertes, la més recent que tingui
+      tipus actiu amb token; si cap no n'és utilitzable, només les tarifes
+      actuals. Punt sense cap contracte anterior: res (alta i primera
       contractació es gestionen a l'oficina).
     - Tipus de punt: un paquet només s'ofereix als punts del tipus que té
       marcat (`SupplyPoint.type`); un paquet sense cap tipus no s'ofereix mai
@@ -2501,7 +2555,7 @@ def _procedure_types_by_supply_point(supply_points):
     }
     if not supply_point_ids:
         return result
-    blocked = _open_request_supply_point_ids(supply_point_ids)
+    open_requests = _open_requests_by_supply_point(supply_point_ids)
     reference_contract = _reference_contract_by_supply_point(supply_point_ids)
     rate_ids = _active_contract_rate_ids(
         {contract_id for contract_id, _ in reference_contract.values()},
@@ -2566,6 +2620,7 @@ def _procedure_types_by_supply_point(supply_points):
         )
         packages.append(
             {
+                "type_id": request_type.id,
                 "is_change_of_name": is_change_of_name,
                 "point_types": types_by_request_type.get(request_type.id, set()),
                 "caliber_ids": calibers_by_request_type.get(request_type.id, set()),
@@ -2589,6 +2644,21 @@ def _procedure_types_by_supply_point(supply_points):
             ).values_list("supplypoint_id", flat=True)
         )
 
+    packages_by_type_id = {package["type_id"]: package for package in packages}
+    request_types_by_id = {request_type.id: request_type for request_type in request_types}
+    registration_cache = {}
+
+    def _registration_data(package):
+        # Sempre en format d'alta, també si el paquet és de canvi de titular
+        type_id = package["type_id"]
+        if type_id not in registration_cache:
+            registration_cache[type_id] = (
+                package["data"]
+                if not package["is_change_of_name"]
+                else ProcedurePackageSerializer(request_types_by_id[type_id]).data
+            )
+        return registration_cache[type_id]
+
     today = datetime.date.today()
     for supply_point in supply_points:
         supply_point_id = supply_point.id
@@ -2602,7 +2672,20 @@ def _procedure_types_by_supply_point(supply_points):
         item["current_tariffs"] = [
             data for rate_id, data in current_rates.items() if rate_id in contract_rates
         ]
-        if supply_point_id in blocked:
+        if supply_point_id in open_requests:
+            # La sol·licitud oberta té prioritat sobre el contracte (actiu o de
+            # baixa): s'ofereix el seu paquet, sense filtrar per tipus de punt
+            # ni per comptador, i no surten canvi de titular ni reenganxe
+            package = next(
+                (
+                    packages_by_type_id[type_id]
+                    for type_id in open_requests[supply_point_id]
+                    if type_id in packages_by_type_id
+                ),
+                None,
+            )
+            if package is not None:
+                item["registration_procedure_type"] = _registration_data(package)
             continue
         # Tipus de punt: un paquet només s'ofereix si el té marcat
         point_type_id = supply_point.type_id

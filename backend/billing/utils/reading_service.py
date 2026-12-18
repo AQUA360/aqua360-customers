@@ -2609,6 +2609,24 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
       status=status.HTTP_400_BAD_REQUEST,
     )
 
+  # Una lectura de tancament d'una baixa no es pot passar a control: la baixa
+  # quedaria vinculada a una lectura que la facturació de baixa no fa servir.
+  to_mark_control_ids = {
+    item.get('id')
+    for data in readings_data
+    for item in data.get('readings', [])
+    if item.get('id') and item.get('is_control', False)
+  }
+  if to_mark_control_ids:
+    blocked_by_termination = Reading.objects.filter(
+      id__in=to_mark_control_ids, is_control=False, contract_termination_requests__is_active=True,
+    ).exists()
+    if blocked_by_termination:
+      return Response(
+        {'error': _("No es pot marcar com a control una lectura de tancament d'una baixa."), 'status': 'error'},
+        status=status.HTTP_400_BAD_REQUEST,
+      )
+
   if readings_to_delete:
     Reading.objects.filter(id__in=readings_to_delete).update(is_active=False, is_control=True, batch=None, billing=None)
     
@@ -2700,7 +2718,13 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
                   ((reading.estimated_used != 0 and reading.estimated_used != None) or (float(estimated_used or 0) != 0 and float(estimated_used or 0) != None))
                   )
             )
-            
+
+            # Marcar com a control només desa la marca: el frontend posa a 0 els dies de
+            # consum de la lectura de control, i això no s'ha de tractar com una modificació
+            # (crearia una còpia normal i deixaria l'original com a control amagat).
+            if is_control:
+              val_changed = False
+
             if val_changed:
                 # reading.reading_date = reading_date
                 if block_estimate_correction:
@@ -2777,7 +2801,10 @@ def modify_existing_readings(readings_data, readings_to_update, readings_to_dele
                 reading.consumption_days = _consumption_days_from_previous(
                   reading.reading_date, previous_reading, reading.consumption_days,
                 )
-              reading.previous_reading = previous_reading
+              if not is_control:
+                # En desar només la marca de control es conserva la lectura anterior
+                # (la factura ja generada hi pot apuntar).
+                reading.previous_reading = previous_reading
               reading.is_control = is_control
               reading.origin = origin
               reading.batch = batch if not is_control else None

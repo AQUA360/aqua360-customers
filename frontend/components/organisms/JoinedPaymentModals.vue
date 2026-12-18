@@ -6,6 +6,7 @@ const { t } = useI18n();
 
 const liquidateOpen = defineModel('liquidateOpen', { type: Boolean, default: false });
 const modifyOpen = defineModel('modifyOpen', { type: Boolean, default: false });
+const returnOpen = defineModel('returnOpen', { type: Boolean, default: false });
 const generateProofOpen = defineModel('generateProofOpen', { type: Boolean, default: false });
 const selectedPaymentDate = defineModel('selectedPaymentDate', { type: String, default: null });
 const selectedDueDate = defineModel('selectedDueDate', { type: String, default: null });
@@ -19,7 +20,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['modify-data', 'generate-proof']);
+const emit = defineEmits(['modify-data', 'generate-proof', 'return-payment']);
 const JOINED_PAYMENT_EXCLUDED_TYPE_TOKENS = [
   'BALANCE',
   'DIRECT_DEBIT',
@@ -41,6 +42,7 @@ function closeModals(hide = false) {
     liquidateOpen.value = false;
     modifyOpen.value = false;
     generateProofOpen.value = false;
+    returnOpen.value = false;
   }
 }
 
@@ -62,8 +64,13 @@ const generateProof = () => {
   emit('generate-proof');
 }
 
-watch([liquidateOpen, modifyOpen, generateProofOpen], () => {
-  if (liquidateOpen.value || modifyOpen.value || generateProofOpen.value) {
+const returnPayment = () => {
+  if (!observation.value || observation.value == '') return;
+  emit('return-payment');
+}
+
+watch([liquidateOpen, modifyOpen, generateProofOpen, returnOpen], () => {
+  if (liquidateOpen.value || modifyOpen.value || generateProofOpen.value || returnOpen.value) {
     saving.value = false;
   }
 });
@@ -124,31 +131,32 @@ watch([liquidateOpen, modifyOpen, generateProofOpen], () => {
       </div>
     </div>
 
-    <div v-if="generateProofOpen" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto"
+    <div v-if="generateProofOpen || returnOpen" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto"
       @click="closeModals(true)">
       <div class="bg-white rounded-lg shadow-xl p-6 max-w-lg w-full mx-4 my-auto relative" @click.stop>
         <button type="button" class="absolute top-4 right-4 text-gray-500 hover:text-gray-700" @click="closeModals(true)">
           <Icon name="fa6-solid:xmark" class="text-xl" />
         </button>
         <h2 class="text-lg font-semibold text-slate-800 pr-8 mb-4">
-          {{ t('billing_block.payment_proof') }}
+          {{ generateProofOpen ? t('billing_block.payment_proof') : t('common.return') }}
         </h2>
-        <label class="block font-medium text-slate-500">{{ t('billing_block.payment_date') }}</label>
-        <AtomsInputDate v-model="selectedPaymentDate" label="" class="mb-2" :disabled="saving"
+        <label v-if="generateProofOpen" class="block font-medium text-slate-500">{{ t('billing_block.payment_date') }}</label>
+        <AtomsInputDate v-if="generateProofOpen" v-model="selectedPaymentDate" label="" class="mb-2" :disabled="saving"
           :invalid="attemptedSave && (selectedPaymentDate == null || selectedPaymentDate == '') && !saving" />
         <label class="block font-medium text-slate-500">{{ t('common.observation') }}</label>
         <textarea name="observation" id="observation" cols="30" rows="2" v-model="observation"
           class="w-full border border-slate-300 rounded-md p-2 focus:outline-none focus:border-primary"></textarea>
         <div class="flex justify-end mt-2">
           <button type="button" class="button-primary flex items-center gap-x-2"
-            :disabled="!selectedPaymentDate || selectedPaymentDate == '' || saving" @click="generateProof">
-            {{ $t('common.generate') }}
+            :disabled="generateProofOpen ? (!selectedPaymentDate || selectedPaymentDate == '' || saving) : (!observation || observation == '' || saving)"
+            @click="generateProofOpen ? generateProof() : returnPayment()">
+            {{ generateProofOpen ? $t('common.generate') : $t('common.return') }}
           </button>
         </div>
       </div>
     </div>
 
-    <div v-if="modifyOpen || liquidateOpen || generateProofOpen"
+    <div v-if="modifyOpen || liquidateOpen || generateProofOpen || returnOpen"
       class="fixed inset-0 bg-black bg-opacity-50 h-[150vh] z-20 flex items-center justify-center" />
   </div>
 </template>

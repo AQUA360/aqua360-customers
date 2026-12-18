@@ -4,6 +4,7 @@ from django.db.models.signals import post_save, pre_save, pre_delete
 from django.dispatch import receiver
 from django.utils import translation
 from django.utils.translation import gettext as _
+from rest_framework.exceptions import ValidationError
 from datetime import datetime
 from django.utils import timezone
 from dateutil.relativedelta import relativedelta
@@ -265,9 +266,14 @@ def update_payment(sender, instance, created, **kwargs):
     disconnected = pre_save.disconnect(payment_status_changed, Payment)
     try:
         user = get_current_user()
-        direct_debit_token = ConfigProject.objects.get(token='direct_debit_token').value
         print(f"Payment {instance.id} is updated")
-        payment_status_map = get_status_map()
+        try:
+            direct_debit_token = ConfigProject.objects.get(token='direct_debit_token').value
+            payment_status_map = get_status_map()
+            commitment_cancelled = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
+        except (ConfigProject.DoesNotExist, PaymentStatus.DoesNotExist):
+            # Falta la configuració d'algun estat: error de validació (400), no un 500.
+            raise ValidationError({'detail': _("A required status is not configured.")})
         status = payment_status_map["payment_status_paid_token"]
         status_expired = payment_status_map["payment_status_expired_token"]
         status_endowment = payment_status_map["payment_status_endowment_token"]
@@ -276,7 +282,6 @@ def update_payment(sender, instance, created, **kwargs):
         status_cancelled = payment_status_map["payment_status_cancelled_token"]
         status_commitment = payment_status_map["payment_status_commitment_token"]
         payment_piggy = payment_status_map["payment_status_piggy_token"]
-        commitment_cancelled = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
     
         #
         #   UPDATE IN CASE OF COMMITMENT DEPOSIT
@@ -425,8 +430,13 @@ def update_contract_debt(sender, instance, **kwargs):
     if instance.id:
         try:
             old_instance = Payment.objects.get(id=instance.id)
-            expired_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_expired_token').value)
-            paid_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
+            # Si falta la configuració o l'estat, aquest pas s'ignora (no bloqueja el desat del pagament)
+            expired_token = ConfigProject.objects.filter(token='payment_status_expired_token').values_list('value', flat=True).first()
+            paid_token = ConfigProject.objects.filter(token='payment_status_paid_token').values_list('value', flat=True).first()
+            expired_status = PaymentStatus.objects.filter(token=expired_token).first() if expired_token else None
+            paid_status = PaymentStatus.objects.filter(token=paid_token).first() if paid_token else None
+            if expired_status is None or paid_status is None:
+                return
             if old_instance.status == expired_status and instance.status == paid_status:
                 contract = instance.invoice.contract if instance.invoice else None
                 if not contract:
@@ -487,15 +497,25 @@ def check_cancel_invoice(sender, instance, **kwargs):
         
     if hasattr(instance, '_skip_signal_updating_verifactu'):
         return
-        
+
+    # El token d'anul·lació de factura es llegeix una sola vegada i es reutilitza. L'estat de pagament
+    # «cancel·lat» es resol abans de desconnectar els signals i de tocar res: si falta, error de validació
+    # (400) i no queden signals desconnectats ni abonaments a mitges. Si hi ha pagaments a anul·lar,
+    # el bucle sempre té un estat resolt (mai None).
+    status_cancelled_token = ConfigProject.objects.get(token='invoice_status_cancelled_token').value if instance.id else None
+    cancels_invoice = bool(instance.id and instance.status and instance.status.token == status_cancelled_token)
+    invoice_payments = list(Payment.objects.filter(invoice=instance)) if cancels_invoice else []
+    payment_cancelled_status = None
+    if invoice_payments:
+        from billing.utils.commitment_deposit_service import get_configured_status
+        payment_cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
+
     post_save.disconnect(check_paid_invoice, sender=Invoice)
     post_save.disconnect(create_payment_invoice, sender=Invoice)
     post_save.disconnect(update_payment, sender=Payment)
     pre_save.disconnect(update_contract_debt, sender=Payment)
-    if instance.id:  
-        status_cancelled_token = ConfigProject.objects.get(token='invoice_status_cancelled_token').value
-        if instance.status and instance.status.token == status_cancelled_token:
-            invoice_payments = Payment.objects.filter(invoice=instance)
+    if cancels_invoice:
+        if True:
             status_payment_paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
             for payment in invoice_payments:
                 if payment.status.token == status_payment_paid_token:
@@ -538,9 +558,9 @@ def check_cancel_invoice(sender, instance, **kwargs):
                             entity="invoice",
                             object_id=instance.id
                         )
-                payment.status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_cancelled_token').value)
+                payment.status = payment_cancelled_status
                 payment.save()
-                
+
     post_save.connect(check_paid_invoice, sender=Invoice)
     post_save.connect(update_payment, sender=Payment)
     pre_save.connect(update_contract_debt, sender=Payment)
@@ -556,8 +576,12 @@ def payment_status_changed(sender, instance, **kwargs):
     print("payment_status_changed signal connected")
     if instance.pk:
         try:
-            original_instance = sender.objects.get(pk=instance.pk)
             paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
+        except ConfigProject.DoesNotExist:
+            # Fora del try/except genèric perquè no s'empassi: error de validació (400), no un 500.
+            raise ValidationError({'detail': _("A required status is not configured.")})
+        try:
+            original_instance = sender.objects.get(pk=instance.pk)
             """ if original_instance.status.token == paid_token and instance.status.token == paid_token:
                 
                 #create a copy of the payment

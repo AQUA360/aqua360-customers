@@ -719,20 +719,30 @@ def filter_by_billing(filter_data, group_same):
     
     
     # Optimize: prefetch all related data to avoid N+1 queries - NO LIMITS
-    invoices = Invoice.objects.filter(filters).select_related(
-        'contract', 
-        'contract__holder',
+    # Només es carrega el que fan servir les comprovacions de canals i les dades de sortida
+    invoices = Invoice.objects.filter(filters).order_by('id').select_related(
+        'contract',
         'contract__address_contact',
-        'contract__address_contact__address',
-        'contract__address_contact__address__city',
-        'contract__address_contact__address__province',
+        'contract__payment',
         'contract__person_contact_email',
         'contract__supply_point_default',
-        'contract__supply_point_default__address'
     ).prefetch_related(
         'contract__person_contact_sms'
     )
-    
+
+    # Amb l'adreça de factura o de contracte, que la factura tingui algun canal
+    # disponible no depèn de la persona: es descarten abans de carregar-les, i així
+    # només es carreguen les persones dels destinataris que quedaran.
+    # Amb l'adreça per defecte la comprovació necessita la persona (es fa més avall).
+    invoices = list(invoices)
+    if address_type == 'contract':
+        invoices = [
+            inv for inv in invoices
+            if inv.contract and check_person_communication_by_contract(inv.contract, message_types)
+        ]
+    elif address_type == 'invoice':
+        invoices = [inv for inv in invoices if check_person_communication_by_invoice(inv, message_types)]
+
     # Pre-fetch all persons in bulk to avoid repeated queries
     person_identifiers = {}
     for inv in invoices:
@@ -761,7 +771,9 @@ def filter_by_billing(filter_data, group_same):
                 person_objects[key] = person
     
     persons_dict = {}
-    
+    # (dades del contracte, id de l'adreça del punt de subministrament): el text es resol en bloc
+    pending_supply_addresses = []
+
     for invoice in invoices:
         if not invoice.customer_token_final or not invoice.customer_final:
             continue
@@ -773,17 +785,9 @@ def filter_by_billing(filter_data, group_same):
         if not person:
             continue
         
-        # Validate person has communication methods
+        # Validate person has communication methods (contract i invoice ja filtrats més amunt)
         if address_type == 'default':
             if not check_person_communication(person, message_types, invoice.contract):
-                continue
-        elif address_type == 'contract':
-            if not invoice.contract:
-                continue
-            if not check_person_communication_by_contract(invoice.contract, message_types):
-                continue
-        elif address_type == 'invoice':
-            if not check_person_communication_by_invoice(invoice, message_types):
                 continue
         
         # Use fast builder instead of serializer (10x faster)
@@ -797,8 +801,10 @@ def filter_by_billing(filter_data, group_same):
             contract_info = {
                 'id': invoice.contract.id,
                 'token': invoice.contract.token,
-                'supply_address': str(invoice.contract.supply_point_default.address) if invoice.contract.supply_point_default else None,
+                'supply_address': None,
             }
+            if invoice.contract.supply_point_default:
+                pending_supply_addresses.append((contract_info, invoice.contract.supply_point_default.address_id))
             if invoice.contract and invoice.accounting_office_final:
                     person_data['has_electronic_invoice'] = True
             # Get email from contract's person_contact_email
@@ -834,6 +840,19 @@ def filter_by_billing(filter_data, group_same):
             person_data['total_communication'] = 1
             persons_dict[unique_key] = person_data
     
+    # Text de les adreces dels punts de subministrament amb una sola consulta (str(Address)
+    # recorre carrer, número, població i país: fer-ho per destinatari eren 6 consultes cadascun)
+    if pending_supply_addresses:
+        address_ids = {address_id for _, address_id in pending_supply_addresses if address_id}
+        address_texts = {
+            address.id: str(address)
+            for address in Address.objects.filter(id__in=address_ids).select_related(
+                'street', 'street__type', 'street_number', 'street_number__number_type', 'city', 'country',
+            )
+        }
+        for contract_info, address_id in pending_supply_addresses:
+            contract_info['supply_address'] = address_texts.get(address_id, str(None))
+
     # Convert dictionary to list and sort once at the end
     persons = list(persons_dict.values())
     persons.sort(key=lambda x: x['id'])
@@ -1154,14 +1173,14 @@ def filter_by_fixed_billing(filter_data, group_same):
     expire_start_date = filter_data.get('expire_start_date', None)
     expire_end_date = filter_data.get('expire_end_date', None)
     
-    invoices = Invoice.objects.filter(is_active=True, billing__id=object_id).distinct()
+    invoice_ids = list(Invoice.objects.filter(is_active=True, billing__id=object_id).values_list('id', flat=True).distinct())
     persons = []
     
-    if len(invoices) > 0:
+    if len(invoice_ids) > 0:
         filter_billing_data = {
                 'company': filter_data.get('company'),
                 'message_types': message_types,
-                'invoices': [{'id': invoice.id} for invoice in invoices],
+                'invoices': [{'id': invoice_id} for invoice_id in invoice_ids],
                 'address_type': 'invoice',
                 'invoice_statuses': statuses,
                 'payment_types': payment_types,

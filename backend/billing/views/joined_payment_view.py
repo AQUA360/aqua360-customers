@@ -6,14 +6,17 @@ from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.response import Response
 from rest_framework.decorators import action
-from django.db.models import Prefetch, F, CharField, Value
-from django.db.models.functions import Concat
+from django.db import transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 
+from coredata.models import ConfigProject
 from billing.filter.joined_payment_filter import JoinedPaymentFilter, JoinedPaymentOrderingFilter
-from billing.models import JoinedPayment
+from billing.models import JoinedPayment, JoinedPaymentStatus, PaymentStatus
 from billing.permissions import PaymentPermission, PaymentViewPermission
 from billing.serializers.joined_payment_serializer import JoinedPaymentListSerializer, JoinedPaymentSerializer, JoinedPaymentSaveSerializer
-from billing.utils.joined_payment_service import get_contract_debt_detail, get_contract_payments_overview, get_pending_client_data, generate_report_joined_payment_pdf
+from billing.utils.joined_payment_service import get_contract_debt_detail, get_contract_payments_overview, get_pending_client_data, register_joined_payment_log, generate_report_joined_payment_pdf
+from billing.utils.payment_service import log_payment_status
 from billing.utils.payment_proof_service import get_payments_from_request_data, render_payment_proof_pdf
 from statistics.utils.report_service import delete_file_later
 
@@ -72,6 +75,31 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
       if not contract_id:
           return Response({"error": "contract is required"}, status=status.HTTP_400_BAD_REQUEST)
       return Response(get_contract_payments_overview(contract_id), status=status.HTTP_200_OK)
+  
+  
+  @action(detail=True, methods=['put'], url_path='return-payment', permission_classes=[IsAuthenticated, PaymentViewPermission])
+  def return_payment(self, request, pk=None):
+      observation = request.data.get('observation', None)
+      if not observation:
+          return Response({"error": "observation is required"}, status=status.HTTP_400_BAD_REQUEST)
+      return_date = timezone.now().date()
+      user = request.user
+      payment_status_returned = PaymentStatus.objects.get(
+          token=ConfigProject.objects.get(token='payment_status_returned_token').value)
+      joined_payment_status_pending = JoinedPaymentStatus.objects.get(
+          token=ConfigProject.objects.get(token='joined_payment_status_pending_token').value)
+      joined_payment = self.get_object()
+      with transaction.atomic():
+          for payment in joined_payment.payments.all():
+            #   log_payment_status(payment, payment_status_returned, user)
+              payment.status = payment_status_returned
+              payment.save()
+          previous_status = joined_payment.status
+          joined_payment.status = joined_payment_status_pending
+          joined_payment.payment_date = None
+          joined_payment.save()
+          register_joined_payment_log(joined_payment, previous_status, joined_payment_status_pending, observation, user)
+      return Response(JoinedPaymentSerializer(joined_payment, context=self.get_serializer_context()).data, status=status.HTTP_200_OK)
   
   
   @action(detail=False, methods=['post'], url_path='payment-proof')

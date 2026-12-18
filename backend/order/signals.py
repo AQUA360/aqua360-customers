@@ -7,6 +7,7 @@ from service.models import ConnectionRequestStatus
 from service.views.close_connection_request_view import create_connection
 
 from .models import Order, OrderObservation
+from .utils.gmao import gmao_enabled
 from .utils.order_service import order_complete
 from logger.models import LogOrderStatus
 from django.contrib.auth.models import User
@@ -195,8 +196,6 @@ def publish_order_created_event(sender, instance, created, **kwargs):
     """
     Publica esdeveniment RabbitMQ quan es crea una Order.
     """
-    from django.conf import settings
-
     # Orders originating in GMAO (inbound order.created) must not be
     # echoed back to GMAO
     if getattr(instance, "_skip_publish", False):
@@ -228,7 +227,7 @@ def publish_order_created_event(sender, instance, created, **kwargs):
             
     
     
-    if not settings.RABBITMQ_ENABLED:
+    if not gmao_enabled():
         return
 
     if created:
@@ -245,13 +244,11 @@ def publish_order_status_changed_event(sender, instance, created, **kwargs):
     Avisa el GMAO quan l'app canvia l'estat d'una ordre. Els canvis que arriben
     del GMAO (_from_gmao) no se li tornen a enviar.
     """
-    from django.conf import settings
-
     status_change = getattr(instance, "_status_change", None)
     instance._status_change = None
     if created or status_change is None or getattr(instance, "_from_gmao", False):
         return
-    if not settings.RABBITMQ_ENABLED:
+    if not gmao_enabled():
         return
 
     from .services.rabbit import publish_order_status_changed
@@ -275,9 +272,7 @@ def publish_observation_created_event(sender, instance, created, **kwargs):
     """
     Publica esdeveniment RabbitMQ quan es crea una OrderObservation.
     """
-    from django.conf import settings
-
-    if not settings.RABBITMQ_ENABLED:
+    if not gmao_enabled():
         return
 
     skip_signal = getattr(instance, "_skip_signal", False)

@@ -1,3 +1,4 @@
+from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.pdf_utils import stamp_test_document
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
@@ -94,6 +95,7 @@ class CommitmentDepositPDFDownloadViewSet(APIView):
                                      'payments_col1': payments_col1,
                                      'payments_col2': payments_col2,
                                      'company': company,
+                                     'verification_code': document_verification_code('commitment_deposit', deposit.pk, deposit.total),
                                     }
                                     )
     pdf_buffer = BytesIO()

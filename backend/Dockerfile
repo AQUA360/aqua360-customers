@@ -42,6 +42,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libffi-dev \
     pkg-config \
     gettext \
+    tesseract-ocr \
+    tesseract-ocr-spa \
+    fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

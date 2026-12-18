@@ -704,6 +704,7 @@ const setActiveTab = (tab) => {
                 :person_ids="person_ids"
                 :permissions="objectPermissions"
                 @show-detail="showDetail"
+                @close-subregion="closeRegion"
                 @change="getContractData(false)"
                 @update-active-tab="setActiveTab"
                 @update:observation-count="updateObservationCount"

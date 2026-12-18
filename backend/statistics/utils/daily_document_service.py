@@ -219,6 +219,9 @@ def generate_daily_document(template, current_time, pending_status, cancelled_st
                 'start_date': period_start.strftime('%Y-%m-%d'),
                 'end_date': period_end.strftime('%Y-%m-%d'),
                 'name': f"{template.name} {period_label}",
+                # Permet als informes (p. ex. comptabilitat) saber que és un document diari.
+                'source': 'daily_document',
+                'daily_document_token': f"{template.token}_{document_day.strftime('%Y%m%d')}",
             }
             document = execute_available_report(template.available_report, report_data)
         except ReportNoData:

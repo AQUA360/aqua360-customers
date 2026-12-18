@@ -242,6 +242,21 @@ export default defineNuxtPlugin(nuxtApp => {
   };
 
   
+  // Punt sense comptador: comptador fictici ('fictional') o sense comptador amb ordre d'instal·lació ('none')
+  const setMeterMode = async (data) => {
+    const url = `${apiHost}${entity}set-meter-mode/`;
+    try {
+      const response = await $apiManager.fetch(url, 'POST', data, { 'Content-Type': 'application/json' });
+      if (response) {
+        return response;
+      } else {
+        throw new Error('Error estructura `results` no trobat');
+      }
+    } catch (error) {
+      throw error;
+    }
+  };
+
   const save = async (data) => {
     const apiUrl = apiHost + entity;
 
@@ -435,6 +450,7 @@ export default defineNuxtPlugin(nuxtApp => {
     getByContract,
     updateMeter,
     saveMeterChange,
+    setMeterMode,
     getPermissions,
     bulkUpdateProperty,
     setRoute,

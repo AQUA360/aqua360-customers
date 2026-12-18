@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
+from django.db import transaction
 from django.test import TestCase
 from rest_framework.exceptions import ValidationError
 
@@ -11,6 +12,7 @@ from billing.models import (
 )
 from contract.models import Contract, PaymentType, PiggyBank, PiggyBankMovement
 from coredata.models import ConfigProject
+from logger.models import LogCommitmentDepositMovement
 
 
 class CommitmentManualPaymentLinkTests(TestCase):
@@ -148,6 +150,101 @@ class CommitmentManualPaymentLinkTests(TestCase):
         self.deposit.refresh_from_db()
         self.assertEqual(self.deposit.remaining, Decimal('150.00'))
 
+    def assert_validation_error_and_nothing_saved(self, config_token, missing, action, extra_checks=None):
+        """Esborra la config (o fa que apunti a un estat inexistent), executa l'acció i comprova 400 i res desat."""
+        with self.subTest(config_token=config_token, missing=missing):
+            # Savepoint propi: l'estat inicial es recupera encara que el serializer ja faci rollback.
+            with transaction.atomic():
+                sid = transaction.savepoint()
+                config = ConfigProject.objects.get(token=config_token)
+                if missing == 'config':
+                    config.delete()
+                else:
+                    config.value = 'MISSING_STATUS'
+                    config.save()
+
+                with self.assertRaises(ValidationError):
+                    action()
+
+                self.assertFalse(LogCommitmentDepositMovement.objects.filter(object=self.deposit).exists())
+                self.deposit.refresh_from_db()
+                self.assertEqual(self.deposit.remaining, Decimal('300.00'))
+                self.assertEqual(self.deposit.status, self.deposit_status['CD_PENDING'])
+                if extra_checks:
+                    extra_checks()
+                transaction.savepoint_rollback(sid)
+
+    def test_missing_status_configuration_is_a_validation_error_and_changes_nothing(self):
+        """Si falta la config d'un estat (o l'estat apuntat) no es pot respondre amb un 500 ni deixar res mig fet."""
+        self.add_quota(0, 'PC_PENDING')
+        # «cancelled» només es compara per token: aquí només té sentit esborrar-ne la fila (vegeu el test següent).
+        for config_token, cases in [
+            ('payment_commitment_status_paid_token', ('config', 'status')),
+            ('payment_commitment_status_partially_paid_token', ('config', 'status')),
+            ('payment_commitment_status_pending_token', ('config', 'status')),
+            ('commitment_deposit_status_paid_token', ('config', 'status')),
+            ('commitment_deposit_status_partially_paid_token', ('config', 'status')),
+            ('commitment_deposit_status_cancelled_token', ('config',)),
+            ('payment_status_paid_token', ('config', 'status')),
+            ('payment_status_pending_token', ('config', 'status')),
+        ]:
+            for missing in cases:
+                self.assert_validation_error_and_nothing_saved(
+                    config_token, missing, lambda: self.enter_payment(amount='100.00'),
+                    extra_checks=lambda: self.assertFalse(self.deposit_payments().exists()))
+
+    def test_cancelled_config_pointing_to_a_missing_status_does_not_block_payments(self):
+        """«cancelled» només es llegeix com a token per comparar-lo amb l'estat del compromís: no cal que existeixi l'estat."""
+        self.add_quota(0, 'PC_PENDING')
+        ConfigProject.objects.filter(token='commitment_deposit_status_cancelled_token').update(value='MISSING_STATUS')
+
+        self.enter_payment(amount='100.00')
+
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.remaining, Decimal('200.00'))
+
+    def test_missing_status_configuration_when_linking_a_requested_payment(self):
+        self.add_quota(1, 'PC_CONFIRMED')
+        requested = self.add_requested_payment(1)
+
+        def nothing_collected():
+            requested.refresh_from_db()
+            self.assertEqual(requested.status, self.payment_status['1'])
+            self.assertEqual(PaymentCommitment.objects.get(token='CP0001001').status, self.pc_status['PC_CONFIRMED'])
+
+        for config_token, cases in [
+            ('payment_status_pending_token', ('config',)),
+            ('payment_commitment_status_confirmed_token', ('config',)),
+            ('payment_status_paid_token', ('config', 'status')),
+        ]:
+            for missing in cases:
+                self.assert_validation_error_and_nothing_saved(
+                    config_token, missing, lambda: self.enter_payment(payment_id=requested.id),
+                    extra_checks=nothing_collected)
+
+    def test_missing_status_configuration_when_a_payment_is_set_to_paid(self):
+        """El signal que cobra un pagament sol·licitat també ha de donar un error de validació, no un 500."""
+        self.add_quota(1, 'PC_CONFIRMED')
+        requested = self.add_requested_payment(1)
+
+        def set_to_paid():
+            payment = Payment.objects.get(id=requested.id)
+            payment.status = self.payment_status['0']
+            payment.save()
+
+        def still_pending():
+            self.assertEqual(Payment.objects.get(id=requested.id).status, self.payment_status['1'])
+
+        for config_token, cases in [
+            ('payment_status_paid_token', ('config', 'status')),
+            ('payment_status_expired_token', ('config', 'status')),
+            ('payment_status_piggy_token', ('config',)),
+            ('commitment_deposit_status_cancelled_token', ('config',)),
+        ]:
+            for missing in cases:
+                self.assert_validation_error_and_nothing_saved(
+                    config_token, missing, set_to_paid, extra_checks=still_pending)
+
     def test_new_payment_cannot_exceed_the_free_installments(self):
         self.add_quota(0, 'PC_CONFIRMED')
         self.add_quota(1, 'PC_CONFIRMED')
@@ -276,3 +373,26 @@ class CommitmentManualPaymentLinkTests(TestCase):
         self.assertEqual(piggy_bank.amount, Decimal('50.00'))
         self.assertEqual(requested.status, self.payment_status['1'])
         self.assertFalse(PiggyBankMovement.objects.filter(piggy_bank=piggy_bank).exists())
+
+    def test_partial_payment_on_a_deposit_without_status_marks_it_as_partially_paid(self):
+        # L'estat del dipòsit és nullable: un pagament parcial no ha de petar
+        CommitmentDeposit.objects.filter(id=self.deposit.id).update(status=None)
+        for index in range(3):
+            self.add_quota(index, 'PC_PENDING')
+
+        self.enter_payment(amount='100.00')
+
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.status, self.deposit_status['CD_PARTIAL'])
+        self.assertEqual(self.deposit.remaining, Decimal('200.00'))
+
+    def test_full_payment_on_a_deposit_without_status_marks_it_as_paid(self):
+        CommitmentDeposit.objects.filter(id=self.deposit.id).update(status=None)
+        for index in range(3):
+            self.add_quota(index, 'PC_PENDING')
+
+        self.enter_payment(amount='300.00')
+
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.status, self.deposit_status['CD_PAID'])
+        self.assertEqual(self.deposit.remaining, Decimal('0.00'))

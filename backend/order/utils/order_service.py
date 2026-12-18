@@ -1,8 +1,8 @@
 import datetime
 import logging
-from django.conf import settings
 from logger.models import LogContractChange
 from ..models import Order, OrderStatus, OrderType
+from .gmao import gmao_enabled
 from contract.models import Contract, ContractRequest
 from coredata.models import ConfigProject
 
@@ -24,7 +24,7 @@ def order_complete(user, order_id):
 def order_invalidate(user, order_id):
     order = Order.objects.get(id=order_id)
     
-    if settings.RABBITMQ_ENABLED:
+    if gmao_enabled():
         config = ConfigProject.objects.filter(
             token="sent_order_status_token"
         ).first()

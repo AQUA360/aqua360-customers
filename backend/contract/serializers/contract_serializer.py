@@ -17,6 +17,7 @@ from coredata.models import Person, PersonAddress, PersonContact, ConfigProject
 from coredata.utils.phone_utils import non_mobile_sms_phones
 from documentmanager.serializers import DocumentSerializer
 from contract.management.commands.fill_contract_use_aca import fill_contract_use_aca
+from watchdog.aca_config import ACA_AGRICULTURAL_USE_TYPE_CONFIG_TOKEN, get_config_value, split_config_tokens
 from notification.models import CalendarTask
 from pricing.models import PriceRate
 from service.models import Company, SupplyPoint
@@ -136,6 +137,16 @@ def person_full_name(person):
     if not person:
         return str(_("Cap"))
     return f"{person.name or ''} {person.surname or ''}".strip()
+
+
+def _commitment_deposit_status_tokens(*config_tokens):
+    """Tokens dels estats de dipòsit de compromís configurats que existeixen de debò.
+
+    Si falta la configuració o l'estat, aquell estat no s'exclou (abans fallava amb
+    DoesNotExist i la fitxa del contracte donava un error 500).
+    """
+    values = ConfigProject.objects.filter(token__in=config_tokens).values_list('value', flat=True)
+    return list(CommitmentDepositStatus.objects.filter(token__in=list(values)).values_list('token', flat=True))
 
 
 class ContractSerializer(serializers.ModelSerializer):
@@ -345,8 +356,9 @@ class ContractSerializer(serializers.ModelSerializer):
         return debt_view.debt_amount if debt_view else 0
     
     def get_total_in_commitment_deposits(self, obj):
-        commitment_deposit_status_cancelled_token = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
-        commitments = obj.commitment_deposits.exclude(status__token=commitment_deposit_status_cancelled_token).distinct()
+        commitments = obj.commitment_deposits.exclude(
+            status__token__in=_commitment_deposit_status_tokens('commitment_deposit_status_cancelled_token')
+        ).distinct()
         if commitments:
             return sum(comm.remaining for comm in commitments)
         return 0
@@ -446,9 +458,11 @@ class ContractSerializer(serializers.ModelSerializer):
             return obj.incidents.filter(is_active=True).count()
         
     def get_active_commitment_deposits(self, obj):
-        deposit_paid_token = ConfigProject.objects.get(token='commitment_deposit_status_paid_token').value
-        deposit_cancelled_token = ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value
-        commitment_deposits = obj.commitment_deposits.exclude(status__token__in=[deposit_paid_token, deposit_cancelled_token])
+        commitment_deposits = obj.commitment_deposits.exclude(
+            status__token__in=_commitment_deposit_status_tokens(
+                'commitment_deposit_status_paid_token', 'commitment_deposit_status_cancelled_token'
+            )
+        )
         
         return commitment_deposits.count()
 
@@ -526,6 +540,7 @@ class ContractSerializer(serializers.ModelSerializer):
         person_contact_email_id = validated_data.pop('person_contact_email_id', None)
         phone_ids = validated_data.pop('phone_ids', None)
         sms_phone_ids = validated_data.pop('sms_phone_ids', None)
+        contract_use_type_provided = 'contract_use_type' in validated_data
         contract_use_type = validated_data.pop('contract_use_type', None)
         contract_client_type = validated_data.pop('contract_client_type', None)
         price_rates_ids = validated_data.pop('price_rates_ids', None)
@@ -629,6 +644,18 @@ class ContractSerializer(serializers.ModelSerializer):
         if contract_use_type:
             contract_use_type = ContractUseType.objects.get(id=contract_use_type)
             instance.use_type = contract_use_type
+        elif contract_use_type_provided and contract_use_type is None:
+            # S'ha enviat explícitament «sense tipus d'ús»: buidar-lo
+            previous_use_type = instance.use_type
+            instance.use_type = None
+            # L'ús ACA «G» només es dedueix d'un tipus d'ús agrícola: si es perd, es buida
+            if (
+                instance.use_aca == 'G'
+                and previous_use_type
+                and previous_use_type.token in split_config_tokens(
+                    get_config_value(ACA_AGRICULTURAL_USE_TYPE_CONFIG_TOKEN))
+            ):
+                instance.use_aca = None
         
         if use_type_id is not None:
             # Overwrite use type update
