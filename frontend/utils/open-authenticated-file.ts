@@ -115,6 +115,7 @@ export async function downloadInvoicePdf(invoice: any): Promise<void> {
 
 export async function openAuthenticatedFileUrl(
   url: string, is_pdf = true, downloadName?: string, reservedWindow?: Window | null,
+  extraHeaders?: Record<string, string>,
 ): Promise<void> {
   const toast = useToast();
   const { $i18n } = useNuxtApp();
@@ -125,7 +126,7 @@ export async function openAuthenticatedFileUrl(
     const isAlreadyResolvable = /^[a-z][a-z0-9+.-]*:/i.test(url);
     const resolvedUrl = isAlreadyResolvable ? url : `${config.public.apiHost}${url}`;
     const res = await fetch(resolvedUrl, {
-      headers: { Authorization: `Token ${authToken}` },
+      headers: { Authorization: `Token ${authToken}`, ...(extraHeaders || {}) },
     });
 
     if (!res.ok) {

@@ -170,7 +170,8 @@ from pagination.ov_pagination import OVLimitPagination, OVConsumptionPagination
 from ov.parsers import LimitedJSONParser
 from ov.permissions import IsOVUser
 from service.utils.supply_cut_public_service import (
-    build_public_rows, public_supply_cuts_queryset, restrict_to_recent_window,
+    InvalidExploitation, build_public_rows, parse_exploitation_id, public_supply_cuts_queryset,
+    restrict_to_recent_window,
 )
 from ov.throttles import (
     ContractProcedureThrottle,
@@ -5021,8 +5022,9 @@ class PublicSupplyCutsOVView(APIView):
     throttle_classes = [OVGeneralThrottle]
 
     def get(self, request):
-        exploitation = (request.query_params.get("exploitation") or "").strip()
-        if exploitation and not exploitation.isdigit():
+        try:
+            exploitation_id = parse_exploitation_id(request.query_params.get("exploitation"))
+        except InvalidExploitation:
             return Response(
                 {"error": "Invalid exploitation"}, status=status.HTTP_400_BAD_REQUEST
             )
@@ -5030,7 +5032,7 @@ class PublicSupplyCutsOVView(APIView):
 
         # Finestra fixa dels últims dies (settings.PUBLIC_SUPPLY_CUTS_DAYS), no és cap paràmetre.
         queryset = restrict_to_recent_window(public_supply_cuts_queryset(
-            exploitation_id=int(exploitation) if exploitation else None,
+            exploitation_id=exploitation_id,
             exploitation_token=exploitation_token or None,
         ))
         paginator = self.pagination_class()

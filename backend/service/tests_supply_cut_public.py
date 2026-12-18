@@ -12,6 +12,7 @@ from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone, translation
+from django.utils.translation import gettext
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
@@ -67,7 +68,8 @@ class PublicSupplyCutsMixin:
         cls._counter = 0
 
     @classmethod
-    def make_point(cls, street=None, number=None, number_end=None, exploitation=None, with_address=True):
+    def make_point(cls, street=None, number=None, number_end=None, exploitation=None, with_address=True,
+                   connection=None):
         cls._counter += 1
         address = None
         if with_address and street is not None:
@@ -76,7 +78,7 @@ class PublicSupplyCutsMixin:
                 street=street, street_number=street_number, city=cls.city, country=cls.country,
                 floor='3', door='B', stair='E', building='Edifici secret',
             )
-        connection_obj = Connection.objects.create(
+        connection_obj = connection or Connection.objects.create(
             token=f'CON-T{cls._counter}', exploitation=exploitation, code_gis=f'GIS-T{cls._counter}')
         return SupplyPoint.objects.create(
             token=f'SP-T{cls._counter}', address=address, connection=connection_obj, is_active=True)
@@ -223,6 +225,19 @@ class PublicSupplyCutsAddressTests(PublicSupplyCutsMixin, TestCase):
         for forbidden in ('Edifici', '3B', 'Escala'):
             self.assertNotIn(forbidden, joined)
 
+    def test_same_street_name_in_different_cities_is_not_merged(self):
+        other_city = City.objects.create(name='Altra ciutat', token='CIU-ALT')
+        twin = Street.objects.create(name='Carrer Prova A', city=other_city, type=self.street_type)
+        points = [self.make_point(self.street_a, 2), self.make_point(twin, 40)]
+        abbreviation = self.street_type.abbreviation
+        self.assertEqual(public_addresses(points), [
+            f'{abbreviation}. Carrer Prova A (Altra ciutat) 40',
+            f'{abbreviation}. Carrer Prova A (Ciutat de prova) 2',
+        ])
+        # Dos punts del mateix carrer (mateix id) continuen formant un sol rang.
+        same = [self.make_point(self.street_a, 2), self.make_point(self.street_a, 6)]
+        self.assertEqual(public_addresses(same), [f'{abbreviation}. Carrer Prova A 2-6'])
+
     def test_street_without_number_and_null_addresses(self):
         no_number = self.make_point(self.street_a, None)
         no_address = self.make_point(with_address=False)
@@ -306,6 +321,23 @@ class PublicSupplyCutsApiTests(PublicSupplyCutsMixin, TestCase):
         data = self.get_ov(limit=100, days=365, now='2000-01-01').data
         self.assertNotIn(old.id, {r['id'] for r in data['results']})
 
+    def test_partial_addresses_uses_represented_connections(self):
+        shared = Connection.objects.create(token='CON-SH', code_gis='GIS-SH', exploitation=self.expl_1)
+        p1 = self.make_point(self.street_a, 30, connection=shared)
+        p2 = self.make_point(self.street_a, 32, connection=shared)
+        missing = self.make_cut([p1, p2], connec_ids=['GIS-SH', 'GIS-MISSING'])
+        complete = self.make_cut([p1, p2], connec_ids=['GIS-SH'])
+        rows = {r['id']: r for r in self.get_ov(limit=100).data['results']}
+        # Giswater envia A i B, però només existeix A (amb dos punts): parcial.
+        self.assertTrue(rows[missing.id]['partial_addresses'])
+        self.assertEqual(rows[missing.id]['affected_supply_points'], 2)
+        # Dos punts d'una mateixa connexió no són dues connexions.
+        self.assertFalse(rows[complete.id]['partial_addresses'])
+
+    def test_invalid_exploitation_returns_400(self):
+        for value in ('\u00b2', 'abc', '1.5'):
+            self.assertEqual(self.get_ov(exploitation=value).status_code, 400)
+
     def test_read_only(self):
         self.client.force_authenticate(self.ov_user)
         self.assertEqual(self.client.post(self.url, {}).status_code, 405)
@@ -332,9 +364,11 @@ class PublicSupplyCutsApiTests(PublicSupplyCutsMixin, TestCase):
         self.assertEqual(len(second['exploitations']), 2)
 
     def test_end_date_label_is_translated(self):
+        # L'esperat es calcula amb el mateix msgid: no depèn que els .mo estiguin compilats.
         with translation.override('ca'):
+            expected = gettext('No forecast end date')
             response = self.get_ov()
-        self.assertEqual(response.data['results'][0]['date_end_label'], 'sense data de fi prevista')
+        self.assertEqual(response.data['results'][0]['date_end_label'], expected)
 
     def test_no_forbidden_fields(self):
         text = self.get_ov().content.decode()
@@ -432,8 +466,10 @@ class PublicSupplyCutsExcelTests(PublicSupplyCutsMixin, TestCase):
     def test_exploitation_filter_and_headers_translated(self):
         self.client.force_authenticate(self.reader)
         with translation.override('ca'):
+            expected = gettext('Cause')
             response = self.client.get(self.url, {'exploitation': self.expl_2.id})
         rows = self.rows(response)
         self.assertEqual(len(rows) - 1, 1)
-        self.assertEqual(rows[0][1], 'Motiu')
+        self.assertEqual(rows[0][1], expected)
         self.assertEqual(self.client.get(self.url, {'exploitation': 'x'}).status_code, 400)
+        self.assertEqual(self.client.get(self.url, {'exploitation': '\u00b2'}).status_code, 400)

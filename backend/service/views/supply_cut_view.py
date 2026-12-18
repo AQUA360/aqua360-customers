@@ -739,16 +739,17 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         from documentmanager.utils.csv_safety import csv_safe_value
         from service.utils.supply_cut_public_service import (
             PUBLIC_COLUMN_LABELS, PUBLIC_FIELDS, build_public_rows, public_supply_cuts_queryset,
-            restrict_to_recent_window,
+            restrict_to_recent_window, InvalidExploitation, parse_exploitation_id,
         )
 
-        exploitation = (request.query_params.get('exploitation') or '').strip()
-        if exploitation and not exploitation.isdigit():
+        try:
+            exploitation_id = parse_exploitation_id(request.query_params.get('exploitation'))
+        except InvalidExploitation:
             return Response({'error': 'Invalid exploitation'}, status=status.HTTP_400_BAD_REQUEST)
         exploitation_token = (request.query_params.get('exploitation_token') or '').strip()
         # Mateix subconjunt que l'OV, també limitat a la finestra fixa dels últims dies.
         rows = build_public_rows(restrict_to_recent_window(public_supply_cuts_queryset(
-            exploitation_id=int(exploitation) if exploitation else None,
+            exploitation_id=exploitation_id,
             exploitation_token=exploitation_token or None,
         )))
 

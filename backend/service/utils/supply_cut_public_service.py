@@ -52,11 +52,29 @@ PUBLIC_COLUMN_LABELS = {
 def public_supply_cuts_queryset(exploitation_id=None, exploitation_token=None):
     """Talls públics amb els punts, adreces i explotacions ja carregats (sense N+1)."""
     points = SupplyPoint.objects.select_related(
-        'address__street__type', 'address__street_number', 'connection__exploitation',
+        'address__street__type', 'address__street__city', 'address__street_number', 'connection__exploitation',
     )
     return public_supply_cuts(exploitation_id, exploitation_token).prefetch_related(
         Prefetch('supply_points', queryset=points, to_attr='_public_points')
     )
+
+
+class InvalidExploitation(ValueError):
+    pass
+
+
+def parse_exploitation_id(raw):
+    """Id d'explotació del paràmetre de la petició: None si és buit, InvalidExploitation si no és un enter.
+
+    `str.isdigit()` accepta caràcters com «²» que `int()` no pot convertir (donaria un 500).
+    """
+    raw = (raw or '').strip()
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        raise InvalidExploitation(raw)
 
 
 def restrict_to_recent_window(queryset, now=None):
@@ -84,28 +102,43 @@ def public_addresses(points):
     Un carrer per línia: «Tipus. Nom min-max» (o el número sol si són iguals, o només el
     carrer si cap punt té número). S'ometen els punts sense carrer.
     """
-    numbers_by_street = {}
+    # Per identitat del carrer (id), no per etiqueta: dos carrers del mateix nom a municipis
+    # diferents no s'han de fusionar en un sol rang.
+    streets = {}
     for point in points:
         address = point.address
         street = address.street if address else None
         label = _street_label(street) if street else ''
         if not label:
             continue
-        numbers = numbers_by_street.setdefault(label, set())
+        entry = streets.setdefault(street.id, {'label': label, 'qualifier': _street_qualifier(street), 'numbers': set()})
         street_number = address.street_number
         if street_number is not None:
-            numbers.update(n for n in (street_number.number, street_number.number_end) if n is not None)
+            entry['numbers'].update(n for n in (street_number.number, street_number.number_end) if n is not None)
+
+    # Si dues etiquetes coincideixen dins el mateix tall, es distingeixen amb el municipi (o name_2).
+    label_counts = {}
+    for entry in streets.values():
+        label_counts[entry['label']] = label_counts.get(entry['label'], 0) + 1
 
     lines = []
-    for label in sorted(numbers_by_street):
-        numbers = numbers_by_street[label]
+    for entry in streets.values():
+        label = entry['label']
+        if label_counts[label] > 1 and entry['qualifier']:
+            label = f"{label} ({entry['qualifier']})"
+        numbers = entry['numbers']
         if not numbers:
             lines.append(label)
         elif min(numbers) == max(numbers):
             lines.append(f'{label} {min(numbers)}')
         else:
             lines.append(f'{label} {min(numbers)}-{max(numbers)}')
-    return lines
+    return sorted(lines)
+
+
+def _street_qualifier(street):
+    city = street.city.name if street.city and street.city.name else ''
+    return city or (street.name_2 or '').strip()
 
 
 def public_exploitations(points):
@@ -117,11 +150,22 @@ def public_exploitations(points):
     return [{'id': pk, 'name': name} for pk, name in sorted(found.items(), key=lambda item: ((item[1] or ''), item[0]))]
 
 
+def _has_unrepresented_connections(connec_ids, points):
+    if not isinstance(connec_ids, list):
+        return False
+    represented = {
+        str(point.connection.code_gis) for point in points
+        if point.connection and point.connection.code_gis
+    }
+    return any(str(connec_id) not in represented for connec_id in connec_ids)
+
+
 def public_row(supply_cut):
     points = getattr(supply_cut, '_public_points', None)
     if points is None:
         points = list(supply_cut.supply_points.select_related(
-            'address__street__type', 'address__street_number', 'connection__exploitation'))
+            'address__street__type', 'address__street__city', 'address__street_number',
+            'connection__exploitation'))
     connec_ids = supply_cut.giswater_connec_ids
     affected_connections = len(connec_ids) if isinstance(connec_ids, list) else None
     return {
@@ -136,8 +180,8 @@ def public_row(supply_cut):
         'affected_connections': affected_connections,
         'exploitations': public_exploitations(points),
         'addresses': public_addresses(points),
-        # Giswater ha enviat més connexions de les que Customers ha pogut resoldre a punts.
-        'partial_addresses': bool(affected_connections is not None and affected_connections > len(points)),
+        # Alguna connexió de Giswater no està representada als punts de Customers.
+        'partial_addresses': _has_unrepresented_connections(connec_ids, points),
     }
 
 

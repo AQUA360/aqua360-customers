@@ -84,7 +84,13 @@ const exportPublicCuts = async () => {
   if (exportingPublicCuts.value) return;
   exportingPublicCuts.value = true;
   try {
-    await openAuthenticatedFileUrl('/service/supply-cut/export-public-xlsx/', false, 'public_supply_cuts.xlsx');
+    // Accept-Language amb l'idioma de l'app (com fa $apiManager): sense això l'Excel surt en el del navegador.
+    const { $i18n } = useNuxtApp();
+    const locale = $i18n?.locale?.value;
+    await openAuthenticatedFileUrl(
+      '/service/supply-cut/export-public-xlsx/', false, 'public_supply_cuts.xlsx', undefined,
+      locale ? { 'Accept-Language': locale } : undefined,
+    );
   } catch {
     // openAuthenticatedFileUrl ja ha mostrat l'error
   } finally {
