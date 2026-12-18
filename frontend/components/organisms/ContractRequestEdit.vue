@@ -1370,7 +1370,8 @@ const save = async () => {
 
           <!-- Contingut del pas 7 -->
           <ContractRequestSummary :request=request @change="onSummaryChanged"
-            @bill-cut-reading-changed="onSummaryBillCutReadingChanged" />
+            @bill-cut-reading-changed="onSummaryBillCutReadingChanged"
+            @update-item="handleDocBarUpdate" @refresh="handleDocBarRefresh" />
         </div>
       </div>
 
@@ -1412,7 +1413,7 @@ const save = async () => {
       </div><!-- end contingut botons -->
 
       <!-- Barra inferior de Documentació -->
-      <div v-if="request?.id && currentStep >= 2"
+      <div v-if="request?.id && currentStep >= 2 && currentStep !== 6"
         class="fixed bottom-0 right-0 z-[90] border-t-2 border-slate-200 bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.08)] transition-all duration-300 ease-in-out"
         :class="showDocBar ? 'h-[40vh]' : 'h-12'"
         :style="{ left: sidebarStore.sidebarWidth + 'px' }">
