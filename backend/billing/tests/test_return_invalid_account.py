@@ -5,11 +5,14 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.db import transaction
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from billing.models import GeneralPayment, Invoice, Payment, PaymentRemittance, RejectMotive
+from billing.models import (
+    GeneralPayment, Invoice, Payment, PaymentRemittance, PaymentRemittanceReturn, RejectMotive,
+)
 from billing.tests.test_return_after_payment_method_change import ReturnAfterPaymentMethodChangeBase
 from billing.utils.invoice_service import log_invoice_data_change
 from billing.utils.payment_service import generate_payment_movement
@@ -504,3 +507,36 @@ class TestInvalidAccountReviewFixes(InvalidAccountReturnBase):
         self.assertEqual(response.json()['rejections'][0]['invalid_account_status'], 'not_applied')
         self.assertEqual(response.json()['invalid_account_changes'], [])
         self.assert_direct_debit_kept()
+
+
+class TestManageRejectionMissingConfig(InvalidAccountReturnBase):
+    """Falta configuració d'estats: 400 amb detail, sense escriure res (abans era un 500)."""
+
+    CONFIG_TOKENS = (
+        'payment_status_paid_token', 'invoice_status_paid_token', 'payment_status_returned_token',
+        'payment_status_cancelled_token', 'invoice_status_confirmed_token', 'invoice_status_expired_token',
+    )
+
+    def assert_rejected_without_writes(self, response):
+        self.assertEqual(response.status_code, 400, getattr(response, 'data', None))
+        self.assertIn('detail', response.data)
+        self.assertFalse(PaymentRemittanceReturn.objects.exists())
+        status_before = self.payment.status_id
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.status_id, status_before)
+
+    def test_missing_config_token(self):
+        for token in self.CONFIG_TOKENS:
+            with self.subTest(token=token):
+                with transaction.atomic():
+                    ConfigProject.objects.filter(token=token).delete()
+                    self.assert_rejected_without_writes(self.post_return(self.invalid_motive))
+                    transaction.set_rollback(True)
+
+    def test_config_token_pointing_to_missing_status(self):
+        for token in ('payment_status_returned_token', 'invoice_status_confirmed_token', 'invoice_status_expired_token'):
+            with self.subTest(token=token):
+                with transaction.atomic():
+                    ConfigProject.objects.filter(token=token).update(value='STATUS_THAT_DOES_NOT_EXIST')
+                    self.assert_rejected_without_writes(self.post_return(self.invalid_motive))
+                    transaction.set_rollback(True)
