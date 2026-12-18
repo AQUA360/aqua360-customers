@@ -9,7 +9,7 @@ from billing.utils.reading_batch_progress_service import reading_batch_meter_cou
 from .base import DashboardCard, config_value, register
 
 ITEMS_LIMIT = 5
-# El mapa mostra els lots pendents o pendents de processar dels últims 3 mesos
+# El mapa mostra els lots pendents, pendents de processar, processant o pendents de facturació dels últims 3 mesos
 MAP_BATCHES_MAX_AGE_DAYS = 90
 
 
@@ -68,6 +68,8 @@ class ReadingBatchesInProgressCard(DashboardCard):
         map_tokens = [
             config_value('reading_batch_pending_token', '1'),
             config_value('reading_batch_pending_processing_token', '4'),
+            config_value('reading_batch_processing_token', '5'),
+            config_value('reading_batch_billing_pending_token', '2'),
         ]
         since = timezone.now() - datetime.timedelta(days=MAP_BATCHES_MAX_AGE_DAYS)
         map_batches = ReadingBatch.objects.filter(

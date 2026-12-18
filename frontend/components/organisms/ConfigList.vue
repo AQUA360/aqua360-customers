@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import H1Region from '~/components/atoms/H1Region.vue';
 import EditFieldDialog from '~/components/molecules/EditFieldDialog.vue';
+import InvoiceSerieNumberFormatField from '~/components/molecules/InvoiceSerieNumberFormatField.vue';
 import Draggable from 'vuedraggable';
 
 const { t } = useI18n();
@@ -32,6 +33,14 @@ const props = defineProps({
     type: Boolean,
     default: false
   }, // L'entitat té els camps de dígit de sèrie per empresa (serie_digit_av/serie_digit_mv)
+  hasNumberFormat: {
+    type: Boolean,
+    default: false,
+  }, // L'entitat té el format del número de factura (number_format)
+  readOnly: {
+    type: Boolean,
+    default: false,
+  }, // Només lectura: res d'edició, reordenació ni canvi de la sèrie per defecte
   hasChangeOfNameCheck: {
     type: Boolean,
     default: false
@@ -54,6 +63,7 @@ const gridStyle = computed(() => {
   if (props.hasMandatoryCheck) cols += ' 80px';
   if (props.hasChangeOfNameCheck) cols += ' 110px';
   if (props.hasSerieDigits) cols += ' 90px 90px';
+  if (props.hasNumberFormat) cols += ' 2fr';
   cols += ' 70px 50px';
   return { 
     gridTemplateColumns: cols,
@@ -276,6 +286,7 @@ onMounted(() => {
           <span v-if="hasChangeOfNameCheck" class="text-slate-400 p-2 border-r border-slate-100">{{ $t('contract_block.change_of_name') }} </span>
           <span v-if="hasSerieDigits" class="text-slate-400 p-2 border-r border-slate-100">{{ $t('billing_block.serie_digit_av') }} </span>
           <span v-if="hasSerieDigits" class="text-slate-400 p-2 border-r border-slate-100">{{ $t('billing_block.serie_digit_mv') }} </span>
+          <span v-if="hasNumberFormat" class="text-slate-400 p-2 border-r border-slate-100">{{ $t('billing_block.number_format') }} </span>
           <span class="text-slate-400 p-2 border-r border-slate-100">{{ $t('default') }}</span>
           <span class="text-slate-400 p-2"></span>
         </div>
@@ -284,7 +295,7 @@ onMounted(() => {
           maxWidth: '100%',
           maxHeight: 'calc(100vh - 250px)'
         }"  >
-          <Draggable v-model="items" itemKey="id" handle=".handle-move" class="dragArea" @end="onDraggableEnd">
+          <Draggable v-model="items" itemKey="id" handle=".handle-move" class="dragArea" :disabled="readOnly" @end="onDraggableEnd">
             <template #item="{ element: item }">
               <div class="text-base border-b items-center bg-white" :style="gridStyle">
                 <span class="text-slate-900 p-1 border-r border-slate-100 handle-move cursor-move h-full flex items-center justify-center">
@@ -298,7 +309,8 @@ onMounted(() => {
                   <EditFieldDialog v-else class="w-full" :entity=entity property="token" :id=item.id :value=item.token @changed="handleChanged" ></EditFieldDialog>
                 </span>
                 <span class="text-slate-900 p-1 border-r border-slate-100 font-semibold h-full flex items-center" :class="{ 'grid grid-cols-[1fr,50px]': hasDescription }">
-                  <EditFieldDialog class="w-full" :entity=entity property="name" :id=item.id :value=item.name @changed="handleChanged" inputClass="font-semibold"  >
+                  <span v-if="readOnly" class="w-full">{{ item.name }}</span>
+                  <EditFieldDialog v-else class="w-full" :entity=entity property="name" :id=item.id :value=item.name @changed="handleChanged" inputClass="font-semibold"  >
                   </EditFieldDialog>
                   <abbr :title="item.description" v-if="hasDescription" class="ml-1 text-slate-500 font-semibold">
                     <Icon name="fa6-solid:circle-info" class="text-slate-300" />
@@ -327,9 +339,12 @@ onMounted(() => {
                   <EditFieldDialog class="w-full text-center" :entity=entity property="serie_digit_mv" :id=item.id :value=item.serie_digit_mv :maxlength="1" @changed="handleChanged">
                   </EditFieldDialog>
                 </span>
+                <span v-if="hasNumberFormat" class="text-slate-900 p-1 border-r border-slate-100 h-full flex items-center">
+                  <InvoiceSerieNumberFormatField :id="item.id" :value="item.number_format" :disabled="readOnly" @changed="handleChanged" />
+                </span>
                 <span class="text-slate-900 p-1 border-r border-slate-100 h-full flex items-center justify-center">
                   <input type="radio" name="default" class="ml-2" :value="item.id" :checked="item.is_default"
-                    @change="onRadioDefaultChange(item.id)" />
+                    :disabled="readOnly" @change="onRadioDefaultChange(item.id)" />
                 </span>
                 <span class="text-slate-900 p-1 flex gap-2 h-full items-center justify-center">
                   <button @click="onDelete(item.id)" :disabled="blockTokenEdits"
@@ -380,6 +395,9 @@ onMounted(() => {
             &nbsp;
           </span>
           <span v-if="hasSerieDigits" class="text-slate-900 p-1 border-r border-slate-100 font-semibold h-full flex items-center">
+            &nbsp;
+          </span>
+          <span v-if="hasNumberFormat" class="text-slate-900 p-1 border-r border-slate-100 font-semibold h-full flex items-center">
             &nbsp;
           </span>
           <span class="text-slate-900 p-1 border-r border-slate-100 font-semibold h-full flex items-center">

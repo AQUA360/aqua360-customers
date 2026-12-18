@@ -29,12 +29,12 @@ class ProductOrigin(models.Model):
         ('altres', 'Altres'),
         ('escomesa', 'Escomesa'),
         ('subministrament', 'Subministrament'),
+        ('fianca', 'Fiança'),
     ]
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     token = models.CharField(choices=TYPE_CHOICES, default='aigua')
     name = models.CharField(max_length=255, null=True, blank=True)
-    
     def __str__(self):
         return self.name
 

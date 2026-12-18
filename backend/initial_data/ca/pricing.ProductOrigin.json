@@ -38,5 +38,13 @@
             "token": "subministrament",
             "name": "Subministrament"
         }
+    },
+    {
+        "model": "pricing.productorigin",
+        "pk": 6,
+        "fields": {
+            "token": "fianca",
+            "name": "Fiança"
+        }
     }
 ]

@@ -6,6 +6,7 @@ import math
 import os
 import time
 from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_date
+from billing.utils.invoice_serie_origin import get_bail_origin
 from coredata.utils.other_utils import round_ceil
 from django.conf import settings
 from django.db.models.signals import post_save, pre_save
@@ -1607,7 +1608,7 @@ def invoice_generate_return_bail(user, contract_request_id, title, payment_type,
             is_invoice = invoice_type_token == ConfigProject.objects.get(token='invoice_type_invoice_token').value
             invoice_type = InvoiceType.objects.get(token=ConfigProject.objects.get(token=invoice_type_token).value)
             invoice_class = InvoiceClass.objects.get(token='OO') 
-            origin = ProductOrigin.objects.get(token=ConfigProject.objects.get(token='origin_contract_token').value)
+            origin = get_bail_origin() or ProductOrigin.objects.get(token=ConfigProject.objects.get(token='origin_contract_token').value)
             status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_pending_token').value)
             
             serie = InvoiceSerie.objects.get(token=ConfigProject.objects.get(token='token_pre_invoice_serie').value)
@@ -3629,6 +3630,16 @@ def generate_serie_final(serie_token, date_str, invoice_type=None, exclude_statu
     """
     from django.db.models import Max
 
+    # Sèrie amb format propi (InvoiceSerie.number_format): el número es construeix
+    # amb les variables que ha triat l'usuari. Sense format, es fa com sempre.
+    if invoice is not None:
+        configured_serie = InvoiceSerie.objects.filter(token=serie_token).exclude(
+            number_format__isnull=True).exclude(number_format='').first()
+        if configured_serie:
+            from billing.utils.invoice_number_format import generate_formatted_serie_final
+            return generate_formatted_serie_final(
+                configured_serie, invoice, exclude_status_token=exclude_status_token)
+
     sequence_prefix = f"{serie_token}/{date_str}"
     if invoice_type:
         sequence_prefix = f"{sequence_prefix}/{invoice_type}"
@@ -3654,10 +3665,15 @@ def generate_serie_final(serie_token, date_str, invoice_type=None, exclude_statu
                     start_from = 0
             seq = InvoiceSequence.objects.create(prefix=sequence_prefix, last_number=start_from)
 
-        seq.last_number = seq.last_number + 1
-        next_num = seq.last_number
+        # Si el comptador va per darrere de números ja emessos (p. ex. després d'haver tingut
+        # la sèrie amb un format propi), se salten els que ja existeixen: `serie_final` és únic.
+        for _ in range(10000):
+            seq.last_number = seq.last_number + 1
+            candidate = f"{prefix}/{seq.last_number:06d}"
+            if not Invoice.objects.filter(serie_final=candidate).exists():
+                break
         seq.save(update_fields=['last_number'])
-        return f"{prefix}/{next_num:06d}"
+        return candidate
 
 
 # AVÍS PERSONALITZACIÓ: el *_personalized.py que es carrega aquí no és en aquest
