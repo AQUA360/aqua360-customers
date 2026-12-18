@@ -594,7 +594,9 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         print("is_piggy_contract: ", is_piggy_contract)
         
-        payment = Payment.objects.get(id=payment_id)
+        # Es bloqueja el pagament: si l'OV (o una altra pantalla) l'ha cobrat
+        # mentrestant, no es torna a registrar el cobrament ni a descomptar el saldo.
+        payment = Payment.objects.select_for_update().get(id=payment_id)
         try:
             pay_method = PaymentType.objects.get(id=payment_method)
         except:
@@ -604,6 +606,15 @@ class PaymentViewSet(viewsets.ModelViewSet):
         cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
         paid_status_token = paid_status.token
         status_cancelled_token = cancelled_status.token
+        settled_status_tokens = {paid_status_token, status_cancelled_token}
+        piggy_status = ConfigProject.objects.filter(token='payment_status_piggy_token').first()
+        if piggy_status:
+            settled_status_tokens.add(piggy_status.value)
+        if payment.status and payment.status.token in settled_status_tokens:
+            return Response(
+                {"error": "Payment already settled.", "code": "payment_already_settled"},
+                status=status.HTTP_409_CONFLICT,
+            )
         used_token = status_cancelled_token if payment.invoice and payment.invoice.return_token else paid_status_token
         used_status = cancelled_status if used_token == status_cancelled_token else paid_status
         

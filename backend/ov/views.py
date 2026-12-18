@@ -543,6 +543,32 @@ class UnpayedInvoicesOVView(APIView):
                     payment_type_token_final__in=payment_type_tokens
                 )
 
+        # Opcional: `exc_joined_payment=true` treu les factures amb un rebut
+        # actiu dins d'un pagament agrupat actiu pendent o vençut, que ja el
+        # cobreix i no s'han de pagar per separat.
+        if (
+            (request.query_params.get("exc_joined_payment") or "").strip().lower()
+            == "true"
+        ):
+            joined_status_tokens = ConfigProject.objects.filter(
+                token__in=(
+                    "joined_payment_status_pending_token",
+                    "joined_payment_status_expired_token",
+                )
+            ).values_list("value", flat=True)
+            invoices_queryset = invoices_queryset.exclude(
+                Exists(
+                    Payment.objects.filter(
+                        invoice=OuterRef("pk"),
+                        is_active=True,
+                        joined_payments__is_active=True,
+                        joined_payments__status__token__in=list(
+                            joined_status_tokens
+                        ),
+                    )
+                )
+            )
+
         invoices = annotate_ov_returns(
             invoices_queryset.select_related("status", "payment_type", "contract")
         )
