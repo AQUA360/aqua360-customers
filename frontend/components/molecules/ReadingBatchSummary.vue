@@ -197,6 +197,21 @@ const openPendingDetail = (filter, titleKey) => {
   getPendingReadings(filter, 1);
 };
 
+const excludePendingReading = async (supply) => {
+  if (!supply.reading_ids?.length) return;
+  if (!confirm(t('confirmation_text_block.confirm_exclude_reading_long'))) return;
+  try {
+    for (const readingId of supply.reading_ids) {
+      await $ReadingBatchApiService.excludeReading({ id: readingId });
+    }
+    showPendingReadings.value = showPendingReadings.value.filter(s => s.id !== supply.id);
+    loadPendingCounters();
+  } catch (e) {
+    console.error(e);
+    toast.error(t('billing_block.error_exclude_reading'));
+  }
+};
+
 const sortPendingBy = (key) => {
   if (pendingSortBy.value === key) {
     pendingSortDesc.value = !pendingSortDesc.value;
@@ -848,7 +863,8 @@ watch(() => props.batch_id, (newVal) => {
       </div>
       <div class="px-10 flex flex-col flex-1 min-h-0">
         <h1 class="text-2xl font-bold mb-4">{{ pendingRegionTitle }}</h1>
-        <div class="grid grid-cols-[1.5fr,2fr,2fr,1fr,1fr] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-400 items-end">
+        <div class="grid gap-2 px-4 divide-x divide-gray-200 border-b border-gray-400 items-end"
+          :class="pendingRegionFilter === 'no_reading_value' ? 'grid-cols-[1.5fr,2fr,2fr,1fr,1fr,100px]' : 'grid-cols-[1.5fr,2fr,2fr,1fr,1fr]'">
           <TableHeader class="p-3 font-bold" :label="$t('contract')" sortKey="contract" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
             :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
           <TableHeader class="p-3 font-bold" :label="$t('common.roles.HOLDER')" sortKey="holder" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
@@ -859,10 +875,12 @@ watch(() => props.batch_id, (newVal) => {
             :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
           <TableHeader class="p-3 font-bold" :label="$t('billing_block.reading_date')" sortKey="last_reading_date" :sortable="pendingRegionFilter !== 'extra'" :currentSortBy="pendingSortBy"
             :sortDesc="pendingSortDesc" @sort="sortPendingBy" />
+          <span v-if="pendingRegionFilter === 'no_reading_value'" class="p-3 font-bold">{{ $t('billing_block.exclude') }}</span>
         </div>
         <div class="overflow-y-auto flex-grow pb-10" @scroll="onPendingScroll">
           <div v-for="supply in showPendingReadings" :key="supply.id"
-            class="grid grid-cols-[1.5fr,2fr,2fr,1fr,1fr] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-100 items-center min-h-[40px]">
+            class="grid gap-2 px-4 divide-x divide-gray-200 border-b border-gray-100 items-center min-h-[40px]"
+            :class="pendingRegionFilter === 'no_reading_value' ? 'grid-cols-[1.5fr,2fr,2fr,1fr,1fr,100px]' : 'grid-cols-[1.5fr,2fr,2fr,1fr,1fr]'">
             <div class="p-3 text-sm">
               <a v-if="supply.contracts?.length > 0" href="#" class="text-sky-600 font-bold hover:underline" @click.prevent="openRegion('contract', supply.contracts[0].id)">
                 {{ supply.contracts[0].token }}
@@ -876,6 +894,10 @@ watch(() => props.batch_id, (newVal) => {
             <div class="p-3 text-sm truncate">{{ supply.address_complete || '-' }}</div>
             <div class="p-3 text-sm font-mono">{{ supply.last_reading_value ?? '-' }}</div>
             <div class="p-3 text-sm text-slate-500">{{ supply.last_reading_date ?? '-' }}</div>
+            <div v-if="pendingRegionFilter === 'no_reading_value'" class="p-2">
+              <button v-if="supply.reading_ids?.length" @click="excludePendingReading(supply)" class="button-warning">
+                {{ $t('billing_block.exclude') }}</button>
+            </div>
           </div>
           <div v-if="loadingPendingReadings" class="text-center py-4 text-sm text-slate-500">
             {{ $t('common.loading') }}...
