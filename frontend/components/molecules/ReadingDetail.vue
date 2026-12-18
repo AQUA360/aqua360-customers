@@ -161,10 +161,20 @@ const getData = async (load = true) => {
   // Si ja hi ha lectures a la vista, una recàrrega no les amaga amb el «carregant»
   loading.value = load && data.value.length === 0;
   try {
-    const response = await $ReadingApiService.getAll('', [], 1, null, false, props.contract_ids, props.supply_point_id, props.meter_id, null);
+    const fetchPage = (page) => $ReadingApiService.getAll('', [], page, null, false, props.contract_ids, props.supply_point_id, props.meter_id, null);
+    let response = await fetchPage(1);
     if (requestId !== latestRequestId) return;
     data.value = []
     data.value = response.results;
+    // L'API pagina (50 per pàgina) i les de control es filtren aquí: es carreguen les pàgines que falten
+    // perquè unes quantes lectures de control seguides no deixin fora les ordinàries
+    let page = 1;
+    while (response.next && page < 100) {
+      page += 1;
+      response = await fetchPage(page);
+      if (requestId !== latestRequestId) return;
+      data.value = [...data.value, ...response.results];
+    }
   } catch (error) {
     console.error(error)
     // No es deixen a la vista les lectures d'una selecció anterior
