@@ -10,6 +10,7 @@ from billing.models import CommitmentDeposit, CommitmentDepositStatus, Invoice, 
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositListSerializer
 from billing.serializers.invoice_serializer import InvoiceFullSerializer
 from billing.utils.barcode_service import repeat_to_at_least_length
+from billing.utils.commitment_deposit_service import get_configured_status, get_default_status
 from billing.utils.invoice_service import get_use_exploitation_token_for_payment
 from contract.models import Contract, ContractRequest, PaymentType
 from coredata.models import ConfigProject, Person
@@ -44,21 +45,21 @@ class ManageCommitmentDepositRequestViewSet(APIView):
         tenant = None
         owner = None
         
-        paid_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_paid_token').value)
-        payoff_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_payoff_token').value)
-        dropped_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_dropped_token').value)
-        pending_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_pending_token').value)
-        commitment_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_commitment_token').value)
-        invoice_status_cancelled = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_cancelled_token').value)
-        expired_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_expired_token').value)
-        commitment_payment_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_commitment_token').value)
-        paid_payment_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
+        paid_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
+        payoff_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_payoff_token')
+        dropped_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_dropped_token')
+        pending_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_pending_token')
+        commitment_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_commitment_token')
+        invoice_status_cancelled = get_configured_status(InvoiceStatus, 'invoice_status_cancelled_token')
+        expired_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_expired_token')
+        commitment_payment_status = get_configured_status(PaymentStatus, 'payment_status_commitment_token')
+        paid_payment_status = get_configured_status(PaymentStatus, 'payment_status_paid_token')
         
-        partially_paid_commitment_deposit_status = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_partially_paid_token').value)
-        pending_commitment_deposit_status = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_pending_token').value)
-        pending_payment_commitment_status = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_pending_token').value)
-        defaul_commitment_deposit_status = CommitmentDepositStatus.objects.get(is_default=True)
-        default_payment_commitment_status = PaymentCommitmentStatus.objects.get(is_default=True)
+        partially_paid_commitment_deposit_status = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_partially_paid_token')
+        pending_commitment_deposit_status = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_pending_token')
+        pending_payment_commitment_status = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_pending_token')
+        defaul_commitment_deposit_status = get_default_status(CommitmentDepositStatus)
+        default_payment_commitment_status = get_default_status(PaymentCommitmentStatus)
         
         if step == '1':
             deposits = None

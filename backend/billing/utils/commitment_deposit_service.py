@@ -32,6 +32,14 @@ def get_configured_status(model, config_token):
     return status
 
 
+def get_default_status(model):
+    """Estat marcat com a per defecte. Si no n'hi ha cap (o n'hi ha mes d'un), error de validacio (400) en lloc d'un 500."""
+    statuses = list(model.objects.filter(is_default=True)[:2])
+    if len(statuses) != 1:
+        raise ValidationError({'detail': _("A required status is not configured.")})
+    return statuses[0]
+
+
 def get_requested_payments(deposit):
     """Pagaments del compromís ja sol·licitats i encara pendents de cobrar (sense factura)."""
     pending_token = get_configured_token('payment_status_pending_token')

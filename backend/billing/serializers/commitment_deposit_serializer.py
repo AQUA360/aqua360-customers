@@ -1,5 +1,6 @@
 import datetime
 import uuid
+from django.db import transaction
 from rest_framework import serializers
 from django.utils.translation import gettext as _
 
@@ -7,6 +8,7 @@ from auth.serializers import UserMinimalSerializer
 from billing.serializers.value_objects_serializer import CommitmentDepositStatusSerializer
 from billing.utils.payment_service import log_payment_status
 from billing.utils.commitment_return_service import CommitmentReturnConflict
+from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token
 from coredata.models import ConfigProject
 from logger.models import LogCommitmentDepositMovement
 from ..models import *
@@ -149,77 +151,77 @@ class CommitmentDepositSaveSerializer(serializers.ModelSerializer):
     
     
     def update(self, instance, validated_data):
-        print("updating commitment deposit")
-        request = self.context.get('request')
-        user = request.user if request else None
+        user = self.context.get('request').user if self.context.get('request') else None
         status_token = validated_data.pop('status_token', None)
-        
-        if status_token:
-            status_cancel = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_cancelled_token').value)
-            
-            status_instance = CommitmentDepositStatus.objects.get(token=status_token)
 
-            # Cancel·lar un compromís ja cancel·lat no ha de crear un altre registre ni repetir la cascada
-            if (status_instance.token == status_cancel.token
-                    and instance.status_id and instance.status.token == status_cancel.token):
-                raise CommitmentReturnConflict(_("The payment commitment is already cancelled."))
-            
-            logger_data = {
-                'object': instance,
-                'previous_status': instance.status,
-                'current_status': status_instance,
-                'user': user,
-            }
-            
-            log = LogCommitmentDepositMovement.objects.create(**logger_data)
-            
-            if status_instance.token == status_cancel.token:
-                payment_commitment_status_partially_paid = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_partially_paid_token').value)
-                payment_commitment_status_pending = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_pending_token').value)
-                payment_commitment_status_cancel = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_cancelled_token').value)
-                payment_expired_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_expired_token').value)
-                payment_pending_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_pending_token').value)
-                payment_cancelled_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_cancelled_token').value)
-                payment_paid_status_token = ConfigProject.objects.get(token='payment_status_paid_token').value
-                invoice_confirmed_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_confirmed_token').value)
-                invoice_paid_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_paid_token').value)
-                
-                # Include Confirmed status if it exists
-                valid_filter_statuses = [payment_commitment_status_partially_paid, payment_commitment_status_pending]
-                try:
-                    confirmed_token = ConfigProject.objects.get(token='payment_commitment_status_confirmed_token').value
-                    payment_commitment_status_confirmed = PaymentCommitmentStatus.objects.filter(token=confirmed_token).first()
-                    if payment_commitment_status_confirmed:
-                        valid_filter_statuses.append(payment_commitment_status_confirmed)
-                except (ConfigProject.DoesNotExist, PaymentCommitmentStatus.DoesNotExist):
-                    pass
+        # Tot o res: si falta una configuracio o un estat a mig cascada no es desa res (400)
+        with transaction.atomic():
+            if status_token:
+                status_cancel = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_cancelled_token')
+                status_instance = CommitmentDepositStatus.objects.filter(token=status_token).first()
+                if status_instance is None:
+                    raise serializers.ValidationError({'detail': _("A required status is not configured.")})
 
-                deposit_payments = PaymentCommitment.objects.filter(commitment_deposit=instance, status__in=valid_filter_statuses)
-                deposit_payments.update(status=payment_commitment_status_cancel)
-                
-                invoices = instance.invoices.exclude(status=invoice_paid_status)
-                invoice_payments = Payment.objects.filter(invoice__in=invoices).exclude(status__token=payment_paid_status_token).distinct()
-                invoices.update(status=invoice_confirmed_status)
-                today = datetime.datetime.now().date()
-                for payment in invoice_payments:
-                    if payment.due_date < today:
-                        payment.status = payment_expired_status
-                    else:
-                        payment.status = payment_pending_status
-                    payment.save()
-                commitment_payments = Payment.objects.filter(
-                    commitment_deposit=instance
-                    ).exclude(status__token=payment_paid_status_token).distinct()
-                for payment in commitment_payments:
-                    payment.status = payment_cancelled_status
-                    payment.save()
-            
-            instance.status = status_instance
-        
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-        instance.save()
-        
+                # Cancel·lar un compromís ja cancel·lat no ha de crear un altre registre ni repetir la cascada
+                if (status_instance.token == status_cancel.token
+                        and instance.status_id and instance.status.token == status_cancel.token):
+                    raise CommitmentReturnConflict(_("The payment commitment is already cancelled."))
+
+                if status_instance.token == status_cancel.token:
+                    payment_commitment_status_partially_paid = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_partially_paid_token')
+                    payment_commitment_status_pending = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_pending_token')
+                    payment_commitment_status_cancel = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_cancelled_token')
+                    payment_expired_status = get_configured_status(PaymentStatus, 'payment_status_expired_token')
+                    payment_pending_status = get_configured_status(PaymentStatus, 'payment_status_pending_token')
+                    payment_cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
+                    payment_paid_status_token = get_configured_token('payment_status_paid_token')
+                    invoice_confirmed_status = get_configured_status(InvoiceStatus, 'invoice_status_confirmed_token')
+                    invoice_paid_status = get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
+
+                    # Include Confirmed status if it exists
+                    valid_filter_statuses = [payment_commitment_status_partially_paid, payment_commitment_status_pending]
+                    confirmed_token = ConfigProject.objects.filter(token='payment_commitment_status_confirmed_token').values_list('value', flat=True).first()
+                    if confirmed_token:
+                        payment_commitment_status_confirmed = PaymentCommitmentStatus.objects.filter(token=confirmed_token).first()
+                        if payment_commitment_status_confirmed:
+                            valid_filter_statuses.append(payment_commitment_status_confirmed)
+                else:
+                    payment_commitment_status_cancel = None
+
+                LogCommitmentDepositMovement.objects.create(
+                    object=instance,
+                    previous_status=instance.status,
+                    current_status=status_instance,
+                    user=user,
+                )
+
+                if status_instance.token == status_cancel.token:
+                    deposit_payments = PaymentCommitment.objects.filter(commitment_deposit=instance, status__in=valid_filter_statuses)
+                    deposit_payments.update(status=payment_commitment_status_cancel)
+
+                    invoices = instance.invoices.exclude(status=invoice_paid_status)
+                    invoice_payments = Payment.objects.filter(invoice__in=invoices).exclude(status__token=payment_paid_status_token).distinct()
+                    invoices.update(status=invoice_confirmed_status)
+                    today = datetime.datetime.now().date()
+                    for payment in invoice_payments:
+                        if payment.due_date < today:
+                            payment.status = payment_expired_status
+                        else:
+                            payment.status = payment_pending_status
+                        payment.save()
+                    commitment_payments = Payment.objects.filter(
+                        commitment_deposit=instance
+                        ).exclude(status__token=payment_paid_status_token).distinct()
+                    for payment in commitment_payments:
+                        payment.status = payment_cancelled_status
+                        payment.save()
+
+                instance.status = status_instance
+
+            for attr, value in validated_data.items():
+                setattr(instance, attr, value)
+            instance.save()
+
         return instance
 
 class CommitmentDepositListSerializer(serializers.ModelSerializer):

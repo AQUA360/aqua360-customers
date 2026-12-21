@@ -93,8 +93,13 @@ def generate_accounting_values_report(request, black_fill=None, white_bold_font=
     if exploitation_id:
         exploitation = Exploitation.objects.get(id=exploitation_id)
     
-    invoice_type = ConfigProject.objects.get(token="invoice_type_invoice_token").value
-    commitment_cancelled_token = ConfigProject.objects.get(token="commitment_deposit_status_cancelled_token").value
+    # Es executa dins d'una tasca: l'excepcio queda a ReportQueue.error_message
+    invoice_type = ConfigProject.objects.filter(token="invoice_type_invoice_token").values_list('value', flat=True).first()
+    if not invoice_type:
+        raise Exception(gettext("Falta configurar el tipus de factura"))
+    commitment_cancelled_token = ConfigProject.objects.filter(token="commitment_deposit_status_cancelled_token").values_list('value', flat=True).first()
+    if not commitment_cancelled_token:
+        raise Exception(gettext("Falta configurar l'estat cancel·lat del compromis de pagament"))
     commitments = []
     if billing_ids:
         invoices = Invoice.objects.filter(billing_id__in=billing_ids)
