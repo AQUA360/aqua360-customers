@@ -105,8 +105,14 @@ const openInvoiceContract = () => {
   showRegionComponent.value = 'AddInvoiceContract';
 };
 
-const openInvoiceTermination = (terminationId) => {
+const terminationBillRequester = ref(false);
+const terminationRequester = computed(() =>
+  (props.request?.contract_termination_requests || []).find(tr => tr.id == showRegionDetailId.value)?.person || null);
+
+// billRequester: es factura al sol·licitant de la baixa (lectura de tall no facturada a l'alta)
+const openInvoiceTermination = (terminationId, billRequester = false) => {
   closeAllRegions();
+  terminationBillRequester.value = billRequester;
   showRegion.value = true;
   showRegionComponent.value = 'AddInvoiceTermination';
   showRegionDetailId.value = terminationId;
@@ -479,8 +485,8 @@ const denyPolicyToken = () => {
     <!-- /end Títol del Component -->
 
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+    <div class="columns-1 lg:columns-2 gap-4">
+      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden break-inside-avoid mb-4">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
           <div class="flex items-center gap-2 font-semibold text-slate-800">
             <Icon name="fa6-solid:clipboard-list" class="text-sky-500" />
@@ -510,7 +516,7 @@ const denyPolicyToken = () => {
           </button>
         </footer>
       </section>
-      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden" v-for="termination_request in request.contract_termination_requests" :key="termination_request.id">
+      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden break-inside-avoid mb-4" v-for="termination_request in request.contract_termination_requests" :key="termination_request.id">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
           <div class="flex items-center gap-2 font-semibold text-slate-800">
             <Icon name="fa6-solid:file-circle-minus" class="text-sky-500" />
@@ -548,6 +554,19 @@ const denyPolicyToken = () => {
               </AtomsFieldDetail>
             </div>
 
+          </fieldset>
+
+          <fieldset v-if="termination_request.person" class="border border-gray-200 px-3 py-2 bg-gray-50 w-full rounded">
+            <legend class="px-3 font-semibold bg-white shadow">{{ $t('common.requester') }} ({{ $t('common.termination') }})</legend>
+            <div class="grid grid-cols-2 gap-3">
+              <AtomsFieldDetail :label="$t('common.name')" :value="termination_request.person.full_name" />
+              <AtomsFieldDetail v-if="termination_request.person.token" :label="$t('common.code')"
+                :value="termination_request.person.token" />
+              <AtomsFieldDetail v-if="termination_request.person.contacts?.find(c => c.email)" :label="$t('common.email')"
+                :value="termination_request.person.contacts.find(c => c.email).email" />
+              <AtomsFieldDetail v-if="termination_request.person.contacts?.find(c => c.phone)" :label="$t('common.tlf')"
+                :value="termination_request.person.contacts.find(c => c.phone).phone" />
+            </div>
           </fieldset>
 
           <fieldset class="border border-gray-200 px-3 py-2 bg-sky-50 w-full rounded">
@@ -596,7 +615,25 @@ const denyPolicyToken = () => {
                 </button>
               </div>
 
-              <div v-if="terminationInvoices[termination_request.id]" class="ml-3">
+            </div>
+            <div v-else class="ml-3">
+              <div class="text-slate-500 italic text-sm mb-2">
+                {{ t('informative_block.info_no_bill_cut_reading') }}
+              </div>
+              <div class="bg-amber-50 border-l-4 border-amber-400 p-3 rounded-r shadow-sm flex items-center">
+                <Icon name="fa6-solid:circle-info" class="text-amber-500 mr-3 text-lg" />
+                <p class="text-sm text-amber-800">
+                  {{ t('informative_block.info_bill_cut_reading_to_termination_holder') }}
+                </p>
+              </div>
+              <div v-if="invoicePermissions?.can_change" class="mt-3">
+                <button class="button-default" @click="openInvoiceTermination(termination_request.id, true)">
+                  <Icon name="fa6-solid:file-pdf" class="mr-2" />
+                  <span>{{ $t('common.generate') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}</span>
+                </button>
+              </div>
+            </div>
+              <div v-if="terminationInvoices[termination_request.id]" class="ml-3 mt-3">
                 <div v-for="invoice in terminationInvoices[termination_request.id]" :key="invoice.id"
                   class="flex items-center gap-4 mb-2">
                   <AtomsFieldDetail :label="isInvoice(invoice) ? t('invoice') : t('common.budget_detail')"
@@ -619,22 +656,10 @@ const denyPolicyToken = () => {
                   {{ $t('billing_block.budget_invoice_not_generated') }}
                 </div>
               </div>
-            </div>
-            <div v-else class="ml-3">
-              <div class="text-slate-500 italic text-sm mb-2">
-                {{ t('informative_block.info_no_bill_cut_reading') }}
-              </div>
-              <div class="bg-amber-50 border-l-4 border-amber-400 p-3 rounded-r shadow-sm flex items-center">
-                <Icon name="fa6-solid:circle-info" class="text-amber-500 mr-3 text-lg" />
-                <p class="text-sm text-amber-800">
-                  {{ t('informative_block.info_bill_cut_reading_to_termination_holder') }}
-                </p>
-              </div>
-            </div>
           </fieldset>
         </div>
       </section>
-      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden break-inside-avoid mb-4">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
           <div class="flex items-center gap-2 font-semibold text-slate-800">
             <Icon name="fa6-solid:file-contract" class="text-sky-500" />
@@ -769,7 +794,7 @@ const denyPolicyToken = () => {
           </div>
         </div>
       </section>
-      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden break-inside-avoid mb-4">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
           <div class="flex items-center gap-2 font-semibold text-slate-800">
             <Icon name="fa6-solid:file-invoice-dollar" class="text-sky-500" />
@@ -844,7 +869,9 @@ const denyPolicyToken = () => {
         :service="$ContractRequestApiService" :entity="'contract_request'" :persons="[holder]"
         @change="closeInvoiceData" @show-subregion="handleSubRegionEvent" />
       <AddInvoiceBudget v-if="showRegionComponent == 'AddInvoiceTermination'" :object_id="showRegionDetailId"
-        :service="$ContractTerminationApiService" :entity="'contract_termination_request'" :persons="[]"
+        :service="$ContractTerminationApiService" :entity="'contract_termination_request'"
+        :persons="terminationBillRequester && terminationRequester ? [terminationRequester] : []"
+        :bill_termination_requester="terminationBillRequester"
         @change="closeInvoiceData" @show-subregion="handleSubRegionEvent" />
       <InvoiceView v-if="showRegionComponent == 'InvoiceView'" :id="showRegionDetailId" />
       <OrderRegion v-if="showRegionComponent == 'OrderRegion'" :id="showRegionDetailId" :isSubRegion="true"

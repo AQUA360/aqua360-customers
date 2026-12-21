@@ -1562,6 +1562,15 @@ watch(billCutReading, async (newVal) => {
               </p>
             </fieldset>
 
+            <div v-if="!billCutReading && termination_request?.id" class="mb-4 flex flex-wrap items-center gap-3">
+              <button type="button" class="button-default" :disabled="saving || loading_termination"
+                @click="openTerminationBudgetRegion">
+                <Icon name="fa6-solid:file-pdf" class="mr-2" />
+                {{ t('common.generate') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
+              </button>
+              <span class="text-sm text-slate-500 italic">{{ t('informative_block.info_no_bill_cut_reading') }}</span>
+            </div>
+
             <fieldset id="ordre_treball__box" class="mb-3 border px-3 py-2 bg-sky-50 grid grid-cols-2 gap-2">
               <legend class="px-3 font-semibold bg-white shadow">
                 <h3>{{ t('billing_block.last_reading') }}</h3>
