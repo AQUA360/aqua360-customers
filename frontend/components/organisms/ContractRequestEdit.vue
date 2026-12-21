@@ -1087,7 +1087,7 @@ const save = async () => {
     <div class="flex justify-between items-center mb-6 px-1">
       <div class="flex items-center gap-3">
         <h2 class="text-xl font-bold text-gray-800 tracking-tight">
-          {{ t('contract_block.contract_registration') }} - {{ request?.token }}
+          {{ isChangeOfNameRequest ? t('contract_block.change_of_name') : t('contract_block.contract_registration') }} - {{ request?.token }}
         </h2>
       </div>
       <div>
