@@ -12,6 +12,14 @@ import AppLoading from '~/components/atoms/AppLoading.vue';
 
 const route = useRoute()
 const router = useRouter()
+
+// Surt sense desar i torna a la fitxa del contracte
+const closeReadingChange = () => {
+    return navigateTo({
+        path: '/contract/contracts/',
+        query: { id: contract.value.id }
+    });
+}
 const { $ContractApiService, $ReadingApiService, $ObservationApiService, $LoggerApiService } = useNuxtApp();
 const { t } = useI18n();
 const toast = useToast();
@@ -294,6 +302,9 @@ onMounted(async () => {
                 <button @click="save" :disabled="saving || (readingsToCreate.length == 0 && readingsToDelete.length == 0) || !allowSave" class="button-primary">
                     <Icon name="fa6-solid:floppy-disk" />&nbsp; {{
                         $t('common.save') }}
+                </button>
+                <button type="button" @click="closeReadingChange" :disabled="saving" class="button-default mr-2">
+                    <Icon name="fa6-solid:xmark" />&nbsp; {{ $t('common.close') }}
                 </button>
 
             </div>

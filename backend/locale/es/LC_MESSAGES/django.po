@@ -7297,3 +7297,61 @@ msgstr "Orden de trabajo"
 #: statistics/serializers.py
 msgid "Ordres de Treball"
 msgstr "Órdenes de Trabajo"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Cut"
+msgstr "Corte"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Cause"
+msgstr "Motivo"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast start"
+msgstr "Inicio previsto"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast end"
+msgstr "Fin previsto"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast end (note)"
+msgstr "Fin previsto (nota)"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Actual start"
+msgstr "Inicio real"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Affected supply points"
+msgstr "Puntos de suministro afectados"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Affected connections"
+msgstr "Conexiones afectadas"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Exploitations"
+msgstr "Explotaciones"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Addresses"
+msgstr "Direcciones"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Partial addresses"
+msgstr "Direcciones parciales"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Public supply cuts"
+msgstr "Cortes de suministro públicos"
+
+#: service/utils/supply_cut_public_service.py
+msgid "No forecast end date"
+msgstr "sin fecha de fin prevista"
+
+#: billing/views/billing_view.py
+#: billing/serializers/billing_serializer.py
+#, python-format
+msgid "A billing with code '%(token)s' already exists."
+msgstr "Ya existe una facturación con el código '%(token)s'."

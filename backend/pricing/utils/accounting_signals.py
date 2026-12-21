@@ -26,6 +26,21 @@ def _iso(value):
     return value.isoformat()[:10] if value else None
 
 
+def _iva_breakdown(line):
+    """Desglossament per tipus d'IVA, només de la línia de la compta d'IVA.
+
+    Així el plugin pot repartir-la en una línia per tipus, amb la seva base.
+    """
+    if not line.get('iva_accounting'):
+        return None
+    breakdown = [
+        {'percent': _money(percent), 'base': _money(amounts.get('base')), 'tax': _money(amounts.get('tax'))}
+        for percent, amounts in (line.get('iva') or {}).items()
+        if Decimal(str(amounts.get('base') or 0)) != 0 or Decimal(str(amounts.get('tax') or 0)) != 0
+    ]
+    return breakdown or None
+
+
 def _register_id(register_key, index):
     if register_key is None:
         return f'line-{index}'
@@ -51,14 +66,20 @@ def build_accounting_payload(lines, line_debt_have, *, start_date, end_date,
             'movement_date': _iso(line.get('movement_date')) or _iso(end_date),
             'lines': [],
         })
-        entry['lines'].append({
+        new_line = {
             'account_concept': line.get('accounting_concept'),
             'account_pricing': line.get('accounting_pricing'),
             'title': line.get('accounting_pricing_name') or '',
             'debt': _money(debt),
             'have': _money(have),
             'cost_center_code': line.get('cost_center_code') or None,
-        })
+        }
+        if line.get('is_invoice'):
+            new_line['is_invoice'] = True
+        iva = _iva_breakdown(line)
+        if iva:
+            new_line['iva'] = iva
+        entry['lines'].append(new_line)
     return {
         'source': SOURCE_DAILY_DOCUMENT,
         'daily_document_token': daily_document_token,

@@ -3643,10 +3643,16 @@ def send_payment_remittances(payment_remittance_ids, sent_at):
       if not remittance.is_return and payment.payment_type_token != "DIRECT_DEBIT":
         if payment.invoice:
           disconnect_payment_signals()
-          log_invoice_data_change(None, payment.invoice, None, payment_direct_debit.name)
-          payment.invoice.payment_type_final = payment_direct_debit.name
-          payment.invoice.payment_type_token_final = payment_direct_debit.token
-          payment.invoice.save(update_fields=['payment_type_final', 'payment_type_token_final'])
+          try:
+            log_invoice_data_change(None, payment.invoice, None, payment_direct_debit.name)
+            payment.invoice.payment_type_final = payment_direct_debit.name
+            payment.invoice.payment_type_token_final = payment_direct_debit.token
+            payment.invoice.save(update_fields=['payment_type_final', 'payment_type_token_final'])
+          except Exception:
+            # Els signals són globals del procés: si no es tornen a connectar, els pagaments
+            # següents d'aquest worker es desarien sense descompte ni canvi d'estat.
+            reconnect_payment_signals()
+            raise
         payment.payment_type_token = payment_direct_debit.token
         payment.payment_type = payment_direct_debit.name
       if remittance.is_return and payment.payment_type_token != "BANK_TRANSFER":

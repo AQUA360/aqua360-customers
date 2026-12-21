@@ -1,3 +1,4 @@
+import logging
 from decouple import config
 from billing.views.invoice_pdf_view import generate_report_invoice_pdf
 from django.db.models.signals import post_save, pre_save, pre_delete
@@ -23,6 +24,9 @@ from logger.models import LogBailStatus, LogCommitmentDepositMovement
 from billing.utils.invoice_service import change_status_logger, check_paid_invoice_cut_supply_point, check_piggy_bank, generate_serie_final, get_invoice_status, invoice_claim_paid_generate, invoice_return_charge
 from verifactu.utils.save_verifactu_info import create_verifactu_invoice
 import uuid
+
+logger = logging.getLogger(__name__)
+
 
 @receiver(pre_save, sender=Invoice)
 def invoice_pre_save(sender, instance, **kwargs):
@@ -654,7 +658,7 @@ def commitment_deposit_pre_save(sender, instance, **kwargs):
             if instance.status and instance.status.token == cancelled_token and (not old_instance.status or old_instance.status.token != cancelled_token):
                 cascade_commitment_deposit_cancellation(instance)
         except Exception as e:
-            print(f"Error in commitment_deposit_pre_save: {e}")
+            logger.error(f"Error in commitment_deposit_pre_save: {e}")
 
 def cascade_commitment_deposit_cancellation(deposit):
     from billing.models import PaymentCommitment, PaymentCommitmentStatus, Payment, PaymentStatus
@@ -702,7 +706,7 @@ def cascade_commitment_deposit_cancellation(deposit):
                 payment.status = p_cancelled_status
                 payment.save()
     except Exception as e:
-        print(f"Error in cascade_commitment_deposit_cancellation: {e}")
+        logger.error(f"Error in cascade_commitment_deposit_cancellation: {e}")
             
 
 

@@ -5229,3 +5229,61 @@ msgstr "From"
 #: statistics/utils/report_incident_audit_service.py
 msgid "To"
 msgstr "To"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Cut"
+msgstr "Cut"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Cause"
+msgstr "Cause"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast start"
+msgstr "Forecast start"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast end"
+msgstr "Forecast end"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Forecast end (note)"
+msgstr "Forecast end (note)"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Actual start"
+msgstr "Actual start"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Affected supply points"
+msgstr "Affected supply points"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Affected connections"
+msgstr "Affected connections"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Exploitations"
+msgstr "Exploitations"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Addresses"
+msgstr "Addresses"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Partial addresses"
+msgstr "Partial addresses"
+
+#: service/utils/supply_cut_public_service.py
+msgid "Public supply cuts"
+msgstr "Public supply cuts"
+
+#: service/utils/supply_cut_public_service.py
+msgid "No forecast end date"
+msgstr "No forecast end date"
+
+#: billing/views/billing_view.py
+#: billing/serializers/billing_serializer.py
+#, python-format
+msgid "A billing with code '%(token)s' already exists."
+msgstr "A billing with code '%(token)s' already exists."

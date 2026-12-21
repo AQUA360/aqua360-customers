@@ -1,3 +1,4 @@
+from billing.utils.commitment_deposit_resolvers import get_deposit_exploitation
 from decimal import Decimal
 import hashlib
 import uuid
@@ -10,6 +11,7 @@ from billing.models import CommitmentDeposit, CommitmentDepositStatus, Invoice, 
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositListSerializer
 from billing.serializers.invoice_serializer import InvoiceFullSerializer
 from billing.utils.barcode_service import repeat_to_at_least_length
+from billing.utils.commitment_deposit_service import get_configured_status, get_default_status
 from billing.utils.invoice_service import get_use_exploitation_token_for_payment
 from contract.models import Contract, ContractRequest, PaymentType
 from coredata.models import ConfigProject, Person
@@ -44,21 +46,21 @@ class ManageCommitmentDepositRequestViewSet(APIView):
         tenant = None
         owner = None
         
-        paid_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_paid_token').value)
-        payoff_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_payoff_token').value)
-        dropped_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_dropped_token').value)
-        pending_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_pending_token').value)
-        commitment_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_commitment_token').value)
-        invoice_status_cancelled = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_cancelled_token').value)
-        expired_invoice_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_expired_token').value)
-        commitment_payment_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_commitment_token').value)
-        paid_payment_status = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
+        paid_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
+        payoff_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_payoff_token')
+        dropped_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_dropped_token')
+        pending_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_pending_token')
+        commitment_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_commitment_token')
+        invoice_status_cancelled = get_configured_status(InvoiceStatus, 'invoice_status_cancelled_token')
+        expired_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_expired_token')
+        commitment_payment_status = get_configured_status(PaymentStatus, 'payment_status_commitment_token')
+        paid_payment_status = get_configured_status(PaymentStatus, 'payment_status_paid_token')
         
-        partially_paid_commitment_deposit_status = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_partially_paid_token').value)
-        pending_commitment_deposit_status = CommitmentDepositStatus.objects.get(token=ConfigProject.objects.get(token='commitment_deposit_status_pending_token').value)
-        pending_payment_commitment_status = PaymentCommitmentStatus.objects.get(token=ConfigProject.objects.get(token='payment_commitment_status_pending_token').value)
-        defaul_commitment_deposit_status = CommitmentDepositStatus.objects.get(is_default=True)
-        default_payment_commitment_status = PaymentCommitmentStatus.objects.get(is_default=True)
+        partially_paid_commitment_deposit_status = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_partially_paid_token')
+        pending_commitment_deposit_status = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_pending_token')
+        pending_payment_commitment_status = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_pending_token')
+        defaul_commitment_deposit_status = get_default_status(CommitmentDepositStatus)
+        default_payment_commitment_status = get_default_status(PaymentCommitmentStatus)
         
         if step == '1':
             deposits = None
@@ -119,15 +121,36 @@ class ManageCommitmentDepositRequestViewSet(APIView):
                     invoices = Invoice.objects.filter(filters).distinct()
                 
                 
-                """ if selected_person:
+                if selected_person:
+                    # Compromís per persona: totes les factures pendents de la persona, de qualsevol
+                    # contracte o sense contracte, dins d'un mateix compromís.
+                    person_instance = None
+                    if selected_person.get('id'):
+                        person_instance = Person.objects.filter(id=selected_person.get('id')).first()
+                    if not person_instance and selected_person.get('token'):
+                        person_instance = Person.objects.filter(token=selected_person.get('token')).first()
+                    if not person_instance:
+                        return Response({"error": "Person not found"}, status=status.HTTP_400_BAD_REQUEST)
                     holder = {
-                        'token': selected_person.get('token'),
-                        'name': selected_person.get('full_name'),
+                        'id': person_instance.id,
+                        'token': person_instance.token,
+                        'name': selected_person.get('full_name') or str(person_instance).strip(),
                     }
-                    print("selected_person")
-                    #either person or person id
-                    filters &= Q(customer_token_final=selected_person.get('token')) """
-                
+                    contract = None
+                    filters &= ~Q(status__in=[paid_invoice_status, pending_invoice_status, commitment_invoice_status, invoice_status_cancelled, payoff_invoice_status, dropped_invoice_status])
+                    filters &= ~Q(payments__remittances__id__isnull=False, payments__remittances__sent_at__isnull=True)
+                    person_filter = Q(person=person_instance) | Q(contract__holder=person_instance)
+                    if person_instance.token:
+                        # Sense token no es pot relacionar per `customer_token_final`: coincidiria amb
+                        # qualsevol factura sense persona ni token.
+                        person_filter |= Q(person__isnull=True, customer_token_final=person_instance.token)
+                    filters &= person_filter
+                    deposits_found = CommitmentDeposit.objects.filter(
+                        Q(person=person_instance) | Q(contract__holder=person_instance),
+                        status__in=[pending_commitment_deposit_status, partially_paid_commitment_deposit_status],
+                    ).distinct()
+                    invoices = Invoice.objects.filter(filters).distinct()
+
                 if selected_invoice:
                     invoices = Invoice.objects.filter(id=selected_invoice.get('id')).distinct()
                     deposits_found = CommitmentDeposit.objects.filter(contract__id=selected_invoice.get('contract'), status__in=[pending_commitment_deposit_status, partially_paid_commitment_deposit_status]).distinct()
@@ -174,7 +197,7 @@ class ManageCommitmentDepositRequestViewSet(APIView):
                     else:
                         contract = None
                         holder = {
-                            'id': None,
+                            'id': selected_invoice.get('person') if isinstance(selected_invoice.get('person'), int) else None,
                             'token': selected_invoice.get('customer_token_final'),
                             'name': selected_invoice.get('customer_final'),
                         }
@@ -228,7 +251,7 @@ class ManageCommitmentDepositRequestViewSet(APIView):
                 
                 for payment in payments:
                     payment_data = {
-                        "token": generate_commitment_id(exploitation_token=deposit.contract.supply_point_default.connection.exploitation.token),
+                        "token": generate_commitment_id(exploitation_token=_exploitation_token(get_deposit_exploitation(deposit))),
                         "status": default_payment_commitment_status,
                         "commitment_deposit": deposit,
                         "currently_paid": 0.00,
@@ -250,8 +273,20 @@ class ManageCommitmentDepositRequestViewSet(APIView):
                 if contract and 'id' in contract and contract['id']:
                     contract_instance = Contract.objects.get(id=contract['id'])
                 
+                invoice_instances = list(Invoice.objects.filter(id__in=[i.get('id') for i in invoices]).select_related('exploitation', 'person'))
+                new_deposit_exploitation = None
+                if contract_instance and contract_instance.supply_point_default and contract_instance.supply_point_default.connection:
+                    new_deposit_exploitation = contract_instance.supply_point_default.connection.exploitation
+                if not new_deposit_exploitation:
+                    new_deposit_exploitation = next((i.exploitation for i in invoice_instances if i.exploitation), None)
+                new_deposit_person = contract_instance.holder if contract_instance and contract_instance.holder else None
+                if not new_deposit_person and holder and holder.get('id'):
+                    new_deposit_person = Person.objects.filter(id=holder.get('id')).first()
+                if not new_deposit_person:
+                    new_deposit_person = next((i.person for i in invoice_instances if i.person), None)
+
                 commitment_deposit_data = {
-                    "token": generate_commitment_id(exploitation_token=contract_instance.supply_point_default.connection.exploitation.token if contract_instance.supply_point_default and contract_instance.supply_point_default.connection and contract_instance.supply_point_default.connection.exploitation else '0'),
+                    "token": generate_commitment_id(exploitation_token=_exploitation_token(new_deposit_exploitation)),
                     "total": sum(float(p.get('amount')) for p in payments),
                     "remaining": sum(float(p.get('amount')) for p in payments),
                     "status": defaul_commitment_deposit_status,
@@ -259,6 +294,7 @@ class ManageCommitmentDepositRequestViewSet(APIView):
                     # "start_date": start_date_commitment,
                     "due_date": due_date_commitment,
                     "contract": contract_instance,
+                    "person": new_deposit_person,
                     "customer_final": holder.get('name') if holder else invoices[0].get('customer_final'),
                     "customer_token_final": holder.get('token') if holder else invoices[0].get('customer_token_final'),
                     "address_final": invoices[0].get('address_final'),
@@ -300,6 +336,9 @@ class ManageCommitmentDepositRequestViewSet(APIView):
             
         
         return Response({"error": "Something went wrong"}, status=status.HTTP_400_BAD_REQUEST)
+
+def _exploitation_token(exploitation):
+    return exploitation.token if exploitation and exploitation.token else '0'
 
 def generate_commitment_id(exploitation_token='0'):
     used_token = '03'

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useSidebarStore } from '~/stores/useNavSideBar';
 import { useExportJobsStore } from '~/stores/useExportJobs';
+import DailyDocumentsCutoffBanner from '~/components/molecules/DailyDocumentsCutoffBanner.vue';
 import NavTop from '~/components/organisms/NavTop.vue';
 import NavSidebar from '~/components/organisms/NavSidebar.vue';
 import SideBarSearch from '~/components/organisms/SideBarSearch.vue';
@@ -18,12 +19,15 @@ const { t } = useI18n();
 
 const showSubmissionErrorsModal = ref(false);
 const submissionErrorCount = ref(0);
+// L'avís de l'hora de tall només té sentit si hi ha alguna plantilla de document diari activa.
+const hasActiveDailyDocumentTemplates = ref(false);
 
 /** Runs only on layout mount (app entry / F5), not on in-app route changes. */
 const checkDailyDocumentSubmissionErrors = async () => {
   try {
     const payload = await $DailyDocumentApiService.checkNewDailyDocuments();
     sidebarStore.newDailyDocumentsFound(payload);
+    hasActiveDailyDocumentTemplates.value = typeof payload === 'number' ? false : (payload?.active_templates ?? 0) > 0;
     const errors = typeof payload === 'number' ? 0 : (payload?.errors ?? 0);
     if (!errors) return;
 
@@ -216,6 +220,7 @@ onUnmounted(() => {
           marginLeft: sidebarStore.sidebarWidth + 'px',
           width: 'calc(100vw - ' + sidebarStore.sidebarWidth + 'px)',
         }">
+        <DailyDocumentsCutoffBanner :has-active-templates="hasActiveDailyDocumentTemplates" />
         <NavTop class="shrink-0" />
         <!-- isolate while the pinned contract is open (or sliding out): page regions with z-index above the pinned
              panel (z-[45], e.g. the z-[100] ones of claim managements or SEPA) stay below it.

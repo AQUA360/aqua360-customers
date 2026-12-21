@@ -13,6 +13,7 @@ canviar l'estat del rebut:
   contracte; a les domiciliacions, un compte de les persones del contracte.
 - Treu el rebut de "marcat per remesar" i en deixa constància a l'historial.
 """
+from billing.utils.commitment_deposit_resolvers import get_deposit_company, get_deposit_exploitation
 from django.db import transaction
 from django.utils import timezone
 
@@ -104,6 +105,30 @@ def get_contract_person_banks(contract):
     ).exclude(iban='').order_by('id')
 
 
+def get_deposit_company_banks(deposit):
+    """Comptes actius de l'empresa del compromís: la del contracte o, sense contracte, la de
+    l'explotació de les seves factures."""
+    if deposit.contract_id:
+        return get_contract_company_banks(deposit.contract)
+    company = get_deposit_company(deposit)
+    if not company:
+        return CompanyBank.objects.none()
+    return CompanyBank.objects.filter(
+        company_id=company.id, is_active=True, iban__isnull=False,
+    ).exclude(iban='').order_by('id')
+
+
+def get_deposit_person_banks(deposit):
+    """Comptes amb IBAN de les persones del compromís: les del contracte o, sense contracte, els de la persona."""
+    if deposit.contract_id:
+        return get_contract_person_banks(deposit.contract)
+    if not deposit.person_id:
+        return PersonBank.objects.none()
+    return PersonBank.objects.filter(
+        person_id=deposit.person_id, iban__isnull=False,
+    ).exclude(iban='').order_by('id')
+
+
 def get_available_payment_types():
     return PaymentType.objects.exclude(token__in=EXCLUDED_PAYMENT_TYPE_TOKENS).order_by('id')
 
@@ -160,7 +185,7 @@ def change_commitment_payment_method(payment_id, payment_type_id, user,
         payment_swift = None
 
         if payment_type.token == 'DIRECT_DEBIT':
-            person_banks = get_contract_person_banks(contract)
+            person_banks = get_deposit_person_banks(payment.commitment_deposit)
             if person_bank_id:
                 person_bank = person_banks.filter(id=person_bank_id).first()
             elif contract and contract.payment and contract.payment.IBAN_id:
@@ -172,7 +197,7 @@ def change_commitment_payment_method(payment_id, payment_type_id, user,
         elif payment_type.token == 'BANK_TRANSFER':
             # El compte on s'ha de pagar és un dels de l'empresa: mai un IBAN arribat a la petició.
             # Si l'empresa té comptes actius, n'és obligatori un.
-            company_banks = get_contract_company_banks(contract)
+            company_banks = get_deposit_company_banks(payment.commitment_deposit)
             if company_bank_id or company_banks.exists():
                 company_bank = company_banks.filter(id=company_bank_id).first() if company_bank_id else None
                 if not company_bank:

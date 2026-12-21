@@ -21,7 +21,7 @@ def remove_configs(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('coredata', '0171_merge_20261216_1146'),
+        ('coredata', '0173_personpiggybankmovement_commitment_deposit'),
     ]
 
     operations = [

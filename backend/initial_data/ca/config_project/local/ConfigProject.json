@@ -3387,6 +3387,18 @@
         "model": "coredata.configproject",
         "pk": 283,
         "fields": {
+            "created_at": "2026-12-21T00:00:00.000Z",
+            "updated_at": "2026-12-21T00:00:00.000Z",
+            "token": "invoice_serie_by_origin_disabled",
+            "name": "Desactivar la sèrie de factura per origen (numeració pròpia)",
+            "value": "false",
+            "file": null
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 284,
+        "fields": {
             "created_at": "2026-12-18T00:00:00.000Z",
             "updated_at": "2026-12-18T00:00:00.000Z",
             "token": "reading_consumption_min_factor",
@@ -3397,7 +3409,7 @@
     },
     {
         "model": "coredata.configproject",
-        "pk": 284,
+        "pk": 285,
         "fields": {
             "created_at": "2026-12-18T00:00:00.000Z",
             "updated_at": "2026-12-18T00:00:00.000Z",

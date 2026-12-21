@@ -7,6 +7,7 @@ from django.utils.encoding import force_str
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext_lazy
 import re
+import unicodedata
 
 from service.utils.route_scope import effective_route
 
@@ -598,12 +599,15 @@ def prioritize_custom_order(items):
     )
 
 def _is_leak_by_token(item):
-    """Fuita confirmada per la configuració de la línia (quantity 'diferencia_fuita*')."""
+    """Fuita confirmada per la configuració de la línia (quantity 'diferencia_fuita').
+
+    'diferencia_fuita_consum' no és fuita: és el consum total d'una línia variable normal.
+    """
     if not item:
         return False
     line_item_type = _item_attr(item, 'line_item_type')
     quantity = getattr(line_item_type, 'quantity', None) if line_item_type else None
-    return str(getattr(quantity, 'token', '') or '').startswith('diferencia_fuita')
+    return str(getattr(quantity, 'token', '') or '') == 'diferencia_fuita'
 
 @register.filter
 def is_leak_item(item):
@@ -987,6 +991,44 @@ def sum_attribute(line_items, attribute):
         val = item.get(attribute, 0) if isinstance(item, dict) else getattr(item, attribute, 0)
         total += Decimal(str(val or 0))
     return total
+
+def _normalize_text(value):
+    """Minúscules i sense accents, per comparar textos sense distingir-los."""
+    text = unicodedata.normalize('NFD', str(value if value is not None else ''))
+    text = ''.join(ch for ch in text if unicodedata.category(ch) != 'Mn')
+    return text.strip().casefold()
+
+
+@register.filter
+def filter_by_attribute(items, condition):
+    """Filtra una llista de línies pel valor d'un dels seus atributs.
+
+    Condició: ``atribut=a|b|c`` deixa les línies amb l'atribut igual a algun dels
+    valors; ``atribut!=a|b|c`` deixa les que no. La comparació no distingeix
+    majúscules ni accents. Serveix per partir les línies d'una factura en
+    seccions des de la plantilla, per exemple:
+    ``lines|filter_by_attribute:"product_name=Quota|Aigua"``.
+    Una condició mal escrita no filtra res (retorna la llista tal com és).
+    """
+    if not items:
+        return []
+    condition = str(condition or '')
+    # L'operador és el primer «=»: és «!=» només si just abans hi ha un «!».
+    # Tot el que va després és el valor, tal com és (pot contenir «=» o «!=»).
+    attribute, separator, raw_values = condition.partition('=')
+    negate = attribute.endswith('!')
+    if negate:
+        attribute = attribute[:-1]
+    attribute = attribute.strip()
+    if not separator or not attribute:
+        return items
+    values = {_normalize_text(v) for v in raw_values.split('|')}
+    result = []
+    for item in items:
+        matches = _normalize_text(_item_attr(item, attribute, '')) in values
+        if matches != negate:
+            result.append(item)
+    return result
 
 @register.filter
 def paginate_rows(items, sizes="5,16"):

@@ -12,6 +12,9 @@ el del client que rep els diners.
 
 from collections import defaultdict
 
+from django.db.models import OuterRef, Subquery
+
+from billing.models import Invoice
 from service.models import CompanyBank, CompanyBankRouting
 
 
@@ -46,14 +49,28 @@ def get_payment_company_id(payment_row):
 
     `payment_row` és un dict del `values()` de `build_payments_values()`.
     """
-    return (
+    company_id = (
         payment_row.get('invoice__company_id')
         # Hi ha clients on `Invoice.company` està buit a quasi totes les
         # factures i l'única via és l'explotació que les va emetre.
         or payment_row.get('invoice__exploitation__company_id')
         or payment_row.get('commitment_deposit__contract__supply_point_default__connection__exploitation__company_id')
+        # Compromís sense contracte (per persona): l'empresa de l'explotació de les seves factures
+        or payment_row.get('deposit_invoice_company_id')
         or payment_row.get('contract__supply_point_default__connection__exploitation__company_id')
     )
+    if company_id:
+        return company_id
+    # Compromís per persona sense cap empresa a les factures: contractes de les factures, adreça,
+    # empresa principal... (només per als rebuts que arriben aquí sense empresa)
+    deposit_id = payment_row.get('commitment_deposit_id')
+    if deposit_id:
+        from billing.models import CommitmentDeposit
+        from billing.utils.commitment_deposit_resolvers import get_deposit_company
+        deposit = CommitmentDeposit.objects.filter(id=deposit_id).first()
+        company = get_deposit_company(deposit) if deposit else None
+        return company.id if company else None
+    return None
 
 
 def build_payments_values(payments):
@@ -61,8 +78,13 @@ def build_payments_values(payments):
     Les dades mínimes per encaminar, en una sola consulta: no cal instanciar els
     `Payment` sencers per decidir-ne el compte.
     """
-    return payments.values(
+    deposit_invoice_company = Invoice.objects.filter(
+        payment_commitments=OuterRef('commitment_deposit_id'), exploitation__company__isnull=False,
+    ).order_by('id').values('exploitation__company_id')[:1]
+    return payments.annotate(deposit_invoice_company_id=Subquery(deposit_invoice_company)).values(
         'id',
+        'deposit_invoice_company_id',
+        'commitment_deposit_id',
         'payment_bank',
         'invoice__company_id',
         'invoice__exploitation__company_id',

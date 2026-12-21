@@ -491,6 +491,9 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick));
  * available directly from their corresponding tab
  */
 
+// Lectures de control a la pestanya de lectures (es veuen en gris)
+const showControlReadings = ref(false);
+
 const modifyReadings = () => {
   return router.push(`/contract/contracts/${props.contract.id}/reading-change`);
 }
@@ -858,8 +861,13 @@ const groupedPriceRates = computed(() => {
 
     <section v-if="activeTab === 'billing_reading'" role="tabpanel" id="tab_billing_reading"
       class="bg-white antialiased">
-      <div v-if="canChange" class="flex justify-end mt-2 mb-4">
-        <button :disabled="!contract?.supply_point_default || !contract?.supply_point_default?.meter_code"
+      <div class="flex justify-end items-center gap-4 mt-2 mb-4">
+        <label class="inline-flex shrink-0 items-center gap-1.5 text-sm text-slate-600 cursor-pointer select-none">
+          <input type="checkbox" v-model="showControlReadings"
+            class="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+          <span>{{ t('billing_block.show_control_readings') }}</span>
+        </label>
+        <button v-if="canChange" :disabled="!contract?.supply_point_default || !contract?.supply_point_default?.meter_code"
           @click="modifyReadings"
           class="button-primary !px-2.5 !py-1 text-xs disabled:opacity-50 disabled:cursor-not-allowed">
           <Icon name="fa6-solid:droplet" />
@@ -868,7 +876,7 @@ const groupedPriceRates = computed(() => {
       </div>
 
       <div class="h-[40vh] overflow-y-auto mb-10">
-        <ReadingDetail :contract_ids="[contract.id]" :isSubRegion="isSubRegion" @show-detail="showDetail" />
+        <ReadingDetail :contract_ids="[contract.id]" :isSubRegion="isSubRegion" :show-control="showControlReadings" external-control-toggle @show-detail="showDetail" />
       </div>
     </section>
 

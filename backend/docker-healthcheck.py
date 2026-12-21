@@ -37,8 +37,11 @@ def http_ok(url):
     Un 400 o un 404 també vol dir que respon: amb `ALLOWED_HOSTS` només amb el domini, Django
     rebutja el host 127.0.0.1 (400), i amb `API_URL_PREFIX` l'admin és a /api/admin/ (404).
     """
+    # X-Forwarded-Proto: https, com el proxy: amb HTTPS_REDIRECT=True Django no redirigeix la prova
+    # (Gunicorn només serveix HTTP, la redirecció a https li fallaria).
+    request = urllib.request.Request(url, headers={"X-Forwarded-Proto": "https"})
     try:
-        urllib.request.urlopen(url, timeout=3)
+        urllib.request.urlopen(request, timeout=3)
     except urllib.error.HTTPError as exc:
         if exc.code >= 500:
             print(exc)

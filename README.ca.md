@@ -156,6 +156,8 @@ sudo chown -R 1001 docker-data/media docker-data/static docker-data/sync-control
 docker compose up -d
 ```
 
+> **Abans d'actualitzar un desplegament servit només per HTTP** (sense HTTPS, p. ex. xarxa interna per IP), afegiu `HTTPS_ONLY=False` al seu `.env` existent *abans* de recrear els contenidors. Amb `DEBUG=False`, `HTTPS_ONLY` està actiu per defecte (galetes Secure i HSTS) i el navegador no desaria les galetes de sessió per HTTP. Els desplegaments amb HTTPS no necessiten cap canvi.
+
 Tornar enrere és posar la versió anterior i repetir-ho (les migracions no es desfan). Sense `CUSTOMERS_VERSION`, o amb `up --build`, es construeix al servidor com sempre (etiqueta `local-<stack>`, una per stack perquè els stacks d’un mateix servidor no comparteixin imatge).
 
 ### Desplegament automatitzat (Ansible)

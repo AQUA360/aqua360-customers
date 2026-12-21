@@ -109,6 +109,9 @@ onMounted(() => {
     if (route.query.contract_id) {
         selectedFilter.value = 'contract'
     }
+    if (route.query.person_id) {
+        selectedFilter.value = 'holder'
+    }
 })
 
 watch(() => selectedFilter.value, (newVal) => {
@@ -144,10 +147,10 @@ watch(() => props.data, (newVal) => {
                     </legend>
                     <fieldset class="p-5 my-2 border border-sky-200 rounded bg-sky-50 ">
                         <div class="flex items-center gap-5">
-                            <!-- <label class="flex items-center">
+                            <label class="flex items-center">
                                 <input type="radio" value="holder" v-model="selectedFilter" class="mr-2">
-                                {{ $t('Titular') }}
-                            </label> -->
+                                {{ $t('person') }}
+                            </label>
                             <label class="flex items-center">
                                 <input type="radio" value="contract" v-model="selectedFilter" class="mr-2">
                                 {{ $t('contract') }}
@@ -189,7 +192,7 @@ watch(() => props.data, (newVal) => {
                     </button>
                 </div>
                 <div v-else class="mt-2">
-                    <ButtonSeleccio @click="openRegion('personEdit')">{{ $t('claim_block.select_affected') }}
+                    <ButtonSeleccio @click="openRegion('personEdit')">{{ $t('claim_block.select_person') }}
                     </ButtonSeleccio>
                 </div>
             </div>
