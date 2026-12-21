@@ -1,5 +1,6 @@
 import re
-from coredata.models import Street
+from django.db import transaction
+from coredata.models import Street, StreetNumber
 from service.models import RoutePosition, SupplyPoint
 
 
@@ -43,48 +44,83 @@ def clean_street_name_for_search(street_name):
     clean_name = re.sub(preposition_pattern, '', clean_name, flags=re.IGNORECASE)
     return clean_name.strip()
 
-def _find_nearby_route_position(street_id, city_id):
-    """Una posició d'una ruta al mateix carrer i població (o, si no n'hi ha,
-    a un carrer amb un nom semblant)."""
+def _street_number_value(street_number_id):
+    """Número enter d'un número de carrer, o None."""
+    if not street_number_id:
+        return None
+    return StreetNumber.objects.filter(id=street_number_id).values_list('number', flat=True).first()
+
+
+def _insertion_position(candidates, target_number):
+    """(ruta, posició) on posar una parada nova entre les parades `candidates`
+    (de rutes que passen pel mateix carrer). Es tria la parada amb el número
+    més proper i la nova va just abans o just després, segons el sentit en què
+    la ruta recorre el carrer. Sense número comparable, va després de la
+    darrera parada del carrer a la primera ruta (per ordre d'id)."""
+    stops = [(rp, rp.address_street_number.number if rp.address_street_number_id else None)
+             for rp in candidates]
+    stops.sort(key=lambda item: (item[0].route_id, item[0].position, item[0].id))
+    numbered = [item for item in stops if item[1] is not None]
+    if target_number is None or not numbered:
+        route_id = stops[0][0].route_id
+        last = [rp for rp, _ in stops if rp.route_id == route_id][-1]
+        return last.route, last.position + 1
+    nearest, nearest_number = min(
+        numbered, key=lambda item: (abs(item[1] - target_number), item[0].route_id, item[0].position))
+    same_route = [number for rp, number in numbered if rp.route_id == nearest.route_id]
+    descending = len(same_route) > 1 and same_route[-1] < same_route[0]
+    goes_after = (target_number >= nearest_number) != descending
+    return nearest.route, nearest.position + (1 if goes_after else 0)
+
+
+def _find_route_insertion(address_values):
+    """On posar un punt nou segons les adreces semblants: (ruta, posició) o
+    None. Primer les parades del mateix carrer i població; si no n'hi ha, les
+    d'un carrer amb un nom semblant."""
+    street_id = address_values.get('address_street_id')
+    city_id = address_values.get('address_city_id')
     if not street_id or not city_id:
         return None
-    nearby_rp = RoutePosition.objects.filter(
-        address_street_id=street_id,
-        address_city_id=city_id,
-        route__isnull=False
-    ).select_related('route').first()
-    if nearby_rp:
-        return nearby_rp
-    street = Street.objects.filter(id=street_id).first()
-    clean_name = clean_street_name_for_search(street.name) if street else None
-    if not clean_name:
-        return None
-    return RoutePosition.objects.filter(
-        address_street__name__icontains=clean_name,
-        address_city_id=city_id,
-        route__isnull=False
-    ).select_related('route').first()
+    base = RoutePosition.objects.filter(
+        address_city_id=city_id, route__isnull=False, position__isnull=False
+    ).select_related('route', 'address_street_number')
+    candidates = list(base.filter(address_street_id=street_id))
+    target_number = None
+    if candidates:
+        target_number = extract_integer_from_street_number(
+            _street_number_value(address_values.get('address_street_number_id')))
+    else:
+        street = Street.objects.filter(id=street_id).first()
+        clean_name = clean_street_name_for_search(street.name) if street else None
+        if not clean_name:
+            return None
+        candidates = list(base.filter(address_street__name__icontains=clean_name))
+        if not candidates:
+            return None
+    return _insertion_position(candidates, target_number)
 
 
 def auto_assign_route_to_supply_points(supply_points, address_values, label):
     """Els punts sense posició de ruta van a una posició nova d'una ruta que
-    ja passa pel mateix carrer (la mateixa parada per a tots). Retorna la
-    posició creada o None."""
+    ja passa pel mateix carrer, al costat de les parades de números veïns (la
+    mateixa parada per a tots). Retorna la posició creada o None."""
+    from .route_positions_service import make_room_for_position
     pending_ids = [sp.id for sp in supply_points if not sp.route_position_id]
     if not pending_ids:
         return None
-    nearby_rp = _find_nearby_route_position(
-        address_values.get('address_street_id'), address_values.get('address_city_id'))
-    if not nearby_rp:
+    insertion = _find_route_insertion(address_values)
+    if not insertion:
         return None
-    route = nearby_rp.route
-    new_rp = RoutePosition.objects.create(
-        position=0,
-        route=route,
-        token=f"{route.token}/{label}",
-        **address_values,
-    )
-    SupplyPoint.objects.filter(id__in=pending_ids, route_position__isnull=True).update(route_position=new_rp)
+    route, position = insertion
+    with transaction.atomic():
+        make_room_for_position(route.id, position)
+        new_rp = RoutePosition.objects.create(
+            position=position,
+            route=route,
+            token=f"{route.token}/{label}",
+            **address_values,
+        )
+        SupplyPoint.objects.filter(id__in=pending_ids, route_position__isnull=True).update(route_position=new_rp)
     sync_property_tokens_with_route_position(new_rp)
     return new_rp
 
