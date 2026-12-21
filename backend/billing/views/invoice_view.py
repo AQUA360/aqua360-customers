@@ -34,6 +34,7 @@ from coredata.models import ConfigProject, PersonAddress, PersonPiggyBankMovemen
 from contract.models import PiggyBankMovement, Contract
 from service.models import CompanyBank
 from coredata.utils.name_utils import generate_token
+from coredata.utils.address_utils import get_address_city_name, get_address_postal_city, get_address_province_name
 from billing.views.epayment_document_generate_view import generate_xml
 from statistics.utils.report_service import delete_file_later
 from django.db import transaction
@@ -277,10 +278,12 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         
         log_invoice_data_change(user, invoice, str(address.address), None)
         invoice.address_final = str(address.address)
-        invoice.location_final = f"{address.address.postal_code} {address.address.city.name}, {address.address.province.name} - {address.address.country.iso_code}"
+        invoice.location_final = ', '.join(filter(None, [get_address_postal_city(address.address), get_address_province_name(address.address)]))
+        if address.address.country:
+            invoice.location_final = f"{invoice.location_final} - {address.address.country.iso_code}"
         invoice.postal_code_final = address.address.postal_code if address.address.postal_code else None
-        invoice.city_final = address.address.city.name if address.address.city else None
-        invoice.province_final = address.address.province.name if address.address.province else None
+        invoice.city_final = get_address_city_name(address.address)
+        invoice.province_final = get_address_province_name(address.address)
         invoice.country_final = address.address.country.iso_code if address.address.country else None
     
     disconnect_payment_signals()

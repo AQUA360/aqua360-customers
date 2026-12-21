@@ -3835,6 +3835,8 @@ export default {
     piggybank_as_negative_hint: 'Si está activado, los importes del saldo se mantienen negativos. Si no, siguen el signo configurado abajo (normalmente positivo).',
     include_piggy_status_payments: 'Incluir pagos con estado saldo',
     include_piggy_status_payments_hint: 'Si está activado, los movimientos cuyo estado coincide con payment_status_piggy_token se declaran como saldo aunque tengan factura, compromiso o tipo BALANCE.',
+    group_iva_by_biggest_cost_center: 'Agrupar el IVA en el centro de coste mayor',
+    group_iva_by_biggest_cost_center_hint: 'Si está activado, las líneas solo de IVA con la misma cuenta pero distinto centro de coste (explotación / cuenta de clientes) se suman en una sola línea, que conserva el centro de coste mayor.',
     accounting_document_format: 'Tipo de documento',
     accounting_document_format_hint: 'Elige el formato de exportación de la contabilidad general. XML mantiene el fichero de ancho fijo actual; CSV exporta las columnas variables (fechas, tarifa contable, nombre, debe/haber).',
     accounting_document_format_xml: 'XML',

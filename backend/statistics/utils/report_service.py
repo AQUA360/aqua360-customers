@@ -60,6 +60,16 @@ def delete_file_later(path: str, delay_seconds: int = 100) -> None:
     t.daemon = True
     t.start()
     
+def _required_config_value(token, missing_message):
+    """Valor de ConfigProject: error explicit si falta, es buit o esta duplicat (ambigu)."""
+    values = list(ConfigProject.objects.filter(token=token).values_list('value', flat=True)[:2])
+    if len(values) > 1:
+        raise Exception(gettext("Configuracio duplicada: %(token)s") % {'token': token})
+    if not values or not values[0]:
+        raise Exception(missing_message)
+    return values[0]
+
+
 def generate_accounting_values_report(request, black_fill=None, white_bold_font=None, task=None):
 
     print("getting billing summary")
@@ -93,8 +103,10 @@ def generate_accounting_values_report(request, black_fill=None, white_bold_font=
     if exploitation_id:
         exploitation = Exploitation.objects.get(id=exploitation_id)
     
-    invoice_type = ConfigProject.objects.get(token="invoice_type_invoice_token").value
-    commitment_cancelled_token = ConfigProject.objects.get(token="commitment_deposit_status_cancelled_token").value
+    # Es executa dins d'una tasca: l'excepcio queda a ReportQueue.error_message
+    invoice_type = _required_config_value("invoice_type_invoice_token", gettext("Falta configurar el tipus de factura"))
+    commitment_cancelled_token = _required_config_value(
+        "commitment_deposit_status_cancelled_token", gettext("Falta configurar l'estat cancel·lat del compromis de pagament"))
     commitments = []
     if billing_ids:
         invoices = Invoice.objects.filter(billing_id__in=billing_ids)

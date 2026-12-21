@@ -3607,6 +3607,8 @@ export default {
     piggybank_as_negative_hint: 'When enabled, piggy bank amounts stay negative. When disabled, amounts follow the sign configured below (usually positive).',
     include_piggy_status_payments: 'Include piggy bank status payments',
     include_piggy_status_payments_hint: 'When enabled, movements whose status matches payment_status_piggy_token are declared as piggy bank even if they have an invoice, commitment or BALANCE payment type.',
+    group_iva_by_biggest_cost_center: 'Group VAT into the biggest cost center',
+    group_iva_by_biggest_cost_center_hint: 'When enabled, VAT-only lines with the same account but a different cost center (exploitation / clients account) are summed into a single line that keeps the biggest cost center.',
     accounting_document_format: 'Document type',
     accounting_document_format_hint: 'Choose the general accounting export format. XML keeps the current fixed-width file; CSV exports the variable columns (dates, pricing token, name, debt/have).',
     accounting_document_format_xml: 'XML',
