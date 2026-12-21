@@ -613,6 +613,8 @@ onMounted(async () => {
         <PaymentRegion v-if="showRegionDetailComponent === 'PaymentRegion'" :id="regionDetailId" :isSubRegion="true" />
         <ContractRegion v-if="showRegionDetailComponent === 'ContractRegion'" :id="regionDetailId"
           :isSubRegion="true" />
+        <OrganismsPersonRegion v-if="showRegionDetailComponent === 'PersonRegion'" :id="parseInt(regionDetailId)"
+          :isSubRegion="true" />
         <IncidentRegion v-if="showRegionDetailComponent == 'IncidentRegion'" :id="regionDetailId" :isSubRegion="true" />
         <AddCommitmentPayment v-if="showRegionDetailComponent === 'AddDepositPaymentRegion'" :id="regionDetailId"
           @change="refresh" />
