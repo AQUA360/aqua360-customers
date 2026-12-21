@@ -13,7 +13,7 @@ class DailyDocumentPendingTests(TestCase):
         client.force_authenticate(user=user)
         response = client.get(self.URL)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"pending": 0, "errors": 0})
+        self.assertEqual(response.json(), {"pending": 0, "errors": 0, "active_templates": 0})
 
     def test_cal_estar_autenticat(self):
         self.assertEqual(APIClient().get(self.URL).status_code, 401)
