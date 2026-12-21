@@ -53,11 +53,11 @@ class CommitmentSignalsRndRemittanceTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.user)
 
-    def put_bank_return(self):
+    def put_bank_return(self, token=PAYMENT_TOKEN):
         line = [' '] * 100
         line[30:36] = '111126'
         line[36:48] = '000000010000'
-        line[76:87] = PAYMENT_TOKEN
+        line[76:87] = token
         content = '\n'.join(['H' * 20, 'T' * 20, ''.join(line), 'S' * 20, 'F' * 20])
         upload = SimpleUploadedFile('retorn.txt', content.encode(), content_type='text/plain')
         return self.client.put('/billing/bank-return/', {'file': upload, 'is_saving': 'true'}, format='multipart')
@@ -101,3 +101,32 @@ class CommitmentSignalsRndRemittanceTests(TestCase):
                 send_payment_remittances([remittance.id], None)
 
         self.assertTrue(update_payment_connected())
+
+    def test_rnd_invoice_payment_row_is_not_reread_after_a_failure(self):
+        # Pagament amb factura (branca per token sense prefix 1/2/3/5): si falla l'actualització de factures
+        # després de desar-lo, la fila no es rellegeix i no apareix com a pagament ja cobrat (is_paid),
+        # que habilitaria l'abonament a saldo reservat als possibles duplicats.
+        for name in (
+            'invoice_status_cancelled_token', 'invoice_status_commitment_token', 'invoice_status_dropped_token',
+            'invoice_status_endowment_token', 'invoice_status_expired_token', 'invoice_status_irrecoverable_token',
+            'invoice_status_paid_token', 'invoice_status_part_irrecoverable_token', 'invoice_status_payoff_token',
+            'invoice_status_pending_token', 'invoice_status_sent_token',
+        ):
+            ConfigProject.objects.update_or_create(token=name, defaults={'value': name})
+            InvoiceStatus.objects.get_or_create(token=name, defaults={'name': name})
+        ConfigProject.objects.update_or_create(token='bail_status_returned_token', defaults={'value': 'BAIL_RET'})
+        invoice = Invoice.objects.bulk_create([Invoice(
+            token='04000000001', type_final='INV', status=InvoiceStatus.objects.get(token='IS_CONF'),
+            total_final=Decimal('100.00'))])[0]
+        invoice_payment = Payment.objects.create(
+            token='INVP0002', invoice=invoice, amount=Decimal('100.00'), status=self.payment_status['1'],
+            payment_type='Targeta', payment_type_token='CARD')
+        Payment.objects.filter(id=self.payment.id).update(token='ALTRE0000001')
+
+        with mock.patch('billing.views.bank_rnd_view.Invoice.objects.bulk_update', side_effect=RuntimeError('boom')):
+            response = self.put_bank_return(token='04000000001')
+
+        self.assertEqual(response.status_code, 200)
+        row = response.json()['data'][0]
+        self.assertEqual(row['payment_id'], invoice_payment.id)
+        self.assertFalse(row['is_paid'])
