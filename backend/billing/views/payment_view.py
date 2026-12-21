@@ -39,7 +39,7 @@ from coredata.models import ConfigProject, PersonPiggyBankMovement
 from logger.models import LogCommitmentDepositMovement
 import logging
 from billing.permissions import PaymentModelPermission
-from billing.utils.commitment_piggy_service import debit_deposit_balance, get_deposit_balance
+from billing.utils.commitment_piggy_service import get_deposit_balance
 
 logger = logging.getLogger(__name__)
 
@@ -707,11 +707,18 @@ class PaymentViewSet(viewsets.ModelViewSet):
                     return Response({"error": "Insufficient balance."}, status=status.HTTP_400_BAD_REQUEST)
 
                 if pay_method.token == 'BALANCE' and payment.commitment_deposit_id and not payment.invoice_id and not contract:
+                    
                     # Compromís sense contracte (per persona): descompta del moneder de la persona
-                    try:
-                        debit_deposit_balance(payment.commitment_deposit, amount, payment_date, payment=payment)
-                    except Exception as e:
-                        print(e)
+                    # try:
+                    #     debit_deposit_balance(payment.commitment_deposit, amount, payment_date, payment=payment)
+                    # except Exception as e:
+                    #     print(e)
+
+                    
+                    # Compromís sense contracte (per persona): el moneder de la persona el descompta el
+                    # signal en desar el pagament (PaymentCommitmentSaveSerializer). Aquí no, o es
+                    # descomptaria dues vegades.
+                    pass
                 elif contract and contract.piggy_bank and pay_method.token == 'BALANCE':
                     try:
                         piggy_bank = contract.piggy_bank

@@ -119,6 +119,24 @@ class CommitmentDepositPiggyBankTests(TestCase):
         self.assertFalse(movement.is_positive)
         self.assertEqual(movement.commitment_deposit, self.person_deposit)
 
+    def test_credit_is_rolled_back_if_the_movement_fails(self):
+        from unittest import mock
+        from billing.utils.commitment_piggy_service import credit_deposit_balance
+        with mock.patch('billing.utils.commitment_piggy_service._create_movement', side_effect=RuntimeError('boom')):
+            with self.assertRaises(RuntimeError):
+                credit_deposit_balance(self.person_deposit, 20, '2030-01-01')
+        self.person_piggy.refresh_from_db()
+        self.assertEqual(self.person_piggy.amount, 50)
+
+    def test_debit_is_rolled_back_if_the_movement_fails(self):
+        from unittest import mock
+        from billing.utils.commitment_piggy_service import debit_deposit_balance
+        with mock.patch('billing.utils.commitment_piggy_service._create_movement', side_effect=RuntimeError('boom')):
+            with self.assertRaises(RuntimeError):
+                debit_deposit_balance(self.person_deposit, 20, '2030-01-01')
+        self.person_piggy.refresh_from_db()
+        self.assertEqual(self.person_piggy.amount, 50)
+
     def test_debit_never_goes_below_zero(self):
         from billing.utils.commitment_piggy_service import debit_deposit_balance
         debit_deposit_balance(self.person_deposit, 80, '2030-01-01')

@@ -139,11 +139,12 @@ class ManageCommitmentDepositRequestViewSet(APIView):
                     contract = None
                     filters &= ~Q(status__in=[paid_invoice_status, pending_invoice_status, commitment_invoice_status, invoice_status_cancelled, payoff_invoice_status, dropped_invoice_status])
                     filters &= ~Q(payments__remittances__id__isnull=False, payments__remittances__sent_at__isnull=True)
-                    filters &= (
-                        Q(person=person_instance)
-                        | Q(contract__holder=person_instance)
-                        | Q(person__isnull=True, customer_token_final=person_instance.token)
-                    )
+                    person_filter = Q(person=person_instance) | Q(contract__holder=person_instance)
+                    if person_instance.token:
+                        # Sense token no es pot relacionar per `customer_token_final`: coincidiria amb
+                        # qualsevol factura sense persona ni token.
+                        person_filter |= Q(person__isnull=True, customer_token_final=person_instance.token)
+                    filters &= person_filter
                     deposits_found = CommitmentDeposit.objects.filter(
                         Q(person=person_instance) | Q(contract__holder=person_instance),
                         status__in=[pending_commitment_deposit_status, partially_paid_commitment_deposit_status],

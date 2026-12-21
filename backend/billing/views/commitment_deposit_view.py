@@ -15,6 +15,7 @@ from billing.serializers.commitment_deposit_serializer import CommitmentDepositS
 from billing.permissions import CommitmentDepositPermission
 from contract.models import PiggyBankMovement, PiggyBank
 from coredata.utils.name_utils import generate_token
+from django.db import transaction
 from django.utils import timezone
 from billing.utils.commitment_piggy_service import credit_deposit_balance, get_deposit_piggy_bank
 from billing.utils.commitment_deposit_service import get_configured_status, get_requested_payments, get_unrequested_amount
@@ -62,9 +63,10 @@ class CommitmentDepositViewSet(viewsets.ModelViewSet):
         remaining_to_share = commitment_deposit.remaining_to_share
 
         if remaining_to_share > 0 and get_deposit_piggy_bank(commitment_deposit):
-            credit_deposit_balance(commitment_deposit, remaining_to_share, timezone.now())
-            commitment_deposit.remaining_to_share = 0
-            commitment_deposit.save()
+            with transaction.atomic():
+                credit_deposit_balance(commitment_deposit, remaining_to_share, timezone.now())
+                commitment_deposit.remaining_to_share = 0
+                commitment_deposit.save()
     except: 
         return Response(status=status.HTTP_400_BAD_REQUEST)
     

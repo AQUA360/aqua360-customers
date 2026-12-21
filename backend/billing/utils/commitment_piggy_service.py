@@ -4,6 +4,7 @@ Un compromís amb contracte fa servir el moneder del contracte (PiggyBank). Un c
 (per persona) fa servir el moneder de la persona (PersonPiggyBank). Només n'hi ha un d'aplicable."""
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import F
 
 from contract.models import PiggyBankMovement
@@ -39,20 +40,27 @@ def _create_movement(piggy_bank, deposit, amount, is_positive, movement_date, pa
 def debit_deposit_balance(deposit, amount, movement_date, payment=None):
     """Descompta `amount` del moneder del compromís (sense baixar de 0) i registra el moviment.
 
+    El moneder és compartit (el del contracte o el de la persona, amb diversos compromisos), així
+    que es bloqueja i es rellegeix dins la transacció abans de calcular el saldo.
+
     Torna el moviment, o None si el compromís no té moneder."""
     piggy_bank = get_deposit_piggy_bank(deposit)
     if not piggy_bank:
         return None
-    piggy_bank.amount = max(Decimal(str(piggy_bank.amount)) - Decimal(str(amount)), Decimal('0'))
-    piggy_bank.save()
-    return _create_movement(piggy_bank, deposit, amount, False, movement_date, payment)
+    with transaction.atomic():
+        piggy_bank = type(piggy_bank).objects.select_for_update().get(id=piggy_bank.id)
+        piggy_bank.amount = max(Decimal(str(piggy_bank.amount)) - Decimal(str(amount)), Decimal('0'))
+        piggy_bank.save(update_fields=['amount'])
+        return _create_movement(piggy_bank, deposit, amount, False, movement_date, payment)
 
 
 def credit_deposit_balance(deposit, amount, movement_date):
-    """Abona `amount` al moneder del compromís i registra el moviment (atòmic). None si no té moneder."""
+    """Abona `amount` al moneder del compromís i registra el moviment, tot en una transacció
+    (si falla el moviment, no queda cap abonament). None si no té moneder."""
     piggy_bank = get_deposit_piggy_bank(deposit)
     if not piggy_bank:
         return None
-    type(piggy_bank).objects.filter(id=piggy_bank.id).update(amount=F('amount') + amount)
-    piggy_bank.refresh_from_db(fields=['amount'])
-    return _create_movement(piggy_bank, deposit, amount, True, movement_date)
+    with transaction.atomic():
+        type(piggy_bank).objects.filter(id=piggy_bank.id).update(amount=F('amount') + amount)
+        piggy_bank.refresh_from_db(fields=['amount'])
+        return _create_movement(piggy_bank, deposit, amount, True, movement_date)
