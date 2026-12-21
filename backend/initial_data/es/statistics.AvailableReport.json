@@ -5,12 +5,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.651Z",
             "updated_at": "2026-05-18T15:02:21.651Z",
-            "name": "Resum de facturació",
-            "description": "Resum global de facturació amb imports agregats per explotació i període.",
+            "name": "Resumen de facturación",
+            "description": "Resumen global de facturación con importes agregados por explotación y periodo.",
             "is_active": true,
             "function_name": "get_report_billing_summary",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -25,12 +25,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.655Z",
             "updated_at": "2026-05-22T12:22:10.315Z",
-            "name": "Resum comptable (Factures)",
-            "description": "Resum d'assentaments i conceptes comptables facturats.",
+            "name": "Resumen contable (Facturas)",
+            "description": "Resumen de asientos y conceptos contables facturados.",
             "is_active": true,
             "function_name": "accounting_values_invoice_report",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -45,12 +45,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.658Z",
             "updated_at": "2026-05-22T12:22:10.318Z",
-            "name": "Resum comptable (Cobraments)",
-            "description": "Resum d'assentaments i conceptes comptables facturats (Factures).",
+            "name": "Resumen contable (Cobros)",
+            "description": "Resumen de asientos y conceptos contables facturados (Facturas).",
             "is_active": true,
             "function_name": "accounting_values_payment_report",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -65,12 +65,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.662Z",
             "updated_at": "2026-05-22T12:22:10.322Z",
-            "name": "Resum comptable (Compromís de pagament)",
-            "description": "Resum d'assentaments i conceptes comptables facturats (Compromisos de pagament).",
+            "name": "Resumen contable (Compromiso de pago)",
+            "description": "Resumen de asientos y conceptos contables facturados (Compromisos de pago).",
             "is_active": true,
             "function_name": "accounting_values_commitment_report",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -85,12 +85,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.665Z",
             "updated_at": "2026-05-18T15:02:21.665Z",
-            "name": "Remeses Aqua",
-            "description": "Detall resumit de les remeses bancàries enviades per al cobrament.",
+            "name": "Remesas Aqua",
+            "description": "Detalle resumido de las remesas bancarias enviadas para el cobro.",
             "is_active": true,
             "function_name": "aqua_remittance_report",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": true,
             "required_fields": [
                 "remittance_id"
@@ -104,12 +104,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.668Z",
             "updated_at": "2026-05-18T15:02:21.668Z",
-            "name": "Declaració ACA",
-            "description": "Declaració oficial del cànon de l'aigua d'acord amb la normativa de l'ACA.",
+            "name": "Declaración ACA",
+            "description": "Declaración oficial del canon del agua de acuerdo con la normativa de la ACA.",
             "is_active": true,
             "function_name": "aca_summary_report",
             "section": 1,
-            "download_button_name": "Generar Cànon ACA",
+            "download_button_name": "Generar Canon ACA",
             "has_custom_config": true,
             "required_fields": [],
             "position": 6
@@ -121,12 +121,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.671Z",
             "updated_at": "2026-05-18T15:02:21.671Z",
-            "name": "Padró de facturació",
-            "description": "Registre unificat de factures emeses.",
+            "name": "Padrón de facturación",
+            "description": "Registro unificado de facturas emitidas.",
             "is_active": true,
             "function_name": "register_billing_summary",
             "section": 1,
-            "download_button_name": "Descarregar Padró",
+            "download_button_name": "Descargar Padrón",
             "has_custom_config": true,
             "required_fields": [
                 "date_range",
@@ -141,12 +141,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.673Z",
             "updated_at": "2026-05-18T15:02:21.673Z",
-            "name": "Resum de facturació detallat",
-            "description": "Detall minuciós línia per línia del registre de facturació.",
+            "name": "Resumen de facturación detallado",
+            "description": "Detalle minucioso línea por línea del registro de facturación.",
             "is_active": true,
             "function_name": "detailed_billing_summary",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -161,12 +161,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.676Z",
             "updated_at": "2026-05-18T15:02:21.676Z",
-            "name": "Resum de facturació per tipus de punt de subministrament",
-            "description": "Detall d'imports facturats agregats per modalitat o tipus de subministrament.",
+            "name": "Resumen de facturación por tipo de punto de suministro",
+            "description": "Detalle de importes facturados agregados por modalidad o tipo de suministro.",
             "is_active": true,
             "function_name": "billing_summary_by_supply_type",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -181,12 +181,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.680Z",
             "updated_at": "2026-05-18T15:02:21.680Z",
-            "name": "Resum d'abonats per tarifa",
-            "description": "Distribució dels imports facturats segmentats per les diferents tarifes actives.",
+            "name": "Resumen de abonados por tarifa",
+            "description": "Distribución de los importes facturados segmentados por las distintas tarifas activas.",
             "is_active": true,
             "function_name": "billing_summary_by_rates",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -201,12 +201,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.683Z",
             "updated_at": "2026-05-18T15:02:21.683Z",
-            "name": "Resum de facturació IVA",
-            "description": "Agregació de bases imposables i quotes d'impostos aplicats (IVA).",
+            "name": "Resumen de facturación IVA",
+            "description": "Agregación de bases imponibles y cuotas de impuestos aplicados (IVA).",
             "is_active": true,
             "function_name": "billing_taxes_summary",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -221,12 +221,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.686Z",
             "updated_at": "2026-05-18T15:02:21.686Z",
-            "name": "Resum de facturació per integració NAVISION",
-            "description": "Detall línia per línia d'impostos aplicats en el període.",
+            "name": "Resumen de facturación por integración NAVISION",
+            "description": "Detalle línea por línea de impuestos aplicados en el periodo.",
             "is_active": true,
             "function_name": "billing_taxes_detailed_summary",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -241,12 +241,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.690Z",
             "updated_at": "2026-05-18T15:02:21.690Z",
-            "name": "Resum de consum",
-            "description": "Detall de consums registrats i mitjanes del període liquidat.",
+            "name": "Resumen de consumo",
+            "description": "Detalle de consumos registrados y medias del periodo liquidado.",
             "is_active": true,
             "function_name": "billing_detailed_consumption_summary",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -261,12 +261,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.693Z",
             "updated_at": "2026-05-18T15:02:21.693Z",
-            "name": "Padró de facturació reduït",
-            "description": "Versió compacta i resumida del registre de factures.",
+            "name": "Padrón de facturación reducido",
+            "description": "Versión compacta y resumida del registro de facturas.",
             "is_active": true,
             "function_name": "mini_register_billing_summary",
             "section": 1,
-            "download_button_name": "Descarregar Padró",
+            "download_button_name": "Descargar Padrón",
             "has_custom_config": true,
             "required_fields": [
                 "date_range",
@@ -281,12 +281,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.699Z",
             "updated_at": "2026-05-18T15:02:21.699Z",
-            "name": "Resum de pagaments cobrats",
-            "description": "Informe de cobraments i devolucions amb prorrateig conceptual de costos.",
+            "name": "Resumen de pagos cobrados",
+            "description": "Informe de cobros y devoluciones con prorrateo conceptual de costes.",
             "is_active": true,
             "function_name": "cobraments_excel_report",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -301,12 +301,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.702Z",
             "updated_at": "2026-05-18T15:02:21.702Z",
-            "name": "Informe de Recaptació per Conceptes",
-            "description": "Informe de recaptació agregada per cadascun dels conceptes dinàmics.",
+            "name": "Informe de recaudación por conceptos",
+            "description": "Informe de recaudación agregada por cada uno de los conceptos dinámicos.",
             "is_active": true,
             "function_name": "recaptacio_conceptes_report",
             "section": 4,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -321,12 +321,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.705Z",
             "updated_at": "2026-05-18T15:02:21.705Z",
-            "name": "Fiances INCASOL",
-            "description": "Llistat de fiances gestionades, actives, retornades o cancel·lades.",
+            "name": "Fianzas INCASOL",
+            "description": "Listado de fianzas gestionadas, activas, devueltas o canceladas.",
             "is_active": true,
             "function_name": "bails_report",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -341,12 +341,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.707Z",
             "updated_at": "2026-05-18T15:02:21.708Z",
-            "name": "Resum de facturació per persona",
-            "description": "Resum de facturació acumulat i desglossat per persona/titular.",
+            "name": "Resumen de facturación por persona",
+            "description": "Resumen de facturación acumulado y desglosado por persona/titular.",
             "is_active": true,
             "function_name": "report_billing_total_by_person",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -361,12 +361,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.710Z",
             "updated_at": "2026-05-18T15:02:21.710Z",
-            "name": "Model 347",
-            "description": "Declaració anual d'operacions amb terceres persones que superin el límit legal (Model 347).",
+            "name": "Modelo 347",
+            "description": "Declaración anual de operaciones con terceras personas que superen el límite legal (Modelo 347).",
             "is_active": true,
             "function_name": "report_billing_347",
             "section": 1,
-            "download_button_name": "Descarregar Model 347",
+            "download_button_name": "Descargar Modelo 347",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -381,12 +381,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.713Z",
             "updated_at": "2026-05-18T15:02:21.713Z",
-            "name": "Resum de rebuts domiciliats",
-            "description": "Situació i balances balances globals dels rebuts de cartera.",
+            "name": "Resumen de recibos domiciliados",
+            "description": "Situación y balances globales de los recibos de cartera.",
             "is_active": true,
             "function_name": "wallet_summary",
             "section": 4,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -401,12 +401,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.717Z",
             "updated_at": "2026-05-18T15:02:21.717Z",
-            "name": "Llistat de rebuts domiciliats",
-            "description": "Distribució i relació detallada per entitat bancària.",
+            "name": "Listado de recibos domiciliados",
+            "description": "Distribución y relación detallada por entidad bancaria.",
             "is_active": true,
             "function_name": "wallet_bank_list",
             "section": 4,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -421,12 +421,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.720Z",
             "updated_at": "2026-05-18T15:02:21.720Z",
-            "name": "Llistat de rebuts domiciliats detallat",
-            "description": "Detall individual de moviments bancaris per entitat.",
+            "name": "Listado de recibos domiciliados detallado",
+            "description": "Detalle individual de movimientos bancarios por entidad.",
             "is_active": true,
             "function_name": "wallet_bank_detailed_summary",
             "section": 4,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -441,12 +441,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.723Z",
             "updated_at": "2026-05-18T15:02:21.723Z",
-            "name": "Resum de pagaments cobrats en efectiu",
-            "description": "Registre dels moviments comptabilitzats per la caixa física/manual.",
+            "name": "Resumen de pagos cobrados en efectivo",
+            "description": "Registro de los movimientos contabilizados por la caja física/manual.",
             "is_active": true,
             "function_name": "wallet_cash_detailed_summary",
             "section": 4,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -461,12 +461,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.726Z",
             "updated_at": "2026-05-18T15:02:21.726Z",
-            "name": "Informe retorn SEPA",
-            "description": "Llistat general de deutes vençuts i pendents de cobrament.",
+            "name": "Informe devolución SEPA",
+            "description": "Listado general de deudas vencidas y pendientes de cobro.",
             "is_active": true,
             "function_name": "wallet_unpaid_summary",
             "section": 4,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -481,12 +481,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.729Z",
             "updated_at": "2026-05-18T15:02:21.729Z",
-            "name": "Informe de tots els impagats (Global)",
-            "description": "Informe global de tots els rebuts en estat impagat o vençut sense importar el mètode de pagament.",
+            "name": "Informe de todos los impagados (Global)",
+            "description": "Informe global de todos los recibos en estado impagado o vencido sin importar el método de pago.",
             "is_active": true,
             "function_name": "wallet_all_unpaid_summary",
             "section": 4,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -501,12 +501,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.732Z",
             "updated_at": "2026-05-18T15:02:21.732Z",
-            "name": "Exportació de contractes",
-            "description": "Llistat complet de contractes amb les seves dades tècniques i d'abonats.",
+            "name": "Exportación de contratos",
+            "description": "Listado completo de contratos con sus datos técnicos y de abonados.",
             "is_active": true,
             "function_name": "contracts_export_report",
             "section": 5,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -521,12 +521,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.736Z",
             "updated_at": "2026-05-18T15:02:21.736Z",
-            "name": "Resum de lectures i factures per contracte",
-            "description": "Traçabilitat històrica de lectures i factures associades a cada contracte.",
+            "name": "Resumen de lecturas y facturas por contrato",
+            "description": "Trazabilidad histórica de lecturas y facturas asociadas a cada contrato.",
             "is_active": true,
             "function_name": "contracts_invoice_reading_summary_report",
             "section": 5,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -541,12 +541,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.739Z",
             "updated_at": "2026-05-18T15:02:21.739Z",
-            "name": "Exportació de tarifes",
-            "description": "Relació de tarifes actives assignades als contractes.",
+            "name": "Exportación de tarifas",
+            "description": "Relación de tarifas activas asignadas a los contratos.",
             "is_active": true,
             "function_name": "contracts_tariffs_export_report",
             "section": 5,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -561,12 +561,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.742Z",
             "updated_at": "2026-05-18T15:02:21.742Z",
-            "name": "Exportació de baixes",
-            "description": "Resum històric dels contractes que han sol·licitat la baixa del servei.",
+            "name": "Exportación de bajas",
+            "description": "Resumen histórico de los contratos que han solicitado la baja del servicio.",
             "is_active": true,
             "function_name": "contracts_termination_export_report",
             "section": 5,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -581,12 +581,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.744Z",
             "updated_at": "2026-05-18T15:02:21.744Z",
-            "name": "Resum temps destinat a ordres de treball",
-            "description": "Estadístiques de resolució i temps de resposta d'ordres de treball de camp.",
+            "name": "Resumen del tiempo dedicado a órdenes de trabajo",
+            "description": "Estadísticas de resolución y tiempos de respuesta de órdenes de trabajo de campo.",
             "is_active": true,
             "function_name": "order_time_summary",
             "section": 6,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range"
@@ -600,12 +600,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.747Z",
             "updated_at": "2026-05-18T15:02:21.747Z",
-            "name": "Ingrés detallat per tipologia i periodicitat",
-            "description": "Estadística del nombre d'abonats classificats per tipus d'ús i freqüència de lectura.",
+            "name": "Ingreso detallado por tipología y periodicidad",
+            "description": "Estadística del número de abonados clasificados por tipo de uso y frecuencia de lectura.",
             "is_active": true,
             "function_name": "detailed_typology_periodicity_report",
             "section": 7,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -620,12 +620,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.750Z",
             "updated_at": "2026-05-18T15:02:21.750Z",
-            "name": "Ingrés detallat per concepte",
-            "description": "Ingressos de facturació segregats per concepte tarifari i període.",
+            "name": "Ingreso detallado por concepto",
+            "description": "Ingresos de facturación segregados por concepto tarifario y periodo.",
             "is_active": true,
             "function_name": "detailed_concept_report",
             "section": 7,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -640,12 +640,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.753Z",
             "updated_at": "2026-05-18T15:02:21.753Z",
-            "name": "Detall ingressos no tarifaris",
-            "description": "Relació d'ingressos especials o derivats d'actuacions no periòdiques.",
+            "name": "Detalle de ingresos no tarifarios",
+            "description": "Relación de ingresos especiales o derivados de actuaciones no periódicas.",
             "is_active": true,
             "function_name": "non_tariff_income_report",
             "section": 7,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -660,12 +660,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.756Z",
             "updated_at": "2026-05-18T15:02:21.756Z",
-            "name": "Evolució d'abonats, altes i baixes",
-            "description": "Gràfics i ràtios històrics de noves altes i baixes netes.",
+            "name": "Evolución de abonados, altas y bajas",
+            "description": "Gráficos y ratios históricos de nuevas altas y bajas netas.",
             "is_active": true,
             "function_name": "subscriber_evolution_report",
             "section": 7,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -680,12 +680,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.759Z",
             "updated_at": "2026-05-18T15:02:21.759Z",
-            "name": "Evolució de tarifa social i vulnerables",
-            "description": "Estadístiques dels abonats beneficiaris de bonificacions i cànons socials.",
+            "name": "Evolución de tarifa social y vulnerables",
+            "description": "Estadísticas de los abonados beneficiarios de bonificaciones y cánones sociales.",
             "is_active": true,
             "function_name": "social_tariff_evolution_report",
             "section": 7,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -700,12 +700,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.761Z",
             "updated_at": "2026-05-18T15:02:21.761Z",
-            "name": "Temps de resposta a reclamacions",
-            "description": "Informe d'auditoria sobre reclamacions rebudes i la seva data de tancament.",
+            "name": "Tiempo de respuesta a reclamaciones",
+            "description": "Informe de auditoría sobre reclamaciones recibidas y su fecha de cierre.",
             "is_active": true,
             "function_name": "claim_response_time_report",
             "section": 7,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -720,12 +720,12 @@
         "fields": {
             "created_at": "2026-05-18T15:02:21.764Z",
             "updated_at": "2026-05-18T15:02:21.764Z",
-            "name": "Volum i estadístiques de gestions",
-            "description": "Mètriques agregades de l'activitat diària de l'oficina comercial.",
+            "name": "Volumen y estadísticas de gestiones",
+            "description": "Métricas agregadas de la actividad diaria de la oficina comercial.",
             "is_active": true,
             "function_name": "management_volume_report",
             "section": 7,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -740,12 +740,12 @@
         "fields": {
             "created_at": "2026-05-22T12:22:10.360Z",
             "updated_at": "2026-05-22T12:22:10.360Z",
-            "name": "Informe de clavegueram facturat",
-            "description": "Informe de clavegueram basat en les factures i no amb els moviments de cartera.",
+            "name": "Informe de alcantarillado facturado",
+            "description": "Informe de alcantarillado basado en las facturas y no en los movimientos de cartera.",
             "is_active": true,
             "function_name": "clavegueram_invoices_report",
             "section": 1,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -760,12 +760,12 @@
         "fields": {
             "created_at": "2026-05-22T12:22:10.360Z",
             "updated_at": "2026-05-22T12:22:10.360Z",
-            "name": "Informe de deute pendent",
-            "description": "Informe de deute pendent per contractes i abonats, mostrant les factures a pagar fins a una data seleccionada. (Només es farà servir la data més nova seleccionada del rang de dates)",
+            "name": "Informe de deuda pendiente",
+            "description": "Informe de deuda pendiente por contratos y abonados, mostrando las facturas a pagar hasta una fecha seleccionada. (Solo se usará la fecha más reciente seleccionada del rango de fechas)",
             "is_active": true,
             "function_name": "total_customers_debt_report",
             "section": 4,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -780,12 +780,12 @@
         "fields": {
             "created_at": "2026-05-22T12:22:10.360Z",
             "updated_at": "2026-05-22T12:22:10.360Z",
-            "name": "Declaració tributària SGTTXS",
-            "description": "Declaració tributària SGTTXS",
+            "name": "Declaración tributaria SGTTXS",
+            "description": "Declaración tributaria SGTTXS",
             "is_active": false,
             "function_name": "sgt_txt_report",
             "section": 4,
-            "download_button_name": "Descarregar txt",
+            "download_button_name": "Descargar txt",
             "has_custom_config": false,
             "required_fields": [
                 "date_range",
@@ -800,12 +800,12 @@
         "fields": {
             "created_at": "2026-05-22T12:22:10.360Z",
             "updated_at": "2026-05-22T12:22:10.360Z",
-            "name": "Fitxer importació a comptabilitat",
-            "description": "Fitxer amb les factures declarades a una data específica. (Només es farà servir la data més nova seleccionada del rang de dates)",
+            "name": "Fichero de importación a contabilidad",
+            "description": "Fichero con las facturas declaradas en una fecha concreta. (Solo se usará la fecha más reciente seleccionada del rango de fechas)",
             "is_active": false,
             "function_name": "general_accounting_report",
             "section": 2,
-            "download_button_name": "Descarregar txt",
+            "download_button_name": "Descargar txt",
             "has_custom_config": true,
             "required_fields": [
                 "date_range"
@@ -819,12 +819,12 @@
         "fields": {
             "created_at": "2026-05-22T12:22:10.360Z",
             "updated_at": "2026-05-22T12:22:10.360Z",
-            "name": "Deute pendent",
-            "description": "Resum de deutes pendents per contracte i/o persona",
+            "name": "Deuda pendiente",
+            "description": "Resumen de deudas pendientes por contrato y/o persona",
             "is_active": false,
             "function_name": "pending_invoices_values_report",
             "section": 5,
-            "download_button_name": "Descarregar Excel",
+            "download_button_name": "Descargar Excel",
             "has_custom_config": true,
             "required_fields": [
                 "date_range"
@@ -838,12 +838,12 @@
         "fields": {
             "created_at": "2026-05-22T12:22:10.360Z",
             "updated_at": "2026-05-22T12:22:10.360Z",
-            "name": "(SII) Subministre Informació Immediata",
-            "description": "(SII) Subministre Informació Immediata",
+            "name": "(SII) Suministro Inmediato de Información",
+            "description": "(SII) Suministro Inmediato de Información",
             "is_active": false,
             "function_name": "sii_report",
             "section": 1,
-            "download_button_name": "Descarregar Fitxer XML",
+            "download_button_name": "Descargar fichero XML",
             "has_custom_config": true,
             "required_fields": [
                 "date_range",
@@ -859,12 +859,12 @@
         "fields": {
             "created_at": "2026-05-22T12:22:10.360Z",
             "updated_at": "2026-05-22T12:22:10.360Z",
-            "name": "Informe Comptable",
-            "description": "Informe Comptable",
+            "name": "Informe Contable",
+            "description": "Informe Contable",
             "is_active": false,
             "function_name": "sii_report",
             "section": 1,
-            "download_button_name": "Descarregar Fitxer XML",
+            "download_button_name": "Descargar fichero XML",
             "has_custom_config": true,
             "required_fields": [
                 "date_range",
@@ -874,5 +874,4 @@
             "position": 25
         }
     }
-    ]
-    
+]
