@@ -1568,7 +1568,10 @@ watch(billCutReading, async (newVal) => {
                 <Icon name="fa6-solid:file-pdf" class="mr-2" />
                 {{ t('common.generate') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
               </button>
-              <span class="text-sm text-slate-500 italic">{{ t('informative_block.info_no_bill_cut_reading') }}</span>
+              <span class="text-sm text-slate-700">
+                {{ t('informative_block.info_bill_termination_to') }}
+                <strong>{{ termination_request.person?.full_name || termination_request.contract?.holder_full_name || activeContract?.holder_full_name }}</strong>
+              </span>
             </div>
 
             <fieldset id="ordre_treball__box" class="mb-3 border px-3 py-2 bg-sky-50 grid grid-cols-2 gap-2">

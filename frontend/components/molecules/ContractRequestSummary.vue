@@ -626,7 +626,11 @@ const denyPolicyToken = () => {
                   {{ t('informative_block.info_bill_cut_reading_to_termination_holder') }}
                 </p>
               </div>
-              <div v-if="invoicePermissions?.can_change" class="mt-3">
+              <p class="mt-3 text-sm text-slate-700">
+                {{ t('informative_block.info_bill_termination_to') }}
+                <strong>{{ termination_request.person?.full_name || termination_request.contract?.holder_full_name }}</strong>
+              </p>
+              <div v-if="invoicePermissions?.can_change" class="mt-2">
                 <button class="button-default" @click="openInvoiceTermination(termination_request.id, true)">
                   <Icon name="fa6-solid:file-pdf" class="mr-2" />
                   <span>{{ $t('common.generate') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}</span>

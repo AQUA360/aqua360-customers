@@ -4816,6 +4816,7 @@ export default {
     info_no_bill_cut_reading: 'No s\'ha marcat per facturar lectura de tall.',
     info_bill_cut_reading_to_applicant: 'Aquest consum es facturarà al sol·licitant de l\'alta: ',
     info_bill_cut_reading_to_termination_holder: 'Per facturar la lectura de tall al titular del contracte que es dóna de baixa, s\'haurà de generar la factura/pressupost des de les Baixes de contracte.',
+    info_bill_termination_to: 'Aquesta factura de baixa es facturarà a: ',
     info_readings_change_meter: 'El canvi de comptador juntament amb les noves lectures s\'aplicarà a tots els contractes actius del punt de subministrament.',
     info_first_select_client: 'Selecciona un client primer',
     info_no_pending_payments: 'No hi ha pagaments pendents per a aquest client',

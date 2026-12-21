@@ -4723,6 +4723,7 @@ export default {
     info_no_bill_cut_reading: 'The cut-off reading has not been marked for billing.',
     info_bill_cut_reading_to_applicant: 'This consumption will be billed to the applicant of the new contract: ',
     info_bill_cut_reading_to_termination_holder: 'To bill the cut-off reading to the holder of the contract being terminated, the invoice/budget must be generated from Contract Terminations.',
+    info_bill_termination_to: 'This termination invoice will be billed to: ',
     info_readings_change_meter: 'The meter change along with the new readings will be applied to all active contracts of the supply point.',
     info_first_select_client: 'Select a customer first',
     info_no_pending_payments: 'There are no pending payments for this customer',

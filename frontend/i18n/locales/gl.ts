@@ -4723,6 +4723,7 @@ export default {
     info_no_bill_cut_reading: 'Non se marcou para facturar lectura de corte.',
     info_bill_cut_reading_to_applicant: 'Este consumo facturarase ao solicitante da alta: ',
     info_bill_cut_reading_to_termination_holder: 'Para facturar a lectura de corte ao titular do contrato que se dá de baixa, deberase xerar a factura/orzamento desde as Baixas de contrato.',
+    info_bill_termination_to: 'Esta factura de baixa facturarase a: ',
     info_readings_change_meter: 'O cambio de contador xunto ás novas lecturas aplicarase a todos os contratos activos do punto de subministración.',
     info_first_select_client: 'Selecciona un cliente primeiro',
     info_no_pending_payments: 'Non hai pagos pendentes para este cliente',
