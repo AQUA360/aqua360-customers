@@ -4843,7 +4843,7 @@ export default {
     info_readings_added_to_communication_process: '{n} lectura afegida a un procés de comunicació | {n} lectures afegides a un procés de comunicació',
     info_no_readings_added_to_communication_process: "No s'ha afegit cap lectura: ja són en un procés de comunicació o no es poden comunicar",
     info_reading_change_logs: 'Registre de canvis realitzats en les lectures d\'aquest contracte i comptador',
-    info_select_contracts_from_file: 'Selecciona els contractes des del fitxer CSV',
+    info_select_contracts_from_file: 'Selecciona els contractes des d\'un fitxer CSV (separat per ; o ,) o XLSX, amb una columna «Contracte»',
     info_step_expenses_highlight: 'Els contractes amb fons blau ja tenen la factura de despeses creada per a aquest pas',
     info_selected_contracts_with_expenses: 'Estàs seleccionant {count} contracte(s) amb la factura de despeses ja creada',
     info_no_route_supply_points: 'Hi ha {count} punts de subministrament sense ruta assignada.',

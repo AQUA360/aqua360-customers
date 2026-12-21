@@ -5861,3 +5861,12 @@ msgstr "Cortes de subministración públicos"
 #: service/utils/supply_cut_public_service.py
 msgid "No forecast end date"
 msgstr "sen data de fin prevista"
+
+#: claimrequest/views/claim_request_view.py
+msgid "No s'ha pogut llegir el fitxer de contractes. Comprova que sigui un fitxer CSV o XLSX vàlid."
+msgstr "Non se puido ler o ficheiro de contratos. Comproba que sexa un ficheiro CSV ou XLSX válido."
+
+#: claimrequest/views/claim_request_view.py
+#, python-format
+msgid "El fitxer no té la columna «%(column)s»."
+msgstr "O ficheiro non ten a columna «%(column)s»."

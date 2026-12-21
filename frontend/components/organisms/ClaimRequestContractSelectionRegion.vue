@@ -388,6 +388,7 @@ const handleDocumentUpdate = async (event) => {
     }
   } catch (error) {
     console.error(error);
+    // L'error (fitxer il·legible o sense la columna «Contracte») ja es mostra com a avís des d'apiManager.fetch
   }
 };
 
@@ -702,7 +703,7 @@ onMounted(async () => {
           </div>
           <div>
             <AtomsInputFile @update="handleDocumentUpdate" :name="'communicationDocumentFile'" :uploaded="null"
-              :fullWidth="true" class="w-full max-w-md" />
+              accept=".csv,.xlsx" :fullWidth="true" class="w-full max-w-md" />
           </div>
         </div>
 
