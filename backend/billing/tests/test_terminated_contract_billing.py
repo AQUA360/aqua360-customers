@@ -207,3 +207,52 @@ class TestTerminatedContractEndpoints(TerminatedContractBillingBase):
 
         self.assertEqual(response.status_code, 400)
         queue.assert_not_called()
+
+
+@mock.patch('billing.tasks.close_old_connections')
+@mock.patch('billing.tasks.ProgressRecorder')
+class TestPendingTerminationInvoiceExcluded(TerminatedContractBillingBase):
+    """La factura d'un contracte amb la baixa iniciada neix exclosa i amb l'avís."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        for token, value in (
+            ('contract_termination_draft', 'T_DRAFT'),
+            ('contract_termination_pending_token', 'T_PENDING'),
+            ('invoice_warning_pending_termination', 'pending_termination'),
+        ):
+            ConfigProject.objects.update_or_create(token=token, defaults={'value': value})
+        cls.pending_warning, _ = InvoiceWarning.objects.get_or_create(
+            token='pending_termination', defaults={'name': 'Contracte amb baixa pendent'},
+        )
+        cls.t_pending, _ = ContractTerminationStatus.objects.get_or_create(token='T_PENDING', defaults={'name': 'Pendent'})
+
+    def _process(self):
+        invoices = {}
+
+        def fake_generate(contract, readings, *args, **kwargs):
+            invoice = mock.MagicMock(id=910000 + contract.id, total_final=Decimal('10'), payment_type=None)
+            invoice.is_excluded = False
+            invoices[contract.id] = invoice
+            return invoice
+
+        with mock.patch('billing.tasks.generate_consumption_invoice_multiple', side_effect=fake_generate):
+            process_billing_batch(self.billing.id)
+        return invoices
+
+    def test_invoice_of_contract_with_open_termination_is_excluded_with_warning(self, _progress, _close):
+        contract = self.contracts['active']
+        termination = ContractTerminationRequest.objects.create(contract=contract)
+        ContractTerminationRequest.objects.filter(id=termination.id).update(status=self.t_pending)
+
+        invoice = self._process()[contract.id]
+
+        self.assertTrue(invoice.is_excluded)
+        self.assertEqual(invoice.warning, self.pending_warning)
+        invoice.save.assert_called_with(update_fields=['is_excluded', 'warning'])
+
+    def test_invoice_without_open_termination_is_not_excluded(self, _progress, _close):
+        invoice = self._process()[self.contracts['active'].id]
+
+        self.assertFalse(invoice.is_excluded)

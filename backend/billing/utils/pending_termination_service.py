@@ -86,6 +86,11 @@ def get_terminated_contract_warning():
     return InvoiceWarning.objects.filter(token=token).first()
 
 
+def has_open_termination(contract):
+    """True si el contracte té una baixa iniciada (esborrany o pendent) i no finalitzada."""
+    return get_open_termination(contract) is not None
+
+
 def pending_termination_warning_for(contract):
     """L'avís de baixa pendent si el contracte en té una d'iniciada; si no, None."""
     if get_open_termination(contract) is None:
