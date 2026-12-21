@@ -33,6 +33,7 @@ class AccountingConfigSerializer(serializers.ModelSerializer):
             'iva_document_code',
             'iva_series_code',
             'iva_operation_code',
+            'group_iva_by_biggest_cost_center',
             'incoming_declare_as',
             'incoming_sign',
             'incoming_counter_declare_as',

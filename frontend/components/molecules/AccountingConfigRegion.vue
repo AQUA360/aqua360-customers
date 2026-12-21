@@ -47,6 +47,7 @@ const accountingConfig = ref({
   iva_document_code: 'IR',
   iva_series_code: '02',
   iva_operation_code: 'SENSE',
+  group_iva_by_biggest_cost_center: false,
   incoming_declare_as: 'debt',
   incoming_sign: 'positive',
   incoming_counter_declare_as: 'have',
@@ -129,6 +130,7 @@ const loadConfig = async () => {
       iva_document_code: (response.iva_document_code || 'IR').slice(0, 2).trimEnd(),
       iva_series_code: (response.iva_series_code || '02').slice(0, 2).trimEnd(),
       iva_operation_code: (response.iva_operation_code || 'SENSE').slice(0, 15).trimEnd(),
+      group_iva_by_biggest_cost_center: !!response.group_iva_by_biggest_cost_center,
       incoming_declare_as: response.incoming_declare_as || 'debt',
       incoming_sign: response.incoming_sign || 'positive',
       incoming_counter_declare_as: response.incoming_counter_declare_as || 'have',
@@ -165,6 +167,7 @@ const saveConfig = async () => {
       iva_document_code: (accountingConfig.value.iva_document_code || 'IR').slice(0, 2).padEnd(2, ' '),
       iva_series_code: (accountingConfig.value.iva_series_code || '02').slice(0, 2).padEnd(2, ' '),
       iva_operation_code: (accountingConfig.value.iva_operation_code || 'SENSE').slice(0, 15).padEnd(15, ' '),
+      group_iva_by_biggest_cost_center: !!accountingConfig.value.group_iva_by_biggest_cost_center,
       incoming_declare_as: accountingConfig.value.incoming_declare_as,
       incoming_sign: accountingConfig.value.incoming_sign,
       incoming_counter_declare_as: accountingConfig.value.incoming_counter_declare_as,
@@ -311,6 +314,16 @@ onMounted(async () => {
                 :placeholder="t('pricing_block.iva_operation_code_placeholder')" autocomplete="off" />
             </div>
           </div>
+          <label class="inline-flex cursor-pointer items-start gap-2 text-[13px] text-sky-950">
+            <input v-model="accountingConfig.group_iva_by_biggest_cost_center" type="checkbox" class="checkbox mt-0.5"
+              :disabled="saving || !objectPermissions?.can_change" />
+            <span>
+              <span class="font-medium">{{ t('pricing_block.group_iva_by_biggest_cost_center') }}</span>
+              <span class="mt-1 block text-[11px] leading-snug text-slate-500">
+                {{ t('pricing_block.group_iva_by_biggest_cost_center_hint') }}
+              </span>
+            </span>
+          </label>
         </div>
 
         <div class="rounded-md border border-sky-100 bg-sky-50/40 px-3 py-3 space-y-3">

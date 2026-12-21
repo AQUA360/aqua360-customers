@@ -529,13 +529,110 @@ def get_accounting_lines(accounting_pricings, invoices, movements, endowment_inv
         + lineitem_lines
     )
 
-    return (
+    all_lines = (
         invoice_block
         + _interleave_payment_register_lines(
             payment_linked_lines + _merge_payment_counterpart_lines(payment_debt_lines),
             payment_lines,
         )
     )
+    return _group_iva_lines_by_biggest_cost_center(all_lines)
+
+
+def _is_iva_only_line(line):
+    return bool(line.get('iva_accounting')) and _as_float(line.get('subtotal')) == 0
+
+
+def _iva_line_size(line):
+    return (
+        abs(_sum_iva_values(line.get('iva') or _empty_iva_values(), 'base')),
+        abs(_as_float(line.get('total'))),
+    )
+
+
+def _iva_group_key(line):
+    return (
+        line.get('register_key'),
+        line.get('accounting_concept'),
+        line.get('accounting_pricing'),
+        line.get('accounting_pricing_name'),
+        bool(line.get('undeclared')),
+        line.get('return_category'),
+        line.get('declare_as'),
+        line.get('movement_date'),
+        line.get('use_register_date'),
+    )
+
+
+def _iva_cost_center_signature(line):
+    """What tells IVA lines of one account apart: the exploitation they belong
+    to, its clients (main) account for the IR02 block and the cost center."""
+    main_accounting = line.get('main_accounting')
+    return (
+        getattr(line.get('exploitation'), 'id', None),
+        getattr(main_accounting, 'id', None),
+        line.get('cost_center_code'),
+    )
+
+
+def _merge_iva_line_into(target, source):
+    target_iva = target.get('iva') or _empty_iva_values()
+    for percent, amounts in (source.get('iva') or {}).items():
+        entry = target_iva.setdefault(percent, {'base': 0.00, 'tax': 0.00})
+        entry['base'] = _as_float(_as_float(entry.get('base')) + _as_float(amounts.get('base')))
+        entry['tax'] = _as_float(_as_float(entry.get('tax')) + _as_float(amounts.get('tax')))
+    target['iva'] = target_iva
+    target['subtotal'] = _as_float(_as_float(target.get('subtotal')) + _as_float(source.get('subtotal')))
+    target['total'] = _as_float(_as_float(target.get('total')) + _as_float(source.get('total')))
+
+
+def _group_iva_lines_by_biggest_cost_center(lines):
+    """Optional (AccountingConfig.group_iva_by_biggest_cost_center).
+
+    IVA-only lines that share register, account and title but come from
+    different cost centers (exploitation / clients account) are summed into
+    one line that keeps the cost center, exploitation and clients account of
+    the biggest of them. The merged line stays at
+    the position of the biggest one.
+    """
+    by_exploitation, default = _accounting_config_snapshots_by_exploitation()
+
+    def _enabled(line):
+        exploitation = line.get('exploitation')
+        config = _config_for_exploitation(
+            by_exploitation, default, getattr(exploitation, 'id', None),
+        )
+        return bool(config.get('group_iva_by_biggest_cost_center'))
+
+    groups = OrderedDict()
+    for line in lines:
+        if _is_iva_only_line(line) and _enabled(line):
+            groups.setdefault(_iva_group_key(line), []).append(line)
+
+    replaced = {}
+    dropped = set()
+    for group in groups.values():
+        if len({_iva_cost_center_signature(line) for line in group}) < 2:
+            continue
+        biggest = max(group, key=_iva_line_size)
+        merged = dict(biggest)
+        merged['iva'] = {
+            percent: dict(amounts)
+            for percent, amounts in (biggest.get('iva') or {}).items()
+        }
+        for line in group:
+            if line is not biggest:
+                _merge_iva_line_into(merged, line)
+                dropped.add(id(line))
+        replaced[id(biggest)] = merged
+
+    if not dropped:
+        return lines
+    return [
+        replaced.get(id(line), line)
+        for line in lines
+        if id(line) not in dropped
+    ]
 
 
 _INVOICE_CATEGORY_NORMAL = 'normal'
@@ -2337,6 +2434,7 @@ def _default_accounting_config_snapshot():
         'iva_document_code': 'IR',
         'iva_series_code': '02',
         'iva_operation_code': 'SENSE',
+        'group_iva_by_biggest_cost_center': False,
         'incoming_declare_as': 'debt',
         'incoming_sign': 'positive',
         'incoming_counter_declare_as': 'have',
@@ -2356,6 +2454,7 @@ def _snapshot_from_accounting_config(config):
         'iva_document_code': (config.iva_document_code or 'IR')[:2].ljust(2),
         'iva_series_code': (config.iva_series_code or '02')[:2].ljust(2),
         'iva_operation_code': (config.iva_operation_code or 'SENSE')[:15].ljust(15),
+        'group_iva_by_biggest_cost_center': bool(config.group_iva_by_biggest_cost_center),
         'incoming_declare_as': config.incoming_declare_as or 'debt',
         'incoming_sign': config.incoming_sign or 'positive',
         'incoming_counter_declare_as': config.incoming_counter_declare_as or 'have',
