@@ -79,7 +79,8 @@ watch(() => props.id, (newId, oldId) => {
     <div role="row" class="grid grid-cols-2">
       <FieldDetail :label='$t("common.identification")' :value=localData.token />
       <FieldDetail :label="$t('contract')">
-        <div v-if="!isSubRegion" class="flex gap-2">
+        <span v-if="!localData.contract?.id">-</span>
+        <div v-else-if="!isSubRegion" class="flex gap-2">
           <button @click="showDetail('ContractRegion', localData.contract.id)"
             class="text-start text-sky-500 underline">{{ localData.contract.token }}</button>
           <AtomsRedirectButton :id="localData.contract.id" :path="'/contract/contracts/'" />
@@ -95,7 +96,14 @@ watch(() => props.id, (newId, oldId) => {
     <hr class="my-2" />
 
     <div role="row" class="grid grid-cols-2">
-      <FieldDetail class="col-span-2" :label='$t("contract_block.holder")' :value="localData.customer_final + ' (' + localData.customer_token_final + ')'" />
+      <FieldDetail v-if="localData.holder && !isSubRegion" class="col-span-2" :label='$t("contract_block.holder")'>
+        <div class="flex gap-2">
+          <button @click="showDetail('PersonRegion', localData.holder)" class="text-start text-sky-500 underline">
+            {{ localData.customer_final + ' (' + localData.customer_token_final + ')' }}</button>
+          <AtomsRedirectButton :id="localData.holder" :path="'/contract/persons/'" />
+        </div>
+      </FieldDetail>
+      <FieldDetail v-else class="col-span-2" :label='$t("contract_block.holder")' :value="localData.customer_final + ' (' + localData.customer_token_final + ')'" />
       <FieldDetail :label='$t("address_block.address")' :value=localData.address_final></FieldDetail>
       <FieldDetail :label='$t("address_block.location")' :value="localData.location_final"></FieldDetail>
     </div>

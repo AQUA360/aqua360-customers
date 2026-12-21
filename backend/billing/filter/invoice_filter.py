@@ -90,6 +90,9 @@ class InvoiceFilter(filters.FilterSet):
     end_total_final_range = filters.NumberFilter(field_name='total_final', lookup_expr='lte')
     is_excluded = filters.BooleanFilter(field_name='is_excluded', lookup_expr='exact')
     person = filters.CharFilter(field_name='person__id', lookup_expr='exact')
+    # Factures d'una persona de qualsevol manera: pròpies, d'un contracte que té de titular o
+    # (sense persona) amb el seu token. És el mateix criteri que l'assistent de compromisos per persona.
+    person_any = filters.NumberFilter(method='filter_person_any')
     line_item = filters.CharFilter(method='filter_line_item')
     invoice_kinds = filters.CharFilter(method='filter_invoice_kinds')
     multi_page = filters.BooleanFilter(method='filter_multi_page')
@@ -116,6 +119,7 @@ class InvoiceFilter(filters.FilterSet):
             'is_excluded',
             'line_item',
             'person',
+            'person_any',
             'invoice_kinds',
             'multi_page',
             'unpaid_status',
@@ -165,6 +169,14 @@ class InvoiceFilter(filters.FilterSet):
         final_query = reduce(and_, term_queries)
         return queryset.filter(final_query)
     
+    def filter_person_any(self, queryset, name, value):
+        from coredata.models import Person
+        token = Person.objects.filter(id=value).values_list('token', flat=True).first()
+        condition = Q(person_id=value) | Q(contract__holder_id=value)
+        if token:
+            condition |= Q(person__isnull=True, customer_token_final=token)
+        return queryset.filter(condition).distinct()
+
     def filter_line_item(self, queryset, name, value):
         if not value:
             return queryset

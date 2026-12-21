@@ -236,6 +236,21 @@ onMounted(async () => {
     }
     await save()
   }
+  if (route.query.person_id) {
+    let response = await $PersonApiService.getDetail(route.query.person_id)
+    setupData.value = {
+      loading_invoices: false,
+      total_invoices: 0,
+      selected_invoice: null,
+      selected_contract: null,
+      selected_person: {
+        id: response.id,
+        token: response.token,
+        full_name: response.full_name || `${response.name || ''} ${response.surname || ''}`.trim(),
+      }
+    }
+    await save()
+  }
   if (route.query.contract_id) {
     let response = await $ContractApiService.getDetail(route.query.contract_id)
     let contract_data = {
@@ -274,10 +289,11 @@ const save = async () => {
       loadingSetupData.value = true;
       if (setupData.value.selected_contract ||
         setupData.value.selected_person) {
+        // Per persona: totes les factures pendents de la persona, de qualsevol contracte o sense contracte
         let save_data = {
           step: '1',
           selected_contract: setupData.value.selected_contract,
-          //selected_person: setupData.value.selected_person
+          selected_person: setupData.value.selected_contract ? null : setupData.value.selected_person
         }
 
         let response = await $CommitmentDepositApiService.getData(save_data);

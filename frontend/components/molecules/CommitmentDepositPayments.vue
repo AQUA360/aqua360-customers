@@ -212,7 +212,7 @@ watch(() => props.data, (newVal) => {
                         </FieldDetail>
                     </li>
 
-                    <li class="flex items-center text-sm text-slate-600">
+                    <li v-if="contract?.id" class="flex items-center text-sm text-slate-600">
                         <FieldDetail :strong="true" :label="t('contract')">
                             <button class="text-sky-500 hover:underline hover:text-sky-600"
                                 @click="openRegion('ContractRegion', contract.id)">
