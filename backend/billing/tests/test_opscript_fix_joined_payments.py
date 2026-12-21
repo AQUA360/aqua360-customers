@@ -91,3 +91,24 @@ class FixJoinedPaymentsOpscriptTests(TestCase):
 
         joined.refresh_from_db()
         self.assertEqual(joined.status.token, "JP-PAID")
+
+
+class FixJoinedPaymentsOpscriptWithoutJoinedPaymentsTests(TestCase):
+    def test_installation_without_joined_payments_or_statuses_does_nothing(self):
+        # ConfigProject tokens exist (created by migrations) but the statuses are not loaded
+        JoinedPaymentStatus.objects.all().delete()
+        ConfigProject.objects.update_or_create(token="joined_payment_status_cancelled_token", defaults={"value": "-2"})
+
+        script.run()
+
+        self.assertFalse(JoinedPayment.objects.exists())
+
+    def test_joined_payments_without_statuses_still_fail(self):
+        JoinedPaymentStatus.objects.all().delete()
+        JoinedPayment.objects.create(token="J-0", is_active=True)
+        ConfigProject.objects.update_or_create(token="joined_payment_status_paid_token", defaults={"value": "0"})
+        ConfigProject.objects.update_or_create(token="joined_payment_status_cancelled_token", defaults={"value": "-2"})
+        ConfigProject.objects.update_or_create(token="payment_status_paid_token", defaults={"value": "P-PAID"})
+
+        with self.assertRaises(RuntimeError):
+            script.run()

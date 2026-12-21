@@ -29,6 +29,13 @@ def _config_value(token):
 
 
 def run():
+    # Installations that do not use joined payments (no rows, and usually without the
+    # JoinedPaymentStatus catalog loaded) have nothing to fix: this script must never
+    # stop the startup there.
+    if not JoinedPayment.objects.filter(is_active=True).exists():
+        print(style.SUCCESS("No active joined payments: nothing to fix."))
+        return
+
     paid_token = _config_value("joined_payment_status_paid_token")
     cancelled_token = _config_value("joined_payment_status_cancelled_token")
     payment_paid_token = _config_value("payment_status_paid_token")
