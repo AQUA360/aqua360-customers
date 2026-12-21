@@ -5,8 +5,8 @@ import { ref, onMounted, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import AddClauseTemplate from '~/components/molecules/AddClauseTemplate.vue'; // Assegura't que aquest component està importat
-import ContractRequestDetail from '~/components/molecules/ContractRequestDetail.vue';
 import ClauseDetail from '~/components/molecules/ClauseDetail.vue';
+import ContractRequestDetail from '~/components/molecules/ContractRequestDetail.vue';
 import { formatMoneyWithCurrency } from '~/utils/money';
 import OrderTypeDetail from '~/components/molecules/OrderTypeDetail.vue';
 import AddInvoiceBudget from './AddInvoiceBudget.vue';
@@ -127,9 +127,7 @@ const openPanel = (name, id = null) => {
   showRegionDetailId.value = id;
 };
 
-// Estat de cada card (check verd = bloc complet)
-const contractCardDone = computed(() => clauses.value.length > 0 && !!policyToken.value);
-const documentationCount = computed(() => (props.request?.documentation_files || []).length);
+const documentationCount = computed(() => (props.request?.documentation_files || []).filter(d => d.is_active !== false).length);
 
 const closeAllRegions = () => {
   showRegionComponent.value = null;
@@ -481,7 +479,7 @@ const denyPolicyToken = () => {
     <!-- /end Títol del Component -->
 
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
       <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
           <div class="flex items-center gap-2 font-semibold text-slate-800">
@@ -512,44 +510,264 @@ const denyPolicyToken = () => {
           </button>
         </footer>
       </section>
+      <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden" v-for="termination_request in request.contract_termination_requests" :key="termination_request.id">
+        <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
+          <div class="flex items-center gap-2 font-semibold text-slate-800">
+            <Icon name="fa6-solid:file-circle-minus" class="text-sky-500" />
+            {{ $t('common.contract_termination_detail') }}
+          </div>
+        </header>
+        <div class="flex-1 p-4 flex flex-col gap-3 text-sm">
+          <fieldset class="mb-3 border border-gray-200 px-3 py-2 bg-gray-50 w-full rounded">
+            <div class="grid grid-cols-2 gap-3">
+              <AtomsFieldDetail :label="t('contract_block.holder')"
+                :value="termination_request.contract.holder_full_name" />
+              <AtomsFieldDetail :label="t('contract_termination')" :value="termination_request.contract.token">
+                <strong>{{ termination_request.contract.token }}</strong>
+              </AtomsFieldDetail>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <AtomsFieldDetail v-if="termination_request.type.name" :label="t('order_block.reason')"
+                :value="termination_request.type.name" />
+            </div>
+
+            <template v-if="termination_request.readings">
+              <hr class="my-2" />
+              <div v-for="reading in termination_request.readings" :key="reading.id" class="grid grid-cols-2 gap-3">
+                <AtomsFieldDetail :label="t('reading')" :value="reading.reading_value" />
+                <AtomsFieldDetail :label="t('billing_block.reading_date')"
+                  :value="formatDate(reading.reading_date)" />
+              </div><!-- end for readings -->
+            </template>
+
+            <div v-if="termination_request.orders">
+              <AtomsFieldDetail v-for="order in termination_request.orders" :label="t('work_orders')" :value="null">
+                <OrderTypeDetail :data="order.type" :order="order"
+                  @show-detail="showDetail('OrderRegion', order.id)" />
+              </AtomsFieldDetail>
+            </div>
+
+          </fieldset>
+
+          <fieldset class="border border-gray-200 px-3 py-2 bg-sky-50 w-full rounded">
+            <legend class="px-3 font-semibold bg-white shadow flex items-center gap-2">
+              <Icon name="fa6-solid:faucet-drip" class="text-sky-600" />
+              {{ t('common.water_consumption') }} ({{ t('common.termination') }})
+              <span v-if="billCutReading"
+                class="ml-2 text-[10px] font-normal text-sky-600 bg-sky-50 px-2 py-0.5 rounded-full border border-sky-200 uppercase tracking-wider">
+                {{ t('common.billing_to_applicant') }}
+              </span>
+            </legend>
+
+            <div class="flex items-center gap-4 mb-4">
+              <div class="flex items-center gap-2">
+                <label class="text-sm font-medium text-gray-700 whitespace-nowrap">
+                  {{ $t('common.bill_cut_reading') }}:
+                </label>
+                <button type="button" @click="toggleBillCutReading" :disabled="savingBillCutReading"
+                  class="relative inline-flex h-6 w-11 items-center rounded-full focus:outline-none"
+                  :class="billCutReading ? 'bg-sky-500' : 'bg-gray-300'" role="switch" :aria-checked="billCutReading">
+                  <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
+                    :class="billCutReading ? 'translate-x-6' : 'translate-x-1'" />
+                </button>
+              </div>
+            </div>
+
+            <div v-if="billCutReading">
+              <div class="bg-sky-50 border-l-4 border-sky-400 p-3 ml-3 mb-4 rounded-r shadow-sm">
+                <div class="flex items-center">
+                  <Icon name="fa6-solid:circle-info" class="text-sky-500 mr-3 text-lg" />
+                  <p class="text-sm text-sky-800">
+                    {{ $t('informative_block.info_bill_cut_reading_to_applicant') }}
+                    <span class="font-bold underline decoration-sky-300 decoration-2 underline-offset-2">
+                      {{ holder?.full_name || holder?.name || $t('common.requester') }}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <div class="ml-3 mb-4">
+                <button v-if="invoicePermissions?.can_change" class="button-default"
+                  @click="openInvoiceTermination(termination_request.id)">
+                  <Icon name="fa6-solid:file-pdf" class="mr-2" />
+                  <span>
+                    {{ $t('common.modify') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
+                  </span>
+                </button>
+              </div>
+
+              <div v-if="terminationInvoices[termination_request.id]" class="ml-3">
+                <div v-for="invoice in terminationInvoices[termination_request.id]" :key="invoice.id"
+                  class="flex items-center gap-4 mb-2">
+                  <AtomsFieldDetail :label="isInvoice(invoice) ? t('invoice') : t('common.budget_detail')"
+                    :value="invoice.serie_final" />
+                  <AtomsColorBadge v-if="invoice.status_name" :value="invoice.status_name" :color="invoice.status_color" />
+                  <div class="flex items-center gap-2">
+                    <button @click="showDetail('InvoiceView', invoice.id)"
+                      class="rounded-full w-6 h-6 border border-orange-500 bg-white hover:bg-orange-100 flex items-center"
+                      :title="`${t('common.show')} ${t('invoice')}`">
+                      <Icon name="fa6-solid:eye" class="text-orange-500 m-auto" />
+                    </button>
+                    <button @click="downloadInvoice(invoice)"
+                      class="rounded-full w-6 h-6 border border-orange-500 bg-white hover:bg-orange-100 flex items-center"
+                      :title="`${t('common.download')} ${t('invoice')}`">
+                      <Icon name="fa6-solid:download" class="text-orange-500 m-auto" />
+                    </button>
+                  </div>
+                </div>
+                <div v-if="terminationInvoices[termination_request.id].length == 0" class="text-slate-500 italic text-sm">
+                  {{ $t('billing_block.budget_invoice_not_generated') }}
+                </div>
+              </div>
+            </div>
+            <div v-else class="ml-3">
+              <div class="text-slate-500 italic text-sm mb-2">
+                {{ t('informative_block.info_no_bill_cut_reading') }}
+              </div>
+              <div class="bg-amber-50 border-l-4 border-amber-400 p-3 rounded-r shadow-sm flex items-center">
+                <Icon name="fa6-solid:circle-info" class="text-amber-500 mr-3 text-lg" />
+                <p class="text-sm text-amber-800">
+                  {{ t('informative_block.info_bill_cut_reading_to_termination_holder') }}
+                </p>
+              </div>
+            </div>
+          </fieldset>
+        </div>
+      </section>
       <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
           <div class="flex items-center gap-2 font-semibold text-slate-800">
             <Icon name="fa6-solid:file-contract" class="text-sky-500" />
             {{ $t('contract') }}
           </div>
-          <Icon v-if="contractCardDone" name="fa6-solid:circle-check" class="text-emerald-600" />
-          <Icon v-else name="fa6-solid:circle-exclamation" class="text-amber-500" />
         </header>
         <div class="flex-1 p-4 flex flex-col gap-3 text-sm">
-          <p class="text-slate-600">
-            {{ t('contract_block.clause') }}: <strong>{{ clauses.length }}</strong>
-          </p>
-          <p class="text-slate-600">
-            {{ t('contract_block.contract_code') }}: <strong>{{ policyToken || '-' }}</strong>
-          </p>
-          <p class="text-slate-600">
-            {{ $t('common.doc') }}:
-            <strong>{{ uploadedFile ? $t('common.show') : '-' }}</strong>
-          </p>
-          <p class="text-slate-600 flex items-center gap-2">
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center gap-3">
+              <button name="" class="button-default-xs" @click="openAddClauseTemplate">
+                <Icon name="fa-solid:plus" class="text-slate-500 mr-1" />
+                {{ $t('common.add') }} {{ t('contract_block.clause') }}
+              </button>
+            </div>
+
+            <ul class="mt-1">
+              <li v-for="clause in clauses" :key="clause.token"
+                class="flex items-center justify-between bg-green-100 py-1 px-2 mb-2">
+                <ClauseDetail :item="clause" />
+                <button @click="deleteClause(clause)" class="text-slate-500 ml-2">
+                  <Icon name="fa6-solid:trash" />
+                </button>
+              </li>
+            </ul>
+          </div>
+          <p class="flex items-center gap-2 text-slate-600">
             <Icon name="fa6-solid:file-lines" class="text-slate-400" />
             {{ $t('common.documentation') }}: <strong>{{ documentationCount }}</strong>
             <button type="button" class="text-sky-600 hover:underline font-semibold" @click="emit('open-docs')">
               {{ $t('common.show') }}
             </button>
           </p>
-          <div class="mt-auto pt-2">
-            <button type="button" class="button-default-xs" @click="openPanel('ContractPanel')">
-              <Icon name="fa6-solid:pen-to-square" class="text-slate-500 mr-1" /> {{ $t('common.modify') }}
-            </button>
+          <hr class="border-gray-100" />
+          <div>
+            <h3 class="font-semibold text-slate-700">{{ $t('common.doc') }}</h3>
+            <div class="my-3">
+              <div class="mb-2">
+                <button class="button-default-xs" @click="regeneratePolicyToken" :disabled="regeneratingToken">
+                  <Icon :name="regeneratingToken ? 'fa6-solid:spinner' : 'fa6-solid:rotate'"
+                    class="text-slate-500 mr-1" :class="{ 'animate-spin': regeneratingToken }" />
+                  {{ t('common.regenerate') }} {{ t('contract_block.contract_code') }}
+                </button>
+              </div>
+
+              <div v-if="candidateToken"
+                class="mb-3 flex items-center gap-3 max-w-xl border border-amber-300 bg-amber-50 rounded p-2">
+                <div class="flex-1">
+                  <p class="text-[10px] uppercase tracking-wider text-slate-500">{{ t('contract_block.contract_code') }}</p>
+                  <p class="font-semibold text-slate-800">{{ candidateToken }}</p>
+                </div>
+                <button @click="acceptPolicyToken" :disabled="savingToken"
+                  class="rounded-full w-7 h-7 border border-emerald-500 bg-white hover:bg-emerald-100 flex items-center disabled:opacity-50"
+                  :title="t('common.accept')">
+                  <Icon :name="savingToken ? 'fa6-solid:spinner' : 'fa6-solid:check'" class="text-emerald-600 m-auto"
+                    :class="{ 'animate-spin': savingToken }" />
+                </button>
+                <button @click="denyPolicyToken" :disabled="savingToken"
+                  class="rounded-full w-7 h-7 border border-red-500 bg-white hover:bg-red-100 flex items-center disabled:opacity-50"
+                  :title="t('common.deny')">
+                  <Icon name="fa6-solid:xmark" class="text-red-600 m-auto" />
+                </button>
+              </div>
+
+              <AtomsFieldDetail :label="t('contract_block.contract_code')"
+                :value="policyToken || new Date().toISOString().replace(/\D/g, '').slice(0, 14)" />
+            </div>
+
+            <div class="flex gap-3">
+              <button class="button-default" @click="generateContract">
+                <Icon name="fa6-solid:file-pdf" class="mr-2" />
+                {{ $t('common.generate') }} {{ t('contract') }}
+              </button>
+
+              <!-- imprimir contracte -->
+              <button class="button-default">
+                <Icon name="fa6-solid:print" class="mr-2" />
+                {{ $t('common.print') }}
+              </button>
+
+              <!--  <button @click="inputContract()" class="button-default">
+              <Icon name="fa-solid:plus" class="text-slate-500 mr-1" />
+              {{ $t('Afegir') }}
+               </button>-->
+
+            </div>
+
+            <div v-if="documentSignEnabled" class="my-3">
+              <MoleculesDocumentSignStatus :contractId="signContractId" :contractRequestId="signContractRequestId"
+                :contractFileId="fileDetail?.id" :defaultName="signOtpDefaultName" :defaultEmail="signOtpDefaultEmail"
+                :defaultPhone="signOtpDefaultPhone"
+                :invoiceId="finalInvoice?.id || null" />
+            </div>
+
+            <div class="my-3">
+              <AtomsFieldDetail :label="t('common.doc_signed') + ':'" />
+            </div>
+
+            <div v-if="!loading_file" class="flex gap-3">
+
+
+              <input type="file" @change="inputContract" ref="file" style="display: none" />
+              <button v-if="!uploadedFile && !loading_file" @click="$refs.file.click()" class="button-default">
+                <Icon name="fa-solid:plus" class="text-slate-500 mr-1" />
+                {{ $t('common.add') }}
+              </button>
+              <button v-else-if="loading_file" class="button-default" :disabled="true">
+                <Icon name="fa-solid:spinner" class="text-slate-500 mr-1 animate-spin" />
+                {{ t('common.uploading') }}...
+              </button>
+              <button v-else @click="$refs.file.click()" class="button-default">
+                <Icon v-show="uploadedFile" name="fa6-solid:arrow-right-arrow-left" class="text-slate-500 mr-1" />
+                {{ $t('common.change') }}
+              </button>
+              <button v-if="uploadedFile && !loading_file" @click="showContract" class="button-default">
+                <Icon v-show="uploadedFile" name="fa6-regular:file-pdf" class="text-slate-500 mr-1" />
+                {{ $t('common.show') }} {{ t('common.doc') }}
+              </button>
+              <button v-if="uploadedFile && !loading_file" @click="printContract" class="button-default">
+                <Icon v-show="uploadedFile" name="fa6-solid:download" class="text-slate-500 mr-1" />
+                {{ $t('common.download') }} {{ t('common.doc') }}
+              </button>
+
+            </div>
+            <div v-else class="flex gap-3">
+              <div class="flex gap-3 mx-auto p-1">
+                <Icon name="fa6-solid:spinner" class="animate-spin text-slate-500" />
+                {{ $t('common.loading') }}...
+              </div>
+
+            </div>
+
           </div>
         </div>
-        <footer class="px-4 py-2 border-t border-gray-100 flex justify-end">
-          <button type="button" class="text-sm font-semibold text-sky-600 hover:underline" @click="openPanel('ContractPanel')">
-            {{ t('contract_block.more_info') }}
-          </button>
-        </footer>
       </section>
       <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
@@ -561,50 +779,42 @@ const denyPolicyToken = () => {
           <Icon v-else name="fa6-solid:circle-exclamation" class="text-amber-500" />
         </header>
         <div class="flex-1 p-4 flex flex-col gap-3 text-sm">
-          <p v-if="invoices.length == 0" class="text-slate-500 italic">
-            {{ $t('billing_block.budget_invoice_not_generated') }}
-          </p>
-          <p v-for="invoice in invoices" :key="invoice.id" class="flex items-center gap-2 text-slate-600">
-            <strong>{{ invoice.serie_final }}</strong>
-            <AtomsColorBadge v-if="invoice.status_name" :value="invoice.status_name" :color="invoice.status_color" />
-          </p>
-          <div class="mt-auto pt-2">
-            <button type="button" class="button-default-xs" @click="openPanel('FeesPanel')">
-              <Icon name="fa6-solid:pen-to-square" class="text-slate-500 mr-1" /> {{ $t('common.modify') }}
+          <div>
+            <button v-if="invoicePermissions?.can_change" class="button-default" @click="openInvoiceContract">
+              <Icon name="fa6-solid:file-pdf" class="mr-2" />
+              <span>
+                {{ $t('common.modify') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
+              </span>
             </button>
           </div>
-        </div>
-        <footer class="px-4 py-2 border-t border-gray-100 flex justify-end">
-          <button type="button" class="text-sm font-semibold text-sky-600 hover:underline" @click="openPanel('FeesPanel')">
-            {{ t('contract_block.more_info') }}
-          </button>
-        </footer>
-      </section>
-      <section v-for="termination_request in request.contract_termination_requests" :key="termination_request.id"
-        class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-        <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
-          <div class="flex items-center gap-2 font-semibold text-slate-800">
-            <Icon name="fa6-solid:file-circle-minus" class="text-sky-500" />
-            {{ $t('common.contract_termination_detail') }}
+
+          <div class="mt-2">
+            <div v-for="invoice in invoices" :key="invoice.id" class="flex items-center gap-4">
+              <AtomsFieldDetail
+                :label="finalInvoice?.id == invoice.id ? t('billing_block.final_invoice') :
+                  isInvoice(invoice) ? t('invoice') : t('common.budget_detail')"
+                :value="invoice.serie_final" />
+              <AtomsColorBadge v-if="invoice.status_name" :value="invoice.status_name" :color="invoice.status_color" />
+              <div class="flex items-center gap-2">
+                <button @click="showDetail('InvoiceView', invoice.id)" :disabled="loading_holder"
+                  class="rounded-full w-6 h-6 border border-orange-500 bg-white mb-2 hover:bg-orange-100 flex items-center"
+                  :title="`${t('common.show')} ${t('invoice')}`">
+                  <Icon :name="loading_holder ? 'fa6-solid:spinner' : 'fa6-solid:eye'" class="text-orange-500 m-auto"
+                    :class="{ 'animate-spin': loading_holder }" />
+                </button>
+                <button @click="downloadInvoice(invoice)"
+                  class="rounded-full w-6 h-6 border border-orange-500 bg-white mb-2 hover:bg-orange-100 flex items-center"
+                  :title="`${t('common.download')} ${t('invoice')}`">
+                  <Icon name="fa6-solid:download" class="text-orange-500 m-auto" />
+                </button>
+              </div>
+            </div>
+            <div v-if="invoices.length == 0" class="text-slate-500 italic">
+              {{ $t('billing_block.budget_invoice_not_generated') }}
+            </div>
           </div>
-        </header>
-        <div class="flex-1 p-4 flex flex-col gap-1 text-sm">
-          <p class="text-slate-600">{{ t('contract_termination') }}: <strong>{{ termination_request.contract.token }}</strong></p>
-          <p class="text-slate-600 truncate">{{ termination_request.contract.holder_full_name }}</p>
-          <p class="text-slate-600">
-            {{ $t('common.bill_cut_reading') }}: <strong>{{ billCutReading ? $t('common.yes') : $t('common.no') }}</strong>
-          </p>
-          <div class="mt-auto pt-2">
-            <button type="button" class="button-default-xs" @click="openPanel('TerminationPanel', termination_request.id)">
-              <Icon name="fa6-solid:pen-to-square" class="text-slate-500 mr-1" /> {{ $t('common.modify') }}
-            </button>
-          </div>
+
         </div>
-        <footer class="px-4 py-2 border-t border-gray-100 flex justify-end">
-          <button type="button" class="text-sm font-semibold text-sky-600 hover:underline" @click="openPanel('TerminationInfo', termination_request.id)">
-            {{ t('contract_block.more_info') }}
-          </button>
-        </footer>
       </section>
     </div>
   </div>
@@ -619,213 +829,6 @@ const denyPolicyToken = () => {
       </button>
     </div>
     <div class="pl-10 h-full">
-      <!-- Panells amb els passos de cada card -->
-      <div v-if="showRegionComponent == 'ContractPanel'" class="pr-10 overflow-y-auto h-[calc(100%-4rem)]">
-        <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
-          <Icon name="fa6-solid:file-contract" class="text-sky-500" /> {{ $t('contract') }}
-        </h2>
-        <div class="flex flex-col gap-3 text-sm">
-            <div class="flex flex-col gap-3">
-              <div class="flex items-center gap-3">
-                <button name="" class="button-default-xs" @click="openAddClauseTemplate">
-                  <Icon name="fa-solid:plus" class="text-slate-500 mr-1" />
-                  {{ $t('common.add') }} {{ t('contract_block.clause') }}
-                </button>
-              </div>
-
-              <ul class="mt-1">
-                <li v-for="clause in clauses" :key="clause.token"
-                  class="flex items-center justify-between bg-green-100 py-1 px-2 mb-2">
-                  <ClauseDetail :item="clause" />
-                  <button @click="deleteClause(clause)" class="text-slate-500 ml-2">
-                    <Icon name="fa6-solid:trash" />
-                  </button>
-                </li>
-              </ul>
-            </div>
-            <hr class="border-gray-100" />
-            <div>
-              <h3 class="font-semibold text-slate-700">{{ $t('common.doc') }}</h3>
-              <div class="my-3">
-                <div class="mb-2">
-                  <button class="button-default-xs" @click="regeneratePolicyToken" :disabled="regeneratingToken">
-                    <Icon :name="regeneratingToken ? 'fa6-solid:spinner' : 'fa6-solid:rotate'"
-                      class="text-slate-500 mr-1" :class="{ 'animate-spin': regeneratingToken }" />
-                    {{ t('common.regenerate') }} {{ t('contract_block.contract_code') }}
-                  </button>
-                </div>
-
-                <div v-if="candidateToken"
-                  class="mb-3 flex items-center gap-3 max-w-xl border border-amber-300 bg-amber-50 rounded p-2">
-                  <div class="flex-1">
-                    <p class="text-[10px] uppercase tracking-wider text-slate-500">{{ t('contract_block.contract_code') }}</p>
-                    <p class="font-semibold text-slate-800">{{ candidateToken }}</p>
-                  </div>
-                  <button @click="acceptPolicyToken" :disabled="savingToken"
-                    class="rounded-full w-7 h-7 border border-emerald-500 bg-white hover:bg-emerald-100 flex items-center disabled:opacity-50"
-                    :title="t('common.accept')">
-                    <Icon :name="savingToken ? 'fa6-solid:spinner' : 'fa6-solid:check'" class="text-emerald-600 m-auto"
-                      :class="{ 'animate-spin': savingToken }" />
-                  </button>
-                  <button @click="denyPolicyToken" :disabled="savingToken"
-                    class="rounded-full w-7 h-7 border border-red-500 bg-white hover:bg-red-100 flex items-center disabled:opacity-50"
-                    :title="t('common.deny')">
-                    <Icon name="fa6-solid:xmark" class="text-red-600 m-auto" />
-                  </button>
-                </div>
-
-                <AtomsFieldDetail :label="t('contract_block.contract_code')"
-                  :value="policyToken || new Date().toISOString().replace(/\D/g, '').slice(0, 14)" />
-              </div>
-
-              <div class="flex gap-3">
-                <button class="button-default" @click="generateContract">
-                  <Icon name="fa6-solid:file-pdf" class="mr-2" />
-                  {{ $t('common.generate') }} {{ t('contract') }}
-                </button>
-
-                <!-- imprimir contracte -->
-                <button class="button-default">
-                  <Icon name="fa6-solid:print" class="mr-2" />
-                  {{ $t('common.print') }}
-                </button>
-
-                <!--  <button @click="inputContract()" class="button-default">
-                <Icon name="fa-solid:plus" class="text-slate-500 mr-1" />
-                {{ $t('Afegir') }}
-                 </button>-->
-
-              </div>
-
-              <div v-if="documentSignEnabled" class="my-3">
-                <MoleculesDocumentSignStatus :contractId="signContractId" :contractRequestId="signContractRequestId"
-                  :contractFileId="fileDetail?.id" :defaultName="signOtpDefaultName" :defaultEmail="signOtpDefaultEmail"
-                  :defaultPhone="signOtpDefaultPhone"
-                  :invoiceId="finalInvoice?.id || null" />
-              </div>
-
-              <div class="my-3">
-                <AtomsFieldDetail :label="t('common.doc_signed') + ':'" />
-              </div>
-
-              <div v-if="!loading_file" class="flex gap-3">
-
-
-                <input type="file" @change="inputContract" ref="file" style="display: none" />
-                <button v-if="!uploadedFile && !loading_file" @click="$refs.file.click()" class="button-default">
-                  <Icon name="fa-solid:plus" class="text-slate-500 mr-1" />
-                  {{ $t('common.add') }}
-                </button>
-                <button v-else-if="loading_file" class="button-default" :disabled="true">
-                  <Icon name="fa-solid:spinner" class="text-slate-500 mr-1 animate-spin" />
-                  {{ t('common.uploading') }}...
-                </button>
-                <button v-else @click="$refs.file.click()" class="button-default">
-                  <Icon v-show="uploadedFile" name="fa6-solid:arrow-right-arrow-left" class="text-slate-500 mr-1" />
-                  {{ $t('common.change') }}
-                </button>
-                <button v-if="uploadedFile && !loading_file" @click="showContract" class="button-default">
-                  <Icon v-show="uploadedFile" name="fa6-regular:file-pdf" class="text-slate-500 mr-1" />
-                  {{ $t('common.show') }} {{ t('common.doc') }}
-                </button>
-                <button v-if="uploadedFile && !loading_file" @click="printContract" class="button-default">
-                  <Icon v-show="uploadedFile" name="fa6-solid:download" class="text-slate-500 mr-1" />
-                  {{ $t('common.download') }} {{ t('common.doc') }}
-                </button>
-
-              </div>
-              <div v-else class="flex gap-3">
-                <div class="flex gap-3 mx-auto p-1">
-                  <Icon name="fa6-solid:spinner" class="animate-spin text-slate-500" />
-                  {{ $t('common.loading') }}...
-                </div>
-
-              </div>
-
-            </div>
-        </div>
-      </div>
-      <div v-if="showRegionComponent == 'FeesPanel'" class="pr-10 overflow-y-auto h-[calc(100%-4rem)]">
-        <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
-          <Icon name="fa6-solid:file-invoice-dollar" class="text-sky-500" /> {{ $t('common.contract_fees') }}
-        </h2>
-        <div class="flex flex-col gap-3 text-sm">
-            <div>
-              <button v-if="invoicePermissions?.can_change" class="button-default" @click="openInvoiceContract">
-                <Icon name="fa6-solid:file-pdf" class="mr-2" />
-                <span>
-                  {{ $t('common.modify') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
-                </span>
-              </button>
-            </div>
-
-            <div class="mt-2">
-              <div v-for="invoice in invoices" :key="invoice.id" class="flex items-center gap-4">
-                <AtomsFieldDetail
-                  :label="finalInvoice?.id == invoice.id ? t('billing_block.final_invoice') :
-                    isInvoice(invoice) ? t('invoice') : t('common.budget_detail')"
-                  :value="invoice.serie_final" />
-                <AtomsColorBadge v-if="invoice.status_name" :value="invoice.status_name" :color="invoice.status_color" />
-                <div class="flex items-center gap-2">
-                  <button @click="showDetail('InvoiceView', invoice.id)" :disabled="loading_holder"
-                    class="rounded-full w-6 h-6 border border-orange-500 bg-white mb-2 hover:bg-orange-100 flex items-center"
-                    :title="`${t('common.show')} ${t('invoice')}`">
-                    <Icon :name="loading_holder ? 'fa6-solid:spinner' : 'fa6-solid:eye'" class="text-orange-500 m-auto"
-                      :class="{ 'animate-spin': loading_holder }" />
-                  </button>
-                  <button @click="downloadInvoice(invoice)"
-                    class="rounded-full w-6 h-6 border border-orange-500 bg-white mb-2 hover:bg-orange-100 flex items-center"
-                    :title="`${t('common.download')} ${t('invoice')}`">
-                    <Icon name="fa6-solid:download" class="text-orange-500 m-auto" />
-                  </button>
-                </div>
-              </div>
-              <div v-if="invoices.length == 0" class="text-slate-500 italic">
-                {{ $t('billing_block.budget_invoice_not_generated') }}
-              </div>
-            </div>
-
-        </div>
-      </div>
-      <template v-if="showRegionComponent == 'TerminationInfo'">
-        <div v-for="termination_request in (request.contract_termination_requests || []).filter(tr => tr.id == showRegionDetailId)"
-          :key="termination_request.id" class="pr-10 overflow-y-auto h-[calc(100%-4rem)]">
-          <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
-            <Icon name="fa6-solid:file-circle-minus" class="text-sky-500" /> {{ $t('common.contract_termination_detail') }}
-          </h2>
-              <fieldset class="mb-3 border border-gray-200 px-3 py-2 bg-gray-50 w-full rounded">
-                <div class="grid grid-cols-2 gap-3">
-                  <AtomsFieldDetail :label="t('contract_block.holder')"
-                    :value="termination_request.contract.holder_full_name" />
-                  <AtomsFieldDetail :label="t('contract_termination')" :value="termination_request.contract.token">
-                    <strong>{{ termination_request.contract.token }}</strong>
-                  </AtomsFieldDetail>
-                </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                  <AtomsFieldDetail v-if="termination_request.type.name" :label="t('order_block.reason')"
-                    :value="termination_request.type.name" />
-                </div>
-
-                <template v-if="termination_request.readings">
-                  <hr class="my-2" />
-                  <div v-for="reading in termination_request.readings" :key="reading.id" class="grid grid-cols-2 gap-3">
-                    <AtomsFieldDetail :label="t('reading')" :value="reading.reading_value" />
-                    <AtomsFieldDetail :label="t('billing_block.reading_date')"
-                      :value="formatDate(reading.reading_date)" />
-                  </div><!-- end for readings -->
-                </template>
-
-                <div v-if="termination_request.orders">
-                  <AtomsFieldDetail v-for="order in termination_request.orders" :label="t('work_orders')" :value="null">
-                    <OrderTypeDetail :data="order.type" :order="order"
-                      @show-detail="showDetail('OrderRegion', order.id)" />
-                  </AtomsFieldDetail>
-                </div>
-
-              </fieldset>
-        </div>
-      </template>
       <div v-if="showRegionComponent == 'RequestInfo'" class="pr-10 overflow-y-auto h-[calc(100%-4rem)]">
         <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
           <Icon name="fa6-solid:clipboard-list" class="text-sky-500" /> {{ $t('common.summary') }}
@@ -833,100 +836,6 @@ const denyPolicyToken = () => {
         <ContractRequestDetail :id="request.id" :request="request" :isSubRegion="true" :showContractSection="false"
           :showInvoiceSection="false" />
       </div>
-      <template v-if="showRegionComponent == 'TerminationPanel'">
-        <div v-for="termination_request in (request.contract_termination_requests || []).filter(tr => tr.id == showRegionDetailId)"
-          :key="termination_request.id" class="pr-10 overflow-y-auto h-[calc(100%-4rem)]">
-          <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
-            <Icon name="fa6-solid:file-circle-minus" class="text-sky-500" /> {{ $t('common.contract_termination_detail') }}
-          </h2>
-          <div class="flex flex-col gap-3 text-sm">
-
-
-              <fieldset class="border border-gray-200 px-3 py-2 bg-sky-50 w-full rounded">
-                <legend class="px-3 font-semibold bg-white shadow flex items-center gap-2">
-                  <Icon name="fa6-solid:faucet-drip" class="text-sky-600" />
-                  {{ t('common.water_consumption') }} ({{ t('common.termination') }})
-                  <span v-if="billCutReading"
-                    class="ml-2 text-[10px] font-normal text-sky-600 bg-sky-50 px-2 py-0.5 rounded-full border border-sky-200 uppercase tracking-wider">
-                    {{ t('common.billing_to_applicant') }}
-                  </span>
-                </legend>
-
-                <div class="flex items-center gap-4 mb-4">
-                  <div class="flex items-center gap-2">
-                    <label class="text-sm font-medium text-gray-700 whitespace-nowrap">
-                      {{ $t('common.bill_cut_reading') }}:
-                    </label>
-                    <button type="button" @click="toggleBillCutReading" :disabled="savingBillCutReading"
-                      class="relative inline-flex h-6 w-11 items-center rounded-full focus:outline-none"
-                      :class="billCutReading ? 'bg-sky-500' : 'bg-gray-300'" role="switch" :aria-checked="billCutReading">
-                      <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
-                        :class="billCutReading ? 'translate-x-6' : 'translate-x-1'" />
-                    </button>
-                  </div>
-                </div>
-
-                <div v-if="billCutReading">
-                  <div class="bg-sky-50 border-l-4 border-sky-400 p-3 ml-3 mb-4 rounded-r shadow-sm">
-                    <div class="flex items-center">
-                      <Icon name="fa6-solid:circle-info" class="text-sky-500 mr-3 text-lg" />
-                      <p class="text-sm text-sky-800">
-                        {{ $t('informative_block.info_bill_cut_reading_to_applicant') }}
-                        <span class="font-bold underline decoration-sky-300 decoration-2 underline-offset-2">
-                          {{ holder?.full_name || holder?.name || $t('common.requester') }}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                  <div class="ml-3 mb-4">
-                    <button v-if="invoicePermissions?.can_change" class="button-default"
-                      @click="openInvoiceTermination(termination_request.id)">
-                      <Icon name="fa6-solid:file-pdf" class="mr-2" />
-                      <span>
-                        {{ $t('common.modify') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
-                      </span>
-                    </button>
-                  </div>
-
-                  <div v-if="terminationInvoices[termination_request.id]" class="ml-3">
-                    <div v-for="invoice in terminationInvoices[termination_request.id]" :key="invoice.id"
-                      class="flex items-center gap-4 mb-2">
-                      <AtomsFieldDetail :label="isInvoice(invoice) ? t('invoice') : t('common.budget_detail')"
-                        :value="invoice.serie_final" />
-                      <AtomsColorBadge v-if="invoice.status_name" :value="invoice.status_name" :color="invoice.status_color" />
-                      <div class="flex items-center gap-2">
-                        <button @click="showDetail('InvoiceView', invoice.id)"
-                          class="rounded-full w-6 h-6 border border-orange-500 bg-white hover:bg-orange-100 flex items-center"
-                          :title="`${t('common.show')} ${t('invoice')}`">
-                          <Icon name="fa6-solid:eye" class="text-orange-500 m-auto" />
-                        </button>
-                        <button @click="downloadInvoice(invoice)"
-                          class="rounded-full w-6 h-6 border border-orange-500 bg-white hover:bg-orange-100 flex items-center"
-                          :title="`${t('common.download')} ${t('invoice')}`">
-                          <Icon name="fa6-solid:download" class="text-orange-500 m-auto" />
-                        </button>
-                      </div>
-                    </div>
-                    <div v-if="terminationInvoices[termination_request.id].length == 0" class="text-slate-500 italic text-sm">
-                      {{ $t('billing_block.budget_invoice_not_generated') }}
-                    </div>
-                  </div>
-                </div>
-                <div v-else class="ml-3">
-                  <div class="text-slate-500 italic text-sm mb-2">
-                    {{ t('informative_block.info_no_bill_cut_reading') }}
-                  </div>
-                  <div class="bg-amber-50 border-l-4 border-amber-400 p-3 rounded-r shadow-sm flex items-center">
-                    <Icon name="fa6-solid:circle-info" class="text-amber-500 mr-3 text-lg" />
-                    <p class="text-sm text-amber-800">
-                      {{ t('informative_block.info_bill_cut_reading_to_termination_holder') }}
-                    </p>
-                  </div>
-                </div>
-              </fieldset>
-          </div>
-        </div>
-      </template>
       <!-- Components per afegir informació -->
       <AddClauseTemplate v-if="showRegionComponent == 'AddClauseTemplate'"
         :used-template-ids="clauses.map((item) => item.template)"
