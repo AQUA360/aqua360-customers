@@ -107,6 +107,12 @@ export default {
       insolvent: 'Insolvente',
     },
   },
+  daily_documents_cutoff: {
+    title: 'Documentos diarios ya generados',
+    message: 'Todo lo que se cree o se modifique a partir de ahora no aparecerá en los documentos ni declaraciones de hoy ni en los de mañana.',
+    move_top: 'Mover arriba',
+    move_bottom: 'Mover abajo',
+  },
   export_jobs: {
     title: 'Descargas',
     empty: 'No tienes ninguna descarga reciente',

@@ -107,6 +107,12 @@ export default {
       insolvent: 'Insolvent',
     },
   },
+  daily_documents_cutoff: {
+    title: 'Documents diaris ja generats',
+    message: 'Tot el que es creï o es modifiqui a partir d\'ara no apareixerà als documents ni declaracions d\'avui ni als de demà.',
+    move_top: 'Moure a dalt',
+    move_bottom: 'Moure a baix',
+  },
   export_jobs: {
     title: 'Descàrregues',
     empty: 'No tens cap descàrrega recent',
