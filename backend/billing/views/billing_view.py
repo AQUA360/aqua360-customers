@@ -1160,7 +1160,7 @@ class StartBillingView(views.APIView):
         for planned_token, _planned_name in planned_tokens(biller, token, name):
           if Billing.objects.filter(token=planned_token, is_active=True).exists():
             return Response(
-              {"error": f"Ja existeix una facturació amb el codi '{planned_token}'."},
+              {"error": _("A billing with code '%(token)s' already exists.") % {'token': planned_token}},
               status=status.HTTP_400_BAD_REQUEST
             )
         dedupe = False

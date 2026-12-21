@@ -606,7 +606,27 @@ AXES_IPWARE_META_PRECEDENCE_ORDER = ("HTTP_X_FORWARDED_FOR", "REMOTE_ADDR")
 # Resposta HTTP 429 (sense plantilla) quan un usuari queda bloquejat
 AXES_HTTP_RESPONSE_CODE = 429
 
-CORS_ALLOW_ALL_ORIGINS = True
+# Orígens que poden cridar l'API des del navegador: CORS_ALLOWED_ORIGINS (separats per comes,
+# amb esquema, p. ex. https://app.exemple.cat) i, si no s'informa, FRONTEND_URL o FRONTEND_DOMAIN.
+# Si FRONTEND_DOMAIN no porta esquema (instal·lacions amb IP i http), es permeten http i https
+# d'aquest mateix host. Amb DEBUG=True i sense cap valor es permet el frontend de desenvolupament
+# (localhost:3000). Mai s'obre a tothom.
+CORS_ALLOWED_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in config("CORS_ALLOWED_ORIGINS", default="").split(",")
+    if origin.strip()
+]
+if not CORS_ALLOWED_ORIGINS:
+    _frontend_url_env = config("FRONTEND_URL", default="").strip().rstrip("/")
+    if _frontend_url_env:
+        CORS_ALLOWED_ORIGINS = [_frontend_url_env]
+    elif _frontend_domain:
+        CORS_ALLOWED_ORIGINS = (
+            [_frontend_domain] if "://" in _frontend_domain
+            else [f"https://{_frontend_domain}", f"http://{_frontend_domain}"]
+        )
+if not CORS_ALLOWED_ORIGINS and DEBUG:
+    CORS_ALLOWED_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 # CORS Headers Configuration
 CORS_ALLOW_HEADERS = [
