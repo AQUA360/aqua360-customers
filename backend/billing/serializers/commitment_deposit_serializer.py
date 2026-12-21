@@ -8,7 +8,7 @@ from auth.serializers import UserMinimalSerializer
 from billing.serializers.value_objects_serializer import CommitmentDepositStatusSerializer
 from billing.utils.payment_service import log_payment_status
 from billing.utils.commitment_return_service import CommitmentReturnConflict
-from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token
+from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token, get_status_by_token
 from coredata.models import ConfigProject
 from logger.models import LogCommitmentDepositMovement
 from ..models import *
@@ -156,11 +156,12 @@ class CommitmentDepositSaveSerializer(serializers.ModelSerializer):
 
         # Tot o res: si falta una configuracio o un estat a mig cascada no es desa res (400)
         with transaction.atomic():
+            # Bloqueja el compromis abans de tocar quotes/pagaments (mateix ordre que el retorn) per evitar deadlocks
+            CommitmentDeposit.objects.select_for_update().get(pk=instance.pk)
+            instance.refresh_from_db(fields=['status'])
             if status_token:
                 status_cancel = get_configured_status(CommitmentDepositStatus, 'commitment_deposit_status_cancelled_token')
-                status_instance = CommitmentDepositStatus.objects.filter(token=status_token).first()
-                if status_instance is None:
-                    raise serializers.ValidationError({'detail': _("A required status is not configured.")})
+                status_instance = get_status_by_token(CommitmentDepositStatus, status_token)
 
                 # Cancel·lar un compromís ja cancel·lat no ha de crear un altre registre ni repetir la cascada
                 if (status_instance.token == status_cancel.token
@@ -180,9 +181,11 @@ class CommitmentDepositSaveSerializer(serializers.ModelSerializer):
 
                     # Include Confirmed status if it exists
                     valid_filter_statuses = [payment_commitment_status_partially_paid, payment_commitment_status_pending]
-                    confirmed_token = ConfigProject.objects.filter(token='payment_commitment_status_confirmed_token').values_list('value', flat=True).first()
-                    if confirmed_token:
-                        payment_commitment_status_confirmed = PaymentCommitmentStatus.objects.filter(token=confirmed_token).first()
+                    confirmed_values = list(ConfigProject.objects.filter(token='payment_commitment_status_confirmed_token').values_list('value', flat=True)[:2])
+                    if len(confirmed_values) > 1:
+                        raise serializers.ValidationError({'detail': _("A required status is not configured.")})
+                    if confirmed_values and confirmed_values[0]:
+                        payment_commitment_status_confirmed = PaymentCommitmentStatus.objects.filter(token=confirmed_values[0]).first()
                         if payment_commitment_status_confirmed:
                             valid_filter_statuses.append(payment_commitment_status_confirmed)
                 else:

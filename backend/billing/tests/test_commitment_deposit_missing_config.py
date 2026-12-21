@@ -105,10 +105,37 @@ class CommitmentDepositSaveSerializerMissingConfigTests(CommitmentDepositMissing
             self.cancel('NO_EXISTEIX')
         self.assert_nothing_saved()
 
-    def test_failure_in_the_cascade_rolls_back_the_log_and_the_status(self):
-        with mock.patch.object(PaymentCommitment.objects.__class__, 'filter', side_effect=RuntimeError('boom')):
+    def test_failure_in_the_cascade_rolls_back_the_log_the_status_and_the_writes(self):
+        quota = PaymentCommitment.objects.create(
+            commitment_deposit=self.deposit, status=PaymentCommitmentStatus.objects.get(token='PC_PENDING'),
+            amount=Decimal('10.00'))
+        payment = Payment.objects.create(
+            commitment_deposit=self.deposit, status=PaymentStatus.objects.get(token='P_PENDING'), amount=Decimal('10.00'))
+        # Falla a payment.save(), despres del log i de l'update de quotes
+        with mock.patch.object(Payment, 'save', side_effect=RuntimeError('boom')):
             with self.assertRaises(RuntimeError):
                 self.cancel()
+        self.assert_nothing_saved()
+        quota.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(quota.status.token, 'PC_PENDING')
+        self.assertEqual(payment.status.token, 'P_PENDING')
+
+    def test_duplicated_status_row_is_a_validation_error_and_nothing_is_saved(self):
+        CommitmentDepositStatus.objects.create(token='CD_CANCELLED', name='CD_CANCELLED duplicat')
+        with self.assertRaises(ValidationError):
+            self.cancel()
+        self.assert_nothing_saved()
+        PaymentStatus.objects.create(token='P_PENDING', name='P_PENDING duplicat')
+        CommitmentDepositStatus.objects.filter(name='CD_CANCELLED duplicat').delete()
+        with self.assertRaises(ValidationError):
+            self.cancel()
+        self.assert_nothing_saved()
+
+    def test_duplicated_configuration_is_a_validation_error_and_nothing_is_saved(self):
+        ConfigProject.objects.create(token='payment_status_paid_token', value='ALTRE')
+        with self.assertRaises(ValidationError):
+            self.cancel()
         self.assert_nothing_saved()
 
     def test_non_cancel_status_change_does_not_need_the_cascade_configuration(self):

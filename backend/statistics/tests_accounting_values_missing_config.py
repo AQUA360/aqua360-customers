@@ -43,6 +43,15 @@ class AccountingValuesReportMissingConfigTests(TestCase):
         self.assertEqual(item.status, 'failed')
         self.assertIn('estat cancel', item.error_message)
 
+    def test_duplicated_configuration_is_recorded_as_an_explicit_error(self):
+        for token in ('invoice_type_invoice_token', 'commitment_deposit_status_cancelled_token'):
+            with self.subTest(token=token):
+                ConfigProject.objects.create(token=token, value='ALTRE')
+                item, _result = self.run_report()
+                self.assertEqual(item.status, 'failed')
+                self.assertIn('duplicada', item.error_message)
+                ConfigProject.objects.filter(token=token, value='ALTRE').delete()
+
     def test_with_configuration_the_error_is_not_about_the_configuration(self):
         item, _result = self.run_report()
         self.assertNotIn('Falta configurar', item.error_message or '')

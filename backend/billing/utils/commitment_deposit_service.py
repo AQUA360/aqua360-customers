@@ -25,11 +25,15 @@ def get_configured_token(config_token):
 
 def get_configured_status(model, config_token):
     """Estat configurat al ConfigProject. Si falta la configuració o l'estat, error de validació (400) en lloc d'un 500."""
-    value = get_configured_token(config_token)
-    status = model.objects.filter(token=value).first()
-    if status is None:
+    return get_status_by_token(model, get_configured_token(config_token))
+
+
+def get_status_by_token(model, token):
+    """Estat amb aquest token. Si no existeix o n'hi ha mes d'un (ambigu), error de validacio (400) abans d'escriure res."""
+    statuses = list(model.objects.filter(token=token)[:2])
+    if len(statuses) != 1:
         raise ValidationError({'detail': _("A required status is not configured.")})
-    return status
+    return statuses[0]
 
 
 def get_default_status(model):
