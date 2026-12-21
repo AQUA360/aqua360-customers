@@ -24,6 +24,13 @@ def get_address_country_iso(address):
     return address.country.iso_code if address and address.country else None
 
 
+def get_address_postal_city(address):
+    """«CP Ciutat» sense petar ni deixar «None» si la ciutat és escrita a mà o falta."""
+    if not address:
+        return None
+    return ' '.join(filter(None, [address.postal_code, get_address_city_name(address)])) or None
+
+
 def get_address_location(address):
     """«CP Ciutat, Província - País» sense deixar «None» si falta ciutat, província o país."""
     location = ' '.join(filter(None, [address.postal_code, get_address_city_name(address)]))
