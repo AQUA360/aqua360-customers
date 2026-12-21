@@ -164,7 +164,7 @@ class TestInvoiceSerieRules(TestCase):
         self.assertEqual(invoice.serie_final, 'FC/202612/000001')
 
     def test_amb_l_indicador_actiu_s_ignoren_les_regles(self, *mocks):
-        ConfigProject.objects.create(token='invoice_serie_by_origin_disabled', value='true')
+        ConfigProject.objects.update_or_create(token='invoice_serie_by_origin_disabled', defaults={'value': 'true'})
         InvoiceSerieRule.objects.create(serie=self.fdf, origin=self.bail_origin, position=1)
         invoice = self._invoice('F-1', self.bail_origin)
         self._confirm(invoice)
@@ -198,7 +198,7 @@ class TestInvoiceSerieRules(TestCase):
         from billing.views.invoice_serie_rule_view import InvoiceSerieRuleViewSet
         view = InvoiceSerieRuleViewSet()
         view._ensure_enabled()
-        ConfigProject.objects.create(token='invoice_serie_by_origin_disabled', value='true')
+        ConfigProject.objects.update_or_create(token='invoice_serie_by_origin_disabled', defaults={'value': 'true'})
         with self.assertRaises(serializers.ValidationError):
             view._ensure_enabled()
 
@@ -306,7 +306,7 @@ class TestSerieRulesPersonalized(TestCase):
 
     def test_migracio_no_crea_res_si_no_hi_ha_fitxer_personalitzat(self):
         self._run_migration(personalized=False)
-        self.assertFalse(ConfigProject.objects.filter(token='invoice_serie_by_origin_disabled').exists())
+        self.assertFalse(ConfigProject.objects.filter(token='invoice_serie_by_origin_disabled', value='true').exists())
 
     def test_api_dels_comptadors_es_nomes_de_lectura_i_llista_els_desfasats(self):
         from billing.views.invoice_sequence_view import InvoiceSequenceViewSet
@@ -520,7 +520,7 @@ class TestSerieRulesConfirmationAndHistory(TestCase):
         self.assertTrue(self._logs('serie_deleted').exists())
 
     def test_amb_l_indicador_actiu_no_es_pot_canviar_res(self):
-        ConfigProject.objects.create(token='invoice_serie_by_origin_disabled', value='true')
+        ConfigProject.objects.update_or_create(token='invoice_serie_by_origin_disabled', defaults={'value': 'true'})
         response = self.client.post(self.URL + '?confirm=1', self._rule(), format='json')
         self.assertEqual(response.status_code, 400)
         self.assertFalse(self._logs().exists())
