@@ -714,6 +714,9 @@ class AccountingConfig(models.Model):
     iva_document_code = models.CharField(max_length=2, default='IR', blank=True)
     iva_series_code = models.CharField(max_length=2, default='02', blank=True)
     iva_operation_code = models.CharField(max_length=15, default='SENSE', blank=True)
+    # Optional: IVA-only lines (tax account) that share the same account but
+    # come from different cost centers are merged into the biggest one.
+    group_iva_by_biggest_cost_center = models.BooleanField(default=False)
 
     # Incoming piggy-bank deposit (movement.is_positive=False)
     incoming_declare_as = models.CharField(max_length=10, choices=DECLARE_CHOICES, default='debt')
@@ -764,6 +767,7 @@ class AccountingConfig(models.Model):
             'iva_document_code': source.iva_document_code or 'IR',
             'iva_series_code': source.iva_series_code or '02',
             'iva_operation_code': source.iva_operation_code or 'SENSE',
+            'group_iva_by_biggest_cost_center': source.group_iva_by_biggest_cost_center,
             'incoming_declare_as': source.incoming_declare_as or 'debt',
             'incoming_sign': source.incoming_sign or 'positive',
             'incoming_counter_declare_as': source.incoming_counter_declare_as or 'have',
