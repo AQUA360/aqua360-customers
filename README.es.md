@@ -156,6 +156,8 @@ sudo chown -R 1001 docker-data/media docker-data/static docker-data/sync-control
 docker compose up -d
 ```
 
+> **Antes de actualizar un despliegue servido solo por HTTP** (sin HTTPS, p. ej. red interna por IP), añade `HTTPS_ONLY=False` a su `.env` existente *antes* de recrear los contenedores. Con `DEBUG=False`, `HTTPS_ONLY` está activo por defecto (cookies Secure y HSTS) y el navegador no guardaría las cookies de sesión por HTTP. Los despliegues con HTTPS no necesitan ningún cambio.
+
 Volver atrás es poner la versión anterior y repetirlo (las migraciones no se deshacen). Sin `CUSTOMERS_VERSION`, o con `up --build`, se construye en el servidor como siempre (etiqueta `local-<stack>`, una por stack para que los stacks de un mismo servidor no compartan imagen).
 
 ### Despliegue automatizado (Ansible)
