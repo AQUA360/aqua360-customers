@@ -1010,8 +1010,12 @@ def filter_by_attribute(items, condition):
     if not items:
         return []
     condition = str(condition or '')
-    negate = '!=' in condition
-    attribute, separator, raw_values = condition.partition('!=' if negate else '=')
+    # L'operador és el primer «=»: és «!=» només si just abans hi ha un «!».
+    # Tot el que va després és el valor, tal com és (pot contenir «=» o «!=»).
+    attribute, separator, raw_values = condition.partition('=')
+    negate = attribute.endswith('!')
+    if negate:
+        attribute = attribute[:-1]
     attribute = attribute.strip()
     if not separator or not attribute:
         return items
