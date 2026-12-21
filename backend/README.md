@@ -16,6 +16,7 @@
 * Activate the virtual environment: `source env/bin/activate`
 * Install the dependencies: `pip install -r requirements.ubuntu.txt`
 * Migrate the database: `(env)$ python manage.py migrate` (this creates the tables)
+* Install `gettext` (`sudo apt install gettext`) and compile the translations: `(env)$ python manage.py compilemessages` (generates the `.mo` catalogs; without them messages show untranslated)
 * Create a superuser: `(env)$ python manage.py createsuperuser`
 * Load the initial master tables: `(env)$ python manage.py loaddata initial_data/ca/*.json initial_data/ca/config_project/local/ConfigProject.json`
 * Check that it works: `(env)$ python3 manage.py runserver 0.0.0.0:8000` and access `/admin/`
