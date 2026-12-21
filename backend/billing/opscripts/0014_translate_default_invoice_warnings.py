@@ -20,8 +20,7 @@ CATALAN = {
     ),
     "terminated_contract": (
         "Contracte de baixa",
-        "El contracte està de baixa: la factura s'ha exclòs de la facturació. "
-        "Torneu-la a incloure només si s'ha de facturar.",
+        "El contracte està de baixa i l'usuari l'ha triat per facturar en confirmar la facturació.",
     ),
 }
 
@@ -34,8 +33,7 @@ TRANSLATIONS = {
         ),
         "terminated_contract": (
             "Contrato de baja",
-            "El contrato está de baja: la factura se ha excluido de la facturación. "
-            "Volved a incluirla solo si se debe facturar.",
+            "El contrato está de baja y el usuario lo ha elegido para facturar al confirmar la facturación.",
         ),
     },
     "gl": {
@@ -46,8 +44,7 @@ TRANSLATIONS = {
         ),
         "terminated_contract": (
             "Contrato de baixa",
-            "O contrato está de baixa: a factura excluíuse da facturación. "
-            "Volvede incluíla só se se debe facturar.",
+            "O contrato está de baixa e o usuario elixiuno para facturar ao confirmar a facturación.",
         ),
     },
     "en": {
@@ -58,8 +55,7 @@ TRANSLATIONS = {
         ),
         "terminated_contract": (
             "Terminated contract",
-            "The contract is terminated: the invoice was excluded from billing. "
-            "Include it again only if it must be billed.",
+            "The contract is terminated and the user chose it for billing when confirming the billing.",
         ),
     },
 }
