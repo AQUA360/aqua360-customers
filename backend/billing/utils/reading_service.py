@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import datetime
+import math
 import threading
 from time import timezone
 import uuid
@@ -1294,21 +1295,29 @@ def check_overflow_value(reading, previous_reading):
     calc_value = reading.reading_value - previous_reading.reading_value if previous_reading and previous_reading.reading_value else 0
   return calc_value
 
+DEFAULT_READING_MIN_FACTOR = 0.3
+DEFAULT_READING_MAX_FACTOR = 1.7
+
 def get_reading_consumption_factors():
   """Factors (mínim, màxim) que defineixen el marge de consum esperat d'una
   lectura respecte del consum mitjà. Configurables amb
-  reading_consumption_min_factor i reading_consumption_max_factor."""
-  defaults = {'reading_consumption_min_factor': 0.3, 'reading_consumption_max_factor': 1.7}
-  values = dict(defaults)
-  for config in ConfigProject.objects.filter(token__in=defaults):
+  reading_consumption_min_factor i reading_consumption_max_factor.
+  Si hi ha tokens repetits es fa servir el primer valor vàlid (el de pk més baix),
+  igual que la resta de configuracions que es llegeixen amb .first()."""
+  defaults = {'reading_consumption_min_factor': DEFAULT_READING_MIN_FACTOR, 'reading_consumption_max_factor': DEFAULT_READING_MAX_FACTOR}
+  values = {}
+  for config in ConfigProject.objects.filter(token__in=defaults).order_by('pk'):
+    if config.token in values:
+      continue
     try:
       value = float(str(config.value).replace(',', '.'))
     except (TypeError, ValueError):
       continue
-    if value > 0:
+    # Només valors finits i positius (float() accepta 'inf' i '1e309')
+    if math.isfinite(value) and value > 0:
       values[config.token] = value
-  min_factor = values['reading_consumption_min_factor']
-  max_factor = values['reading_consumption_max_factor']
+  min_factor = values.get('reading_consumption_min_factor', defaults['reading_consumption_min_factor'])
+  max_factor = values.get('reading_consumption_max_factor', defaults['reading_consumption_max_factor'])
   if min_factor > max_factor:
     return defaults['reading_consumption_min_factor'], defaults['reading_consumption_max_factor']
   return min_factor, max_factor

@@ -1,5 +1,6 @@
 from django.test import TestCase
 
+from lecturapp.serializers import _consumption_margin
 from billing.utils.reading_service import get_reading_consumption_factors
 from coredata.models import ConfigProject
 
@@ -35,3 +36,19 @@ class TestReadingConsumptionFactors(TestCase):
         self._set(MIN_TOKEN, '5')
         self._set(MAX_TOKEN, '2')
         self.assertEqual(get_reading_consumption_factors(), (0.3, 1.7))
+
+    def test_non_finite_values_fall_back_to_default(self):
+        self._set(MIN_TOKEN, 'nan')
+        self._set(MAX_TOKEN, 'inf')
+        self.assertEqual(get_reading_consumption_factors(), (0.3, 1.7))
+        self._set(MAX_TOKEN, '1e309')
+        self.assertEqual(get_reading_consumption_factors(), (0.3, 1.7))
+
+    def test_duplicated_token_uses_first_valid_row(self):
+        ConfigProject.objects.create(token=MAX_TOKEN, name=MAX_TOKEN, value='2.5')
+        ConfigProject.objects.create(token=MAX_TOKEN, name=MAX_TOKEN, value='9')
+        self.assertEqual(get_reading_consumption_factors(), (0.3, 2.5))
+
+    def test_margin_overflow_uses_default_factors(self):
+        self.assertEqual(_consumption_margin(20, 0.3, 1e308), (20 * 0.3, 20 * 1.7))
+        self.assertEqual(_consumption_margin(20, 0.5, 2), (10, 40))

@@ -1,11 +1,14 @@
 import base64
+import math
 from rest_framework import serializers
 from django.db.models import Count, Q
 
 from billing.models import Reading, ReadingBatch
 from billing.serializers.reading_batch_serializer import ReadingBatchStatusSerializer
 from billing.serializers.reading_serializer import ReaderAlertSerializer
-from billing.utils.reading_service import get_average_consumption, get_reading_consumption_factors
+from billing.utils.reading_service import (
+    DEFAULT_READING_MAX_FACTOR, DEFAULT_READING_MIN_FACTOR, get_average_consumption, get_reading_consumption_factors,
+)
 from coredata.models import ConfigProject
 from service.models import Meter, Property, Route, RoutePosition, SupplyPoint
 from service.serializers.route_serializer import RouteZoneSerializer
@@ -514,6 +517,15 @@ def _consumption_factors(context):
     return context['_consumption_factors']
 
 
+def _consumption_margin(base, min_factor, max_factor):
+    """Límits (mínim, màxim) de consum a partir d'una base i els factors.
+    Si el producte desborda (factors enormes), es tornen a calcular amb els factors per defecte."""
+    min_value, max_value = base * min_factor, base * max_factor
+    if not (math.isfinite(min_value) and math.isfinite(max_value)):
+        min_value, max_value = base * DEFAULT_READING_MIN_FACTOR, base * DEFAULT_READING_MAX_FACTOR
+    return min_value, max_value
+
+
 def _minimum_consumption(context):
     if '_minimum_consumption' not in context:
         min_consumption = ConfigProject.objects.filter(token='minimum_consumption').first()
@@ -779,17 +791,14 @@ class MeterAppSerializer(serializers.ModelSerializer):
             
                 if avg_consumption:
                     avg_consumption_value = float(avg_consumption)
-                    min_value = avg_consumption_value * min_factor
-                    max_value = avg_consumption_value * max_factor
+                    min_value, max_value = _consumption_margin(avg_consumption_value, min_factor, max_factor)
                 else:
                     value = _minimum_consumption(self.context)
-                    min_value = value * min_factor
-                    max_value = value * max_factor
+                    min_value, max_value = _consumption_margin(value, min_factor, max_factor)
             else:
                 # If no contract, use default minimum consumption values
                 value = _minimum_consumption(self.context)
-                min_value = value * min_factor
-                max_value = value * max_factor
+                min_value, max_value = _consumption_margin(value, min_factor, max_factor)
             
             representation['reader_observation'] = supply_point.reader_observation
             representation['supply_address'] = str(supply_point.address) if supply_point.address else None
