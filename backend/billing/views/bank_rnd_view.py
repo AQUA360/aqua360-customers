@@ -612,9 +612,18 @@ class BankRNDDocumentView(APIView):
                                         request=request,
                                     )
                         Invoice.objects.bulk_update(invoices_to_update, ['payment_type_final', 'payment_type_token_final'])
-                except Exception as e:
-                    print("error: ", e)
-                    print("problem finding invoice and updating payment")
+                except Exception:
+                    logger.exception("Error cercant la factura o actualitzant el pagament d'una línia del retorn bancari")
+                    if line_saving and payment is not None and payment.pk and payment.commitment_deposit_id and not payment.invoice_id:
+                        # Pagament de compromís: el desat és atòmic i, si ha fallat, s'ha desfet, però l'estat
+                        # en memòria ja deia «Pagat». La fila ha de mostrar l'estat real de la base de dades.
+                        # Als pagaments amb factura no es rellegeix: el desat no és atòmic i un estat «Pagat»
+                        # rellegit habilitaria l'abonament a saldo reservat als possibles duplicats.
+                        try:
+                            payment.refresh_from_db()
+                            payment_previous_status = payment.status
+                        except Exception:
+                            logger.exception("No s'ha pogut rellegir el pagament d'una línia del retorn bancari")
 
                 #TODO: Borrar d'aquí uns mesos quan ja no hi hagin documents de pagaments històrics per carregar
                 if payment is None:
