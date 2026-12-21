@@ -1,3 +1,4 @@
+from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from billing.serializers.reading_batch_serializer import ReadingBatchMinimalSerializer
@@ -72,7 +73,7 @@ class BillingSerializer(serializers.ModelSerializer):
             queryset = queryset.exclude(pk=self.instance.pk)
 
         if queryset.exists():
-            raise serializers.ValidationError(f"Ja existeix una facturació amb el codi '{value}'.")
+            raise serializers.ValidationError(_("A billing with code '%(token)s' already exists.") % {'token': value})
 
         return value
 
