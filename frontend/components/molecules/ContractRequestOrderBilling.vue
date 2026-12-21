@@ -40,8 +40,9 @@ const showRegionComponent = ref(null);
 const regionDetailId = ref(null);
 const isSubRegionOpen = ref(false);
 
-const optionsBudgedLineItems = ref([
-  { id: 1, token: 'alta', name: 'Alta de contracte', import: 100 }
+// El concepte és «Canvi de nom» si la sol·licitud n'és un; si és una alta nova, «Alta de contracte»
+const optionsBudgedLineItems = computed(() => [
+  { id: 1, token: 'alta', name: props.request?.is_change_of_name ? 'Canvi de nom' : 'Alta de contracte', import: 100 }
   // Afegeix més conceptes segons sigui necessari
 ]);
 
