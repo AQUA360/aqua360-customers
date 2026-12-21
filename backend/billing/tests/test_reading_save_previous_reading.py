@@ -12,12 +12,8 @@ from coredata.models import ConfigProject
 from service.models import Company, Meter, MeterStatus, SupplyPoint, SupplyPointStatus
 
 
-class TestReadingSavePreviousReading(TestCase):
-    """
-    Creating a reading must only reuse the previous reading when it has no
-    value yet. A previous reading with value 0 or already billed must be kept
-    untouched and a new reading created instead.
-    """
+class ReadingSaveTestBase(TestCase):
+    """Dades comunes: contracte, punt de subministrament, comptador i primera lectura."""
 
     @classmethod
     def setUpTestData(cls):
@@ -43,6 +39,14 @@ class TestReadingSavePreviousReading(TestCase):
             meter=self.meter, contract=self.contract, supply_point=self.sp,
             reading_date=date(2026, 4, 1), reading_value=0, calculated_value=0,
         )
+
+
+class TestReadingSavePreviousReading(ReadingSaveTestBase):
+    """
+    Creating a reading must only reuse the previous reading when it has no
+    value yet. A previous reading with value 0 or already billed must be kept
+    untouched and a new reading created instead.
+    """
 
     def _add_previous(self, reading_value):
         return Reading.objects.create(
@@ -98,3 +102,82 @@ class TestReadingSavePreviousReading(TestCase):
         self.assertEqual(new_reading.reading_date, date(2026, 9, 30))
         self.assertEqual(new_reading.reading_value, Decimal('10'))
         self.assertEqual(Reading.objects.filter(contract=self.contract).count(), 2)
+
+
+class TestReadingSaveOwnerChangePreviousReading(ReadingSaveTestBase):
+    """
+    Owner change: the old and the new contract share the supply point and have a
+    reading the same day. A manual reading of the new contract must use the new
+    contract's own reading as previous reading, not the old contract's one.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.old_last = Reading.objects.create(
+            meter=self.meter, contract=self.contract, supply_point=self.sp, previous_reading=self.first,
+            reading_date=date(2026, 10, 1), reading_value=100, calculated_value=100,
+        )
+        self.new_contract = Contract.objects.create(
+            company=self.company, token='SAVE-READING-C2', status=self.contract_status,
+            is_active=True, supply_point_default=self.sp,
+        )
+        self.new_contract.supply_points.add(self.sp)
+        self.new_initial = Reading.objects.create(
+            meter=self.meter, contract=self.new_contract, supply_point=self.sp,
+            reading_date=date(2026, 10, 1), reading_value=100, calculated_value=0, is_initial=True,
+        )
+
+    def _create_new_contract_reading(self, reading_value, reading_date='2026-12-31'):
+        view = ReadingViewSet.as_view({'post': 'create'})
+        request = APIRequestFactory().post('/billing/reading/', {
+            'meter': self.meter.id,
+            'supply_point': self.sp.id,
+            'contract': self.new_contract.id,
+            'reading_date': reading_date,
+            'reading_value': reading_value,
+            'is_control': False,
+            'origin': 'manual',
+        }, format='json')
+        force_authenticate(request, user=self.user)
+        response = view(request)
+        self.assertEqual(response.status_code, 201, response.data)
+        return Reading.objects.get(id=response.data['id'])
+
+    def test_same_day_reading_of_old_contract_is_not_used_as_previous(self):
+        new_reading = self._create_new_contract_reading(114)
+
+        self.assertEqual(new_reading.previous_reading_id, self.new_initial.id)
+        self.assertFalse(new_reading.is_initial)
+        self.assertEqual(new_reading.calculated_value, 14)
+        self.assertEqual(new_reading.real_consumption, 14)
+
+    def test_inactive_own_reading_is_not_used_as_previous(self):
+        Reading.objects.filter(id=self.new_initial.id).update(is_active=False)
+
+        new_reading = self._create_new_contract_reading(114)
+
+        self.assertTrue(new_reading.is_initial)
+        self.assertEqual(new_reading.calculated_value, 0)
+
+    def test_without_own_reading_first_reading_is_initial(self):
+        self.new_initial.delete()
+
+        new_reading = self._create_new_contract_reading(114)
+
+        self.assertTrue(new_reading.is_initial)
+        self.assertEqual(new_reading.calculated_value, 0)
+
+    def test_previous_reading_id_of_old_contract_is_replaced(self):
+        view = ReadingViewSet.as_view({'post': 'create'})
+        request = APIRequestFactory().post('/billing/reading/', {
+            'meter': self.meter.id, 'supply_point': self.sp.id, 'contract': self.new_contract.id,
+            'reading_date': '2026-12-31', 'reading_value': 120, 'is_control': False, 'origin': 'manual',
+            'previous_reading_id': str(self.old_last.id),
+        }, format='json')
+        force_authenticate(request, user=self.user)
+        response = view(request)
+        self.assertEqual(response.status_code, 201, response.data)
+        new_reading = Reading.objects.get(id=response.data['id'])
+
+        self.assertEqual(new_reading.previous_reading_id, self.new_initial.id)
+        self.assertEqual(new_reading.calculated_value, 20)
