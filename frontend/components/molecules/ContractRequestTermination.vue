@@ -1510,6 +1510,11 @@ watch(billCutReading, async (newVal) => {
                     <Icon name="fa6-solid:eye" class="text-slate-500" />
                     {{ t('contract_termination_request') }}
                   </button>
+                  <button class="button-default flex items-center gap-x-2" :disabled="loading || saving || finalizing_termination"
+                    @click="openTerminationBudgetRegion">
+                    <Icon name="fa6-solid:file-pdf" class="text-slate-500" />
+                    {{ t('common.generate') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
+                  </button>
                 </template>
               </div>
             </template>
@@ -1562,17 +1567,10 @@ watch(billCutReading, async (newVal) => {
               </p>
             </fieldset>
 
-            <div v-if="!billCutReading && termination_request?.id" class="mb-4 flex flex-wrap items-center gap-3">
-              <button type="button" class="button-default" :disabled="saving || loading_termination"
-                @click="openTerminationBudgetRegion">
-                <Icon name="fa6-solid:file-pdf" class="mr-2" />
-                {{ t('common.generate') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
-              </button>
-              <span class="text-sm text-slate-700">
-                {{ t('informative_block.info_bill_termination_to') }}
-                <strong>{{ termination_request.person?.full_name || termination_request.contract?.holder_full_name || activeContract?.holder_full_name }}</strong>
-              </span>
-            </div>
+            <p v-if="!billCutReading && termination_request?.id" class="mb-4 text-sm text-slate-700">
+              {{ t('informative_block.info_bill_termination_to') }}
+              <strong>{{ termination_request.person?.full_name || termination_request.contract?.holder_full_name || activeContract?.holder_full_name }}</strong>
+            </p>
 
             <fieldset id="ordre_treball__box" class="mb-3 border px-3 py-2 bg-sky-50 grid grid-cols-2 gap-2">
               <legend class="px-3 font-semibold bg-white shadow">
