@@ -8,7 +8,7 @@ from rest_framework.filters import OrderingFilter, SearchFilter
 from auth.permissions import PermissionManager
 from coredata.models import ConfigProject
 from statistics.filters import DailyDocumentFilter
-from statistics.models import DailyDocument
+from statistics.models import DailyDocument, DailyDocumentTemplate
 from statistics.serializers import DailyDocumentSerializer, DailyDocumentListSerializer
 from statistics.permissions import ReportQueueChangePermission, StatisticsPermission
 from statistics.tasks import regenerate_daily_document
@@ -85,8 +85,11 @@ class DailyDocumentViewSet(viewsets.ModelViewSet):
     
     @action(detail=False, methods=['get'], url_path='pending')
     def return_pending_daily_documents(self, request):
+        # `active_templates` són les plantilles que generate_daily_documents processa cada dia;
+        # el frontend l'usa per mostrar l'avís de l'hora de tall a tothom, tingui permís o no.
+        active_templates = DailyDocumentTemplate.objects.filter(is_active=True).count()
         if not StatisticsPermission().has_permission(request, self):
-            return Response({'pending': 0, 'errors': 0}, status=status.HTTP_200_OK)
+            return Response({'pending': 0, 'errors': 0, 'active_templates': active_templates}, status=status.HTTP_200_OK)
         try:
             from django.db.models import Q
 
@@ -106,7 +109,7 @@ class DailyDocumentViewSet(viewsets.ModelViewSet):
                 | Q(template__notify_groups__in=user.groups.all())
             ).distinct().count()
             return Response(
-                {'pending': pending_count, 'errors': error_count},
+                {'pending': pending_count, 'errors': error_count, 'active_templates': active_templates},
                 status=status.HTTP_200_OK,
             )
         except Exception as e:
