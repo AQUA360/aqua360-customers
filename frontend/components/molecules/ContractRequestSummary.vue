@@ -5,6 +5,7 @@ import { ref, onMounted, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import AddClauseTemplate from '~/components/molecules/AddClauseTemplate.vue'; // Assegura't que aquest component està importat
+import ContractRequestDetail from '~/components/molecules/ContractRequestDetail.vue';
 import ClauseDetail from '~/components/molecules/ClauseDetail.vue';
 import { formatMoneyWithCurrency } from '~/utils/money';
 import OrderTypeDetail from '~/components/molecules/OrderTypeDetail.vue';
@@ -505,6 +506,11 @@ const denyPolicyToken = () => {
             {{ $t('work_orders') }}: <strong>{{ request.orders.length }}</strong>
           </p>
         </div>
+        <footer class="px-4 py-2 border-t border-gray-100 flex justify-end">
+          <button type="button" class="text-sm font-semibold text-sky-600 hover:underline" @click="openPanel('RequestInfo')">
+            {{ t('contract_block.more_info') }}
+          </button>
+        </footer>
       </section>
       <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
@@ -539,6 +545,11 @@ const denyPolicyToken = () => {
             </button>
           </div>
         </div>
+        <footer class="px-4 py-2 border-t border-gray-100 flex justify-end">
+          <button type="button" class="text-sm font-semibold text-sky-600 hover:underline" @click="openPanel('ContractPanel')">
+            {{ t('contract_block.more_info') }}
+          </button>
+        </footer>
       </section>
       <section class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
         <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 bg-slate-50">
@@ -563,6 +574,11 @@ const denyPolicyToken = () => {
             </button>
           </div>
         </div>
+        <footer class="px-4 py-2 border-t border-gray-100 flex justify-end">
+          <button type="button" class="text-sm font-semibold text-sky-600 hover:underline" @click="openPanel('FeesPanel')">
+            {{ t('contract_block.more_info') }}
+          </button>
+        </footer>
       </section>
       <section v-for="termination_request in request.contract_termination_requests" :key="termination_request.id"
         class="flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
@@ -584,6 +600,11 @@ const denyPolicyToken = () => {
             </button>
           </div>
         </div>
+        <footer class="px-4 py-2 border-t border-gray-100 flex justify-end">
+          <button type="button" class="text-sm font-semibold text-sky-600 hover:underline" @click="openPanel('TerminationInfo', termination_request.id)">
+            {{ t('contract_block.more_info') }}
+          </button>
+        </footer>
       </section>
     </div>
   </div>
@@ -766,13 +787,12 @@ const denyPolicyToken = () => {
 
         </div>
       </div>
-      <template v-if="showRegionComponent == 'TerminationPanel'">
+      <template v-if="showRegionComponent == 'TerminationInfo'">
         <div v-for="termination_request in (request.contract_termination_requests || []).filter(tr => tr.id == showRegionDetailId)"
           :key="termination_request.id" class="pr-10 overflow-y-auto h-[calc(100%-4rem)]">
           <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
             <Icon name="fa6-solid:file-circle-minus" class="text-sky-500" /> {{ $t('common.contract_termination_detail') }}
           </h2>
-          <div class="flex flex-col gap-3 text-sm">
               <fieldset class="mb-3 border border-gray-200 px-3 py-2 bg-gray-50 w-full rounded">
                 <div class="grid grid-cols-2 gap-3">
                   <AtomsFieldDetail :label="t('contract_block.holder')"
@@ -804,6 +824,23 @@ const denyPolicyToken = () => {
                 </div>
 
               </fieldset>
+        </div>
+      </template>
+      <div v-if="showRegionComponent == 'RequestInfo'" class="pr-10 overflow-y-auto h-[calc(100%-4rem)]">
+        <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
+          <Icon name="fa6-solid:clipboard-list" class="text-sky-500" /> {{ $t('common.summary') }}
+        </h2>
+        <ContractRequestDetail :id="request.id" :request="request" :isSubRegion="true" :showContractSection="false"
+          :showInvoiceSection="false" />
+      </div>
+      <template v-if="showRegionComponent == 'TerminationPanel'">
+        <div v-for="termination_request in (request.contract_termination_requests || []).filter(tr => tr.id == showRegionDetailId)"
+          :key="termination_request.id" class="pr-10 overflow-y-auto h-[calc(100%-4rem)]">
+          <h2 class="text-xl font-semibold mb-4 flex items-center gap-2">
+            <Icon name="fa6-solid:file-circle-minus" class="text-sky-500" /> {{ $t('common.contract_termination_detail') }}
+          </h2>
+          <div class="flex flex-col gap-3 text-sm">
+
 
               <fieldset class="border border-gray-200 px-3 py-2 bg-sky-50 w-full rounded">
                 <legend class="px-3 font-semibold bg-white shadow flex items-center gap-2">
