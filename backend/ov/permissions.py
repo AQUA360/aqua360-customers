@@ -1,5 +1,7 @@
 from rest_framework.permissions import BasePermission
 
+from ov.signature import apply_to_request
+
 class RestrictOVUserToOVApp(BasePermission):
     """
     If user is in 'ov' group, they can only access OV app endpoints.
@@ -34,4 +36,9 @@ class IsOVUser(BasePermission):
         user = request.user
         if not user or not user.is_authenticated:
             return False
-        return user.is_superuser or user.groups.filter(name="ov").exists()
+        if not (user.is_superuser or user.groups.filter(name="ov").exists()):
+            return False
+        # Signatura de la petició (X-OV-Client / X-OV-Signature) segons OV_SECURITY_MODE.
+        # Amb mode «false» no fa res; amb «debug» registra però mai bloqueja.
+        # S'aplica a tots els usuaris, superusuaris inclosos.
+        return apply_to_request(request)

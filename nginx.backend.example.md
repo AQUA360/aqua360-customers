@@ -2,6 +2,7 @@
 # (NUM_PROXIES=2: Cloudflare + nginx). Només és fiable si nginx i el port del backend
 # només accepten trànsit de Cloudflare (tallafoc o allow/deny amb les IPs de Cloudflare);
 # si algú hi arriba directament, pot falsejar la capçalera i eludir el límit d'intents per IP.
+# Les capçaleres X-OV-Client i X-OV-Signature (signatura de l'OV) passen tal qual; /api no es reescriu.
 server {
     listen 443 ssl;
     server_name demo-exploitation.api-customers.example.com;

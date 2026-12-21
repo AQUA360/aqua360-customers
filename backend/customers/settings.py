@@ -517,6 +517,29 @@ OV_GENERAL_THROTTLE_RATE = config("OV_GENERAL_THROTTLE_RATE", default="600/min")
 # pagaments, tràmits, IBAN i SEPA. Cada endpoint té el seu comptador.
 OV_ENDPOINT_THROTTLE_RATE = "150/min"
 
+# Signatura de les peticions de l'OV (capçaleres X-OV-Client i X-OV-Signature).
+# OV_SECURITY_MODE: «false» (per defecte, no es mira res), «debug» (valida i registra
+# explícitament però mai bloqueja) o «true» (estricte: 403 sense signatura vàlida).
+OV_SECURITY_MODE = config("OV_SECURITY_MODE", default="false").strip().lower()
+if OV_SECURITY_MODE == "":
+    # Variable absent o buida: «false» sense avís
+    OV_SECURITY_MODE = "false"
+elif OV_SECURITY_MODE not in ("false", "debug", "true"):
+    import logging as _logging
+
+    _logging.getLogger("ov.signature").warning(
+        "OV_SECURITY_MODE desconegut; s'usa «false»."
+    )
+    OV_SECURITY_MODE = "false"
+# Secret compartit amb l'OV i el seu valor anterior (per rotar-lo sense tallar el servei)
+OV_SHARED_SECRET = config("OV_SHARED_SECRET", default="")
+OV_SHARED_SECRET_PREVIOUS = config("OV_SHARED_SECRET_PREVIOUS", default="")
+# Marge (en segons) entre el timestamp signat i l'hora del servidor
+OV_SIGNATURE_WINDOW_SECONDS = 60
+# Fracció de la taxa dels límits de l'OV que pot consumir un sol abonat (X-OV-Client validat);
+# el compte té a més un sostre amb la taxa completa. Amb 0.2: 30/min per abonat i 150/min per compte.
+OV_CLIENT_THROTTLE_RATIO = 0.2
+
 # Optional: contract list first-page cache TTL in seconds (default 300 = 5 min)
 CONTRACT_LIST_CACHE_TIMEOUT = config("CONTRACT_LIST_CACHE_TIMEOUT", default=1500, cast=int)
 

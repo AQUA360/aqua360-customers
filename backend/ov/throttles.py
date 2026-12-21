@@ -34,13 +34,51 @@ class DniEnumerationThrottle(SimpleRateThrottle):
     # OV_THROTTLE_REDIS_URL (veure settings), en memòria per procés si no.
     cache = caches["throttle"] if "throttle" in settings.CACHES else caches["default"]
 
+    # En mode «true», si la petició porta una signatura vàlida (X-OV-Client), hi ha dos comptadors:
+    #  1) per abonat (compte + client), amb OV_CLIENT_THROTTLE_RATIO (20 %) de la taxa;
+    #  2) un sostre per compte amb la taxa completa, perquè repartir peticions entre molts
+    #     abonats no esquivi el límit del compte.
+    # Així un abonat que esgota el seu límit no bloqueja la resta fins que s'arriba al sostre.
+    # Sense client validat (mode «false» o «debug», que no el desen, o sense capçaleres) tot es
+    # comporta com abans: només compta el compte.
+    # Els comptadors només són exactes entre processos amb OV_THROTTLE_REDIS_URL.
+    # La taxa per abonat es calcula a cada petició (la instància és per petició); els atributs
+    # de classe `rate`/`scope` no es toquen.
+    _account_only = False
+
+    @staticmethod
+    def _validated_client(request):
+        return getattr(request, "_ov_client", None)
+
     def get_cache_key(self, request, view):
         user = getattr(request, "user", None)
         if user is not None and user.is_authenticated:
             ident = user.pk
+            client = self._validated_client(request)
+            if client and not self._account_only:
+                ident = f"{ident}:{client}"
         else:
             ident = self.get_ident(request)
         return self.cache_format % {"scope": self.scope, "ident": ident}
+
+    def allow_request(self, request, view):
+        if not self._validated_client(request):
+            return super().allow_request(request, view)
+        full = self.num_requests
+        try:
+            # 1) comptador per abonat, amb una fracció de la taxa
+            ratio = getattr(settings, "OV_CLIENT_THROTTLE_RATIO", 0.2)
+            self._account_only = False
+            self.num_requests = max(1, int(full * ratio))
+            if not super().allow_request(request, view):
+                return False
+            # 2) sostre per compte, amb la taxa completa; `wait()` reflecteix l'últim que ha fallat
+            self._account_only = True
+            self.num_requests = full
+            return super().allow_request(request, view)
+        finally:
+            self.num_requests = full
+            self._account_only = False
 
 
 class PersonDataThrottle(DniEnumerationThrottle):

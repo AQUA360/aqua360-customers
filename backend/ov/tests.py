@@ -3,6 +3,7 @@ import csv
 import os
 import shutil
 import tempfile
+import time
 import zipfile
 from datetime import date, timedelta
 from decimal import Decimal
@@ -109,6 +110,7 @@ from service.models import (
     SupplyPointType,
 )
 from ov.parsers import LimitedJSONParser, RequestBodyTooLarge
+from ov.signature import compute_signature
 from ov.throttles import (
     ContractChangeProcedureThrottle,
     ContractProcedureThrottle,
@@ -143,6 +145,43 @@ def _ov_user(user):
     """Les vistes de l'OV només les poden fer servir usuaris del grup «ov» (o superusuaris)."""
     user.groups.add(Group.objects.get_or_create(name="ov")[0])
     return user
+
+
+# Secret fictici de proves per a la signatura de les peticions (OV_SECURITY_MODE)
+SIGNING_SECRET = "secret-de-proves-fictici"
+SIGNING_CLIENT = "203.0.113.7"
+
+
+def _signature_headers(method, path, client=SIGNING_CLIENT, secret=SIGNING_SECRET, ts=None):
+    """Capçaleres X-OV-Client i X-OV-Signature (ruta sense query string ni prefix /api)."""
+    ts = int(time.time()) if ts is None else ts
+    path = path.split("?", 1)[0]
+    if path.startswith("/api/"):
+        path = path[len("/api"):]
+    signature = compute_signature(secret, method, path, client, ts)
+    return {"HTTP_X_OV_CLIENT": client, "HTTP_X_OV_SIGNATURE": f"{ts}.{signature}"}
+
+
+class SignedAPIClient(APIClient):
+    """APIClient que signa cada petició com ho faria l'OV."""
+
+    def generic(self, method, path, *args, **extra):
+        for key, value in _signature_headers(method, path).items():
+            extra.setdefault(key, value)
+        return super().generic(method, path, *args, **extra)
+
+
+class SignedOVMixin:
+    """Fa que una classe de proves existent s'executi amb OV_SECURITY_MODE=true i un client
+    que signa, per comprovar que amb signatura correcta els resultats no canvien."""
+
+    def setUp(self):
+        super().setUp()
+        # El límit per abonat és més baix que el del compte; les classes amb usuari de classe
+        # no netegen els comptadors entre proves.
+        cache.clear()
+        self.client = SignedAPIClient()
+        self.client.force_authenticate(_ov_user(self.user))
 
 
 class ContractOVViewTests(TestCase):
@@ -12290,3 +12329,125 @@ class SupplyPointTypeOVTests(TestCase):
             for group in response.data["results"]
         }
         self.assertEqual(types, {"CTR-SPT-1": self.EXPECTED, "CTR-SPT-2": None})
+
+
+# --- Signatura de les peticions (X-OV-Client / X-OV-Signature) --------------------------------
+# Les mateixes proves d'una família de vistes, ara amb el mode estricte i el client que signa.
+
+@override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
+class SignedDictionaryEndpointsTests(SignedOVMixin, DictionaryEndpointsTests):
+    pass
+
+
+@override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
+class SignedQuickPayOVTests(SignedOVMixin, QuickPayOVTests):
+    pass
+
+
+@override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
+class SignedContractProcedureOVTests(SignedOVMixin, ContractProcedureOVTests):
+    pass
+
+
+class OVSignaturePermissionTests(TestCase):
+    """IsOVUser amb OV_SECURITY_MODE: false no mira res, debug mai bloqueja, true és estricte."""
+
+    URL_NAME = "contract-statuses-dictionary-ov"
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(username="ov-sig-user", password="x")
+        self.client = APIClient()
+        self.client.force_authenticate(_ov_user(self.user))
+        self.url = reverse(self.URL_NAME)
+
+    def _get(self, headers=None, client=None):
+        return (client or self.client).get(self.url, **(headers or {}))
+
+    def _bad_requests(self):
+        now = int(time.time())
+        return {
+            "sense capçaleres": {},
+            "signatura incorrecta": _signature_headers("GET", self.url, secret="un altre"),
+            "caducada": _signature_headers("GET", self.url, ts=now - 300),
+            "client mal format": _signature_headers("GET", self.url, client="client no vàlid!"),
+            "mètode diferent": _signature_headers("POST", self.url),
+            "ruta diferent": _signature_headers("GET", "/ov/altra/"),
+        }
+
+    @override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
+    def test_true_rejects_invalid_requests(self):
+        for name, headers in self._bad_requests().items():
+            with self.subTest(name), self.assertLogs("ov.signature", "WARNING"):
+                self.assertEqual(self._get(headers).status_code, 403)
+
+    @override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
+    def test_true_accepts_valid_and_previous_secret(self):
+        self.assertEqual(self._get(_signature_headers("GET", self.url)).status_code, 200)
+        self.assertEqual(
+            self._get(_signature_headers("GET", "/api" + self.url)).status_code, 200
+        )
+        with override_settings(OV_SHARED_SECRET="nou", OV_SHARED_SECRET_PREVIOUS=SIGNING_SECRET):
+            self.assertEqual(self._get(_signature_headers("GET", self.url)).status_code, 200)
+
+    @override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
+    def test_true_applies_to_superuser(self):
+        admin = User.objects.create_superuser("ov-sig-admin", "a@example.com", "x")
+        client = APIClient()
+        client.force_authenticate(admin)
+        self.assertEqual(self._get(client=client).status_code, 403)
+        self.assertEqual(
+            self._get(_signature_headers("GET", self.url), client=client).status_code, 200
+        )
+
+    @override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
+    def test_true_still_requires_ov_group(self):
+        other = APIClient()
+        other.force_authenticate(User.objects.create_user("ov-sig-other", password="x"))
+        self.assertEqual(
+            self._get(_signature_headers("GET", self.url), client=other).status_code, 403
+        )
+
+    @override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
+    def test_true_logs_are_minimal(self):
+        with self.assertLogs("ov.signature", "INFO") as logs:
+            self._get(_signature_headers("GET", self.url))
+            self._get()
+        self.assertEqual(
+            [r.getMessage() for r in logs.records],
+            ["ov.signature: ok", "ov.signature: rejected"],
+        )
+
+    @override_settings(OV_SECURITY_MODE="debug", OV_SHARED_SECRET=SIGNING_SECRET)
+    def test_debug_never_blocks_and_is_explicit(self):
+        for name, headers in self._bad_requests().items():
+            with self.subTest(name), self.assertLogs("ov.signature", "WARNING") as logs:
+                self.assertEqual(self._get(headers).status_code, 200)
+            self.assertNotIn(SIGNING_SECRET, " ".join(logs.output))
+
+    @override_settings(OV_SECURITY_MODE="false", OV_SHARED_SECRET=SIGNING_SECRET)
+    def test_false_ignores_headers(self):
+        with self.assertNoLogs("ov.signature"):
+            for headers in self._bad_requests().values():
+                self.assertEqual(self._get(headers).status_code, 200)
+
+    @override_settings(
+        OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET, OV_GENERAL_THROTTLE_RATE="10/min"
+    )
+    def test_throttle_per_client_below_account_ceiling(self):
+        # 10/min al compte => 2/min per abonat (OV_CLIENT_THROTTLE_RATIO = 0.2)
+        def call(client):
+            return self._get(_signature_headers("GET", self.url, client=client)).status_code
+
+        self.assertEqual([call("198.51.100.1") for _ in range(3)], [200, 200, 429])
+        self.assertEqual([call("198.51.100.2") for _ in range(3)], [200, 200, 429])
+
+    @override_settings(
+        OV_SECURITY_MODE="debug", OV_SHARED_SECRET=SIGNING_SECRET, OV_GENERAL_THROTTLE_RATE="10/min"
+    )
+    def test_debug_has_no_per_client_limit(self):
+        # En debug només compta el compte (10/min): un abonat pot passar de 2 peticions
+        def call():
+            return self._get(_signature_headers("GET", self.url, client="198.51.100.1")).status_code
+
+        self.assertEqual([call() for _ in range(11)], [200] * 10 + [429])

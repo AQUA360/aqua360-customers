@@ -69,6 +69,37 @@ info:
     (o superusuari). Un usuari autenticat d'un altre grup rep `403 Forbidden` a qualsevol
     endpoint de l'OV.
 
+    ## Signatura de les peticions (`X-OV-Client` i `X-OV-Signature`)
+
+    Segons el mode de seguretat del desplegament (`OV_SECURITY_MODE`: `false`, `debug` o `true`),
+    cada petició a `/ov/` ha de dur, a més del token, dues capçaleres. `/auth/login/` no porta
+    signatura. Aquesta secció és autosuficient.
+
+    - `X-OV-Client`: identificador de l'abonat (1 a 64 caràcters `A-Z a-z 0-9 . _ : @ -`; pot ser una
+      IP). Es signa tal com s'envia (distingeix majúscules i minúscules).
+    - `X-OV-Signature`: `<ts>.<hmac>`, amb `ts` en segons Unix **enters** (mil·lisegons o decimals es
+      rebutgen) i `hmac` l'HMAC-SHA256 en hexadecimal minúscules de `METHOD\nRUTA\nCLIENT\nTS`, amb el
+      secret compartit com a clau. La diferència amb l'hora del servidor no pot superar ±60 s (passat
+      i futur); convé signar amb l'hora actual i sincronitzar amb NTP.
+
+    `METHOD` en majúscules. `RUTA` és la ruta de la URL descodificada (p. ex. `%20` es signa com un
+    espai), sense query string i sense el prefix `/api`, sempre `/ov/...`. Amb `API_URL_PREFIX=True`
+    es crida `/api/ov/...` però es signa `/ov/...`; signar `/api/ov/...` es rebutja. Cal fer servir la
+    URL amb la barra final: sense ella el servidor respon `301` cap a la URL amb barra (abans de mirar
+    la signatura) i, si se segueix la redirecció, cal tornar a signar la ruta nova. El cos (JSON,
+    multipart o formulari) i el `Content-Type` no es signen.
+
+    Exemple (secret fictici `secret-d-exemple-no-usar`): `GET /ov/contracts/` amb client
+    `203.0.113.7` i `ts=1767225600` dona la signatura `1767225600.03a7d66db99779b1ed56506f04bc3c3f013ba8747346d31cce54e67ffa956e33`.
+
+    Mode `false` (per defecte, també si la variable falta o és buida): les capçaleres s'ignoren.
+    Mode `debug`: es valida i es registra, però la signatura mai bloqueja. Mode `true`: sense
+    signatura vàlida es respon `403 Forbidden`; amb token absent o invàlid, `401` (es comprova abans
+    que la signatura); sense secret configurat al servidor, `403`.
+
+    Rotació: el client signa sempre amb el secret nou; el servidor accepta el nou i l'anterior
+    (`OV_SHARED_SECRET_PREVIOUS`).
+
     ## Límits de peticions
 
     Els límits es compten per compte OV (l'usuari autenticat), no per IP ni per DNI:
@@ -85,6 +116,11 @@ info:
       `cancel-direct-debit`.
     - La resta d'endpoints `/ov/`: límit general de **600 peticions per minut** per a tot el
       compte (valor per defecte; cada instal·lació el pot ajustar).
+
+    Amb signatura vàlida en mode `true` s'aplica a més un límit per abonat
+    (`X-OV-Client`) igual al 20 % de les xifres anteriors, i les xifres de dalt passen a ser el
+    sostre de tot el compte. En mode `false` i `debug`, o sense signatura vàlida, només compta el compte. Sense
+    Redis cada procés del servidor compta per separat (el límit real pot ser `taxa × processos`).
 
     En superar un límit es respon `429 Too Many Requests` amb la capçalera `Retry-After`
     (segons que cal esperar abans de tornar a cridar).
