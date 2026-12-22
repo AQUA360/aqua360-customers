@@ -2,15 +2,24 @@ from datetime import date
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from rest_framework.serializers import ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
+from contract.serializers.contract_request_serializer import ContractRequestSaveSerializer
 from service.serializers.supply_point_serializer import SupplyPointMinimalSerializer
 
 from billing.models import Invoice, Reading
 from billing.tests.test_termination_close_reading import TerminationCloseReadingTestBase
-from billing.utils.invoice_service import TerminationCloseReadingMissingError, invoice_contract_termination_generate
+from billing.utils.invoice_service import (
+    TerminationCloseReadingMissingError,
+    TerminationNothingToBillError,
+    invoice_contract_termination_generate,
+)
+from billing.serializers.reading_serializer import ReadingMinimalSerializer
 from billing.utils.request_initial_reading_service import (
     FullPeriodError,
     apply_full_period_option,
+    full_period_errors,
+    termination_missing_option,
     get_full_period_options,
 )
 from billing.views.reading_view import ReadingViewSet
@@ -175,7 +184,8 @@ class FullPeriodInitialReadingTest(TerminationCloseReadingTestBase):
 
     def test_the_response_identifies_the_supply_point_of_each_reading(self):
         request = APIRequestFactory().post(
-            '/', {'contract_request_id': self.request.id, 'option': 'end'}, format='json',
+            '/', {'contract_request_id': self.request.id, 'option': 'end', 'reading_ids': [self.last.id]},
+            format='json',
         )
         force_authenticate(request, user=self.user)
         # El punt serialitzat mira els fraus, que aquí no estan configurats.
@@ -199,6 +209,75 @@ class FullPeriodInitialReadingTest(TerminationCloseReadingTestBase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self._initials(), [])
 
+    def _generate_termination_budget(self):
+        return invoice_contract_termination_generate(None, self.termination.id, None, None, is_budget=True)
+
+    def test_start_has_nothing_to_bill_to_the_previous_holder(self):
+        apply_full_period_option(self.request, 'start')
+
+        with self.assertRaises(TerminationNothingToBillError):
+            self._generate_termination_budget()
+
+    def test_start_from_the_registration_reading_has_nothing_to_bill_either(self):
+        Invoice.objects.filter(readings=self.billed).delete()
+        Reading.objects.filter(id=self.billed.id).update(is_initial=True)
+        apply_full_period_option(self.request, 'start')
+
+        with self.assertRaises(TerminationNothingToBillError):
+            self._generate_termination_budget()
+
+    def test_the_option_cannot_change_with_a_termination_budget(self):
+        apply_full_period_option(self.request, 'start')
+        Invoice.objects.create(contract=self.old, contract_termination=self.termination)
+
+        with self.assertRaises(FullPeriodError):
+            apply_full_period_option(self.request, 'end')
+
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.full_period_reading, 'start')
+
+    def test_readings_other_than_the_previewed_ones_are_rejected(self):
+        with self.assertRaises(FullPeriodError):
+            apply_full_period_option(self.request, 'end', [self.billed.id])
+
+        self.assertEqual(self._initials(), [])
+
+    def test_a_finalized_request_is_not_validated_again(self):
+        apply_full_period_option(self.request, 'end')
+        self._create_contract()
+
+        self.assertEqual(full_period_errors(self.request), [])
+
+    def test_last_reading_on_update_returns_a_validation_error(self):
+        apply_full_period_option(self.request, 'end')
+        self.request.refresh_from_db()
+
+        with self.assertRaises(ValidationError):
+            ContractRequestSaveSerializer(self.request, data={}).update(self.request, {'last_reading': 140})
+
+    def test_a_budget_is_not_generated_before_choosing_the_option(self):
+        self.assertTrue(termination_missing_option(self.termination))
+
+        apply_full_period_option(self.request, 'end')
+
+        self.assertFalse(termination_missing_option(self.termination))
+
+    def test_termination_readings_identify_their_supply_point(self):
+        with patch.object(SupplyPointMinimalSerializer, 'get_current_fraud', return_value=None):
+            data = ReadingMinimalSerializer(self.last).data
+
+        self.assertEqual(data['supply_point_id'], self.sp.id)
+        self.assertEqual(data['meter'], self.meter.id)
+
+    def test_an_ordinary_save_does_not_drop_the_chosen_option(self):
+        stale = ContractRequest.objects.get(id=self.request.id)
+        apply_full_period_option(self.request, 'end')
+
+        ContractRequestSaveSerializer(stale, data={}).update(stale, {})
+
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.full_period_reading, 'end')
+
     def _termination_readings(self):
         """Lectures que la factura de baixa agafaria per cobrar al titular anterior."""
         chosen = []
@@ -206,7 +285,7 @@ class FullPeriodInitialReadingTest(TerminationCloseReadingTestBase):
                    side_effect=lambda reading: chosen.append(reading.id) or []):
             try:
                 invoice_contract_termination_generate(None, self.termination.id, None, None, is_budget=True)
-            except TerminationCloseReadingMissingError:
+            except (TerminationCloseReadingMissingError, TerminationNothingToBillError):
                 pass
             except Exception:
                 # La resta de la generació necessita tarifes que aquí no hi són.

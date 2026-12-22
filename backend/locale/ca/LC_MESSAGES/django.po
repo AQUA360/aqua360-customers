@@ -7339,3 +7339,12 @@ msgstr "No es pot facturar el període complert amb l'opció triada."
 
 msgid "Contract request not found"
 msgstr "No s'ha trobat la sol·licitud d'alta."
+
+msgid "There is a termination invoice or budget made with the current option. Cancel it first."
+msgstr "Hi ha una factura o pressupost de baixa fet amb l'opció actual. Anul·la'l primer."
+
+msgid "You do not have permission to change the contract request."
+msgstr "No tens permís per modificar la sol·licitud d'alta."
+
+msgid "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
+msgstr "No hi ha res a facturar al titular anterior: el període anterior passa al nou. Finalitza la baixa sense factura."

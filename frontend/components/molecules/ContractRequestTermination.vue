@@ -683,7 +683,15 @@ const closeTermination = async ({ ignore_invoice = false } = {}) => {
   return closed;
 };
 
+// Amb període complert cal haver triat inici o final abans de facturar la baixa
+const missingFullPeriodOption = () => {
+  if (!fullPeriodItem.value || fullPeriodOption.value) return false;
+  toast.warning(t('contract_block.full_period_choose_first'));
+  return true;
+};
+
 const openTerminationBudgetRegion = () => {
+  if (missingFullPeriodOption()) return;
   autoOpenBudget.value = true;
   showDetail('ContractTerminationRegion', termination_request.value.id);
 };
@@ -729,6 +737,7 @@ const finalizeTermination = () => {
   terminationDate.value = isChangeOfName.value && props.request?.registration_date
     ? props.request.registration_date
     : todayIso();
+  if (missingFullPeriodOption()) return;
   finalizeChoiceOpen.value = true;
 };
 
@@ -1139,7 +1148,10 @@ const markAsInitialReading = async (reading, newerReadings = []) => {
 const toDay = (date) => (date ? format(new Date(date), 'yyyy-MM-dd') : null);
 
 const savedCutReading = (supplyPointId) => termination_request.value?.readings?.find(item =>
-  (item.supply_point?.id ?? item.supply_point) == supplyPointId && !item.is_control && item.reading_value != null) || null;
+  item.supply_point_id == supplyPointId && !item.is_control && item.reading_value != null) || null;
+
+// Segons el serializer el comptador ve com a `meter_id`, com a id a `meter` o com a objecte
+const readingMeterId = (reading) => reading?.meter_id ?? reading?.meter?.id ?? reading?.meter ?? null;
 
 const readingsDiffer = (a, b) => Number(a.reading_value) !== Number(b.reading_value)
   || toDay(a.reading_date) !== toDay(b.reading_date);
@@ -1148,20 +1160,22 @@ const readingsDiffer = (a, b) => Number(a.reading_value) !== Number(b.reading_va
 const cutReadingToCopy = computed(() => {
   if (!props.isChangeOfNameRequest || fullPeriodItem.value || continueWithoutMeter.value || withoutMeter.value) return null;
   const cut = savedCutReading(props.supply_point.id);
-  if (!cut || (cut.meter?.id ?? cut.meter) != selectedMeter.value) return null;
+  if (!cut || readingMeterId(cut) != selectedMeter.value) return null;
   return last_is_initial.value && last_reading.value && !readingsDiffer(cut, last_reading.value) ? null : cut;
 });
 
-const canCopyInitialToCut = (supplyPointId) => {
+const canCopyInitialToCut = (supplyPointId, meterId) => {
   if (!props.isChangeOfNameRequest || fullPeriodItem.value || terminationFinalized.value) return false;
   if (supplyPointId != props.supply_point.id || !last_is_initial.value || !last_reading.value?.reading_date) return false;
+  // Mai copiar entre comptadors diferents (p. ex. just després de canviar-lo)
+  if (readingMeterId(last_reading.value) != meterId) return false;
   const cut = savedCutReading(supplyPointId);
   return !cut || readingsDiffer(cut, last_reading.value);
 };
 
 const copyInitialToCut = async (supplyPointId, meterId) => {
   const entry = last_reading_values.value.find(item => item.supply_point == supplyPointId);
-  if (!entry) return;
+  if (!entry || !canCopyInitialToCut(supplyPointId, meterId)) return;
   entry.value = last_reading.value.reading_value;
   entry.date = toDay(last_reading.value.reading_date);
   entry.leak_value = last_reading.value.leak_value || null;
@@ -1212,7 +1226,9 @@ watch([() => props.billFullPeriod, () => props.request, () => termination_reques
 const chooseFullPeriodOption = async (option) => {
   saving.value = true;
   try {
-    const response = await $ReadingApiService.setRequestFullPeriod({ contract_request_id: props.request.id, option });
+    // S'envien les lectures que s'estan veient: si han canviat, el servidor ho rebutja
+    const reading_ids = fullPeriod.value.supply_points.map(item => item[`${option}_reading`]?.id);
+    const response = await $ReadingApiService.setRequestFullPeriod({ contract_request_id: props.request.id, option, reading_ids });
     // La resposta porta una inicial per cada punt amb contracte anterior
     response.readings.forEach(item => {
       const supplyPoint = props.request.supply_points.find(sp => sp.id == item.supply_point_id);
@@ -1787,7 +1803,7 @@ watch(billCutReading, async (newVal) => {
                         :disabled="saving || loading_termination">
                         {{ t('billing_block.save_cut_reading') }}
                       </button>
-                      <button v-if="canCopyInitialToCut(supply_point.id)" type="button" class="button-default"
+                      <button v-if="canCopyInitialToCut(supply_point.id, supply_point.meter_id)" type="button" class="button-default"
                         :disabled="saving || loading_termination"
                         @click="copyInitialToCut(supply_point.id, supply_point.meter_id)">
                         <Icon name="fa6-solid:equals" class="mr-1 text-orange-600" />

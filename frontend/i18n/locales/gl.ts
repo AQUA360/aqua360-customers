@@ -2077,6 +2077,7 @@ export default {
     change_of_name_finalize_info: 'Esta solicitude é un Cambio de nome: ao finalizala actualizarase o titular (e o resto de datos recollidos) mantendo o mesmo número de contrato existente.',
     bill_full_period: 'Facturar período completo',
     full_period_needs_termination: "Para facturar o período completo, primeiro hai que dar de baixa o contrato vixente.",
+    full_period_choose_first: "Antes de facturar a baixa, escolle o inicio ou o final do período anterior.",
     full_period_choose: 'Elixe de onde sae a lectura inicial:',
     full_period_start: 'Inicio do período anterior',
     full_period_end: 'Final do período anterior',

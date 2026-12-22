@@ -443,6 +443,8 @@ class ReadingMinimalSerializer(serializers.ModelSerializer):
         representation = super().to_representation(instance)
         representation['contract'] = representation['contract']['token'] if representation['contract'] else None
         representation['supply_point'] = representation['supply_point']['address_complete'] if representation['supply_point'] else None
+        # `supply_point` és l'adreça: per saber de quin punt és cal l'id.
+        representation['supply_point_id'] = instance.supply_point_id
         representation['meter_code'] = instance.meter.code if instance.meter else None
         representation['meter_caliber'] = instance.meter.caliber.token if instance.meter and instance.meter.caliber else None
         return representation

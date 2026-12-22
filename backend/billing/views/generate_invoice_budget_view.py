@@ -20,6 +20,7 @@ from pricing.models import ProductOrigin
 from billing.models import Billing, BillingBatch, EstimatedBagMovement, Invoice, Reading
 from billing.serializers.invoice_serializer import InvoiceFullSerializer
 from billing.utils.confirm_invoice_service import today_issue_date
+from billing.utils.request_initial_reading_service import termination_missing_option
 from billing.utils.invoice_service import (
     generate_consumption_invoice_multiple,
     pass_budget_to_invoice,
@@ -28,6 +29,7 @@ from billing.utils.invoice_service import (
     invoice_contract_generate,
     generate_empty_invoice,
     TerminationCloseReadingMissingError,
+    TerminationNothingToBillError,
 )
 
 logger = logging.getLogger(__name__)
@@ -145,6 +147,14 @@ class GenerateInvoiceBudgetView(APIView):
             
             contract_termination_request = ContractTerminationRequest.objects.get(id=object_id)
             contract = contract_termination_request.contract
+
+            # Abans de tocar res: sense inici o final triat es cobraria un període que
+            # potser acaba pagant el nou titular.
+            if is_budget and termination_missing_option(contract_termination_request):
+                transaction.set_rollback(True)
+                return Response({'error': _(
+                    "Choose whether the initial reading is at the start or at the end of the previous period."
+                )}, status=status.HTTP_400_BAD_REQUEST)
             
             print("contract_termination_request")
             # Find linked contract request for surrogation/alta cases (Alta + Baixa vinculades)
@@ -203,6 +213,12 @@ class GenerateInvoiceBudgetView(APIView):
                 #invoice = invoice_contract_termination_generate(None, object_id, payment_type, payment_bank, is_budget, electronic_data)
                 try:
                     invoice = invoice_contract_termination_generate(None, contract_termination_request.id, payment_type, payment_bank, is_budget, electronic_data, billing_entity=linked_contract_request, is_initiation=(linked_contract_request is not None), bill_termination_requester=bill_termination_requester, company_bank=company_bank)
+                except TerminationNothingToBillError:
+                    transaction.set_rollback(True)
+                    return Response({'error': _(
+                        "There is nothing to bill to the previous holder: the previous period goes to the "
+                        "new one. Finalize the termination without an invoice."
+                    )}, status=status.HTTP_400_BAD_REQUEST)
                 except TerminationCloseReadingMissingError:
                     logger.warning("Termination %s budget without closing reading", contract_termination_request.id, exc_info=True)
                     # No es perd el pressupost anterior ni el canvi d'ignore_invoice.

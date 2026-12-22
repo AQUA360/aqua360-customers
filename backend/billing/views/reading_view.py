@@ -479,8 +479,17 @@ class ReadingViewSet(viewsets.ModelViewSet):
         'status': 'error'
       }, status=status.HTTP_404_NOT_FOUND)
 
+    # Triar l'opció canvia la sol·licitud d'alta, no només lectures.
+    if not request.user.has_perm('contract.change_contractrequest'):
+      return Response({'error': _('You do not have permission to change the contract request.'), 'status': 'error'},
+                      status=status.HTTP_403_FORBIDDEN)
+
+    reading_ids = request.data.get('reading_ids')
+    if not isinstance(reading_ids, list):
+      return Response({'error': _('Invalid option.'), 'status': 'error'}, status=status.HTTP_400_BAD_REQUEST)
+
     try:
-      readings = apply_full_period_option(contract_request, request.data.get('option'))
+      readings = apply_full_period_option(contract_request, request.data.get('option'), reading_ids)
     except FullPeriodError as e:
       return Response({
         'error': ' '.join(e.errors),
@@ -488,12 +497,8 @@ class ReadingViewSet(viewsets.ModelViewSet):
         'status': 'error'
       }, status=status.HTTP_400_BAD_REQUEST)
 
-    # El serializer retorna el punt com a text (l'adreça): la pantalla necessita l'id.
     return Response({
-        'readings': [
-            {**ReadingMinimalSerializer(reading).data, 'supply_point_id': reading.supply_point_id}
-            for reading in readings
-        ],
+        'readings': ReadingMinimalSerializer(readings, many=True).data,
         'status': 'ok'
     })
 

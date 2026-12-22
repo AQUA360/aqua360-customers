@@ -52,6 +52,10 @@ fake = Faker()
 logger = logging.getLogger(__name__)
 
 
+class TerminationNothingToBillError(Exception):
+    """El període anterior passa al nou titular: al que es dona de baixa no li queda res a facturar."""
+
+
 class TerminationCloseReadingMissingError(Exception):
     """La baixa no té cap lectura pendent de facturar: només en té de ja facturades."""
 
@@ -2426,6 +2430,7 @@ def invoice_contract_termination_generate(
         if not readings or len(readings) == 0:
             readings = []
             billed_supply_points = []
+            start_supply_points = []
             for supply_point in contract.supply_points.all():
                 reading_query = Reading.objects.filter(
                     # batch__isnull=False, 
@@ -2450,12 +2455,20 @@ def invoice_contract_termination_generate(
                 reading = reading_query.filter(PENDING_READING_FILTER).order_by('-reading_date').first()
                 if reading:
                     readings.append(reading)
+                elif limit_date:
+                    # Fins a l'inici del període ja està tot cobrat (o és la lectura d'alta).
+                    start_supply_points.append(supply_point)
                 elif reading_query.exists():
                     billed_supply_points.append(supply_point)
             if billed_supply_points:
                 raise TerminationCloseReadingMissingError(
                     f"Termination {contract_termination.id} has no closing reading pending to bill "
                     f"(supply points {[sp.id for sp in billed_supply_points]})"
+                )
+            # Sense aquest tall es calcularien quotes fixes d'un període que ja paga el nou titular.
+            if start_supply_points and not readings:
+                raise TerminationNothingToBillError(
+                    f"Termination {contract_termination.id}: the previous period goes to the new holder"
                 )
     except ContractTerminationRequest.DoesNotExist:
         raise Exception("Contract termination request not found")

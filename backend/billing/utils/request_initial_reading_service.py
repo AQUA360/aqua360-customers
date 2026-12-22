@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils.translation import gettext as _
 
-from billing.models import Reading
+from billing.models import Invoice, Reading
 from billing.utils.reading_filters import BILLED_READING_FILTER, PENDING_READING_FILTER
 from contract.models import ContractRequest
 from coredata.models import ConfigProject
@@ -56,13 +56,31 @@ def termination_reading_limit(termination, supply_point):
     El consum posterior és del nou titular, encara que la lectura no s'hagi mogut fins a
     finalitzar l'alta.
     """
+    # Si diverses altes comparteixen la baixa, mana la finalitzada; sense cap, la més recent.
+    linked = termination.contract_requests_termination_requests.filter(is_active=True).order_by('-id')
+    contract_request = linked.filter(contract__isnull=False).first() or linked.first()
+    if not contract_request or contract_request.full_period_reading != START:
+        return None
     return Reading.objects.filter(
-        contract_request__in=termination.contract_requests_termination_requests.filter(
-            is_active=True, full_period_reading=START,
-        ),
+        contract_request=contract_request,
         supply_point=supply_point,
         is_initial=True,
     ).order_by('reading_date').values_list('reading_date', flat=True).first()
+
+
+def has_termination_documents(contract_request):
+    """Hi ha factura o pressupost de baixa sense anul·lar, fet amb l'opció actual."""
+    return Invoice.objects.filter(
+        contract_termination__in=contract_request.contract_termination_requests.filter(is_active=True),
+    ).exclude(status__token=_cancelled_invoice_token()).exists()
+
+
+def termination_missing_option(termination):
+    """Alguna alta pendent d'aquesta baixa factura el període complert i encara no ha triat."""
+    pending = termination.contract_requests_termination_requests.filter(
+        is_active=True, bill_full_period=True, full_period_reading='', contract__isnull=True,
+    )
+    return any(previous_contract_supply_points(contract_request) for contract_request in pending)
 
 
 def _request_supply_points(contract_request):
@@ -195,7 +213,7 @@ def clear_initial_readings(contract_request, supply_point=None):
 
 
 @transaction.atomic
-def apply_full_period_option(contract_request, option):
+def apply_full_period_option(contract_request, option, reading_ids=None):
     """Desa l'opció i crea les lectures inicials. Tots els punts o cap."""
     if option not in (START, END):
         raise FullPeriodError([_("Invalid option.")])
@@ -205,6 +223,12 @@ def apply_full_period_option(contract_request, option):
     if contract_request.contract.exists():
         raise FullPeriodError([_("The contract request already has a contract.")])
 
+    previous_option = contract_request.full_period_reading
+    if previous_option and previous_option != option and has_termination_documents(contract_request):
+        raise FullPeriodError([_(
+            "There is a termination invoice or budget made with the current option. Cancel it first."
+        )])
+
     # Abans de calcular: una lectura traspassada ha de tornar a ser del contracte anterior.
     restore_transferred_readings(contract_request)
     items = get_full_period_options(contract_request)
@@ -213,6 +237,11 @@ def apply_full_period_option(contract_request, option):
     errors = _option_errors(items, option)
     if errors:
         raise FullPeriodError(errors)
+    # La pantalla envia les lectures que ha mostrat: si el període ha canviat, cal tornar a mirar-lo.
+    if reading_ids is not None and {str(i) for i in reading_ids} != {
+        str(item['options'][option]['reading'].id) for item in items
+    }:
+        raise FullPeriodError([_("The readings of the previous period have changed: choose the option again.")])
 
     created = []
     for item in items:
@@ -233,7 +262,8 @@ def apply_full_period_option(contract_request, option):
     contract_request.full_period_reading = option
     contract_request.bill_cut_reading = False
     contract_request.save(update_fields=['full_period_reading', 'bill_cut_reading', 'updated_at'])
-    contract_request.contract_termination_requests.update(bill_cut_reading=False)
+    contract_ids = set().union(*(ids for _sp, ids in previous_contract_supply_points(contract_request)))
+    contract_request.contract_termination_requests.filter(contract_id__in=contract_ids).update(bill_cut_reading=False)
     return created
 
 
@@ -243,7 +273,8 @@ def full_period_errors(contract_request):
     Es torna a calcular en finalitzar: entremig es pot haver facturat la lectura o entrat una
     lectura de tall. Sense contracte anterior no hi ha res a triar.
     """
-    if not contract_request.bill_full_period:
+    # Amb el contracte ja creat no hi ha res a validar: les inicials ja són seves.
+    if not contract_request.bill_full_period or contract_request.contract.exists():
         return []
     items = get_full_period_options(contract_request)
     if not items:

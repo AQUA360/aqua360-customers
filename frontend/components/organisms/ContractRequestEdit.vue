@@ -293,6 +293,8 @@ watch(billFullPeriod, async (newVal) => {
     console.error('Error saving bill_full_period:', error);
     const backendMessage = error.response?._data?.message || error.response?._data?.detail;
     toast.error(backendMessage || t('contract_block.validation_error_fallback'));
+    // La casella torna a mostrar el que hi ha desat
+    billFullPeriod.value = !!request.value.bill_full_period;
   } finally {
     savingFullPeriod.value = false;
   }
