@@ -50,6 +50,8 @@ const clauses = ref([]);
 const holder = ref(null);
 const invoices = ref([])
 const terminationInvoices = ref({});
+// Titular que facturarà cada baixa quan no és el seu sol·licitant (ho decideix el servidor)
+const billingHolderNames = ref({});
 const finalInvoice = ref(null)
 const { fetchFinalInvoiceTokens, isInvoice, findFinalInvoice } = useFinalInvoiceTokens();
 
@@ -193,6 +195,7 @@ const fetchInvoiceData = async () => {
     for (const tr of terminations) {
       try {
         const trDetail = await $ContractTerminationApiService.getDetail(tr.id);
+        billingHolderNames.value[tr.id] = trDetail.billing_holder_name;
         if (trDetail.invoices && trDetail.invoices.length > 0) {
           // Unifiquem (evitem duplicats si el back ja les enviava)
           const existingIds = (tInvoices[tr.id] || []).map(i => i.id);
@@ -277,8 +280,8 @@ const toggleBillCutReading = async () => {
           }
         }
       }
-      await fetchInvoiceData();
     }
+    await fetchInvoiceData();
   } catch (e) {
     console.error("Error saving bill_cut_reading", e);
   } finally {
@@ -629,7 +632,7 @@ const denyPolicyToken = () => {
               </div>
               <p class="mt-3 text-sm text-slate-700">
                 {{ t('informative_block.info_bill_termination_to') }}
-                <strong>{{ termination_request.person?.full_name || termination_request.contract?.holder_full_name }}</strong>
+                <strong>{{ billingHolderNames[termination_request.id] || termination_request.person?.full_name || termination_request.contract?.holder_full_name }}</strong>
               </p>
               <div v-if="invoicePermissions?.can_change" class="mt-2">
                 <button class="button-default" @click="openInvoiceTermination(termination_request.id, true)">
