@@ -661,7 +661,7 @@ const clearFinalizeBudgetFlow = () => {
 };
 
 // Data de baixa del contracte: per defecte la d'alta del nou titular (canvi de nom) o la d'avui
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => format(new Date(), 'yyyy-MM-dd');
 const terminationDate = ref('');
 // Canvi de nom: la sol·licitud ho és, o la baixa és d'un tipus de canvi de titular
 const isChangeOfName = computed(() => props.isChangeOfNameRequest || termination_request.value?.type?.is_change_of_name === true);

@@ -9,7 +9,7 @@ from billing.models import Invoice
 from contract.models import Contract, ContractTerminationRequest, ContractTerminationStatus
 from contract.permissions import ContractTerminationRequestPermission
 from contract.serializers.contract_termination_request_serializer import ContractTerminationRequestSerializer
-from contract.utils.contract_termination_service import default_termination_date, mark_contract_terminated
+from contract.utils.contract_termination_service import default_termination_date, fixed_termination_date, mark_contract_terminated
 from coredata.models import ConfigProject
 from order.models import Order
 from service.models import SupplyPointStatus
@@ -23,7 +23,7 @@ def resolve_termination_date(request, termination_request):
   raw = request.data.get('termination_date')
   if raw:
     try:
-      return date.fromisoformat(str(raw)[:10])
+      return date.fromisoformat(str(raw))
     except ValueError:
       return None
   return default_termination_date(termination_request)
@@ -45,6 +45,10 @@ class CloseContractTerminationRequestViewSet(APIView):
     termination_pending_token = ConfigProject.objects.get(token = 'contract_termination_pending_token').value
     termination_completed_token = ConfigProject.objects.get(token = 'contract_termination_completed_token').value
     contract = Contract.objects.get(id = termination_request.contract.id)
+    # Un contracte que ja és de baixa (primer tancament amb ordres obertes) conserva la data notificada
+    fixed_date = fixed_termination_date(contract)
+    if fixed_date and request.data.get('termination_date') and fixed_date != termination_date:
+      return Response({'termination_date': f'El contracte ja és de baixa amb data {fixed_date.isoformat()}'}, status=status.HTTP_400_BAD_REQUEST)
     
     termination_request.approved_at = datetime.now()
     # Des de l'alta (canvi de nom) es finalitza "sense factura", tret que ja es factura

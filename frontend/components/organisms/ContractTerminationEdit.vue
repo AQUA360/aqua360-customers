@@ -119,10 +119,16 @@ const supply_point_has_contracts = ref(false)
 const statuses = ref([]);
 const statusSelected = ref(null);
 // Data de baixa del contracte (per defecte, avui); es pot canviar en el darrer pas
-const terminationDate = ref(new Date().toISOString().slice(0, 10));
+const terminationDate = ref(format(new Date(), 'yyyy-MM-dd'));
+// Si l'operador ha editat la data, la proposta del servidor ja no la sobreescriu
+const terminationDateEdited = ref(false);
+const onTerminationDateEdited = (value) => {
+  terminationDate.value = value;
+  terminationDateEdited.value = true;
+};
 // La data que proposa el servidor (la d'alta del nou titular en un canvi de nom; si no, avui)
 watch(() => contract_request.value?.suggested_termination_date, (suggested) => {
-  if (suggested) terminationDate.value = suggested;
+  if (suggested && !terminationDateEdited.value) terminationDate.value = suggested;
 });
 
 const supply_points = ref([]);
@@ -884,7 +890,8 @@ watch(() => props.request, async () => {
       </div>
 
       <div v-if="currentStep === 2" class="tab-content mb-6">
-        <AtomsTerminationDateField v-model="terminationDate" class="mb-4 max-w-xs" />
+        <AtomsTerminationDateField :model-value="terminationDate" @update:model-value="onTerminationDateEdited"
+          class="mb-4 max-w-xs" />
         <ContractTerminationDetail @clickChangeStatus="handleClickChangeStatus" :termination="contract_request"
           :showQuickFinalize="false" @show-subregion="openBudgetForm" />
       </div>
