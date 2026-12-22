@@ -138,6 +138,9 @@ export default defineNuxtPlugin(nuxtApp => {
     if (data?.ignore_invoice) {
       formData.append('ignore_invoice', 'true');
     }
+    if (data?.termination_date) {
+      formData.append('termination_date', data.termination_date);
+    }
 
     try {
       const response = await $apiManager.fetch(apiUrl, 'PUT', formData);

@@ -3,16 +3,31 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
-from datetime import datetime
+from datetime import date, datetime
 
 from billing.models import Invoice
 from contract.models import Contract, ContractTerminationRequest, ContractTerminationStatus
 from contract.permissions import ContractTerminationRequestPermission
 from contract.serializers.contract_termination_request_serializer import ContractTerminationRequestSerializer
-from contract.utils.contract_termination_service import mark_contract_terminated
+from contract.utils.contract_termination_service import default_termination_date, mark_contract_terminated
 from coredata.models import ConfigProject
 from order.models import Order
 from service.models import SupplyPointStatus
+
+def resolve_termination_date(request, termination_request):
+  """Data de baixa del contracte en tancar la baixa.
+
+  La que indica l'usuari (YYYY-MM-DD). Si no n'indica, la per defecte (data d'alta del nou
+  titular en un canvi de nom; si no, avui). Torna None si la data indicada no és vàlida.
+  """
+  raw = request.data.get('termination_date')
+  if raw:
+    try:
+      return date.fromisoformat(str(raw)[:10])
+    except ValueError:
+      return None
+  return default_termination_date(termination_request)
+
 
 class CloseContractTerminationRequestViewSet(APIView):
   queryset = ContractTerminationRequest.objects.all()
@@ -24,6 +39,9 @@ class CloseContractTerminationRequestViewSet(APIView):
     supply_point_status = SupplyPointStatus.objects.get(id=status_data) if status_data else None
     
     termination_request = ContractTerminationRequest.objects.get(id=id)
+    termination_date = resolve_termination_date(request, termination_request)
+    if termination_date is None:
+      return Response({'termination_date': 'Data de baixa no vàlida'}, status=status.HTTP_400_BAD_REQUEST)
     termination_pending_token = ConfigProject.objects.get(token = 'contract_termination_pending_token').value
     termination_completed_token = ConfigProject.objects.get(token = 'contract_termination_completed_token').value
     contract = Contract.objects.get(id = termination_request.contract.id)
@@ -48,7 +66,7 @@ class CloseContractTerminationRequestViewSet(APIView):
       termination_request.status = ContractTerminationStatus.objects.get(token=termination_completed_token)
       termination_request.save()
     # El contracte queda de baixa ara, encara que quedin ordres obertes
-    mark_contract_terminated(contract, termination_request, datetime.now().date())
+    mark_contract_terminated(contract, termination_request, termination_date)
     
     # Donar de baixa el punt i el comptador si és necessari
     from contract.utils.contract_request_service import check_and_deactivate_supply_point_and_meter

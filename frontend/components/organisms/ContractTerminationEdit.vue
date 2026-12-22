@@ -118,6 +118,12 @@ const supply_point = ref(null);
 const supply_point_has_contracts = ref(false)
 const statuses = ref([]);
 const statusSelected = ref(null);
+// Data de baixa del contracte (per defecte, avui); es pot canviar en el darrer pas
+const terminationDate = ref(new Date().toISOString().slice(0, 10));
+// La data que proposa el servidor (la d'alta del nou titular en un canvi de nom; si no, avui)
+watch(() => contract_request.value?.suggested_termination_date, (suggested) => {
+  if (suggested) terminationDate.value = suggested;
+});
 
 const supply_points = ref([]);
 
@@ -222,6 +228,7 @@ const finalStep = async () => {
         let payload = {
           'status': statusSelected.value.value,
           'status_name': statusSelected.value.label,
+          'termination_date': terminationDate.value,
         }
         /* for (const supply_point of supply_points.value) {
           //let statusSelected = statuses.value.find(s => s.token === supply_point.status_token) || statuses.value[0];
@@ -877,6 +884,7 @@ watch(() => props.request, async () => {
       </div>
 
       <div v-if="currentStep === 2" class="tab-content mb-6">
+        <AtomsTerminationDateField v-model="terminationDate" class="mb-4 max-w-xs" />
         <ContractTerminationDetail @clickChangeStatus="handleClickChangeStatus" :termination="contract_request"
           :showQuickFinalize="false" @show-subregion="openBudgetForm" />
       </div>

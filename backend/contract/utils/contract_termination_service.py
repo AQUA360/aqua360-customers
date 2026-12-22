@@ -147,6 +147,21 @@ def _getTerminationDocument(instance, request=None):
         return signed_pdf_buffer.getvalue()
 
 
+def default_termination_date(termination_request):
+    """Data de baixa que es proposa en tancar la baixa.
+
+    En un canvi de nom (la sol·licitud d'alta vinculada ho és, o la baixa és d'un tipus de
+    canvi de titular), la data d'alta del nou titular; si no, la d'avui.
+    """
+    linked = termination_request.contract_requests_termination_requests.filter(
+        is_active=True, registration_date__isnull=False,
+    )
+    if not (termination_request.type and termination_request.type.is_change_of_name):
+        linked = linked.filter(is_change_of_name=True)
+    linked = linked.order_by('-id').first()
+    return linked.registration_date if linked else datetime.date.today()
+
+
 def mark_contract_terminated(contract, termination_request, termination_date=None):
     """Posa el contracte de baixa. És l'únic lloc on es fa, per a tots els camins de
     baixa (tancar la sol·licitud, completar-ne les ordres, canvi de titular...).

@@ -115,6 +115,9 @@ class ContractTerminationRequestSerializer(serializers.ModelSerializer):
         billing_contract_request = instance.get_billing_contract_request()
         representation['billing_contract_request_payment'] = GeneralPaymentSerializer(billing_contract_request.payment, context=self.context).data \
             if billing_contract_request and billing_contract_request.payment else None
+        # Data de baixa que proposen les pantalles que finalitzen la baixa
+        from contract.utils.contract_termination_service import default_termination_date
+        representation['suggested_termination_date'] = default_termination_date(instance).isoformat()
         # Titular a nom de qui el generador emetrà la factura de la baixa; None si no hi ha cap
         # alta vinculada que cobri la lectura de tall.
         holder = billing_contract_request.holder if billing_contract_request else None

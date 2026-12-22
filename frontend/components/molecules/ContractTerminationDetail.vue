@@ -100,6 +100,11 @@ const lastReadingsWithInvoice = computed(() => {
 const finalizableStatusTokens = ref([]);
 const notContractableToken = ref(null);
 const finalizing = ref(false);
+const terminationDate = ref(new Date().toISOString().slice(0, 10));
+// La data que proposa el servidor (la d'alta del nou titular en un canvi de nom; si no, avui)
+watch(() => terminationData.value?.suggested_termination_date, (suggested) => {
+  if (suggested) terminationDate.value = suggested;
+});
 
 // The consumption is invoiced when the final invoice exists or every supply point's last reading is invoiced
 const consumptionInvoiced = computed(() => {
@@ -141,6 +146,7 @@ const quickFinalize = async () => {
     const closed = await $ContractTerminationApiService.close(props.termination.id, {
       status: supplyPointStatus.id,
       status_name: supplyPointStatus.name,
+      termination_date: terminationDate.value,
     });
     if (closed?.id) {
       toast.success(t('common.correct_finish'));
@@ -445,6 +451,7 @@ const showDetail = function (component, id) {
             </button>
           </div>
         </div>
+        <AtomsTerminationDateField v-if="canQuickFinalize" v-model="terminationDate" class="mt-3 max-w-xs" />
         <button v-if="canQuickFinalize" type="button" :disabled="finalizing" @click="quickFinalize"
           class="mt-3 px-4 py-2 bg-green-500 text-white rounded font-bold enabled:hover:bg-green-600 disabled:opacity-50">
           <Icon :name="finalizing ? 'fa6-solid:spinner' : 'fa6-solid:circle-check'"
