@@ -80,8 +80,8 @@ class Command(BaseCommand):
                     fixed_invoices += 1
                     self.stdout.write(f"Factura ID {invoice.id}: -> '{new_name}'")
                     if not dry_run:
-                        invoice.customer_final = new_name
-                        invoice.save(update_fields=['customer_final'])
+                        # update(): sense senyals, només canvia el nom
+                        Invoice.objects.filter(pk=invoice.pk).update(customer_final=new_name)
 
                 payments = Payment.objects.filter(
                     invoice=invoice, customer_token_final=token,
@@ -92,8 +92,9 @@ class Command(BaseCommand):
                         continue
                     fixed_payments += 1
                     if not dry_run:
-                        payment.customer_final = new_payment_name
-                        payment.save(update_fields=['customer_final'])
+                        # update(): els senyals de Payment recalculen l'estat de la factura
+                        # i els compromisos, i aquí no s'han de tocar
+                        Payment.objects.filter(pk=payment.pk).update(customer_final=new_payment_name)
 
             if dry_run:
                 transaction.set_rollback(True)

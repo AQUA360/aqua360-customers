@@ -1,8 +1,13 @@
+from io import StringIO
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase
 
 from billing.management.commands.fix_invoice_customer_name_order import corrected_name
+from billing.models import Invoice, Payment
+from coredata.models import Person
 
 
 class CorrectedNameTests(SimpleTestCase):
@@ -27,3 +32,29 @@ class CorrectedNameTests(SimpleTestCase):
 
     def test_person_without_surname_is_untouched(self):
         self.assertIsNone(corrected_name('Anna', SimpleNamespace(name='Anna', surname=None)))
+
+
+class FixInvoiceCustomerNameOrderCommandTests(TestCase):
+    def setUp(self):
+        self.person = Person.objects.create(token='P-1', name='Anna', surname='Serra Pla')
+        names = {'customer_token_final': 'P-1', 'customer_final': 'Serra Pla Anna'}
+        self.invoice = Invoice(token='F-1', **names)
+        self.payment = Payment(token='C-1', invoice=self.invoice, **names)
+        Invoice.objects.bulk_create([self.invoice])
+        Payment.objects.bulk_create([self.payment])
+
+    def _names(self):
+        self.invoice.refresh_from_db()
+        self.payment.refresh_from_db()
+        return self.invoice.customer_final, self.payment.customer_final
+
+    def test_dry_run_changes_nothing(self):
+        call_command('fix_invoice_customer_name_order', '--dry-run', stdout=StringIO())
+        self.assertEqual(self._names(), ('Serra Pla Anna', 'Serra Pla Anna'))
+
+    def test_fixes_names_without_firing_signals(self):
+        with patch.object(Invoice, 'save') as invoice_save, patch.object(Payment, 'save') as payment_save:
+            call_command('fix_invoice_customer_name_order', stdout=StringIO())
+        invoice_save.assert_not_called()
+        payment_save.assert_not_called()
+        self.assertEqual(self._names(), ('Anna Serra Pla', 'Anna Serra Pla'))
