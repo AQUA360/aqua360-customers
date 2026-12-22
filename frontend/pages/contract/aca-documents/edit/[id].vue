@@ -321,7 +321,7 @@ const changeIndex = async (i) => {
                   </div>
                   <div role="row" class="grid grid-cols-2">
                     <FieldDetail :label="$t('contract_block.client_type')" :value="contract.client_type?.name"></FieldDetail>
-                    <FieldDetail :label="$t('contract_block.category')" :value="contract.category?.name"></FieldDetail>
+                    <FieldDetail :label="$t('contract_block.category')" :value="contract.categories?.map(c => c.name).join(', ')"></FieldDetail>
                   </div>
                   <div v-if="contract.owner || contract.tenant">
                     <div class="grid grid-cols-2">

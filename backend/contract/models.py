@@ -55,6 +55,51 @@ class ContractCategory(models.Model):
     def __str__(self):
         return self.name if self.name else "ContractCategory ID {}".format(self.token)
 
+
+class MultipleCategoriesMixin:
+    """Diverses categories en un contracte o una sol·licitud.
+
+    `category` és la principal (la que llegeixen i escriuen importadors i plantilles) i
+    `additional_categories`, la resta. Per mostrar-les o desar-les totes, fer servir això.
+    """
+
+    @property
+    def all_categories(self):
+        """Totes les categories, la principal primer i sense repetits."""
+        # Ordenat en memòria per aprofitar el prefetch dels llistats.
+        additional = sorted(self.additional_categories.all(), key=lambda c: ((c.name or '').lower(), c.id))
+        main = [self.category] if self.category else []
+        return main + [c for c in additional if c.id != self.category_id]
+
+    @property
+    def category_names(self):
+        return ', '.join(c.name for c in self.all_categories if c.name)
+
+    def set_categories(self, categories):
+        """Assigna les categories (la primera és la principal). Cal desar l'objecte després."""
+        categories = list(dict.fromkeys(categories))
+        self.category = categories[0] if categories else None
+        self.additional_categories.set(categories[1:])
+
+    @classmethod
+    def ids_with_additional_category(cls, **lookup):
+        """Subconsulta d'ids amb una categoria addicional que compleix `lookup`.
+
+        En subconsulta, i no amb un join, perquè els llistats no surtin duplicats.
+        """
+        return cls.objects.filter(
+            **{f'additional_categories__{key}': value for key, value in lookup.items()}
+        ).order_by().values('pk')
+
+    @classmethod
+    def categories_q(cls, category_ids):
+        """Condició: alguna de les categories és a `category_ids`."""
+        return (
+            models.Q(category_id__in=category_ids)
+            | models.Q(pk__in=cls.ids_with_additional_category(id__in=category_ids))
+        )
+
+
 class ContractDebtManagement(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
@@ -477,7 +522,7 @@ class GeneralInvoice(models.Model):
     def __str__(self):
         return f'GeneralInvoice {self.token} '
 
-class Contract(models.Model):
+class Contract(MultipleCategoriesMixin, models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     token = models.CharField(max_length=255, null=True, blank=True)
@@ -508,6 +553,7 @@ class Contract(models.Model):
     use_type = models.ForeignKey(ContractUseType, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Contract Use Type", related_name='contracts')
     client_type = models.ForeignKey(ContractClientType, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Contract Client Type")
     category = models.ForeignKey(ContractCategory, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Contract Category")
+    additional_categories = models.ManyToManyField(ContractCategory, related_name='contracts_additional', blank=True)
     USE_ACA_CHOICES = [
         ('Q', 'USOS RAMADERS SENSE CÀNON'),
         ('D', 'DOMÈSTICS'),
@@ -674,7 +720,7 @@ class ContractRepresentative(models.Model):
 def contract_request_upload_to(instance, filename):
     return f'uploads/contract/contract-requests/{instance.id}/{filename}'
 
-class ContractRequest(models.Model):
+class ContractRequest(MultipleCategoriesMixin, models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     token = models.CharField(max_length=255, null=True, blank=True)
@@ -729,6 +775,7 @@ class ContractRequest(models.Model):
     use_type = models.ForeignKey(ContractUseType, on_delete=models.SET_NULL, null=True, blank=True)
     client_type = models.ForeignKey(ContractClientType, on_delete=models.SET_NULL, null=True, blank=True)
     category = models.ForeignKey(ContractCategory, on_delete=models.SET_NULL, null=True, blank=True)
+    additional_categories = models.ManyToManyField(ContractCategory, related_name='contract_requests_additional', blank=True)
     debt_management = models.ForeignKey(ContractDebtManagement, on_delete=models.SET_NULL, null=True, blank=True)
     cnaes = models.ManyToManyField(PersonCNAE, related_name='contract_requests', blank=True)
 

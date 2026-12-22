@@ -230,6 +230,7 @@ def _contract_create_locked(user, contract_request):
 
     
     contract = Contract.objects.create(**data)
+    contract.additional_categories.set(contract_request.additional_categories.all())
     
     """ try:
         notification_save = {

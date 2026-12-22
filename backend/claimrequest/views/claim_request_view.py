@@ -389,7 +389,7 @@ class ClaimRequestContractsViewSet(viewsets.ViewSet):
                     )
                 contracts_query = contracts_query.filter(id=int(contract_id))
 
-            contracts = list(contracts_query)
+            contracts = list(contracts_query.prefetch_related('additional_categories'))
             
             serializer = ContractWithClaimPaymentsSerializer(
                 contracts, 

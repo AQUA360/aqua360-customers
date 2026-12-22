@@ -305,7 +305,7 @@ const loadData = async () => {
         maxStep.value = 2;
         if (currentRequest.address_billing) {
           maxStep.value = 3;
-          if (currentRequest.use_type || currentRequest.client_type || currentRequest.category || currentRequest?.price_rates?.length > 0) {
+          if (currentRequest.use_type || currentRequest.client_type || currentRequest.categories?.length > 0 || currentRequest?.price_rates?.length > 0) {
             maxStep.value = 4;
             if (currentRequest?.registration_price_rates?.length > 0) {
               maxStep.value = 5;
@@ -867,7 +867,7 @@ const saveStep = async (stepIndex) => {
         save.company = data.company;
       }
       if (data.copied_contract_data) {
-        save.category = data.copied_contract_data.category;
+        save.category_ids = data.copied_contract_data.category_ids;
         save.use_type = data.copied_contract_data.use_type;
         save.client_type = data.copied_contract_data.client_type;
         save.debt_management = data.copied_contract_data.debt_management;
@@ -974,7 +974,7 @@ const saveStep = async (stepIndex) => {
         const save = {
           id: request.value.id,
           price_rates_ids: priceRateAndCategoryData.value.price_rates_ids,
-          category: priceRateAndCategoryData.value.category,
+          category_ids: priceRateAndCategoryData.value.category_ids,
           use_type: priceRateAndCategoryData.value.use_type,
           client_type: priceRateAndCategoryData.value.client_type,
           use_general_price_rates: priceRateAndCategoryData.value.singlePriceRate,

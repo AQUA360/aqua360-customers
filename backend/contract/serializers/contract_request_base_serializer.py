@@ -54,6 +54,7 @@ class ContractRequestSerializer(serializers.ModelSerializer):
     price_rates = ContractPriceRateSerializer(many=True, read_only=True, required=False, allow_null=True)
     registration_price_rates = serializers.SerializerMethodField()
     category = ContractCategorySerializer(read_only=True, required=False, allow_null=True)
+    categories = ContractCategorySerializer(source='all_categories', many=True, read_only=True)
     use_type = ContractUseTypeSerializer(read_only=True, required=False, allow_null=True)
     client_type = ContractClientTypeSerializer(read_only=True, required=False, allow_null=True)
     bonifications = BonificationSerializer(many=True, read_only=True, required=False, allow_null=True)

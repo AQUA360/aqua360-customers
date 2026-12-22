@@ -365,8 +365,8 @@ onMounted(async () => {
                         contract.use_type.name }}</abbr>
                       <abbr v-if="contract.client_type?.name" :title="$t('contract_block.client_type')" class="mr-1">{{
                         contract.client_type.name }}</abbr>
-                      <abbr v-if="contract.category?.name" :title="$t('contract_block.category')" class="mr-1">{{
-                        contract.category.name }}</abbr>
+                      <abbr v-if="contract.categories?.length" :title="$t('contract_block.category')" class="mr-1">{{
+                        contract.categories?.map(c => c.name).join(', ') }}</abbr>
                       <abbr v-if="contract.debt_management?.name" :title="$t('contract_block.debt_management')">{{
                         contract.debt_management.name }}</abbr>
                     </div>

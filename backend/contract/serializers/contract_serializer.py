@@ -192,6 +192,7 @@ class ContractSerializer(serializers.ModelSerializer):
     show_price_rates = serializers.SerializerMethodField()
     tarifa_bop = serializers.SerializerMethodField()
     category = ContractCategorySerializer(read_only=True, required=False, allow_null=True)
+    categories = ContractCategorySerializer(source='all_categories', many=True, read_only=True)
     bonifications = BonificationSerializer(many=True, read_only=True, required=False, allow_null=True)
     company = CompanyMinimalSerializer(read_only=True, required=False, allow_null=True)
     
@@ -221,6 +222,11 @@ class ContractSerializer(serializers.ModelSerializer):
     price_rates_ids = serializers.ListField(write_only=True, required=False, allow_null=True)
     registration_price_rates_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
     category_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+    # Totes les categories, la principal primer; una llista buida les treu totes.
+    category_ids = serializers.ListField(
+        child=serializers.PrimaryKeyRelatedField(queryset=ContractCategory.objects.all()),
+        write_only=True, required=False,
+    )
     company_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     total_persons = serializers.IntegerField(required=False, allow_null=True)
     debt_management_id = serializers.CharField(write_only=True, required=False, allow_null=True)
@@ -279,7 +285,7 @@ class ContractSerializer(serializers.ModelSerializer):
         model = Contract
         fields = '__all__'
         # La posa la sincronització amb l'oficina virtual, no es pot editar.
-        read_only_fields = ['virtual_office_date']
+        read_only_fields = ['virtual_office_date', 'additional_categories']
     
     def get_exploitation(self, obj):
         if obj.contract_request_type and obj.contract_request_type.exploitation:
@@ -546,6 +552,7 @@ class ContractSerializer(serializers.ModelSerializer):
         price_rates_ids = validated_data.pop('price_rates_ids', None)
         registration_price_rates_ids = validated_data.pop('registration_price_rates_ids', None)
         category_id = validated_data.pop('category_id', None)
+        categories = validated_data.pop('category_ids', None)
         company_id = validated_data.pop('company_id', None)
         total_persons = validated_data.pop('total_persons', None)
         remittance_date_provided = 'remittance_date' in validated_data
@@ -735,9 +742,12 @@ class ContractSerializer(serializers.ModelSerializer):
             registration_price_rates = PriceRate.objects.filter(id__in=registration_price_rates_ids)
             instance.registration_price_rates.add(*registration_price_rates)
             
-        if category_id:
+        if categories is not None:
+            instance.set_categories(categories)
+        elif category_id:
             category = ContractCategory.objects.get(id=category_id)
             instance.category = category
+            instance.additional_categories.remove(category)
 
         initial = getattr(self, "initial_data", None) or {}
         if "company_id" not in initial and "company" in initial:
@@ -877,7 +887,7 @@ class ContractMinimalListSerializer(serializers.ModelSerializer):
     holder_id = serializers.IntegerField(read_only=True)
     owner_id = serializers.IntegerField(read_only=True)
     tenant_id = serializers.IntegerField(read_only=True)
-    category_name = serializers.CharField(source='category.name', read_only=True)
+    category_name = serializers.CharField(source='category_names', read_only=True)
     client_type = serializers.CharField(source='client_type.name', read_only=True)
     active_contract_termination = serializers.BooleanField(read_only=True)
     is_pinned = serializers.SerializerMethodField()
@@ -1097,7 +1107,7 @@ class ContractListSerializer(serializers.ModelSerializer):
     holder_surname = serializers.CharField(source='holder.surname', read_only=True)
     payment_token = serializers.CharField(source='payment.token', read_only=True, allow_null=True)
     category_token = serializers.CharField(source='category.token', read_only=True)
-    category_name = serializers.CharField(source='category.name', read_only=True)
+    category_name = serializers.CharField(source='category_names', read_only=True)
     client_type = serializers.CharField(source='client_type.name', read_only=True)
     debt_management_token = serializers.CharField(source='debt_management.token', read_only=True)
     debt_management_name = serializers.CharField(source='debt_management.name', read_only=True)
@@ -1359,7 +1369,7 @@ class ContractGeneralInvoiceSerializer(serializers.ModelSerializer):
 class ContractWithPaymentsSerializer(serializers.ModelSerializer):
     status = ContractStatusSerializer(read_only=True, required=False, allow_null=True)
 
-    category = serializers.CharField(source='category.name', read_only=True, allow_null=True)
+    category = serializers.CharField(source='category_names', read_only=True)
     client_type = serializers.CharField(source='client_type.name', read_only=True, allow_null=True)
     use_type = serializers.CharField(source='use_type.name', read_only=True, allow_null=True)
     debt_management = serializers.CharField(source='debt_management.name', read_only=True, allow_null=True)

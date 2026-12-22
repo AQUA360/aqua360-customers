@@ -222,6 +222,7 @@ def _base_contract_list_queryset():
             ),
             'person_contact_sms',
             'contacts',
+            'additional_categories',
             'user_checked',
         )
         .annotate(

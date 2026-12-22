@@ -218,7 +218,7 @@ class ContractFilter(filters.FilterSet):
     def filter_category(self, queryset, name, value):
         if value:
             value_ids = value.split(',')
-            return queryset.filter(category__id__in=value_ids)
+            return queryset.filter(Contract.categories_q(value_ids))
         return queryset
     
     def filter_company(self, queryset, name, value):
