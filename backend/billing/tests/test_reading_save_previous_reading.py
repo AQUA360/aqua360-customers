@@ -152,6 +152,20 @@ class TestReadingSaveOwnerChangePreviousReading(ReadingSaveTestBase):
         self.assertEqual(new_reading.calculated_value, 14)
         self.assertEqual(new_reading.real_consumption, 14)
 
+    def test_pending_own_reading_is_reused_with_own_previous_reading(self):
+        """Lot de lectures: el contracte nou té la lectura pendent (sense valor) i el vell un empat de data."""
+        pending = Reading.objects.create(
+            meter=self.meter, contract=self.new_contract, supply_point=self.sp,
+            reading_date=date(2026, 10, 15), reading_value=None,
+        )
+
+        new_reading = self._create_new_contract_reading(114)
+
+        self.assertEqual(new_reading.id, pending.id)
+        self.assertFalse(new_reading.is_initial)
+        self.assertEqual(new_reading.calculated_value, 14)
+        self.assertEqual(new_reading.real_consumption, 14)
+
     def test_inactive_own_reading_is_not_used_as_previous(self):
         Reading.objects.filter(id=self.new_initial.id).update(is_active=False)
 
