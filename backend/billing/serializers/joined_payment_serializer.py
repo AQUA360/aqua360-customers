@@ -1,3 +1,4 @@
+from billing.utils.commitment_deposit_resolvers import get_deposit_exploitation
 from rest_framework import serializers
 from django_filters import rest_framework as filters
 
@@ -87,7 +88,7 @@ class JoinedPaymentSaveSerializer(serializers.ModelSerializer):
                 if any(payment.invoice for payment in payments):
                     exploitation = payments.filter(invoice__isnull=False).first().invoice.exploitation
                 elif any(payment.commitment_deposit for payment in payments):
-                    exploitation = payments.filter(commitment_deposit__isnull=False).first().commitment_deposit.contract.supply_point_default.connection.exploitation
+                    exploitation = get_deposit_exploitation(payments.filter(commitment_deposit__isnull=False).first().commitment_deposit)
                 elif any(payment.contract for payment in payments):
                     exploitation = payments.filter(contract__isnull=False).first().contract.supply_point_default.connection.exploitation
             validated_data['payments'] = payments

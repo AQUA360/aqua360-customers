@@ -7358,3 +7358,9 @@ msgstr "No se ha podido leer el fichero de contratos. Comprueba que sea un fiche
 #, python-format
 msgid "El fitxer no té la columna «%(column)s»."
 msgstr "El fichero no tiene la columna «%(column)s»."
+
+#: billing/views/billing_view.py
+#: billing/serializers/billing_serializer.py
+#, python-format
+msgid "A billing with code '%(token)s' already exists."
+msgstr "Ya existe una facturación con el código '%(token)s'."

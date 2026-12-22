@@ -5063,6 +5063,7 @@ export default {
     delete_pre_invoice: 'ELIMINAR PRE-FACTURA',
   },
   claim_block:   {
+    select_person: 'Seleccionar persona',
     cancel_request: 'Cancel·lar la gestió',
     confirm_cancel_request: 'Segur que vols cancel·lar aquesta gestió? Els seus pagaments agrupats oberts també es cancel·laran i no es podrà desfer.',
     request_cancelled: 'Gestió cancel·lada',
@@ -5121,7 +5122,7 @@ export default {
     generate_payments: 'Pagaments a generar',
     diff_to_complete: 'Diferencia a completar',
     rounding_adjustment_info: 'La divisió no és exacta: s\'han afegit {amount} al primer pagament perquè la suma dels pagaments coincideixi amb el total.',
-    commitment_select_by: 'Selecciona per contracte o factura individual',
+    commitment_select_by: 'Selecciona per contracte, persona o factura individual',
     found_invoices: 'Factures trobades',
     request_payment_sel: 'Selecció de pagaments',
     select_vulnerable_contracts: 'Selecció de contractes vulnerables',

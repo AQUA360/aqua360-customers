@@ -25,6 +25,11 @@ const props = defineProps({
     type: String,
     default: null
   },
+  // Compromís per persona: factures de la persona (pròpies o de contractes que en té de titular)
+  person: {
+    type: [String, Number],
+    default: null
+  },
   info: false,
   payment_bank_final: {
     type: String,
@@ -121,7 +126,7 @@ const getData = async (searchQuery = '', filters = [], page = 1, sort = null, de
         searchQuery, filters, page, sort,
         desc, props.contract, null, null, null,
         null, null, [], searchInputTotalFinal.value, payment_type_tokens.value,
-        null, null, null, invoice_kinds.value);
+        null, null, null, invoice_kinds.value, props.person);
     }
     items.value = data.results;
     Object.assign(pagination.value, {

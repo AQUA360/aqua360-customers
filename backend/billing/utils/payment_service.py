@@ -1,3 +1,4 @@
+from billing.utils.commitment_deposit_resolvers import get_deposit_holder
 from http.client import PAYMENT_REQUIRED
 import logging
 import re
@@ -147,9 +148,11 @@ def get_payment_SEPA_data(payments, payment_data):
         if payment.commitment_deposit:
             commitment_deposit = payment.commitment_deposit.id
             commitment_deposits.append(commitment_deposit)
-            customer_token = payment.commitment_deposit.contract.holder.token
-            customer_name = f'{payment.commitment_deposit.contract.holder.name} {payment.commitment_deposit.contract.holder.surname}'
-            address_instance = payment.commitment_deposit.contract.address_billing.address if payment.commitment_deposit.contract.address_billing and payment.commitment_deposit.contract.address_billing.address else None
+            deposit_contract = payment.commitment_deposit.contract
+            deposit_holder = get_deposit_holder(payment.commitment_deposit)
+            customer_token = deposit_holder.token if deposit_holder else payment.commitment_deposit.customer_token_final
+            customer_name = f'{deposit_holder.name} {deposit_holder.surname}' if deposit_holder else payment.commitment_deposit.customer_final
+            address_instance = deposit_contract.address_billing.address if deposit_contract and deposit_contract.address_billing and deposit_contract.address_billing.address else None
             address = f"{address_instance.street} {address_instance.street_number}" if address_instance else ''
             location = f"{address_instance.postal_code} {address_instance.city}, {address_instance.province} - {address_instance.country}" if address_instance else ''
         

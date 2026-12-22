@@ -99,11 +99,37 @@ USE_X_FORWARDED_HOST = True
 DOCUMENT_MANAGER_BASE_PATH = config("DOCUMENT_MANAGER_PATH", default=BASE_DIR)
 DOCUMENT_STORAGE_PATH = os.path.join(DOCUMENT_MANAGER_BASE_PATH, "media", "documents")
 
-allowed_hosts_str = config("ALLOWED_HOSTS", default="")
-ALLOWED_HOSTS = [host.strip() for host in allowed_hosts_str.split(",")]
-# ALLOWED_HOSTS = config('ALLOWED_HOSTS', default=['172.24.119.18','127.0.0.1'])
+ALLOWED_HOSTS = [
+    host.strip() for host in config("ALLOWED_HOSTS", default="").split(",") if host.strip()
+]
+if not ALLOWED_HOSTS and not DEBUG:
+    raise ImproperlyConfigured(
+        "Cal definir ALLOWED_HOSTS al .env (hosts separats per comes) quan DEBUG=False."
+    )
 
-CSRF_TRUSTED_ORIGINS = config("CSRF_TRUSTED_ORIGINS", default="http://").split(",")
+# Orígens (amb esquema, p. ex. https://app.exemple.cat) de confiança per a CSRF. Sense valor per defecte.
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in config("CSRF_TRUSTED_ORIGINS", default="").split(",")
+    if origin.strip()
+]
+
+# Seguretat de transport i galetes. HTTPS_ONLY (per defecte, actiu amb DEBUG=False) marca les galetes
+# de sessió i CSRF com a Secure i activa HSTS. Cal HTTPS_ONLY=False en instal·lacions servides
+# només per http (p. ex. xarxa interna per IP), perquè el navegador no desaria les galetes.
+# HTTPS_REDIRECT=True redirigeix http a https des de Django (la majoria de desplegaments ho fan a nginx).
+HTTPS_ONLY = config("HTTPS_ONLY", default=not DEBUG, cast=bool)
+SESSION_COOKIE_SECURE = HTTPS_ONLY
+CSRF_COOKIE_SECURE = HTTPS_ONLY
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SECURE_HSTS_SECONDS = config("SECURE_HSTS_SECONDS", default=86400 if HTTPS_ONLY else 0, cast=int)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = config("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False, cast=bool)
+SECURE_HSTS_PRELOAD = False
+SECURE_SSL_REDIRECT = config("HTTPS_REDIRECT", default=False, cast=bool)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
 
 
 # Gestor de documents per SFTP (servei "sftp"). La clau del servidor ha de ser a SFTP_KNOWN_HOSTS:
@@ -606,7 +632,27 @@ AXES_IPWARE_META_PRECEDENCE_ORDER = ("HTTP_X_FORWARDED_FOR", "REMOTE_ADDR")
 # Resposta HTTP 429 (sense plantilla) quan un usuari queda bloquejat
 AXES_HTTP_RESPONSE_CODE = 429
 
-CORS_ALLOW_ALL_ORIGINS = True
+# Orígens que poden cridar l'API des del navegador: CORS_ALLOWED_ORIGINS (separats per comes,
+# amb esquema, p. ex. https://app.exemple.cat) i, si no s'informa, FRONTEND_URL o FRONTEND_DOMAIN.
+# Si FRONTEND_DOMAIN no porta esquema (instal·lacions amb IP i http), es permeten http i https
+# d'aquest mateix host. Amb DEBUG=True i sense cap valor es permet el frontend de desenvolupament
+# (localhost:3000). Mai s'obre a tothom.
+CORS_ALLOWED_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in config("CORS_ALLOWED_ORIGINS", default="").split(",")
+    if origin.strip()
+]
+if not CORS_ALLOWED_ORIGINS:
+    _frontend_url_env = config("FRONTEND_URL", default="").strip().rstrip("/")
+    if _frontend_url_env:
+        CORS_ALLOWED_ORIGINS = [_frontend_url_env]
+    elif _frontend_domain:
+        CORS_ALLOWED_ORIGINS = (
+            [_frontend_domain] if "://" in _frontend_domain
+            else [f"https://{_frontend_domain}", f"http://{_frontend_domain}"]
+        )
+if not CORS_ALLOWED_ORIGINS and DEBUG:
+    CORS_ALLOWED_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 # CORS Headers Configuration
 CORS_ALLOW_HEADERS = [

@@ -357,6 +357,11 @@ const newCommunication = () => {
             <Icon name="fa6-solid:scale-balanced" class="display-inline mr-2" />
             {{ t('insolvency.start') }}
           </DropdownOption>
+          <DropdownOption v-if="permissions?.permissions?.view_billing"
+            @click="navigateTo({ path: '/billing/commitment-deposits/add', query: { person_id: props.id } })">
+            <Icon name="fa6-solid:handshake" class="display-inline mr-2" />
+            {{ t('claim_block.new_commitment_deposit') }}
+          </DropdownOption>
           <DropdownOption @click="newCommunication">
             <Icon name="fa6-solid:envelope" class="display-inline mr-2" />
             {{ t('customer_service_block.new_comm') }}

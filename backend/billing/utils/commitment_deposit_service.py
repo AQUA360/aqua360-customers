@@ -1,3 +1,4 @@
+from billing.utils.commitment_deposit_resolvers import get_deposit_holder
 from django.db import transaction
 from django.utils.translation import gettext as _
 from decimal import Decimal
@@ -247,6 +248,11 @@ def add_wallet_payment(commitment_payment, user, is_paid, wallet_payment_date=No
         payment_bank_val = comp_bank.iban if comp_bank else commitment_payment.payment_bank_final
         payment_swift_val = comp_bank.swift if comp_bank else commitment_payment.payment_swift_final
 
+        # Pagador per defecte: titular de l'IBAN del contracte; sense contracte, la persona del compromís
+        contract_payment = deposit.contract.payment if deposit.contract else None
+        iban_person = contract_payment.IBAN.person if contract_payment and contract_payment.IBAN and contract_payment.IBAN.person else None
+        payer = iban_person or get_deposit_holder(deposit)
+
         payment_data = {
             #"token": generate_token(Payment),
             "token": f"{prefix_token}{next_suffix:02d}",
@@ -255,8 +261,8 @@ def add_wallet_payment(commitment_payment, user, is_paid, wallet_payment_date=No
             "contract": deposit.contract,
             "customer_final": deposit.customer_final,
             "customer_token_final": deposit.customer_token_final,
-            "payer_final": new_payer_name if new_payer_name else f"{deposit.contract.payment.IBAN.person.name} {deposit.contract.payment.IBAN.person.surname}" if deposit.contract.payment and deposit.contract.payment.IBAN and deposit.contract.payment.IBAN.person else f"{deposit.contract.holder.name} {deposit.contract.holder.surname}" if deposit.contract.holder else deposit.customer_final,
-            "payer_token_final": new_payer_nif if new_payer_nif else deposit.contract.payment.IBAN.person.token if deposit.contract.payment and deposit.contract.payment.IBAN and deposit.contract.payment.IBAN.person else deposit.contract.holder.token if deposit.contract.holder else deposit.customer_token_final,
+            "payer_final": new_payer_name if new_payer_name else f"{payer.name} {payer.surname}" if payer else deposit.customer_final,
+            "payer_token_final": new_payer_nif if new_payer_nif else payer.token if payer else deposit.customer_token_final,
             "commitment_deposit": deposit,
             "amount": commitment_payment.amount if commitment_payment.is_guide else commitment_payment.currently_paid,
             "payment_type": commitment_payment.payment_type.name,

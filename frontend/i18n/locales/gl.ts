@@ -2566,6 +2566,8 @@ export default {
   },
 
   billing_block: {
+    new_payer_name: 'Nome do novo pagador',
+    new_payer_nif: 'NIF do novo pagador',
     return_before_redo_title: 'Abonar a factura orixinal?',
     return_before_redo_question: 'A factura {serie} que se está a refacer aínda non está abonada nin anulada. Queres abonala antes de xerar a nova factura?',
     return_before_redo_warning: 'O abono é opcional, pero se non se abona a factura orixinal seguirá vixente e o cliente terá dúas facturas polo mesmo período.',
@@ -4954,6 +4956,7 @@ export default {
     delete_contract: 'ELIMINAR CONTRATO'
   },
   claim_block:   {
+    select_person: 'Seleccionar persoa',
     cancel_request: 'Cancelar a xestión',
     confirm_cancel_request: 'Seguro que queres cancelar esta xestión? Os seus pagamentos agrupados abertos tamén se cancelarán e non se poderá desfacer.',
     request_cancelled: 'Xestión cancelada',
@@ -5007,7 +5010,7 @@ export default {
     generate_payments: 'Pagos a xerar',
     diff_to_complete: 'Diferenza a completar',
     rounding_adjustment_info: 'A división non é exacta: engadíronse {amount} ao primeiro pagamento para que a suma dos pagamentos coincida co total.',
-    commitment_select_by: 'Selecciona por contrato ou factura individual',
+    commitment_select_by: 'Selecciona por contrato, persoa ou factura individual',
     found_invoices: 'Facturas atopadas',
     request_payment_sel: 'Selección de pagos',
     select_vulnerable_contracts: 'Selección de contratos vulnerables',
