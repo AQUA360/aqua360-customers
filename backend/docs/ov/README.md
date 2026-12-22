@@ -22,6 +22,22 @@ canvi: endpoints, paràmetres, esquemes, respostes, exemples i textos.
   les dues versions han de tenir exactament la mateixa estructura. Si s'afegeix un
   endpoint o un camp només a una de les dues, el test falla.
 
+## Talls públics (`GET /ov/supply-cuts/`)
+
+Publica els talls planificats i accidentals (llei SAC) amb un criteri de «només el que és públic»:
+
+- **Una sola font** (`service/utils/supply_cut_public_service.py`) per a l'endpoint i per a
+  l'exportació a Excel de la pantalla de talls: mateixos talls i mateixes columnes.
+- **Quins talls:** de Giswater, vius, amb motiu temporal, que afecten més d'un punt de Customers o
+  més d'una connexió segons Giswater, i iniciats en els últims 30 dies (`PUBLIC_SUPPLY_CUTS_DAYS`)
+  o futurs.
+- **Quines dades:** motiu, estat, dates, explotacions i carrers amb rang de números. Cap titular,
+  contracte, identificador de punt ni coordenada.
+- **Accés:** com la resta de l'OV (token del grup `ov`, signatura segons el mode i límit general
+  de peticions). Que un tall sigui públic vol dir que l'OV el pot mostrar, no que l'API sigui oberta.
+
+El detall de paràmetres, criteris i camps és a l'especificació OpenAPI.
+
 ## Signatura de les peticions (X-OV-Client / X-OV-Signature)
 
 Aquesta secció és autosuficient: no cal llegir el codi del backend per implementar el client.
