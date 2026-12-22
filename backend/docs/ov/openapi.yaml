@@ -57,6 +57,7 @@ info:
     | `/ov/dictionary/procedure-tariffs/` | GET | Diccionario de tarifas activas de trámites con precio fijo o tabla por calibre/consumo |
     | `/ov/properties/` | GET | Autocompletado de propiedades por dirección (resultados paginados) |
     | `/ov/addresses/` | GET | Autocompletado de direcciones de puntos de suministro con escalera, piso y puerta (resultados paginados) |
+    | `/ov/supply-cuts/` | GET | Cortes de suministro planificados y accidentales que se pueden publicar (resultados paginados) |
 
     ## Autenticación
 
@@ -175,6 +176,8 @@ tags:
     description: Configuración del perfil del abonado
   - name: Diccionarios
     description: Catálogos de valores de referencia para rellenar selectores sin hardcodear tokens
+  - name: Cortes de suministro
+    description: Información pública de los cortes (ley SAC)
 
 paths:
   /auth/login/:
@@ -3870,6 +3873,110 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /ov/supply-cuts/:
+    get:
+      tags:
+        - Cortes de suministro
+      summary: Cortes de suministro publicables
+      description: |
+        Para que la Oficina Virtual pueda hacer públicos los cortes planificados y
+        accidentales (ley SAC). «Público» significa que la OV puede mostrarlo a cualquiera: el
+        endpoint sigue exigiendo el token del usuario OV y, según el modo, la firma de la
+        petición (el ejemplo de firma de la introducción vale igual, con la ruta
+        `/ov/supply-cuts/`; los parámetros de consulta no se firman). Solo lectura.
+
+        **Qué cortes salen.** Debe cumplirse todo:
+
+        - El corte viene de Giswater, está activo y no está pendiente de revisión (ni él ni su
+          estado).
+        - Tiene un estado no cerrado (ni terminado ni cancelado).
+        - El motivo es temporal (`SupplyCutCause.is_temporary`). Los cortes indefinidos de un
+          abonado (impago, etc.) no salen nunca.
+        - Afecta a más de un punto de suministro en Customers, o a más de una acometida según
+          Giswater: no se publica el corte de un solo particular.
+        - No es un corte en estado planificado sin fecha de fin o con la fecha de fin pasada.
+        - Ha empezado en los últimos 30 días (valor fijo) o todavía no ha empezado. El inicio
+          es `exec_start`; si no lo hay, `date_start`; si no, la fecha de creación.
+
+        **Configuración.** No hay ninguna lista de motivos para la OV: los motivos de Giswater
+        tienen que corresponderse con motivos temporales (Accidental, Planificada) en cada
+        instalación (`giswater_mincut_cause_map`).
+
+        **Qué no devuelve.** Ni titulares, ni contratos, ni identificadores de puntos, ni
+        coordenadas. Las direcciones se agrupan por calle con el rango de números, sin
+        escalera, piso ni puerta.
+
+        Los resultados se ordenan por `date_start` (los que no la tienen, al final). La
+        pantalla de cortes de la aplicación exporta a Excel este mismo conjunto, para quien no
+        tiene OV.
+      operationId: getSupplyCuts
+      security:
+        - tokenAuth: []
+      parameters:
+        - name: exploitation
+          in: query
+          required: false
+          description: "Solo los cortes que afectan a algún punto de esta explotación (id). Se devuelven enteros, con todas sus explotaciones y direcciones."
+          schema:
+            type: integer
+            example: 1
+        - name: exploitation_token
+          in: query
+          required: false
+          description: "El mismo filtro por el token de la explotación. Si se envían los dos parámetros, deben cumplirse los dos."
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          description: "Número de página (empieza en 1)."
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: "Resultados por página (20 por defecto, máximo 100)."
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: "Lista paginada de cortes (puede estar vacía)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSupplyCutListResponse"
+        "400":
+          description: "`exploitation` no es un entero (`Invalid exploitation`) o la página no existe (`Invalid page`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example:
+                error: Invalid exploitation
+        "401":
+          description: "Token ausente o inválido."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+        "403":
+          description: "Usuario que no es del grupo `ov`, o firma no válida en modo `true`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+        "429":
+          description: "Límite general de peticiones superado."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+
 components:
   securitySchemes:
     tokenAuth:
@@ -7096,3 +7203,118 @@ components:
           description: Tabla de tramos del concepto; `null` si es fijo
           allOf:
             - $ref: "#/components/schemas/ProcedureTariffPriceTable"
+    PublicSupplyCut:
+      type: object
+      required:
+        - id
+        - cause
+        - status
+        - date_start
+        - date_end
+        - date_end_label
+        - exec_start
+        - affected_supply_points
+        - affected_connections
+        - exploitations
+        - addresses
+        - partial_addresses
+      properties:
+        id:
+          type: integer
+          description: "Identificador del corte"
+          example: 42
+        cause:
+          type: string
+          nullable: true
+          description: "Nombre del motivo, tal como está configurado"
+          example: Accidental
+        status:
+          type: string
+          nullable: true
+          description: "Nombre del estado, tal como está configurado"
+          example: Actiu
+        date_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: "Inicio previsto"
+          example: "2026-01-15T08:00:00Z"
+        date_end:
+          type: string
+          format: date-time
+          nullable: true
+          description: "Fin prevista; `null` si no la hay"
+          example: null
+        date_end_label:
+          type: string
+          nullable: true
+          description: "Texto cuando no hay `date_end` (traducido según `Accept-Language`); `null` si la hay"
+          example: sense data de fi prevista
+        exec_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: "Inicio real; `null` si no consta"
+          example: "2026-01-15T08:10:00Z"
+        affected_supply_points:
+          type: integer
+          description: "Puntos de suministro afectados en Customers"
+          example: 14
+        affected_connections:
+          type: integer
+          nullable: true
+          description: "Acometidas afectadas según Giswater; `null` si no se sabe"
+          example: 9
+        exploitations:
+          type: array
+          description: "Explotaciones de los puntos afectados"
+          items:
+            type: object
+            required:
+              - id
+              - name
+            properties:
+              id:
+                type: integer
+                example: 1
+              name:
+                type: string
+                nullable: true
+                example: Exemple
+        addresses:
+          type: array
+          description: "Una línea por calle con el número o el rango de números"
+          items:
+            type: string
+          example:
+            - C. Major 1-25
+            - Pl. Nova 3
+        partial_addresses:
+          type: boolean
+          description: "`true` si Giswater tiene acometidas que no están en Customers: las direcciones pueden estar incompletas"
+          example: false
+    PublicSupplyCutListResponse:
+      type: object
+      required:
+        - count
+        - page
+        - limit
+        - total_pages
+        - results
+      properties:
+        count:
+          type: integer
+          example: 1
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total_pages:
+          type: integer
+          example: 1
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicSupplyCut"
