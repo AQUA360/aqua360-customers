@@ -100,6 +100,9 @@ def _insertion_position(candidates, target_number):
     nearest, _ = min(
         same_side, key=lambda item: (abs(item[1] - target_number), item[0].route_id, item[0].position))
     in_route = [item for item in same_side if item[0].route_id == nearest.route_id]
+    if len(in_route) == 1:
+        # Sense veïnes de la seva vorera, el sentit del tram el donen totes les parades
+        in_route = [item for item in numbered if item[0].route_id == nearest.route_id]
     index = next(i for i, item in enumerate(in_route) if item[0].id == nearest.id)
     goes_after = _goes_after([number for _, number in in_route], index, target_number)
     return nearest.route, nearest.position + (1 if goes_after else 0)

@@ -1,11 +1,13 @@
 import threading
 
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TestCase, TransactionTestCase
 
 from coredata.models import City, Street, StreetNumber, StreetNumberType
 from service.models import Route, RoutePosition
+from service.serializers.route_serializer import RoutePositionSerializer
 from service.utils.property_route_service import _find_route_insertion, auto_assign_route_to_supply_points
+from service.utils.route_bulk_service import assign_supply_points
 
 
 class RouteAutoAssignTests(TestCase):
@@ -118,6 +120,9 @@ class RouteAutoAssignTests(TestCase):
     def test_uses_the_other_side_when_there_is_no_other(self):
         self.assertEqual(self._order_after([1, 3, 7], 4), [1, 3, 4, 7])
 
+    def test_single_stop_of_its_side_in_descending_route(self):
+        self.assertEqual(self._order_after([20, 11, 2], 13), [20, 13, 11, 2])
+
     def test_unplaced_stops_do_not_attract_new_ones(self):
         self._stop(self.route, 0, 12)
         self.assertEqual(self._order_after([2, 10, 20], 14), [12, 2, 10, 14, 20])
@@ -182,3 +187,48 @@ class RouteAutoAssignConcurrencyTests(TransactionTestCase):
         self.assertEqual([rp.position for rp in stops], [1, 2, 3, 4, 5])
         self.assertEqual([rp.token for rp in stops], [f'R9_{n}' for n in range(1, 6)])
         self.assertEqual([rp.address_street_number.number for rp in stops], [2, 12, 14, 16, 18])
+
+
+class ManualStopConcurrencyTests(TransactionTestCase):
+    """Les altes manuals esperen la ruta abans de calcular el número."""
+
+    def setUp(self):
+        self.route = Route.objects.create(token='R7')
+        RoutePosition.objects.create(route=self.route, position=1, token='R7_1')
+
+    def _positions_after_concurrent_stop(self, create):
+        """Executa `create` mentre una altra alta té la ruta bloquejada i ocupa el número 2."""
+        errors = []
+
+        def run():
+            try:
+                create()
+            except Exception as exc:  # noqa: BLE001 - es comprova al fil principal
+                errors.append(exc)
+            finally:
+                connection.close()
+
+        thread = threading.Thread(target=run)
+        with transaction.atomic():
+            Route.objects.select_for_update().get(id=self.route.id)
+            thread.start()
+            thread.join(timeout=1)
+            RoutePosition.objects.create(route=self.route, position=2, token='R7_2')
+        thread.join(timeout=30)
+        self.assertEqual(errors, [])
+        return sorted(self.route.positions.values_list('position', flat=True))
+
+    def test_manual_stop_with_number(self):
+        def create():
+            serializer = RoutePositionSerializer(data={'route_id': self.route.id, 'position': 2})
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+
+        self.assertEqual(self._positions_after_concurrent_stop(create), [1, 2, 3])
+
+    def test_route_assigned_from_a_supply_point(self):
+        from service.models import SupplyPoint
+        sp = SupplyPoint.objects.create(token='SP7')
+        positions = self._positions_after_concurrent_stop(
+            lambda: assign_supply_points([sp], route=self.route))
+        self.assertEqual(positions, [1, 2, 3])
