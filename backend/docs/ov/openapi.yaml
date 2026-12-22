@@ -3902,13 +3902,20 @@ paths:
         tienen que corresponderse con motivos temporales (Accidental, Planificada) en cada
         instalación (`giswater_mincut_cause_map`).
 
-        **Qué no devuelve.** Ni titulares, ni contratos, ni identificadores de puntos, ni
-        coordenadas. Las direcciones se agrupan por calle con el rango de números, sin
-        escalera, piso ni puerta.
+        **Contratos afectados.** `contracts` lleva los números (`Contract.token`, el mismo
+        `contract_token` del resto de endpoints) de los contratos vigentes de los puntos del corte:
+        activos y con el estado de `contract_active_token`. Identifican abonados: la OV no debe
+        mostrarlos a cualquiera, solo usarlos para saber si el contrato de un usuario está
+        afectado. Con filtro de explotación, solo están los de esa explotación. Los puntos que no
+        existen en Customers (`partial_addresses`) no aportan contratos.
 
-        Los resultados se ordenan por `date_start` (los que no la tienen, al final). La
+        **Qué no devuelve.** Ni titulares, ni identificadores de puntos, ni coordenadas. Las
+        direcciones se agrupan por calle con el rango de números, sin escalera, piso ni puerta.
+
+        Los resultados se ordenan por `date_start`, del más reciente al más antiguo (los que no la
+        tienen, al final). La
         pantalla de cortes de la aplicación exporta a Excel este mismo conjunto, para quien no
-        tiene OV.
+        tiene OV. Si el Excel se publica, hay que quitar antes la columna de contratos.
       operationId: getSupplyCuts
       security:
         - tokenAuth: []
@@ -3916,7 +3923,7 @@ paths:
         - name: exploitation
           in: query
           required: false
-          description: "Solo los cortes que afectan a algún punto de esta explotación (id). Se devuelven enteros, con todas sus explotaciones y direcciones."
+          description: "Solo los cortes que afectan a algún punto de esta explotación (id). Se devuelven con todas sus explotaciones y direcciones; `contracts`, solo con los de esta explotación."
           schema:
             type: integer
             example: 1
@@ -7218,6 +7225,7 @@ components:
         - exploitations
         - addresses
         - partial_addresses
+        - contracts
       properties:
         id:
           type: integer
@@ -7293,6 +7301,12 @@ components:
           type: boolean
           description: "`true` si Giswater tiene acometidas que no están en Customers: las direcciones pueden estar incompletas"
           example: false
+        contracts:
+          type: array
+          description: "Números de los contratos vigentes afectados"
+          items:
+            type: string
+          example: ["CTR-001", "CTR-002"]
     PublicSupplyCutListResponse:
       type: object
       required:

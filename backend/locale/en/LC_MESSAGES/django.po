@@ -5263,6 +5263,10 @@ msgid "Affected connections"
 msgstr "Affected connections"
 
 #: service/utils/supply_cut_public_service.py
+msgid "Affected contracts"
+msgstr "Affected contracts"
+
+#: service/utils/supply_cut_public_service.py
 msgid "Exploitations"
 msgstr "Exploitations"
 

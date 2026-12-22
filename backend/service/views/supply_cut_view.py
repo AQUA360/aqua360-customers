@@ -739,7 +739,7 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         from documentmanager.utils.csv_safety import csv_safe_value
         from service.utils.supply_cut_public_service import (
             PUBLIC_COLUMN_LABELS, PUBLIC_FIELDS, build_public_rows, public_supply_cuts_queryset,
-            restrict_to_recent_window, InvalidExploitation, parse_exploitation_id,
+            restrict_to_recent_window, InvalidExploitation, parse_exploitation_id, split_for_cells,
         )
 
         try:
@@ -751,7 +751,7 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         rows = build_public_rows(restrict_to_recent_window(public_supply_cuts_queryset(
             exploitation_id=exploitation_id,
             exploitation_token=exploitation_token or None,
-        )))
+        )), exploitation_id, exploitation_token or None)
 
         def cell(field, value):
             if value is None:
@@ -773,7 +773,11 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         sheet.title = str(gettext('Public supply cuts'))[:31]
         sheet.append([str(PUBLIC_COLUMN_LABELS[field]) for field in PUBLIC_FIELDS])
         for row in rows:
-            sheet.append([cell(field, row[field]) for field in PUBLIC_FIELDS])
+            *fields, contracts = PUBLIC_FIELDS
+            sheet.append(
+                [cell(field, row[field]) for field in fields]
+                + [csv_safe_value(chunk) for chunk in split_for_cells(row[contracts])]
+            )
         buffer = BytesIO()
         workbook.save(buffer)
         response = HttpResponse(

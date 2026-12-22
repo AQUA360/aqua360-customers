@@ -3900,12 +3900,20 @@ paths:
         s'han de correspondre amb motius temporals (Accidental, Planificada) a cada
         instal·lació (`giswater_mincut_cause_map`).
 
-        **Què no dona.** Ni titulars, ni contractes, ni identificadors de punts, ni
-        coordenades. Les adreces s'agrupen per carrer amb el rang de números, sense escala,
-        pis ni porta.
+        **Contractes afectats.** `contracts` porta els números (`Contract.token`, el mateix
+        `contract_token` de la resta d'endpoints) dels contractes vigents dels punts del tall:
+        actius i amb l'estat de `contract_active_token`. Identifiquen abonats: l'OV no els ha de
+        mostrar a tothom, només fer-los servir per saber si el contracte d'un usuari està afectat.
+        Amb filtre d'explotació, només hi ha els d'aquella explotació. Els punts que no existeixen
+        a Customers (`partial_addresses`) no hi aporten contractes.
 
-        Els resultats s'ordenen per `date_start` (els que no en tenen, al final). La pantalla
-        de talls de l'aplicació exporta a Excel aquest mateix conjunt, per a qui no té OV.
+        **Què no dona.** Ni titulars, ni identificadors de punts, ni coordenades. Les adreces
+        s'agrupen per carrer amb el rang de números, sense escala, pis ni porta.
+
+        Els resultats s'ordenen per `date_start`, del més recent al més antic (els que no en tenen,
+        al final). La pantalla
+        de talls de l'aplicació exporta a Excel aquest mateix conjunt, per a qui no té OV. Si l'Excel
+        es publica, cal treure'n abans la columna de contractes.
       operationId: getSupplyCuts
       security:
         - tokenAuth: []
@@ -3913,7 +3921,7 @@ paths:
         - name: exploitation
           in: query
           required: false
-          description: "Només els talls que afecten algun punt d'aquesta explotació (id). Es retornen sencers, amb totes les seves explotacions i adreces."
+          description: "Només els talls que afecten algun punt d'aquesta explotació (id). Es retornen amb totes les seves explotacions i adreces; `contracts`, només amb els d'aquesta explotació."
           schema:
             type: integer
             example: 1
@@ -7216,6 +7224,7 @@ components:
         - exploitations
         - addresses
         - partial_addresses
+        - contracts
       properties:
         id:
           type: integer
@@ -7291,6 +7300,12 @@ components:
           type: boolean
           description: "`true` si Giswater té connexions que no són a Customers: les adreces poden ser incompletes"
           example: false
+        contracts:
+          type: array
+          description: "Números dels contractes vigents afectats"
+          items:
+            type: string
+          example: ["CTR-001", "CTR-002"]
     PublicSupplyCutListResponse:
       type: object
       required:
