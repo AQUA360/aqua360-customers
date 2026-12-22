@@ -239,7 +239,13 @@ class ReadingSaveSerializer(serializers.ModelSerializer):
             previous_reading = prefer_own_contract_reading(previous_reading, validated_data)
         
         if not validated_data['is_control'] and previous_reading:
-            if not existing_reading:
+            # Una pendent reaprofitada conserva el seu enllaç, tret que sigui buit o d'un altre
+            # contracte i el consum es calculi amb una lectura del mateix contracte.
+            contract = validated_data.get('contract')
+            stale_link = existing_reading and contract and previous_reading.contract_id == contract.id and (
+                not existing_reading.previous_reading
+                or existing_reading.previous_reading.contract_id != contract.id)
+            if not existing_reading or stale_link:
                 validated_data['previous_reading'] = previous_reading
             validated_data['consumption_days'] = (validated_data['reading_date'] - previous_reading.reading_date).days
         

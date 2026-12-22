@@ -127,7 +127,7 @@ class TestReadingSaveOwnerChangePreviousReading(ReadingSaveTestBase):
             reading_date=date(2026, 10, 1), reading_value=100, calculated_value=0, is_initial=True,
         )
 
-    def _create_new_contract_reading(self, reading_value, reading_date='2026-12-31'):
+    def _create_new_contract_reading(self, reading_value, reading_date='2026-12-31', **extra):
         view = ReadingViewSet.as_view({'post': 'create'})
         request = APIRequestFactory().post('/billing/reading/', {
             'meter': self.meter.id,
@@ -137,6 +137,7 @@ class TestReadingSaveOwnerChangePreviousReading(ReadingSaveTestBase):
             'reading_value': reading_value,
             'is_control': False,
             'origin': 'manual',
+            **extra,
         }, format='json')
         force_authenticate(request, user=self.user)
         response = view(request)
@@ -154,10 +155,26 @@ class TestReadingSaveOwnerChangePreviousReading(ReadingSaveTestBase):
     def test_inactive_own_reading_is_not_used_as_previous(self):
         Reading.objects.filter(id=self.new_initial.id).update(is_active=False)
 
-        new_reading = self._create_new_contract_reading(114)
+        # S'indica l'anterior perquè el resultat no depengui de l'ordre de l'empat de data
+        new_reading = self._create_new_contract_reading(114, previous_reading_id=str(self.old_last.id))
 
         self.assertTrue(new_reading.is_initial)
         self.assertEqual(new_reading.calculated_value, 0)
+
+    def test_reused_pending_reading_is_linked_to_own_previous(self):
+        for link in (None, self.old_last):
+            with self.subTest(link=link):
+                pending = Reading.objects.create(
+                    meter=self.meter, contract=self.new_contract, supply_point=self.sp,
+                    reading_date=date(2026, 11, 15), reading_value=None, previous_reading=link,
+                )
+
+                new_reading = self._create_new_contract_reading(114)
+
+                self.assertEqual(new_reading.id, pending.id)
+                self.assertEqual(new_reading.previous_reading_id, self.new_initial.id)
+                self.assertEqual(new_reading.calculated_value, 14)
+                new_reading.delete()
 
     def test_without_own_reading_first_reading_is_initial(self):
         self.new_initial.delete()
