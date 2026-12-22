@@ -44,6 +44,7 @@ from django.db.models import Count, Q, F, Exists, OuterRef, Prefetch, Subquery, 
 from django.db.models.functions import Length
 from service.utils.route_scope import without_route_q
 from watchdog.aca_config import check_aca_article_code_issues, check_aca_configuration_issues
+from watchdog.status_config import check_status_config
 from watchdog.termination_used_aca import (
     TERMINATION_USED_ACA_CHECK_NAME,
     check_termination_used_aca_issues,
@@ -730,6 +731,9 @@ class DataIntegrityService:
                 issues.append(f"  {line}")
 
         return issues
+
+    def check_status_config_tokens(self):
+        return check_status_config()
 
     def check_supply_points_with_meter_and_property_without_route_position(self):
         """
@@ -1477,6 +1481,11 @@ class DataIntegrityService:
         # Check if ConfigProject JSON is loaded correctly
         results["ConfigProject JSON carregat correctament"] = (
             self.check_if_config_json_loaded_correctly()
+        )
+
+        # Cada clau d'estat ha d'apuntar a un estat existent i únic
+        results["Configuració d'estats de pagaments i compromisos"] = (
+            self.check_status_config_tokens()
         )
 
         # main_company_token ha de ser un Company.vat vàlid
