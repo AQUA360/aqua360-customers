@@ -267,6 +267,8 @@ def assign_supply_points(supply_points, route=None, position_id=None, position=N
         if route is not None and target.route_id != route.id:
             raise RouteBulkError("La posició no és d'aquesta ruta.")
     elif route is not None:
+        # Bloquejada abans de calcular el número: cap altra alta no el pot agafar
+        Route.objects.select_for_update().filter(id=route.id).first()
         if position is None:
             position = next_free_position(route)
         elif position < 1:

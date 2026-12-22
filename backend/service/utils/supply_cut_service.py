@@ -461,7 +461,8 @@ def public_supply_cuts(exploitation_id=None, exploitation_token=None, now=None):
     obsolet (sense `date_end` o amb `date_end` passada, vegeu `planned_cut_is_stale`) no hi és.
 
     La finestra dels últims dies la posa la vista (`restrict_to_recent_window`), no aquesta funció.
-    Anota `affected_points` i `affected_connections`. Ordenat per `date_start`.
+    Anota `affected_points` i `affected_connections`. Ordenat per `date_start`, del més recent
+    al més antic (els que no en tenen, al final).
     """
     now = now or timezone.now()
     queryset = (
@@ -494,7 +495,7 @@ def public_supply_cuts(exploitation_id=None, exploitation_token=None, now=None):
         )
         .filter(Q(affected_points__gt=1) | Q(affected_connections__gt=1))
         .select_related('cause', 'status')
-        .order_by(F('date_start').asc(nulls_last=True), 'id')
+        .order_by(F('date_start').desc(nulls_last=True), '-id')
     )
     # Subconsulta (no un filtre directe): un filtre sobre la mateixa relació reduiria el Count.
     if exploitation_id is not None:

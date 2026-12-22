@@ -3,6 +3,10 @@ from decouple import config
 
 DEBUG = False
 
+# Els límits de l'OV compten en memòria a les proves, encara que hi hagi OV_THROTTLE_REDIS_URL:
+# així `cache.clear()` els reinicia i no es toca cap Redis compartit.
+CACHES.pop("throttle", None)
+
 # Mateix PostgreSQL de sempre. Si TEST_SCHEMA_FILE apunta a un .sql ja migrat,
 # customers.test_db el restaura i es salta l'històric de migracions.
 DATABASES["default"] = {

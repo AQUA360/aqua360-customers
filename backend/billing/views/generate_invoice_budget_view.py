@@ -268,7 +268,7 @@ class GenerateInvoiceBudgetView(APIView):
                 invoice = pass_budget_to_invoice(budget)
             else:
                 with translation.override(settings.LANGUAGE_CODE):
-                    contract_creation_title = _('ALTA CONTRACTE')
+                    contract_creation_title = _('Canvi de nom') if contract_request.is_change_of_name else _('ALTA CONTRACTE')
 
                 invoice = invoice_contract_generate(
                     None, object_id, contract_creation_title, payment_type,

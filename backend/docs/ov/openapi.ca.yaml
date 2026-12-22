@@ -57,6 +57,7 @@ info:
     | `/ov/dictionary/procedure-tariffs/` | GET | Diccionari de tarifes actives de tràmits amb preu fix o taula per calibre/consum |
     | `/ov/properties/` | GET | Autocompletat de propietats per adreça (resultats paginats) |
     | `/ov/addresses/` | GET | Autocompletat d'adreces de punts de subministrament amb escala, pis i porta (resultats paginats) |
+    | `/ov/supply-cuts/` | GET | Talls de subministrament planificats i accidentals que es poden publicar (resultats paginats) |
 
     ## Autenticació
 
@@ -68,6 +69,37 @@ info:
     Tots els endpoints `/ov/` exigeixen, a més del token, que l'usuari sigui del grup `ov`
     (o superusuari). Un usuari autenticat d'un altre grup rep `403 Forbidden` a qualsevol
     endpoint de l'OV.
+
+    ## Signatura de les peticions (`X-OV-Client` i `X-OV-Signature`)
+
+    Segons el mode de seguretat del desplegament (`OV_SECURITY_MODE`: `false`, `debug` o `true`),
+    cada petició a `/ov/` ha de dur, a més del token, dues capçaleres. `/auth/login/` no porta
+    signatura. Aquesta secció és autosuficient.
+
+    - `X-OV-Client`: identificador de l'abonat (1 a 64 caràcters `A-Z a-z 0-9 . _ : @ -`; pot ser una
+      IP). Es signa tal com s'envia (distingeix majúscules i minúscules).
+    - `X-OV-Signature`: `<ts>.<hmac>`, amb `ts` en segons Unix **enters** (mil·lisegons o decimals es
+      rebutgen) i `hmac` l'HMAC-SHA256 en hexadecimal minúscules de `METHOD\nRUTA\nCLIENT\nTS`, amb el
+      secret compartit com a clau. La diferència amb l'hora del servidor no pot superar ±60 s (passat
+      i futur); convé signar amb l'hora actual i sincronitzar amb NTP.
+
+    `METHOD` en majúscules. `RUTA` és la ruta de la URL descodificada (p. ex. `%20` es signa com un
+    espai), sense query string i sense el prefix `/api`, sempre `/ov/...`. Amb `API_URL_PREFIX=True`
+    es crida `/api/ov/...` però es signa `/ov/...`; signar `/api/ov/...` es rebutja. Cal fer servir la
+    URL amb la barra final: sense ella el servidor respon `301` cap a la URL amb barra (abans de mirar
+    la signatura) i, si se segueix la redirecció, cal tornar a signar la ruta nova. El cos (JSON,
+    multipart o formulari) i el `Content-Type` no es signen.
+
+    Exemple (secret fictici `secret-d-exemple-no-usar`): `GET /ov/contracts/` amb client
+    `203.0.113.7` i `ts=1767225600` dona la signatura `1767225600.03a7d66db99779b1ed56506f04bc3c3f013ba8747346d31cce54e67ffa956e33`.
+
+    Mode `false` (per defecte, també si la variable falta o és buida): les capçaleres s'ignoren.
+    Mode `debug`: es valida i es registra, però la signatura mai bloqueja. Mode `true`: sense
+    signatura vàlida es respon `403 Forbidden`; amb token absent o invàlid, `401` (es comprova abans
+    que la signatura); sense secret configurat al servidor, `403`.
+
+    Rotació: el client signa sempre amb el secret nou; el servidor accepta el nou i l'anterior
+    (`OV_SHARED_SECRET_PREVIOUS`).
 
     ## Límits de peticions
 
@@ -85,6 +117,11 @@ info:
       `cancel-direct-debit`.
     - La resta d'endpoints `/ov/`: límit general de **600 peticions per minut** per a tot el
       compte (valor per defecte; cada instal·lació el pot ajustar).
+
+    Amb signatura vàlida en mode `true` s'aplica a més un límit per abonat
+    (`X-OV-Client`) igual al 20 % de les xifres anteriors, i les xifres de dalt passen a ser el
+    sostre de tot el compte. En mode `false` i `debug`, o sense signatura vàlida, només compta el compte. Sense
+    Redis cada procés del servidor compta per separat (el límit real pot ser `taxa × processos`).
 
     En superar un límit es respon `429 Too Many Requests` amb la capçalera `Retry-After`
     (segons que cal esperar abans de tornar a cridar).
@@ -139,6 +176,8 @@ tags:
     description: Configuració del perfil de l'abonat
   - name: Diccionaris
     description: Catàlegs de valors de referència per omplir selectors sense codificar tokens a mà
+  - name: Talls de subministrament
+    description: Informació pública dels talls (llei SAC)
 
 paths:
   /auth/login/:
@@ -3833,6 +3872,108 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /ov/supply-cuts/:
+    get:
+      tags:
+        - Talls de subministrament
+      summary: Talls de subministrament publicables
+      description: |
+        Perquè l'Oficina Virtual pugui fer públics els talls planificats i accidentals (llei
+        SAC). «Públic» vol dir que l'OV el pot mostrar a tothom: l'endpoint continua demanant
+        el token de l'usuari OV i, segons el mode, la signatura de la petició (l'exemple de
+        signatura de la introducció val igual, amb la ruta `/ov/supply-cuts/`; els paràmetres
+        de consulta no es signen). Només lectura.
+
+        **Quins talls surten.** Cal que es compleixi tot:
+
+        - El tall ve de Giswater, està actiu i no està pendent de revisió (ni ell ni el seu estat).
+        - Té un estat no tancat (ni acabat ni cancel·lat).
+        - El motiu és temporal (`SupplyCutCause.is_temporary`). Els talls indefinits d'un
+          abonat (impagament, etc.) no hi surten mai.
+        - Afecta més d'un punt de subministrament a Customers, o més d'una connexió segons
+          Giswater: no es publica el tall d'un sol particular.
+        - No és un tall en estat planificat sense data de fi o amb la data de fi passada.
+        - Ha començat en els últims 30 dies (valor fix) o encara ha de començar. L'inici és
+          `exec_start`; si no n'hi ha, `date_start`; si no, la data de creació.
+
+        **Configuració.** No hi ha cap llista de motius per a l'OV: els motius de Giswater
+        s'han de correspondre amb motius temporals (Accidental, Planificada) a cada
+        instal·lació (`giswater_mincut_cause_map`).
+
+        **Què no dona.** Ni titulars, ni contractes, ni identificadors de punts, ni
+        coordenades. Les adreces s'agrupen per carrer amb el rang de números, sense escala,
+        pis ni porta.
+
+        Els resultats s'ordenen per `date_start` (els que no en tenen, al final). La pantalla
+        de talls de l'aplicació exporta a Excel aquest mateix conjunt, per a qui no té OV.
+      operationId: getSupplyCuts
+      security:
+        - tokenAuth: []
+      parameters:
+        - name: exploitation
+          in: query
+          required: false
+          description: "Només els talls que afecten algun punt d'aquesta explotació (id). Es retornen sencers, amb totes les seves explotacions i adreces."
+          schema:
+            type: integer
+            example: 1
+        - name: exploitation_token
+          in: query
+          required: false
+          description: "El mateix filtre pel token de l'explotació. Si s'envien tots dos paràmetres, s'han de complir tots dos."
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          description: "Número de pàgina (comença per 1)."
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: "Resultats per pàgina (20 per defecte, màxim 100)."
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: "Llista paginada de talls (pot ser buida)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSupplyCutListResponse"
+        "400":
+          description: "`exploitation` no és un enter (`Invalid exploitation`) o la pàgina no existeix (`Invalid page`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example:
+                error: Invalid exploitation
+        "401":
+          description: "Token absent o invàlid."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+        "403":
+          description: "Usuari que no és del grup `ov`, o signatura no vàlida en mode `true`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+        "429":
+          description: "Límit general de peticions superat."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+
 components:
   securitySchemes:
     tokenAuth:
@@ -7060,3 +7201,118 @@ components:
           description: Taula de trams del concepte; `null` si és fix
           allOf:
             - $ref: "#/components/schemas/ProcedureTariffPriceTable"
+    PublicSupplyCut:
+      type: object
+      required:
+        - id
+        - cause
+        - status
+        - date_start
+        - date_end
+        - date_end_label
+        - exec_start
+        - affected_supply_points
+        - affected_connections
+        - exploitations
+        - addresses
+        - partial_addresses
+      properties:
+        id:
+          type: integer
+          description: "Identificador del tall"
+          example: 42
+        cause:
+          type: string
+          nullable: true
+          description: "Nom del motiu, tal com està configurat"
+          example: Accidental
+        status:
+          type: string
+          nullable: true
+          description: "Nom de l'estat, tal com està configurat"
+          example: Actiu
+        date_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: "Inici previst"
+          example: "2026-01-15T08:00:00Z"
+        date_end:
+          type: string
+          format: date-time
+          nullable: true
+          description: "Fi prevista; `null` si no n'hi ha"
+          example: null
+        date_end_label:
+          type: string
+          nullable: true
+          description: "Text quan no hi ha `date_end` (traduït segons `Accept-Language`); `null` si n'hi ha"
+          example: sense data de fi prevista
+        exec_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: "Inici real; `null` si no consta"
+          example: "2026-01-15T08:10:00Z"
+        affected_supply_points:
+          type: integer
+          description: "Punts de subministrament afectats a Customers"
+          example: 14
+        affected_connections:
+          type: integer
+          nullable: true
+          description: "Connexions afectades segons Giswater; `null` si no se sap"
+          example: 9
+        exploitations:
+          type: array
+          description: "Explotacions dels punts afectats"
+          items:
+            type: object
+            required:
+              - id
+              - name
+            properties:
+              id:
+                type: integer
+                example: 1
+              name:
+                type: string
+                nullable: true
+                example: Exemple
+        addresses:
+          type: array
+          description: "Una línia per carrer amb el número o el rang de números"
+          items:
+            type: string
+          example:
+            - C. Major 1-25
+            - Pl. Nova 3
+        partial_addresses:
+          type: boolean
+          description: "`true` si Giswater té connexions que no són a Customers: les adreces poden ser incompletes"
+          example: false
+    PublicSupplyCutListResponse:
+      type: object
+      required:
+        - count
+        - page
+        - limit
+        - total_pages
+        - results
+      properties:
+        count:
+          type: integer
+          example: 1
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total_pages:
+          type: integer
+          example: 1
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicSupplyCut"
