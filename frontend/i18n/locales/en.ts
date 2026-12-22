@@ -2082,6 +2082,7 @@ export default {
     apply_change_of_name: 'Apply change of name',
     change_of_name_finalize_info: 'This request is a Change of name: completing it will update the holder (and the rest of the collected data) while keeping the same existing contract number.',
     bill_full_period: 'Bill full period',
+    full_period_needs_termination: "To bill the full period, terminate the current contract first.",
     full_period_choose: 'Choose where the initial reading comes from:',
     full_period_start: 'Start of the previous period',
     full_period_end: 'End of the previous period',

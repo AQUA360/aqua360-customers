@@ -7324,3 +7324,18 @@ msgstr "Amb període complert la lectura inicial surt del període anterior"
 
 msgid "With full period billing there is no cut reading"
 msgstr "Amb període complert no hi ha lectura de tall"
+
+msgid "Start of the previous period"
+msgstr "Inici del període anterior"
+
+msgid "End of the previous period"
+msgstr "Final del període anterior"
+
+msgid "The contract request has an unpaid invoice."
+msgstr "La sol·licitud té una factura sense cobrar."
+
+msgid "The full period cannot be billed with the chosen option."
+msgstr "No es pot facturar el període complert amb l'opció triada."
+
+msgid "Contract request not found"
+msgstr "No s'ha trobat la sol·licitud d'alta."

@@ -2089,6 +2089,7 @@ export default {
     apply_change_of_name: 'Aplicar canvi de nom',
     change_of_name_finalize_info: 'Aquesta sol·licitud és un Canvi de nom: en finalitzar-la s\'actualitzarà el titular (i la resta de dades recollides) mantenint el mateix número de contracte existent.',
     bill_full_period: 'Facturar període complert',
+    full_period_needs_termination: "Per facturar el període complert, primer cal donar de baixa el contracte vigent.",
     full_period_choose: 'Tria d\'on surt la lectura inicial:',
     full_period_start: 'Inici del període anterior',
     full_period_end: 'Final del període anterior',

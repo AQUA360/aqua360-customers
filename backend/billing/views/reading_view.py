@@ -444,7 +444,7 @@ class ReadingViewSet(viewsets.ModelViewSet):
     contract_request = ContractRequest.objects.filter(id=request.query_params.get('contract_request_id') or None).first()
     if not contract_request:
       return Response({
-        'error': 'Contract request not found',
+        'error': _('Contract request not found'),
         'status': 'error'
       }, status=status.HTTP_404_NOT_FOUND)
 
@@ -475,7 +475,7 @@ class ReadingViewSet(viewsets.ModelViewSet):
     contract_request = ContractRequest.objects.filter(id=request.data.get('contract_request_id') or None).first()
     if not contract_request:
       return Response({
-        'error': 'Contract request not found',
+        'error': _('Contract request not found'),
         'status': 'error'
       }, status=status.HTTP_404_NOT_FOUND)
 
@@ -488,8 +488,12 @@ class ReadingViewSet(viewsets.ModelViewSet):
         'status': 'error'
       }, status=status.HTTP_400_BAD_REQUEST)
 
+    # El serializer retorna el punt com a text (l'adreça): la pantalla necessita l'id.
     return Response({
-        'readings': ReadingMinimalSerializer(readings, many=True).data,
+        'readings': [
+            {**ReadingMinimalSerializer(reading).data, 'supply_point_id': reading.supply_point_id}
+            for reading in readings
+        ],
         'status': 'ok'
     })
 

@@ -7416,3 +7416,18 @@ msgstr "Con período completo la lectura inicial sale del periodo anterior"
 
 msgid "With full period billing there is no cut reading"
 msgstr "Con período completo no hay lectura de corte"
+
+msgid "Start of the previous period"
+msgstr "Inicio del periodo anterior"
+
+msgid "End of the previous period"
+msgstr "Final del periodo anterior"
+
+msgid "The contract request has an unpaid invoice."
+msgstr "La solicitud tiene una factura sin cobrar."
+
+msgid "The full period cannot be billed with the chosen option."
+msgstr "No se puede facturar el periodo completo con la opción elegida."
+
+msgid "Contract request not found"
+msgstr "No se ha encontrado la solicitud de alta."

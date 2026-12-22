@@ -4,6 +4,7 @@ import os
 import re
 import uuid
 from django.conf import settings
+from django.utils.translation import gettext_lazy
 from django.db import transaction
 from django.db.models import Q
 from django.utils.timezone import make_aware
@@ -150,13 +151,13 @@ class ContractRequestBlockedError(Exception):
 class ContractRequestUnpaidInvoiceError(ContractRequestBlockedError):
     """La sol·licitud té una factura sense cobrar i el paràmetre impedeix crear el contracte."""
 
-    message = "La sol·licitud té una factura sense cobrar."
+    message = gettext_lazy("The contract request has an unpaid invoice.")
 
 
 class ContractRequestFullPeriodError(ContractRequestBlockedError):
     """"Facturar període complert": falta triar inici o final, o l'opció ja no és vàlida."""
 
-    message = "No es pot facturar el període complert amb l'opció triada."
+    message = gettext_lazy("The full period cannot be billed with the chosen option.")
 
 
 # Create Contract from ContractRequest

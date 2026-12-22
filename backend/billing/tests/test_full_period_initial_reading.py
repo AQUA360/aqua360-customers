@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIRequestFactory, force_authenticate
+from service.serializers.supply_point_serializer import SupplyPointMinimalSerializer
 
 from billing.models import Invoice, Reading
 from billing.tests.test_termination_close_reading import TerminationCloseReadingTestBase
@@ -171,6 +172,20 @@ class FullPeriodInitialReadingTest(TerminationCloseReadingTestBase):
 
         self._assert_originals_untouched()
         self.assertTrue(self.last.is_active)
+
+    def test_the_response_identifies_the_supply_point_of_each_reading(self):
+        request = APIRequestFactory().post(
+            '/', {'contract_request_id': self.request.id, 'option': 'end'}, format='json',
+        )
+        force_authenticate(request, user=self.user)
+        # El punt serialitzat mira els fraus, que aquí no estan configurats.
+        with patch.object(SupplyPointMinimalSerializer, 'get_current_fraud', return_value=None):
+            response = ReadingViewSet.as_view({'post': 'set_request_full_period'})(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item['supply_point_id'] for item in response.data['readings']], [self.sp.id],
+        )
 
     def test_manual_initial_reading_is_rejected(self):
         request = APIRequestFactory().post(

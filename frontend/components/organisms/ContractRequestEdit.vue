@@ -281,9 +281,11 @@ watch(keepSameCode, async (newVal) => {
 // "Facturar període complert": la primera factura de l'abonat es factura com un període
 // complert (sense prorratejar), en lloc del comportament per defecte.
 const billFullPeriod = ref(false);
+const savingFullPeriod = ref(false);
 
 watch(billFullPeriod, async (newVal) => {
   if (!request.value?.id || isFinalized.value) return;
+  savingFullPeriod.value = true;
   try {
     const item_saved = await $ContractRequestApiService.save({ id: request.value.id, bill_full_period: newVal });
     request.value = item_saved;
@@ -291,6 +293,8 @@ watch(billFullPeriod, async (newVal) => {
     console.error('Error saving bill_full_period:', error);
     const backendMessage = error.response?._data?.message || error.response?._data?.detail;
     toast.error(backendMessage || t('contract_block.validation_error_fallback'));
+  } finally {
+    savingFullPeriod.value = false;
   }
 });
 
@@ -1252,11 +1256,6 @@ const save = async () => {
             </p>
           </fieldset>
 
-          <label class="flex items-center gap-2 mb-4 text-sm font-medium text-gray-700">
-            <input v-model="billFullPeriod" type="checkbox" id="billFullPeriod" name="billFullPeriod" class="checkbox" />
-            {{ t('contract_block.bill_full_period') }}
-          </label>
-
           <AtomsTabs>
             <li v-for="supply_point in request.supply_points" :key="supply_point.id">
               <!-- <ContractRequestTermination
@@ -1274,7 +1273,7 @@ const save = async () => {
               :supply_point="request.supply_points.find(item => item.id == activeTab)"
               :keep-same-code="isChangeOfNameRequest && canKeepSameCode && keepSameCode"
               :is-change-of-name-request="isChangeOfNameRequest"
-              :bill-full-period="billFullPeriod"
+              :bill-full-period="billFullPeriod" :full-period-saving="savingFullPeriod" @update:bill-full-period="billFullPeriod = $event"
               @on-pending-termination="onPendingTermination" @contract-terminated="onContractTerminated"
               @change-sp="handleSupplyPointChanged" />
           </div>
@@ -1563,6 +1562,7 @@ const save = async () => {
                     :supply_point="request.supply_points.find(item => item.id == activeTab)"
                     :keep-same-code="isChangeOfNameRequest && canKeepSameCode && keepSameCode"
                     :is-change-of-name-request="isChangeOfNameRequest"
+                    :bill-full-period="billFullPeriod" :full-period-saving="savingFullPeriod" @update:bill-full-period="billFullPeriod = $event"
                     @on-pending-termination="onPendingTermination" @contract-terminated="onContractTerminated"
                     @change-sp="handleSupplyPointChanged" />
                 </div>

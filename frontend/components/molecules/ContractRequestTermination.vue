@@ -43,10 +43,15 @@ const props = defineProps({
   billFullPeriod: {
     type: Boolean,
     default: false
+  },
+  // El pare està desant la casella «Facturar període complert»
+  fullPeriodSaving: {
+    type: Boolean,
+    default: false
   }
 });
 
-const emit = defineEmits(['contract-terminated', 'show-subregion', 'on-pending-termination', 'change-sp']);
+const emit = defineEmits(['contract-terminated', 'show-subregion', 'on-pending-termination', 'change-sp', 'update:bill-full-period']);
 
 const loading = ref(true);
 const loading_termination = ref(false);
@@ -553,7 +558,7 @@ const loadData = async () => {
       last_is_initial.value = false;
     }
   }
-  fetchTransferableReading();
+  fetchFullPeriod();
   await new Promise(resolve => setTimeout(resolve, 500));
   loading.value = false;
 }
@@ -972,6 +977,9 @@ const meterCardDone = computed(() => !!(selectedMeter.value || continueWithoutMe
 const readingCardDone = computed(() => (fullPeriodItem.value
   ? !!fullPeriodOption.value && last_is_initial.value
   : withoutMeter.value || last_is_initial.value));
+// Hi ha contracte vigent i encara no se n'ha demanat la baixa: no hi ha període anterior a triar
+const needsTermination = computed(() => !!activeContract.value && !termination_request.value?.id);
+
 const contractCardDone = computed(() => activeContract.value == null || !!termination_request.value);
 
 const showRegionComponent = ref(null);
@@ -1155,6 +1163,10 @@ const copyInitialToCut = async (supplyPointId, meterId) => {
 const fullPeriod = ref(null); // { option, supply_points }
 const fullPeriodError = ref(false);
 let fullPeriodRequestId = 0;
+const fullPeriodLoading = ref(false);
+// Mentre es desa la casella o arriben les opcions per primer cop
+const fullPeriodBusy = computed(() => props.fullPeriodSaving
+  || (props.billFullPeriod && fullPeriodLoading.value && !fullPeriod.value));
 
 const fullPeriodItem = computed(() => (props.billFullPeriod
   ? fullPeriod.value?.supply_points.find(item => item.id == props.supply_point.id) || null
@@ -1166,8 +1178,10 @@ const fetchFullPeriod = async () => {
   fullPeriodError.value = false;
   if (!props.billFullPeriod) {
     fullPeriod.value = null;
+    fullPeriodLoading.value = false;
     return;
   }
+  fullPeriodLoading.value = true;
   try {
     const response = await $ReadingApiService.getRequestFullPeriod(props.request.id);
     if (requestId === fullPeriodRequestId) fullPeriod.value = response;
@@ -1177,6 +1191,8 @@ const fetchFullPeriod = async () => {
       fullPeriod.value = null;
       fullPeriodError.value = true;
     }
+  } finally {
+    if (requestId === fullPeriodRequestId) fullPeriodLoading.value = false;
   }
 }
 
@@ -1189,12 +1205,12 @@ const chooseFullPeriodOption = async (option) => {
     const response = await $ReadingApiService.setRequestFullPeriod({ contract_request_id: props.request.id, option });
     // La resposta porta una inicial per cada punt amb contracte anterior
     response.readings.forEach(item => {
-      const supplyPoint = props.request.supply_points.find(sp => sp.id == item.supply_point?.id);
+      const supplyPoint = props.request.supply_points.find(sp => sp.id == item.supply_point_id);
       if (supplyPoint && supplyPoint.id != props.supply_point.id) {
         emit('change-sp', { ...supplyPoint, last_meter_reading: item });
       }
     });
-    const reading = response.readings.find(item => item.supply_point?.id == props.supply_point.id);
+    const reading = response.readings.find(item => item.supply_point_id == props.supply_point.id);
     if (reading) {
       last_reading.value = reading;
       last_is_initial.value = true;
@@ -1375,8 +1391,18 @@ watch(billCutReading, async (newVal) => {
           </header>
 
           <div class="flex-1 p-4 flex flex-col gap-3 text-sm">
+            <label class="flex items-center gap-2 pb-3 border-b border-gray-100 font-medium text-gray-700">
+              <input type="checkbox" class="checkbox" :checked="billFullPeriod"
+                :disabled="loading || saving || fullPeriodSaving || (needsTermination && !billFullPeriod)"
+                @change="emit('update:bill-full-period', $event.target.checked)" />
+              {{ t('contract_block.bill_full_period') }}
+            </label>
+            <p v-if="needsTermination" class="text-amber-700">
+              <Icon name="fa6-solid:triangle-exclamation" /> {{ t('contract_block.full_period_needs_termination') }}
+            </p>
             <p v-if="fullPeriodError" class="text-red-700 font-medium">{{ t('contract_block.full_period_load_error') }}</p>
-            <template v-if="fullPeriodItem">
+            <AppLoading v-if="fullPeriodBusy" :size="24" :text="$t('common.loading')" />
+            <template v-else-if="fullPeriodItem">
               <p class="text-slate-600">{{ t('contract_block.full_period_choose') }}</p>
               <button v-for="option in ['start', 'end']" :key="option" type="button" role="radio"
                 :aria-checked="fullPeriodOption === option"

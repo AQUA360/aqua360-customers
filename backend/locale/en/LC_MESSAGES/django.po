@@ -5348,3 +5348,18 @@ msgstr "With full period billing the initial reading is taken from the previous 
 
 msgid "With full period billing there is no cut reading"
 msgstr "With full period billing there is no cut reading"
+
+msgid "Start of the previous period"
+msgstr "Start of the previous period"
+
+msgid "End of the previous period"
+msgstr "End of the previous period"
+
+msgid "The contract request has an unpaid invoice."
+msgstr "The contract request has an unpaid invoice."
+
+msgid "The full period cannot be billed with the chosen option."
+msgstr "The full period cannot be billed with the chosen option."
+
+msgid "Contract request not found"
+msgstr "Contract request not found"

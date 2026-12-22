@@ -1,6 +1,7 @@
 # contract/models.py
 
 from django.conf import settings
+from django.utils.translation import gettext_lazy
 from django.core.validators import MinValueValidator
 from django.db import models
 from coredata.models import Person, PersonAddress, PersonCNAE, PersonBank, PersonContact
@@ -678,8 +679,8 @@ class ContractRequest(models.Model):
     FULL_PERIOD_START = 'start'
     FULL_PERIOD_END = 'end'
     FULL_PERIOD_CHOICES = (
-        (FULL_PERIOD_START, 'Inici del període anterior'),
-        (FULL_PERIOD_END, 'Final del període anterior'),
+        (FULL_PERIOD_START, gettext_lazy('Start of the previous period')),
+        (FULL_PERIOD_END, gettext_lazy('End of the previous period')),
     )
 
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
