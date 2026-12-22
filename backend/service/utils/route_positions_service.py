@@ -52,9 +52,13 @@ def make_room_for_position(route_id, position, exclude_id=None):
     El desplaçament es fa en bloc (poques consultes encara que la ruta sigui
     llarga i no tingui forats).
 
+    La ruta queda bloquejada fins al final de la transacció, perquè una alta
+    alhora no calculi el mateix número.
+
     S'ha de cridar dins una transacció. Retorna els ids desplaçats."""
     if not route_id or position is None:
         return []
+    Route.objects.select_for_update().filter(id=route_id).first()
     candidates = RoutePosition.objects.filter(route_id=route_id, position__gte=position)
     if exclude_id:
         candidates = candidates.exclude(id=exclude_id)
