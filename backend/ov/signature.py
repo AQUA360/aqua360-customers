@@ -56,8 +56,11 @@ def compute_signature(secret, method, path, client, ts):
 
 
 def normalize_path(path):
-    """Treu la query string i el prefix ``/api`` (no hi ha reescriptura al proxy)."""
-    path = path.split("?", 1)[0]
+    """Treu el prefix ``/api`` (no hi ha reescriptura al proxy).
+
+    Rep ``request.path``, que ja no porta query string: un ``?`` hi és part de la ruta
+    (``%3F`` descodificat) i no s'ha de retallar.
+    """
     if path == "/api" or path.startswith("/api/"):
         path = path[len("/api"):] or "/"
     return path

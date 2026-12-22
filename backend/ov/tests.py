@@ -14,7 +14,7 @@ from django.conf import settings
 from django.contrib.auth.models import Group, Permission, User
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.db import connection
 from django.template import TemplateDoesNotExist
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -110,7 +110,7 @@ from service.models import (
     SupplyPointType,
 )
 from ov.parsers import LimitedJSONParser, RequestBodyTooLarge
-from ov.signature import compute_signature
+from ov.signature import compute_signature, normalize_path
 from ov.throttles import (
     ContractChangeProcedureThrottle,
     ContractProcedureThrottle,
@@ -12384,11 +12384,12 @@ class OVSignaturePermissionTests(TestCase):
     @override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
     def test_true_accepts_valid_and_previous_secret(self):
         self.assertEqual(self._get(_signature_headers("GET", self.url)).status_code, 200)
-        self.assertEqual(
-            self._get(_signature_headers("GET", "/api" + self.url)).status_code, 200
-        )
         with override_settings(OV_SHARED_SECRET="nou", OV_SHARED_SECRET_PREVIOUS=SIGNING_SECRET):
             self.assertEqual(self._get(_signature_headers("GET", self.url)).status_code, 200)
+
+    def test_normalize_path(self):
+        self.assertEqual(normalize_path("/api" + self.url), self.url)
+        self.assertEqual(normalize_path("/ov/contract/A?B/"), "/ov/contract/A?B/")
 
     @override_settings(OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET)
     def test_true_applies_to_superuser(self):
@@ -12441,6 +12442,33 @@ class OVSignaturePermissionTests(TestCase):
 
         self.assertEqual([call("198.51.100.1") for _ in range(3)], [200, 200, 429])
         self.assertEqual([call("198.51.100.2") for _ in range(3)], [200, 200, 429])
+
+    def _account_history(self):
+        account = self.user.pk
+        return caches["default"].get(f"throttle_ov_general_{account}", [])
+
+    def _client_history(self, client):
+        account = self.user.pk
+        return caches["default"].get(f"throttle_ov_general_{account}:{client}", [])
+
+    @override_settings(
+        OV_SECURITY_MODE="true", OV_SHARED_SECRET=SIGNING_SECRET, OV_GENERAL_THROTTLE_RATE="10/min"
+    )
+    def test_rejected_requests_consume_no_quota(self):
+        def call(client):
+            return self._get(_signature_headers("GET", self.url, client=client))
+
+        # Sostre de l'abonat (2): el compte no compta la rebutjada i l'espera és la de la finestra
+        responses = [call("198.51.100.1") for _ in range(3)]
+        self.assertEqual(responses[-1].status_code, 429)
+        self.assertGreater(int(responses[-1]["Retry-After"]), 50)
+        self.assertEqual(len(self._account_history()), 2)
+        # Sostre del compte (10): l'abonat rebutjat no gasta la seva quota
+        for n in range(2, 6):
+            self.assertEqual([call(f"198.51.100.{n}").status_code for _ in range(2)], [200, 200])
+        self.assertEqual(call("198.51.100.9").status_code, 429)
+        self.assertEqual(self._client_history("198.51.100.9"), [])
+        self.assertEqual(len(self._account_history()), 10)
 
     @override_settings(
         OV_SECURITY_MODE="debug", OV_SHARED_SECRET=SIGNING_SECRET, OV_GENERAL_THROTTLE_RATE="10/min"

@@ -122,5 +122,8 @@ compte, com abans.
 
 Sense `OV_THROTTLE_REDIS_URL` cada procés del servidor (worker) té els seus comptadors, de manera
 que el límit efectiu pot arribar a ser `taxa × nombre de workers` (amb 2 workers, fins al doble).
+En mode `true` **es recomana molt Redis**: sense ell, els comptadors per abonat comparteixen la
+memòria cau local (1.000 entrades) amb el sostre del compte i, amb molts abonats actius, el poden
+desplaçar abans que acabi la finestra.
 Amb Redis els comptadors es comparteixen entre processos; amb moltes peticions simultànies del mateix
 comptador el recompte pot quedar lleugerament per sota del real.

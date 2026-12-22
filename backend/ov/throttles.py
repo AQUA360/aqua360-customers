@@ -42,9 +42,9 @@ class DniEnumerationThrottle(SimpleRateThrottle):
     # Sense client validat (mode «false» o «debug», que no el desen, o sense capçaleres) tot es
     # comporta com abans: només compta el compte.
     # Els comptadors només són exactes entre processos amb OV_THROTTLE_REDIS_URL.
-    # La taxa per abonat es calcula a cada petició (la instància és per petició); els atributs
-    # de classe `rate`/`scope` no es toquen.
+    # Una petició només es compta si passa els dos comptadors: un 429 no en consumeix cap.
     _account_only = False
+    _wait = None
 
     @staticmethod
     def _validated_client(request):
@@ -64,21 +64,36 @@ class DniEnumerationThrottle(SimpleRateThrottle):
     def allow_request(self, request, view):
         if not self._validated_client(request):
             return super().allow_request(request, view)
+        if self.rate is None:
+            return True
+        self.now = self.timer()
         full = self.num_requests
-        try:
-            # 1) comptador per abonat, amb una fracció de la taxa
-            ratio = getattr(settings, "OV_CLIENT_THROTTLE_RATIO", 0.2)
-            self._account_only = False
-            self.num_requests = max(1, int(full * ratio))
-            if not super().allow_request(request, view):
-                return False
-            # 2) sostre per compte, amb la taxa completa; `wait()` reflecteix l'últim que ha fallat
-            self._account_only = True
-            self.num_requests = full
-            return super().allow_request(request, view)
-        finally:
-            self.num_requests = full
-            self._account_only = False
+        ratio = getattr(settings, "OV_CLIENT_THROTTLE_RATIO", 0.2)
+        counters, waits = [], []
+        # Primer es miren els dos comptadors (abonat i compte) sense escriure res
+        for account_only, limit in ((False, max(1, int(full * ratio))), (True, full)):
+            self._account_only = account_only
+            key = self.get_cache_key(request, view)
+            history = self.cache.get(key, [])
+            while history and history[-1] <= self.now - self.duration:
+                history.pop()
+            if len(history) >= limit:
+                # Temps fins que aquest comptador torna a baixar del seu límit
+                waits.append(self.duration - (self.now - history[limit - 1]))
+            counters.append((key, history))
+        self._account_only = False
+        if waits:
+            self._wait = max(waits)
+            return self.throttle_failure()
+        for key, history in counters:
+            history.insert(0, self.now)
+            self.cache.set(key, history, self.duration)
+        return True
+
+    def wait(self):
+        if self._wait is not None:
+            return self._wait
+        return super().wait()
 
 
 class PersonDataThrottle(DniEnumerationThrottle):
