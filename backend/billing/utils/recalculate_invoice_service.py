@@ -6,7 +6,7 @@ from billing.utils.invoice_service import (
     _resolve_recalculation_persons,
     generate_consumption_invoice_multiple,
 )
-from billing.utils.pending_termination_service import pending_termination_warning_for
+from billing.utils.pending_termination_service import has_open_termination, pending_termination_warning_for
 from coredata.models import ConfigProject
 from statistics.utils.billing_amount_average import is_high_amount_for_period
 
@@ -118,6 +118,13 @@ def _get_invoice_warning(invoice, contracts):
     return pending_termination_warning_for(invoice.contract) or warning
 
 
+def _keep_exclusion_with_open_termination(new_invoice, original_invoice):
+    """Recalcular no ha de tornar a incloure a la facturació una factura exclosa per baixa iniciada."""
+    if original_invoice.is_excluded and has_open_termination(new_invoice.contract):
+        new_invoice.is_excluded = True
+        new_invoice.save(update_fields=["is_excluded"])
+
+
 def delete_and_recalculate_invoice(invoice_id):
     with transaction.atomic():
         original_invoice = (
@@ -179,6 +186,7 @@ def delete_and_recalculate_invoice(invoice_id):
         if warning:
             new_invoice.warning = warning
             new_invoice.save(update_fields=["warning"])
+        _keep_exclusion_with_open_termination(new_invoice, original_invoice)
 
         return new_invoice
 
@@ -255,6 +263,7 @@ def recalculate_invoice_smart(invoice_id):
         warning = _get_invoice_warning(new_invoice, [contract])
         new_invoice.warning = warning
         new_invoice.save(update_fields=["warning"])
+        _keep_exclusion_with_open_termination(new_invoice, original_invoice)
 
 
         return new_invoice

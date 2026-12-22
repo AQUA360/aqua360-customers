@@ -79,6 +79,7 @@ from django.utils.translation import gettext as _
 from billing.utils.pending_termination_service import (
   contract_ids_with_open_termination,
   get_pending_termination_warning,
+  has_open_termination,
   get_terminated_contract_warning,
   pending_termination_warning_for,
 )
@@ -2502,16 +2503,22 @@ def _process_billing_batch(self, billing_id, queue_item_id=None):
             elif invoice.total_final:
               if avg_total_cache.is_high_amount(invoice.total_final, contract.id, invoice.billing_period_year, invoice.billing_period_month):
                 warning = invoice_warning_high_amount
-            # Baixa iniciada (canvi de titular...): té prioritat, potser la factura és de la nova alta.
+            # Baixa iniciada (canvi de titular...): la factura neix exclosa de la facturació amb
+            # l'avís, perquè no s'emeti sense revisar-la; l'usuari la pot tornar a incloure.
+            update_fields = []
             if contract.id in pending_termination_contract_ids:
               warning = pending_termination_warning or warning
+              invoice.is_excluded = True
+              update_fields.append('is_excluded')
             # Contracte de baixa (l'usuari l'ha triat per facturar): que es vegi a la revisió.
             if contract.status_id and contract.status.token == contract_terminated_token:
               warning = terminated_contract_warning or warning
 
             if warning:
               invoice.warning = warning
-              invoice.save(update_fields=['warning'])
+              update_fields.append('warning')
+            if update_fields:
+              invoice.save(update_fields=update_fields)
           invoices.append(invoice)
         except Exception as exc:
           logger.exception("No s'ha pogut facturar el contracte %s", contract.id)
@@ -4531,6 +4538,8 @@ def process_selected_contracts_task(billing_id, contract_ids):
                     if is_high_amount_for_period(invoice.total_final, [contract], invoice.billing_period_year, invoice.billing_period_month, exclude_invoice_id=invoice.id):
                         warning = invoice_warning_high_amount
                 warning = pending_termination_warning_for(contract) or warning
+                if has_open_termination(contract):
+                    invoice.is_excluded = True
 
                 if warning:
                     invoice.warning = warning
