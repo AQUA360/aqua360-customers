@@ -40,6 +40,7 @@ from billing.models import (
     PaymentStatus,
     Reading,
 )
+from django.core.exceptions import MultipleObjectsReturned, ObjectDoesNotExist
 from django.db.models import Count, Q, F, Exists, OuterRef, Prefetch, Subquery, Max
 from django.db.models.functions import Length
 from service.utils.route_scope import without_route_q
@@ -791,7 +792,10 @@ class DataIntegrityService:
         """
         issues = []
         
-        confirmed_invoices = Invoice.objects.filter(status=InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_confirmed_token').value)).filter(payments__status=PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)).distinct()
+        try:
+            confirmed_invoices = Invoice.objects.filter(status=InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_confirmed_token').value)).filter(payments__status=PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)).distinct()
+        except (ObjectDoesNotExist, MultipleObjectsReturned) as exc:
+            return [f"Error de configuració: {exc}"]
         for invoice in confirmed_invoices:
             issues.append(
                 f"Invoice ID {invoice.id} ({invoice.token}) has Paid payments"
@@ -1064,7 +1068,7 @@ class DataIntegrityService:
             paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
             returned_token = ConfigProject.objects.get(token='payment_status_returned_token').value
             piggy_token = ConfigProject.objects.get(token='payment_status_piggy_token').value
-        except ConfigProject.DoesNotExist as exc:
+        except (ConfigProject.DoesNotExist, ConfigProject.MultipleObjectsReturned) as exc:
             return [f"Error de configuració: {exc}"]
 
         status_tokens = [paid_token, returned_token, piggy_token]
@@ -1220,7 +1224,7 @@ class DataIntegrityService:
             paid_payment_status = PaymentStatus.objects.get(
                 token=ConfigProject.objects.get(token='payment_status_paid_token').value
             )
-        except (ConfigProject.DoesNotExist, InvoiceStatus.DoesNotExist, PaymentStatus.DoesNotExist) as e:
+        except (ObjectDoesNotExist, MultipleObjectsReturned) as e:
             return [f"Error de configuració: {e}"]
 
         from billing.models import Payment

@@ -10,6 +10,7 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
+from billing.models import InvoiceStatus
 from coredata.models import ConfigProject
 from watchdog.config_project_fixture import load_config_project_fixture_entries
 from watchdog.services import DataIntegrityService
@@ -115,6 +116,43 @@ class StatusConfigTests(TestCase):
             results["Configuració d'estats de pagaments i compromisos"],
             ["Falta el ConfigProject 'payment_status_sent_token'"],
         )
+
+    def test_sniff_finishes_with_missing_key(self):
+        ConfigProject.objects.filter(token="payment_status_paid_token").delete()
+        out = StringIO()
+        call_command("watchdog", "sniff", "--json", stdout=out)
+        results = json.loads(out.getvalue())
+        self.assertEqual(
+            results["Configuració d'estats de pagaments i compromisos"],
+            ["Falta el ConfigProject 'payment_status_paid_token'"],
+        )
+
+    def test_checks_report_repeated_key_or_status(self):
+        service = DataIntegrityService()
+        checks = (
+            service.check_all_confirmed_invoices_with_paid_payments,
+            service.check_payments_without_movements,
+            service.check_invoices_with_inconsistent_status,
+        )
+        # Claus d'estat de factura que també llegeixen aquestes comprovacions
+        for name in ("confirmed", "paid", "cancelled", "payoff"):
+            ConfigProject.objects.update_or_create(
+                token=f"invoice_status_{name}_token", defaults={"value": name}
+            )
+            InvoiceStatus.objects.create(token=name, name=name)
+
+        ConfigProject.objects.create(token="payment_status_paid_token", value="0")
+        for check in checks:
+            with self.subTest(repeated="key", check=check.__name__):
+                self.assertTrue(check()[0].startswith("Error de configuració: "))
+
+        ConfigProject.objects.filter(token="payment_status_paid_token").delete()
+        ConfigProject.objects.create(token="payment_status_paid_token", value="0")
+        STATUS_CONFIG["payment_status"][0].objects.create(token="0", name="Duplicat")
+        # La de pagaments sense moviments filtra per token: un estat repetit no la fa petar
+        for check in (checks[0], checks[2]):
+            with self.subTest(repeated="status", check=check.__name__):
+                self.assertTrue(check()[0].startswith("Error de configuració: "))
 
 
 class StatusConfigInitialDataTests(TestCase):
