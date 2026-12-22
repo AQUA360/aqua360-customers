@@ -509,6 +509,7 @@ def preload_meter_data(supply_points, context):
     context['preloaded_meter_ids'] = meter_ids
     context['last_reading_by_meter'] = last_reading_by_meter
     _minimum_consumption(context)
+    _consumption_factors(context)
 
 
 def _consumption_factors(context):
