@@ -346,8 +346,8 @@ class PublicSupplyCutsApiTests(PublicSupplyCutsMixin, TestCase):
         response = self.get_ov()
         self.assertEqual(response.data['count'], 2)
         results = response.data['results']
-        self.assertEqual([r['id'] for r in results], [self.cut.id, self.cut_2.id])  # per date_start
-        first = results[0]
+        self.assertEqual([r['id'] for r in results], [self.cut_2.id, self.cut.id])  # la data d'inici més recent primer
+        first = results[1]
         self.assertEqual(set(first), set(PUBLIC_FIELDS))
         self.assertEqual(first['cause'], self.cause_accidental.name)
         self.assertEqual(first['status'], 'Actiu')
@@ -357,7 +357,7 @@ class PublicSupplyCutsApiTests(PublicSupplyCutsMixin, TestCase):
         self.assertIsNotNone(first['date_end_label'])
         self.assertEqual(first['exploitations'], [{'id': self.expl_1.id, 'name': self.expl_1.name}])
         self.assertEqual(first['addresses'], [f'{self.street_type.abbreviation}. Carrer Prova A 2-8'])
-        second = results[1]
+        second = results[0]
         self.assertIsNone(second['date_end_label'])
         self.assertIsNone(second['affected_connections'])
         self.assertFalse(second['partial_addresses'])
@@ -368,7 +368,7 @@ class PublicSupplyCutsApiTests(PublicSupplyCutsMixin, TestCase):
         with translation.override('ca'):
             expected = gettext('No forecast end date')
             response = self.get_ov()
-        self.assertEqual(response.data['results'][0]['date_end_label'], expected)
+        self.assertEqual(response.data['results'][1]['date_end_label'], expected)
 
     def test_no_forbidden_fields(self):
         text = self.get_ov().content.decode()
@@ -384,6 +384,18 @@ class PublicSupplyCutsApiTests(PublicSupplyCutsMixin, TestCase):
         by_token = self.get_ov(exploitation_token='EXP-T1').data
         self.assertEqual(by_token['count'], 2)
         self.assertEqual(self.get_ov(exploitation='abc').status_code, 400)
+
+    def test_newest_start_first_and_without_date_last(self):
+        now = timezone.now()
+        SupplyCut.objects.filter(pk=self.cut.pk).update(date_start=now - timedelta(days=3))
+        no_date = self.make_cut([self.sp1, self.sp2])
+        SupplyCut.objects.filter(pk=no_date.pk).update(date_start=None)
+        recent = self.make_cut([self.sp1, self.sp2], date_start=now - timedelta(days=1))
+        same_day_a = self.make_cut([self.sp1, self.sp2], date_start=now - timedelta(days=2))
+        same_day_b = self.make_cut([self.sp1, self.sp2], date_start=now - timedelta(days=2))
+        ids = [r['id'] for r in self.get_ov(limit=100).data['results']]
+        self.assertEqual(
+            ids, [self.cut_2.id, recent.id, same_day_b.id, same_day_a.id, self.cut.id, no_date.id])
 
     def test_pagination(self):
         data = self.get_ov(limit=1).data
