@@ -207,10 +207,11 @@ const fetchInvoiceData = async () => {
         console.error("Error fetching termination invoices", tr.id, err);
       }
     }
+    // Els tokens calen també per a les factures de baixa, encara que no n'hi hagi d'alta
+    await fetchFinalInvoiceTokens();
     terminationInvoices.value = tInvoices;
 
     if (invoices.value.length > 0) {
-      await fetchFinalInvoiceTokens();
       finalInvoice.value = findFinalInvoice(invoices.value)
     }
   } catch (error) {
@@ -864,6 +865,11 @@ const denyPolicyToken = () => {
         </h2>
         <ContractRequestDetail :id="request.id" :request="request" :isSubRegion="true" :showContractSection="false"
           :showInvoiceSection="false" />
+        <fieldset v-if="request?.orders?.length > 0" class="mb-3 border px-3 py-2 bg-sky-50">
+          <legend class="px-3 font-semibold bg-white shadow">{{ $t('work_orders') }}</legend>
+          <OrderTypeDetail v-for="order in request.orders" :key="order.id" :data="order.type" :order="order"
+            @show-detail="showDetail('OrderRegion', order.id)" />
+        </fieldset>
       </div>
       <!-- Components per afegir informació -->
       <AddClauseTemplate v-if="showRegionComponent == 'AddClauseTemplate'"

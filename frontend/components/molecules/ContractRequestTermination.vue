@@ -73,6 +73,13 @@ const selectedMeter = ref(null);
 const selectedMeters = ref([]);
 const billCutReading = ref(true);
 
+// Mateixa regla que el generador: si l'alta factura la lectura de tall, la factura de la
+// baixa surt a nom del seu titular encara que la baixa la tingui desmarcada.
+const billRecipientName = computed(() => (props.request?.bill_cut_reading && props.request?.holder_full_name)
+  || termination_request.value?.person?.full_name
+  || termination_request.value?.contract?.holder_full_name
+  || activeContract.value?.holder_full_name);
+
 const meterData = ref(null);
 const loadingMeterData = ref(false);
 
@@ -1569,7 +1576,7 @@ watch(billCutReading, async (newVal) => {
 
             <p v-if="!billCutReading && termination_request?.id" class="mb-4 text-sm text-slate-700">
               {{ t('informative_block.info_bill_termination_to') }}
-              <strong>{{ termination_request.person?.full_name || termination_request.contract?.holder_full_name || activeContract?.holder_full_name }}</strong>
+              <strong>{{ billRecipientName }}</strong>
             </p>
 
             <fieldset id="ordre_treball__box" class="mb-3 border px-3 py-2 bg-sky-50 grid grid-cols-2 gap-2">
