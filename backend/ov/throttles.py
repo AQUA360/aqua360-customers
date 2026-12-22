@@ -34,13 +34,66 @@ class DniEnumerationThrottle(SimpleRateThrottle):
     # OV_THROTTLE_REDIS_URL (veure settings), en memòria per procés si no.
     cache = caches["throttle"] if "throttle" in settings.CACHES else caches["default"]
 
+    # En mode «true», si la petició porta una signatura vàlida (X-OV-Client), hi ha dos comptadors:
+    #  1) per abonat (compte + client), amb OV_CLIENT_THROTTLE_RATIO (20 %) de la taxa;
+    #  2) un sostre per compte amb la taxa completa, perquè repartir peticions entre molts
+    #     abonats no esquivi el límit del compte.
+    # Així un abonat que esgota el seu límit no bloqueja la resta fins que s'arriba al sostre.
+    # Sense client validat (mode «false» o «debug», que no el desen, o sense capçaleres) tot es
+    # comporta com abans: només compta el compte.
+    # Els comptadors només són exactes entre processos amb OV_THROTTLE_REDIS_URL.
+    # Una petició només es compta si passa els dos comptadors: un 429 no en consumeix cap.
+    _account_only = False
+    _wait = None
+
+    @staticmethod
+    def _validated_client(request):
+        return getattr(request, "_ov_client", None)
+
     def get_cache_key(self, request, view):
         user = getattr(request, "user", None)
         if user is not None and user.is_authenticated:
             ident = user.pk
+            client = self._validated_client(request)
+            if client and not self._account_only:
+                ident = f"{ident}:{client}"
         else:
             ident = self.get_ident(request)
         return self.cache_format % {"scope": self.scope, "ident": ident}
+
+    def allow_request(self, request, view):
+        if not self._validated_client(request):
+            return super().allow_request(request, view)
+        if self.rate is None:
+            return True
+        self.now = self.timer()
+        full = self.num_requests
+        ratio = getattr(settings, "OV_CLIENT_THROTTLE_RATIO", 0.2)
+        counters, waits = [], []
+        # Primer es miren els dos comptadors (abonat i compte) sense escriure res
+        for account_only, limit in ((False, max(1, int(full * ratio))), (True, full)):
+            self._account_only = account_only
+            key = self.get_cache_key(request, view)
+            history = self.cache.get(key, [])
+            while history and history[-1] <= self.now - self.duration:
+                history.pop()
+            if len(history) >= limit:
+                # Temps fins que aquest comptador torna a baixar del seu límit
+                waits.append(self.duration - (self.now - history[limit - 1]))
+            counters.append((key, history))
+        self._account_only = False
+        if waits:
+            self._wait = max(waits)
+            return self.throttle_failure()
+        for key, history in counters:
+            history.insert(0, self.now)
+            self.cache.set(key, history, self.duration)
+        return True
+
+    def wait(self):
+        if self._wait is not None:
+            return self._wait
+        return super().wait()
 
 
 class PersonDataThrottle(DniEnumerationThrottle):
