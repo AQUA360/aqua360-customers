@@ -78,12 +78,14 @@ class RouteAutoAssignTests(TestCase):
     def test_creation_shifts_following_stops_and_not_position_zero(self):
         first = self._stop(self.route, 1, 2)
         last = self._stop(self.route, 2, 20)
-        new_rp = auto_assign_route_to_supply_points([], self._values(10), 'X')
+        new_rp = auto_assign_route_to_supply_points([], self._values(10))
         self.assertIsNone(new_rp)  # sense punts pendents no fa res
         from service.models import SupplyPoint
         sp = SupplyPoint.objects.create(token='SP1')
-        new_rp = auto_assign_route_to_supply_points([sp], self._values(10), 'SP1')
+        new_rp = auto_assign_route_to_supply_points([sp], self._values(10))
         self.assertEqual(new_rp.position, 2)
         first.refresh_from_db(), last.refresh_from_db(), sp.refresh_from_db()
         self.assertEqual((first.position, last.position), (1, 3))
+        # L'Ident. segueix l'ordre a la ruta, també el de les desplaçades
+        self.assertEqual((first.token, new_rp.token, last.token), ('R1_1', 'R1_2', 'R1_3'))
         self.assertEqual(sp.route_position_id, new_rp.id)

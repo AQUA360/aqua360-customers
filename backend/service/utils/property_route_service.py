@@ -100,11 +100,12 @@ def _find_route_insertion(address_values):
     return _insertion_position(candidates, target_number)
 
 
-def auto_assign_route_to_supply_points(supply_points, address_values, label):
+def auto_assign_route_to_supply_points(supply_points, address_values):
     """Els punts sense posició de ruta van a una posició nova d'una ruta que
     ja passa pel mateix carrer, al costat de les parades de números veïns (la
-    mateixa parada per a tots). Retorna la posició creada o None."""
-    from .route_positions_service import make_room_for_position
+    mateixa parada per a tots). L'Ident. de la posició segueix el seu ordre a
+    la ruta. Retorna la posició creada o None."""
+    from .route_positions_service import build_route_position_token, make_room_for_position
     pending_ids = [sp.id for sp in supply_points if not sp.route_position_id]
     if not pending_ids:
         return None
@@ -114,12 +115,9 @@ def auto_assign_route_to_supply_points(supply_points, address_values, label):
     route, position = insertion
     with transaction.atomic():
         make_room_for_position(route.id, position)
-        new_rp = RoutePosition.objects.create(
-            position=position,
-            route=route,
-            token=f"{route.token}/{label}",
-            **address_values,
-        )
+        new_rp = RoutePosition(position=position, route=route, **address_values)
+        new_rp.token = build_route_position_token(new_rp)
+        new_rp.save()
         SupplyPoint.objects.filter(id__in=pending_ids, route_position__isnull=True).update(route_position=new_rp)
     sync_property_tokens_with_route_position(new_rp)
     return new_rp
@@ -137,8 +135,7 @@ def auto_assign_route_to_property(property_obj):
         'latitude': property_obj.latitude,
         'longitude': property_obj.longitude,
     }
-    return auto_assign_route_to_supply_points(
-        supply_points, address_values, property_obj.token or property_obj.id)
+    return auto_assign_route_to_supply_points(supply_points, address_values)
 
 
 def auto_assign_route_to_supply_point(supply_point):
@@ -147,7 +144,7 @@ def auto_assign_route_to_supply_point(supply_point):
         return supply_point.route_position
     from service.utils.route_bulk_service import supply_point_address_values
     new_rp = auto_assign_route_to_supply_points(
-        [supply_point], supply_point_address_values(supply_point), supply_point.token or supply_point.id)
+        [supply_point], supply_point_address_values(supply_point))
     if new_rp is not None:
         # El punt s'ha desat amb update(): la instància també ha de tenir la posició
         supply_point.route_position = new_rp
