@@ -73,6 +73,25 @@ const selectedMeter = ref(null);
 const selectedMeters = ref([]);
 const billCutReading = ref(true);
 
+// Titular que facturarà la baixa segons el servidor (alta vinculada que cobra la lectura de tall)
+const billingHolderName = ref(null);
+const billRecipientName = computed(() => billingHolderName.value
+  || termination_request.value?.person?.full_name
+  || termination_request.value?.contract?.holder_full_name
+  || activeContract.value?.holder_full_name);
+
+watch(() => [termination_request.value?.id, termination_request.value?.bill_cut_reading, props.request?.bill_cut_reading],
+  async ([id]) => {
+    billingHolderName.value = null;
+    if (!id) return;
+    try {
+      const detail = await $ContractTerminationApiService.getDetail(id);
+      if (termination_request.value?.id === id) billingHolderName.value = detail.billing_holder_name;
+    } catch (error) {
+      console.error(error);
+    }
+  });
+
 const meterData = ref(null);
 const loadingMeterData = ref(false);
 
@@ -1510,6 +1529,11 @@ watch(billCutReading, async (newVal) => {
                     <Icon name="fa6-solid:eye" class="text-slate-500" />
                     {{ t('contract_termination_request') }}
                   </button>
+                  <button class="button-default flex items-center gap-x-2" :disabled="loading || saving || finalizing_termination"
+                    @click="openTerminationBudgetRegion">
+                    <Icon name="fa6-solid:file-pdf" class="text-slate-500" />
+                    {{ t('common.generate') }} {{ t('common.budget_detail') }}/{{ t('invoice') }}
+                  </button>
                 </template>
               </div>
             </template>
@@ -1561,6 +1585,11 @@ watch(billCutReading, async (newVal) => {
                 {{ t('contract_block.keep_same_code_bill_cut_forced_info') }}
               </p>
             </fieldset>
+
+            <p v-if="!billCutReading && termination_request?.id" class="mb-4 text-sm text-slate-700">
+              {{ t('informative_block.info_bill_termination_to') }}
+              <strong>{{ billRecipientName }}</strong>
+            </p>
 
             <fieldset id="ordre_treball__box" class="mb-3 border px-3 py-2 bg-sky-50 grid grid-cols-2 gap-2">
               <legend class="px-3 font-semibold bg-white shadow">
