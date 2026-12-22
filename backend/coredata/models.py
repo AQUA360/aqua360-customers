@@ -330,6 +330,7 @@ class PersonPiggyBankMovement(models.Model):
     
     person_piggy_bank = models.ForeignKey(PersonPiggyBank, on_delete=models.CASCADE, related_name='person_movements')
     payment = models.ForeignKey('billing.Payment', null=True, blank=True, on_delete=models.CASCADE, related_name='person_movements')
+    commitment_deposit = models.ForeignKey('billing.CommitmentDeposit', null=True, blank=True, on_delete=models.CASCADE, related_name='person_piggy_bank_movements')
     
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='person_movements') # USER WHEN REMOVING OR ADDING MANUAL MOVEMENTS
     

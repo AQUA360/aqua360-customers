@@ -1234,6 +1234,8 @@ class CommitmentDeposit(models.Model):
     days_next_payment = models.IntegerField(null=True, blank=True)
     
     contract = models.ForeignKey(Contract, on_delete=models.CASCADE, null=True, blank=True, related_name='commitment_deposits')
+    # Compromís per persona: pot agrupar factures de diversos contractes o sense contracte
+    person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True, blank=True, related_name='commitment_deposits')
     invoices = models.ManyToManyField(Invoice, blank=True, related_name='payment_commitments')
     
     customer_final = models.CharField(max_length=255, null=True, blank=True)

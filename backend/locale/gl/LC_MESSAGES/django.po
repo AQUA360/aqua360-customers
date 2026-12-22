@@ -5861,3 +5861,9 @@ msgstr "Cortes de subministración públicos"
 #: service/utils/supply_cut_public_service.py
 msgid "No forecast end date"
 msgstr "sen data de fin prevista"
+
+#: billing/views/billing_view.py
+#: billing/serializers/billing_serializer.py
+#, python-format
+msgid "A billing with code '%(token)s' already exists."
+msgstr "Xa existe unha facturación co código '%(token)s'."

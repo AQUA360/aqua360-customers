@@ -5063,6 +5063,7 @@ supply_cut_actions:   {
     delete_pre_invoice: 'ELIMINAR PRE-FACTURA',
   },
   claim_block:   {
+    select_person: 'Seleccionar persona',
     cancel_request: 'Cancelar la gestión',
     confirm_cancel_request: '¿Seguro que quieres cancelar esta gestión? Sus pagos agrupados abiertos también se cancelarán y no se podrá deshacer.',
     request_cancelled: 'Gestión cancelada',
@@ -5121,7 +5122,7 @@ supply_cut_actions:   {
     generate_payments: 'Pagos a generar',
     diff_to_complete: 'Diferencia a completar',
     rounding_adjustment_info: 'La división no es exacta: se han añadido {amount} al primer pago para que la suma de los pagos coincida con el total.',
-    commitment_select_by: 'Selecciona por contrato o factura individual',
+    commitment_select_by: 'Selecciona por contrato, persona o factura individual',
     found_invoices: 'Facturas encontradas',
     request_payment_sel: 'Selección de pagos',
     select_vulnerable_contracts: 'Selección de contratos vulnerables',

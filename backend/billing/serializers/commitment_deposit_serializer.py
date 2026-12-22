@@ -1,3 +1,4 @@
+from billing.utils.commitment_deposit_resolvers import get_deposit_holder
 import datetime
 import uuid
 from django.db import transaction
@@ -7,6 +8,7 @@ from django.utils.translation import gettext as _
 from auth.serializers import UserMinimalSerializer
 from billing.serializers.value_objects_serializer import CommitmentDepositStatusSerializer
 from billing.utils.payment_service import log_payment_status
+from billing.utils.commitment_piggy_service import get_deposit_piggy_bank
 from billing.utils.commitment_return_service import CommitmentReturnConflict
 from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token, get_status_by_token
 from coredata.models import ConfigProject
@@ -41,7 +43,8 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
         pending_status_token = ConfigProject.objects.get(token='payment_commitment_status_pending_token').value
         
         representation = super().to_representation(instance)
-        representation['holder'] = instance.contract.holder.id if instance.contract and instance.contract.holder else None
+        holder = get_deposit_holder(instance)
+        representation['holder'] = holder.id if holder else None
         print("instance.contract: ", instance.contract)
         if instance.contract and instance.contract.tenant:
             representation['tenant'] = instance.contract.tenant.id if instance.contract and instance.contract.tenant else None
@@ -88,9 +91,8 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
         return joined_data
     
     def get_contract_piggy_bank(self, obj):
-        if obj.contract and obj.contract.piggy_bank:
-            return obj.contract.piggy_bank.amount
-        return 0
+        piggy_bank = get_deposit_piggy_bank(obj)
+        return piggy_bank.amount if piggy_bank else 0
     
     def get_usable_remaining(self, obj):
         payment_status_paid = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
@@ -107,10 +109,11 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
         
     def get_contract(self, obj):
         if not obj.contract:
+            # Compromís per persona: sense contracte, el titular és la persona del compromís
             return {
                 'id': None,
                 'token': None,
-                'holder': None,
+                'holder': PersonSerializer(read_only=True, required=False, allow_null=True).to_representation(obj.person) if obj.person else None,
                 'contract_active': False
             }
         status_active_token = ConfigProject.objects.get(token='contract_active_token').value
@@ -252,8 +255,8 @@ class CommitmentDepositListSerializer(serializers.ModelSerializer):
             return {
                 'id': None, 
                 'token': None,
-                'holder_token': obj.customer_token_final,
-                'holder_id': None,
+                'holder_token': obj.person.token if obj.person else obj.customer_token_final,
+                'holder_id': obj.person_id,
                 'holder': obj.customer_final,
             }
         return {
