@@ -16,6 +16,7 @@
 * Activar l'entorn virtual: `source env/bin/activate`
 * Instal·lar les dependències `pip install -r requirements.ubuntu.txt`
 * Migrar la base de dades `(env)$ python manage.py migrate` (Crearà les taules)
+* Instal·lar `gettext` (`sudo apt install gettext`) i compilar les traduccions `(env)$ python manage.py compilemessages` (genera els catàlegs `.mo`; sense ells els missatges apareixen sense traduir)
 * Crear un superusuari: `(env)$ python manage.py createsuperuser`
 * Carregar taules mestres inicials: `(env)$ python manage.py loaddata initial_data/ca/*.json initial_data/ca/config_project/local/ConfigProject.json`
 * Comprovar que funciona: `(env)$ python3 manage.py runserver 0.0.0.0:8000`  i accedir a `/admin/`

@@ -1,3 +1,4 @@
+from billing.utils.commitment_deposit_resolvers import get_deposit_exploitation
 from decimal import Decimal
 from datetime import datetime, timedelta, date
 import uuid
@@ -547,7 +548,7 @@ def generate_xml_payments(payments, bank_instance, send_date, is_return=False, c
             "xmlns": f"urn:iso:std:iso:20022:tech:xsd:{pain_type}",
             "xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance"
         })
-        exploitation = payments.first().invoice.exploitation if payments.first().invoice else payments.first().commitment_deposit.contract.supply_point_default.connection.exploitation if payments.first().commitment_deposit else payments.first().contract.supply_point_default.connection.exploitation if payments.first().contract and payments.first().contract.supply_point_default else None
+        exploitation = payments.first().invoice.exploitation if payments.first().invoice else get_deposit_exploitation(payments.first().commitment_deposit) if payments.first().commitment_deposit else payments.first().contract.supply_point_default.connection.exploitation if payments.first().contract and payments.first().contract.supply_point_default else None
         if not exploitation:
             exploitation = Exploitation.objects.filter(is_active=True).first()
 

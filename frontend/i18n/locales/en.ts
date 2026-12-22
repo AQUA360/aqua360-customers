@@ -2572,6 +2572,8 @@ export default {
   },
 
   billing_block: {
+    new_payer_name: 'Name of the new payer',
+    new_payer_nif: 'NIF of the new payer',
     return_before_redo_title: 'Credit the original invoice?',
     return_before_redo_question: 'Invoice {serie}, which is being redone, is not yet credited or cancelled. Do you want to credit it before generating the new invoice?',
     return_before_redo_warning: 'Crediting is optional, but if the original invoice is not credited it will remain valid and the customer will have two invoices for the same period.',
@@ -4960,6 +4962,7 @@ export default {
     delete_contract: 'DELETE CONTRACT'
   },
   claim_block:   {
+    select_person: 'Select person',
     cancel_request: 'Cancel the management',
     confirm_cancel_request: 'Are you sure you want to cancel this management? Its open grouped payments will also be cancelled and this cannot be undone.',
     request_cancelled: 'Management cancelled',
@@ -5013,7 +5016,7 @@ export default {
     generate_payments: 'Payments to generate',
     diff_to_complete: 'Difference to complete',
     rounding_adjustment_info: 'The split is not exact: {amount} has been added to the first payment so that the payments add up to the total.',
-    commitment_select_by: 'Select by contract or individual invoice',
+    commitment_select_by: 'Select by contract, person or individual invoice',
     found_invoices: 'Invoices found',
     request_payment_sel: 'Payment selection',
     select_vulnerable_contracts: 'Selection of vulnerable contracts',

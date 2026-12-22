@@ -47,6 +47,31 @@ class StandardResultsSetPagination(PageNumberPagination):
 DIGITAL_COMMUNICATION_TYPES = ('DIGITAL', 'BOTH')
 
 
+def digital_communication_filter():
+    """
+    Pagaments d'un contracte amb comunicació digital. El contracte del pagament pot venir de la
+    factura, del compromís o del propi pagament.
+
+    Un compromís per persona no té contracte: es mira el dels contractes de les seves factures i,
+    si cap factura en té, els contractes de què la persona és titular.
+    """
+    deposit_without_contract = Q(invoice__isnull=True, commitment_deposit__isnull=False, commitment_deposit__contract__isnull=True)
+    return (
+        Q(invoice__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+        | Q(invoice__isnull=True, commitment_deposit__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+        | Q(deposit_without_contract, commitment_deposit__invoices__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+        | Q(
+            deposit_without_contract,
+            ~Q(commitment_deposit__invoices__contract__isnull=False),
+            commitment_deposit__person__contracts_holder__communication_type__in=DIGITAL_COMMUNICATION_TYPES,
+        )
+        | Q(invoice__isnull=True, commitment_deposit__isnull=True, contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+        # Factura sense contracte (p. ex. factura de baixa emesa a nom de l'alta):
+        # es fa servir el contracte del propi pagament.
+        | Q(invoice__isnull=False, invoice__contract__isnull=True, contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
+    )
+
+
 def filter_payments_by_contracts_with_pending_invoices(payments, keep_only=False):
     """
     Filtra els pagaments segons si el seu contracte té factures pendents de pagar
@@ -328,6 +353,7 @@ def get_sepa_payments_and_batches(request):
             Q(invoice__company__id__in=selected_companies)
             | Q(invoice__company__isnull=True, invoice__exploitation__company__id__in=selected_companies)
             | Q(invoice__isnull=True, commitment_deposit__contract__supply_point_default__connection__exploitation__company__id__in=selected_companies)
+            | Q(invoice__isnull=True, commitment_deposit__contract__isnull=True, commitment_deposit__invoices__exploitation__company__id__in=selected_companies)
             | Q(invoice__isnull=True, contract__supply_point_default__connection__exploitation__company__id__in=selected_companies)
         )
         # Els rebuts on l'empresa no es pot determinar de cap manera no
@@ -342,6 +368,7 @@ def get_sepa_payments_and_batches(request):
             | Q(
                 invoice__isnull=True,
                 commitment_deposit__contract__supply_point_default__connection__exploitation__company__isnull=True,
+                commitment_deposit__invoices__exploitation__company__isnull=True,
                 contract__supply_point_default__connection__exploitation__company__isnull=True,
             )
         )
@@ -395,14 +422,7 @@ def get_sepa_payments_and_batches(request):
     # del pla de pagament o del propi pagament (com a `filter_payments_by_...`).
     # La segona remesa NO marca aquest filtre: agafa tot el que encara no s'ha remesat.
     if str(only_digital_communication).upper() == "TRUE":
-        filters &= (
-            Q(invoice__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
-            | Q(invoice__isnull=True, commitment_deposit__contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
-            | Q(invoice__isnull=True, commitment_deposit__isnull=True, contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
-            # Factura sense contracte (p. ex. factura de baixa emesa a nom de l'alta):
-            # es fa servir el contracte del propi pagament.
-            | Q(invoice__isnull=False, invoice__contract__isnull=True, contract__communication_type__in=DIGITAL_COMMUNICATION_TYPES)
-        )
+        filters &= digital_communication_filter()
     
     payments = (
         Payment.objects.filter(filters)
@@ -773,7 +793,7 @@ def get_insolvent_holders(payments):
         return [], 0
     rows = payments.filter(is_excluded=False).values_list(
         'id', 'invoice__person_id', 'invoice__contract__holder_id', 'contract__holder_id',
-        'commitment_deposit__contract__holder_id',
+        'commitment_deposit__contract__holder_id', 'commitment_deposit__person_id',
     )
     payment_persons = {row[0]: {person_id for person_id in row[1:] if person_id} for row in rows}
     all_person_ids = set().union(*payment_persons.values()) if payment_persons else set()

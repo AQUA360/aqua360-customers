@@ -16,7 +16,7 @@ export default defineNuxtPlugin(nuxtApp => {
       is_invoice = null, origin = null, billing = null,
       issue_date = null, due_date = null, serie = [],
       total_final = null, payment_type_tokens = [], line_item = null,
-      total_final_range = null, person_id = null, invoice_kinds = [],
+      total_final_range = null, person_id = null, invoice_kinds = [], person_any_id = null,
     ) => {
       let query = 'search=' + encodeURIComponent(searchQuery);
 
@@ -88,6 +88,11 @@ export default defineNuxtPlugin(nuxtApp => {
         query += `&person=${person_id}`;
       }
 
+      // Factures de la persona: pròpies, de contractes que té de titular o amb el seu token
+      if (person_any_id) {
+        query += `&person_any=${person_any_id}`;
+      }
+
       if (invoice_kinds.length > 0) {
         query += `&invoice_kinds=${invoice_kinds.join(',')}`;
       }
@@ -110,12 +115,12 @@ export default defineNuxtPlugin(nuxtApp => {
       is_invoice=null, origin=null, billing = null,
       issue_date = null, due_date = null, serie = [],
       total_final = null, payment_type_tokens = [], line_item = null,
-      total_final_range = null, person_id = null, invoice_kinds = [],
+      total_final_range = null, person_id = null, invoice_kinds = [], person_any_id = null,
       ) => {
       let apiUrl = apiHost + entity + '?' + buildInvoiceFilterQuery(
         searchQuery, filters, contract, is_invoice, origin, billing,
         issue_date, due_date, serie, total_final, payment_type_tokens,
-        line_item, total_final_range, person_id, invoice_kinds,
+        line_item, total_final_range, person_id, invoice_kinds, person_any_id,
       );
 
       apiUrl += `&page=${page}`;

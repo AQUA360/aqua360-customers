@@ -1,4 +1,5 @@
 # views.py (or wherever your API view is defined)
+from billing.utils.commitment_deposit_resolvers import get_deposit_holder
 from django.utils.translation import gettext
 import datetime
 from decimal import Decimal
@@ -238,8 +239,8 @@ class BankRNDDocumentView(APIView):
                         contract = Contract.objects.get(contract_request=payment.invoice.contract_request)
                     elif payment.invoice.contract_termination:
                         contract = payment.invoice.contract_termination.contract
-                elif payment.commiment_deposit:
-                    contract = payment.commiment_deposit.contract
+                elif payment.commitment_deposit:
+                    contract = payment.commitment_deposit.contract
                 if not contract:
                     payments_without_contract.append(payment.id)
                     continue
@@ -503,10 +504,11 @@ class BankRNDDocumentView(APIView):
                                 'id': commitment_deposit.id,
                                 'token': commitment_deposit.token,
                             }
+                            deposit_holder = get_deposit_holder(commitment_deposit)
                             contract = {
-                                'id': commitment_deposit.contract.id,
-                                'token': commitment_deposit.contract.token,
-                                'holder': commitment_deposit.contract.holder.token,
+                                'id': commitment_deposit.contract.id if commitment_deposit.contract else None,
+                                'token': commitment_deposit.contract.token if commitment_deposit.contract else None,
+                                'holder': deposit_holder.token if deposit_holder else commitment_deposit.customer_token_final,
                             }
                         elif line[77:78] == '5':
                             try:

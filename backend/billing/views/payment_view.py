@@ -39,12 +39,16 @@ from coredata.models import ConfigProject, PersonPiggyBankMovement
 from logger.models import LogCommitmentDepositMovement
 import logging
 from billing.permissions import PaymentModelPermission
+from billing.utils.commitment_piggy_service import get_deposit_balance
 
 logger = logging.getLogger(__name__)
 
 def get_available_balance(payment, contract):
     """Saldo del moneder que cobreix el pagament: el del contracte i, sense
-    ell, el de la persona de la sol·licitud de la factura."""
+    ell, el de la persona de la sol·licitud de la factura. En un compromís de pagament,
+    el del compromís (contracte o persona)."""
+    if payment.commitment_deposit_id:
+        return get_deposit_balance(payment.commitment_deposit)
     if contract and contract.piggy_bank:
         return Decimal(str(contract.piggy_bank.amount))
     invoice = payment.invoice
@@ -702,7 +706,20 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 if pay_method.token == 'BALANCE' and Decimal(str(amount)) > get_available_balance(payment, contract):
                     return Response({"error": "Insufficient balance."}, status=status.HTTP_400_BAD_REQUEST)
 
-                if contract and contract.piggy_bank and pay_method.token == 'BALANCE':
+                if pay_method.token == 'BALANCE' and payment.commitment_deposit_id and not payment.invoice_id and not contract:
+                    
+                    # Compromís sense contracte (per persona): descompta del moneder de la persona
+                    # try:
+                    #     debit_deposit_balance(payment.commitment_deposit, amount, payment_date, payment=payment)
+                    # except Exception as e:
+                    #     print(e)
+
+                    
+                    # Compromís sense contracte (per persona): el moneder de la persona el descompta el
+                    # signal en desar el pagament (PaymentCommitmentSaveSerializer). Aquí no, o es
+                    # descomptaria dues vegades.
+                    pass
+                elif contract and contract.piggy_bank and pay_method.token == 'BALANCE':
                     try:
                         piggy_bank = contract.piggy_bank
                         piggy_bank.amount = float(piggy_bank.amount) - float(amount)
@@ -866,6 +883,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
         from billing.utils.commitment_payment_method_service import (
             CommitmentPaymentMethodError, check_commitment_payment_changeable, error_message,
             get_available_payment_types, get_contract_company_banks, get_contract_person_banks,
+            get_deposit_company_banks, get_deposit_person_banks,
         )
         payment = self.get_object()
         error = None
@@ -885,13 +903,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
             ],
             'company_banks': [
                 {'id': b.id, 'iban': b.iban, 'swift': b.swift, 'name': b.bank.name if b.bank_id else None}
-                for b in get_contract_company_banks(contract).select_related('bank')
+                for b in (get_deposit_company_banks(payment.commitment_deposit) if payment.commitment_deposit_id else get_contract_company_banks(contract)).select_related('bank')
             ],
             'person_banks': [
                 {'id': b.id, 'iban': b.iban, 'swift': b.swift,
                  'person': f"{b.person.name or ''} {b.person.surname or ''}".strip() if b.person_id else None,
                  'is_default': b.id == default_person_bank}
-                for b in get_contract_person_banks(contract).select_related('person')
+                for b in (get_deposit_person_banks(payment.commitment_deposit) if payment.commitment_deposit_id else get_contract_person_banks(contract)).select_related('person')
             ],
         }, status=status.HTTP_200_OK)
 

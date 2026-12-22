@@ -137,7 +137,7 @@ watch(
                             </FieldDetail>
                         </div>
 
-                        <li class="px-4 flex items-center text-sm text-slate-600">
+                        <li v-if="contract?.id" class="px-4 flex items-center text-sm text-slate-600">
                             <FieldDetail :strong="true" :label="t('contract')">
                                 <button class="text-sky-500 hover:underline hover:text-sky-600"
                                     @click="openRegion('ContractRegion', contract.id)">
@@ -207,7 +207,8 @@ watch(
             </div>
             <div class="px-10">
                 <AddInvoices v-if="showRegionDetailComponent == 'invoiceEdit'" :multiple="true"
-                    :selected_items="selectedInvoices" @item-clicked="onInvoiceSelected" :contract="contract.id" />
+                    :selected_items="selectedInvoices" @item-clicked="onInvoiceSelected" :contract="contract?.id ? String(contract.id) : null"
+                    :person="contract?.id ? null : holder?.id" />
                 <SupplyPointRegion v-if="showRegionDetailComponent === 'SupplyPointRegion'"
                     :id="parseInt(regionDetailId)" :isSubRegion="true" />
                 <ExploitationRegion v-if="showRegionDetailComponent === 'ExploitationRegion'"

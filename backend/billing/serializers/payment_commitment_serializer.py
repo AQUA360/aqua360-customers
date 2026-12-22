@@ -10,6 +10,7 @@ from billing.utils.commitment_deposit_service import (
     add_new_payment_deposit, add_wallet_payment, get_configured_status, get_requested_payment_quota,
     get_requested_payments, get_unrequested_amount
 )
+from billing.utils.commitment_piggy_service import debit_deposit_balance, get_deposit_balance
 from contract.models import PiggyBankMovement
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
@@ -129,21 +130,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             # En un pagament vinculat el saldo el descompta el signal en desar el pagament: aquí no, o es
             # descomptaria dues vegades.
             if payment_type_instance.token == "BALANCE" and not linked_payment:
-                contract = commitment_deposit.contract if commitment_deposit else None
-                if contract and contract.piggy_bank:
-                    piggy_bank = contract.piggy_bank
-                    piggy_bank.amount = float(piggy_bank.amount) - float(validated_data['currently_paid'])
-                    if piggy_bank.amount < 0:
-                        piggy_bank.amount = 0
-                    piggy_bank.save()
-                    PiggyBankMovement.objects.create(
-                        token=generate_token(PiggyBankMovement),
-                        piggy_bank=piggy_bank,
-                        amount=validated_data['currently_paid'],
-                        is_positive=False,
-                        movement_date=validated_data['payment_date'],
-                        commitment_deposit=commitment_deposit,
-                    )
+                debit_deposit_balance(commitment_deposit, validated_data['currently_paid'], validated_data['payment_date'])
         try:
             company_bank_id = self.initial_data.get('company_iban') or self.initial_data.get('company_bank')
             company_bank = None
@@ -182,8 +169,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         payment_type = PaymentType.objects.filter(id=payment_type_id).first()
         if not payment_type or payment_type.token != "BALANCE":
             return
-        piggy_bank = commitment_deposit.contract.piggy_bank if commitment_deposit.contract else None
-        balance = Decimal(str(piggy_bank.amount)) if piggy_bank else Decimal('0')
+        balance = get_deposit_balance(commitment_deposit)
         if balance < Decimal(linked_payment.amount):
             raise serializers.ValidationError({'detail': _("The balance does not cover the whole requested payment.")})
 

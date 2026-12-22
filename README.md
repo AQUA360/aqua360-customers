@@ -156,6 +156,8 @@ sudo chown -R 1001 docker-data/media docker-data/static docker-data/sync-control
 docker compose up -d
 ```
 
+> **Before updating a deployment served only over HTTP** (no HTTPS, e.g. an internal network by IP), add `HTTPS_ONLY=False` to its existing `.env` *before* recreating the containers. With `DEBUG=False`, `HTTPS_ONLY` is on by default (Secure cookies and HSTS) and the browser would not keep the session cookies over HTTP. HTTPS deployments need no change.
+
 Rolling back means setting the previous version and repeating (migrations are not undone). Without `CUSTOMERS_VERSION`, or with `up --build`, the server builds as before (`local-<stack>` tag, one per stack so stacks on the same server do not share an image).
 
 ### Automated Deployment (Ansible)
