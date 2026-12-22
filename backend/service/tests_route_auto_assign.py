@@ -1,4 +1,7 @@
-from django.test import TestCase
+import threading
+
+from django.db import connection
+from django.test import TestCase, TransactionTestCase
 
 from coredata.models import City, Street, StreetNumber, StreetNumberType
 from service.models import Route, RoutePosition
@@ -89,3 +92,93 @@ class RouteAutoAssignTests(TestCase):
         # L'Ident. segueix l'ordre a la ruta, també el de les desplaçades
         self.assertEqual((first.token, new_rp.token, last.token), ('R1_1', 'R1_2', 'R1_3'))
         self.assertEqual(sp.route_position_id, new_rp.id)
+
+    def _order_after(self, numbers, new_number):
+        """Ordre de números de la ruta un cop donada d'alta la parada nova."""
+        from service.models import SupplyPoint
+        for position, number in enumerate(numbers, 1):
+            self._stop(self.route, position, number)
+        sp = SupplyPoint.objects.create(token=f'SP{new_number}')
+        auto_assign_route_to_supply_points([sp], self._values(new_number))
+        return list(self.route.positions.order_by('position').values_list(
+            'address_street_number__number', flat=True))
+
+    def test_round_trip_route_uses_the_neighbouring_stops(self):
+        self.assertEqual(self._order_after([2, 10, 30, 24, 6], 26), [2, 10, 30, 26, 24, 6])
+
+    def test_route_that_ends_where_it_starts(self):
+        self.assertEqual(self._order_after([2, 20, 2], 18), [2, 20, 18, 2])
+
+    def test_goes_to_its_own_side_of_the_street(self):
+        self.assertEqual(self._order_after([1, 3, 5, 7, 8, 6, 2], 4), [1, 3, 5, 7, 8, 6, 4, 2])
+
+    def test_beyond_the_highest_number_of_the_return_side(self):
+        self.assertEqual(self._order_after([1, 3, 5, 6, 4, 2], 8), [1, 3, 5, 8, 6, 4, 2])
+
+    def test_uses_the_other_side_when_there_is_no_other(self):
+        self.assertEqual(self._order_after([1, 3, 7], 4), [1, 3, 4, 7])
+
+    def test_unplaced_stops_do_not_attract_new_ones(self):
+        self._stop(self.route, 0, 12)
+        self.assertEqual(self._order_after([2, 10, 20], 14), [12, 2, 10, 14, 20])
+
+    def test_street_with_only_unplaced_stops_keeps_its_route(self):
+        for unplaced in (None, 0):
+            with self.subTest(position=unplaced):
+                street = Street.objects.create(name=f'Zeta {unplaced}', city=self.city)
+                route = Route.objects.create(token=f'R-{unplaced}')
+                other_street = Street.objects.create(name=f'Omega {unplaced}', city=self.city)
+                self._stop(route, 1, 5, other_street)
+                old = self._stop(route, unplaced, 2, street)
+                found, position = _find_route_insertion(self._values(4, street))
+                self.assertEqual((found.id, position), (route.id, 2))
+                old.refresh_from_db()
+                self.assertEqual(old.position, unplaced)
+
+    def test_point_assigned_meanwhile_does_not_create_an_empty_stop(self):
+        from service.models import SupplyPoint
+        stop = self._stop(self.route, 1, 2)
+        sp = SupplyPoint.objects.create(token='SP1')
+        SupplyPoint.objects.filter(id=sp.id).update(route_position=stop)
+        self.assertIsNone(auto_assign_route_to_supply_points([sp], self._values(4)))
+        self.assertEqual(self.route.positions.count(), 1)
+
+
+class RouteAutoAssignConcurrencyTests(TransactionTestCase):
+    """Dues altes alhora a la mateixa ruta no comparteixen posició."""
+
+    def test_simultaneous_creations_get_different_positions(self):
+        from service.models import SupplyPoint
+        city = City.objects.create(token='CITY2', name='Ciutat')
+        street = Street.objects.create(name='Carrer de prova', city=city)
+        type_n, _ = StreetNumberType.objects.get_or_create(type='N', defaults={'description': 'Número'})
+        route = Route.objects.create(token='R9')
+        numbers = {n: StreetNumber.objects.create(street=street, number_type=type_n, number=n)
+                   for n in (2, 12, 14, 16, 18)}
+        RoutePosition.objects.create(
+            route=route, position=1, token='R9_1', address_street=street, address_city=city,
+            address_street_number=numbers[2])
+        points = {n: SupplyPoint.objects.create(token=f'SP{n}') for n in (12, 14, 16, 18)}
+        barrier, errors = threading.Barrier(len(points)), []
+
+        def create(number):
+            try:
+                barrier.wait(timeout=10)
+                auto_assign_route_to_supply_points([points[number]], {
+                    'address_street_id': street.id, 'address_city_id': city.id,
+                    'address_street_number_id': numbers[number].id})
+            except Exception as exc:  # noqa: BLE001 - es comprova al fil principal
+                errors.append(exc)
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=create, args=(n,)) for n in points]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        self.assertEqual(errors, [])
+        stops = list(route.positions.order_by('position'))
+        self.assertEqual([rp.position for rp in stops], [1, 2, 3, 4, 5])
+        self.assertEqual([rp.token for rp in stops], [f'R9_{n}' for n in range(1, 6)])
+        self.assertEqual([rp.address_street_number.number for rp in stops], [2, 12, 14, 16, 18])
