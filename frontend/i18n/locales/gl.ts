@@ -4746,7 +4746,7 @@ export default {
     info_readings_added_to_communication_process: '{n} lectura engadida a un proceso de comunicación | {n} lecturas engadidas a un proceso de comunicación',
     info_no_readings_added_to_communication_process: "Non se engadiu ningunha lectura: xa están nun proceso de comunicación ou non se poden comunicar",
     info_reading_change_logs: 'Rexistro de cambios realizados nas lecturas deste contrato e contador',
-    info_select_contracts_from_file: 'Selecciona os contratos desde o ficheiro CSV',
+    info_select_contracts_from_file: 'Selecciona os contratos desde un ficheiro CSV (separado por ; ou ,) ou XLSX, cunha columna «Contrato»',
     info_step_expenses_highlight: 'Os contratos con fondo azul xa teñen a factura de gastos creada para este paso',
     info_selected_contracts_with_expenses: 'Estás seleccionando {count} contrato(s) cuxa factura de gastos xa foi creada',
     info_no_route_supply_points: 'Hai {count} puntos de subministración sen ruta asignada.'

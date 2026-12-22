@@ -376,18 +376,19 @@ const applyFilters = async () => {
 
 const handleDocumentUpdate = async (event) => {
   try {
-    clearOtherSelections('document');
     const response = await $ClaimRequestApiService.getContractsClaimRequest({
       file: event,
       claim_request_id: props.request.id
     });
     if (response) {
+      clearOtherSelections('document');
       documentSelectedContractIds.value = response.contract_ids;
       lastSelectionMethod.value = 'document';
       updateSelectedContracts();
     }
   } catch (error) {
     console.error(error);
+    // L'error (fitxer il·legible o sense la columna «Contracte») ja es mostra com a avís des d'apiManager.fetch
   }
 };
 
@@ -702,7 +703,7 @@ onMounted(async () => {
           </div>
           <div>
             <AtomsInputFile @update="handleDocumentUpdate" :name="'communicationDocumentFile'" :uploaded="null"
-              :fullWidth="true" class="w-full max-w-md" />
+              accept=".csv,.xlsx" :fullWidth="true" class="w-full max-w-md" />
           </div>
         </div>
 

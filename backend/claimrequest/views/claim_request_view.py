@@ -26,6 +26,132 @@ from ..serializers.claim_request_payment_serializer import ContractWithClaimPaym
 from claimrequest.tasks import generate_claim_expenses
 from claimrequest.permissions import CanChangeClaimRequest, ClaimRequestModelPermission
 
+CONTRACT_FILE_DELIMITERS = ';,\t'
+XLSX_SIGNATURE = b'PK\x03\x04'
+# Cel·la amb una fórmula de la qual el fitxer no porta el valor calculat
+UNCACHED_FORMULA = object()
+
+
+def _normalize_header(value):
+  return str(value or '').strip().lower()
+
+
+def _cell_to_text(value):
+  """ Valor de cel·la/camp com a text sense espais; None si és buit. """
+  if value is None:
+    return None
+  if isinstance(value, float) and value.is_integer():
+    value = int(value)
+  value = str(value).strip()
+  return value or None
+
+
+def _find_header(row, header_names):
+  """ Índex de la columna de capçalera: primer coincidència exacta i després sense majúscules ni espais. """
+  for normalize in (str, _normalize_header):
+    cells = [normalize(cell) for cell in row]
+    for name in header_names:
+      if normalize(name) in cells:
+        return cells.index(normalize(name))
+  return None
+
+
+def _extract_column(rows, header_names):
+  """ Cerca la capçalera a les files i retorna els valors d'aquella columna. None si no hi és. """
+  column = None
+  tokens = []
+  for row in rows:
+    if column is None:
+      column = _find_header(row, header_names)
+      continue
+    if column < len(row):
+      if row[column] is UNCACHED_FORMULA:
+        raise serializers.ValidationError(
+          _("El fitxer té fórmules sense el valor calculat. Desa la columna de contractes com a valors.")
+        )
+      token = _cell_to_text(row[column])
+      if token:
+        tokens.append(token)
+  return tokens if column is not None else None
+
+
+def _xlsx_rows(values, formulas):
+  """ Files amb els valors, marcant les fórmules que no tenen el valor desat al fitxer. """
+  for value_row, formula_row in zip(values, formulas):
+    yield [
+      UNCACHED_FORMULA if value is None and str(formula).startswith('=') else value
+      for value, formula in zip(value_row, formula_row)
+    ]
+
+
+def _decode_csv(raw):
+  try:
+    return raw.decode('utf-8-sig')
+  except UnicodeDecodeError:
+    return raw.decode('cp1252', errors='replace')
+
+
+def _csv_delimiters(text):
+  """ Delimitadors a provar: primer l'detectat, després la resta (per defecte ';'). """
+  try:
+    detected = csv.Sniffer().sniff(text[:4096], delimiters=CONTRACT_FILE_DELIMITERS).delimiter
+  except csv.Error:
+    detected = ';'
+  return [detected] + [d for d in CONTRACT_FILE_DELIMITERS if d != detected]
+
+
+def _read_contract_tokens(file):
+  """
+  Llegeix la columna «Contracte» d'un fitxer xlsx o CSV (separat per ;, , o tabulador).
+  Llança ValidationError si el fitxer no es pot llegir o falta la capçalera.
+  """
+  # Les capçaleres s'escriuen amb settings.LANGUAGE_CODE (vegeu la vista d'exportació a Excel),
+  # però l'ajuda de la pantalla les mostra en l'idioma de l'usuari: s'accepten totes.
+  header_names = []
+  # «Contracte», «Contrato» i «Contract» fixos per no dependre dels .mo compilats
+  for language in (settings.LANGUAGE_CODE, *settings.SUPPORTED_LANGUAGE_CODES):
+    with override(language):
+      header_names.append(_("Contracte"))
+  contract_header = header_names[0]
+  header_names += ['Contracte', 'Contrato', 'Contract']
+  raw = file.read()
+  name = (getattr(file, 'name', '') or '').lower()
+  tokens = None
+
+  if name.endswith('.xlsx') or raw.startswith(XLSX_SIGNATURE):
+    try:
+      from openpyxl import load_workbook
+      workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+      formulas = load_workbook(io.BytesIO(raw), read_only=True)
+      try:
+        rows = _xlsx_rows(
+          workbook.active.iter_rows(values_only=True), formulas.active.iter_rows(values_only=True)
+        )
+        tokens = _extract_column(rows, header_names)
+      finally:
+        workbook.close()
+        formulas.close()
+    except serializers.ValidationError:
+      raise
+    except Exception:
+      raise serializers.ValidationError(_("No s'ha pogut llegir el fitxer de contractes. Comprova que sigui un fitxer CSV o XLSX vàlid."))
+  else:
+    text = _decode_csv(raw)
+    try:
+      for delimiter in _csv_delimiters(text):
+        tokens = _extract_column(csv.reader(io.StringIO(text), delimiter=delimiter), header_names)
+        if tokens is not None:
+          break
+    except csv.Error:
+      raise serializers.ValidationError(_("No s'ha pogut llegir el fitxer de contractes. Comprova que sigui un fitxer CSV o XLSX vàlid."))
+
+  if tokens is None:
+    raise serializers.ValidationError(
+      _("El fitxer no té la columna «%(column)s».") % {'column': contract_header}
+    )
+  return tokens
+
+
 class ClaimRequestViewSet(viewsets.ModelViewSet):
   queryset = ClaimRequest.objects.all().order_by('-created_at','due_date', 'status')
   serializer_class = ClaimRequestSerializer
@@ -97,16 +223,7 @@ class ClaimRequestViewSet(viewsets.ModelViewSet):
     file = request.data.get('file', None)
     contracts = []
     if file:
-        decoded_file = file.read().decode('utf-8-sig')
-        reader = csv.DictReader(io.StringIO(decoded_file), delimiter=';')
-        contract_tokens = []
-        # Headers are written under settings.LANGUAGE_CODE (see excel generate view)
-        with override(settings.LANGUAGE_CODE):
-            contract_header = _("Contracte")
-        for row in reader:
-            contract = row.get(contract_header)
-            if contract is not None:
-                contract_tokens.append(contract)
+        contract_tokens = _read_contract_tokens(file)
         contracts = Contract.objects.filter(
             token__in=contract_tokens,
             claim_requests__claim_request__id=claim_request_id
