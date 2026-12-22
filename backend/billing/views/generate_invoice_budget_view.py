@@ -155,6 +155,11 @@ class GenerateInvoiceBudgetView(APIView):
             # pantalla de la baixa envia sempre bill_cut_reading=False i no ha de desactivar
             # el que s'ha marcat a l'alta.
             bill_cut_reading = request.data.get('bill_cut_reading', None)
+            # "Facturar període complert" amb inici/final: no hi ha lectura de tall a cobrar.
+            if contract_termination_request.contract_requests_termination_requests.filter(
+                is_active=True, bill_full_period=True,
+            ).exclude(full_period_reading='').exists():
+                bill_cut_reading = None
             if bill_cut_reading is not None and not (linked_contract_request and not bill_cut_reading):
                 contract_termination_request.bill_cut_reading = bill_cut_reading
                 contract_termination_request.save()
@@ -245,6 +250,8 @@ class GenerateInvoiceBudgetView(APIView):
                 reason = redo_option.get("reason")
             # Save bill_cut_reading if provided in the request and propagate to terminations
             bill_cut_reading = request.data.get('bill_cut_reading', None)
+            if contract_request.full_period_reading:
+                bill_cut_reading = None
             if bill_cut_reading is not None:
                 if bool(contract_request.bill_cut_reading) != bool(bill_cut_reading):
                     logger.info(

@@ -44,6 +44,7 @@ from billing.utils.connection_request_invoice import format_location, get_addres
 from billing.utils.adjustment_service import calc_consumption_responsible, get_contract_min_persons
 from .invoice_line_item_service import create_from_lineitemtype, create_from_lineitemtype_connection, constrain_total_value, get_last_reading
 from billing.utils.reading_filters import PENDING_READING_FILTER
+from billing.utils.request_initial_reading_service import termination_reading_limit
 from billing.utils.termination_close_reading_service import ensure_termination_close_readings
 from faker import Faker
 fake = Faker()
@@ -2434,7 +2435,10 @@ def invoice_contract_termination_generate(
                     is_active=True,
                     is_initial=False
                 )
-                if reading_query.filter(contract=contract).exists():
+                limit_date = termination_reading_limit(contract_termination, supply_point)
+                if limit_date:
+                    reading_query = reading_query.filter(contract=contract, reading_date__lte=limit_date)
+                elif reading_query.filter(contract=contract).exists():
                     reading_query = reading_query.filter(contract=contract)
                 if contract.registration_date:
                     reading_query = reading_query.filter(reading_date__gte=contract.registration_date)

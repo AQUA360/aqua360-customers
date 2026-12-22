@@ -709,7 +709,8 @@ const closeExitWithoutInvoiceConfirm = (accepted) => {
 
 // Obre el selector d'opcions de finalització (en lloc del confirm únic anterior)
 const finalizeTermination = () => {
-  if (!termination_request.value?.readings?.length && !termination_request.value?.orders?.length) {
+  // Amb període complert i contracte anterior no hi ha lectura de tall
+  if (!fullPeriodItem.value && !termination_request.value?.readings?.length && !termination_request.value?.orders?.length) {
     toast.warning(t('contract_block.cut_reading_required_to_finalize'));
     return;
   }
@@ -968,7 +969,9 @@ const saveTransferredInitialReading = async (reading_entry, meter_id) => {
 
 // Estat de cada card del resum (check verd = bloc complet).
 const meterCardDone = computed(() => !!(selectedMeter.value || continueWithoutMeter.value || withoutMeter.value));
-const readingCardDone = computed(() => withoutMeter.value || last_is_initial.value);
+const readingCardDone = computed(() => (fullPeriodItem.value
+  ? !!fullPeriodOption.value && last_is_initial.value
+  : withoutMeter.value || last_is_initial.value));
 const contractCardDone = computed(() => activeContract.value == null || !!termination_request.value);
 
 const showRegionComponent = ref(null);
@@ -1114,56 +1117,100 @@ const markAsInitialReading = async (reading, newerReadings = []) => {
   }
 }
 
-// "Facturar període complert": si el contracte anterior té una lectura encara no facturada,
-// es pot fer servir com a lectura inicial de l'alta (es traspassa d'un contracte a l'altre)
-// en lloc de crear-ne una de nova.
-const transferable_reading = ref(null);
-let transferableReadingRequestId = 0;
+// Canvi de nom: igualar la lectura de tall (ja desada a la baixa) i la lectura inicial.
+const toDay = (date) => (date ? format(new Date(date), 'yyyy-MM-dd') : null);
 
-const fetchTransferableReading = async () => {
-  const requestId = ++transferableReadingRequestId;
-  if (!props.billFullPeriod || !selectedMeter.value || continueWithoutMeter.value || withoutMeter.value || last_is_initial.value) {
-    transferable_reading.value = null;
+const savedCutReading = (supplyPointId) => termination_request.value?.readings?.find(item =>
+  (item.supply_point?.id ?? item.supply_point) == supplyPointId && !item.is_control && item.reading_value != null) || null;
+
+const readingsDiffer = (a, b) => Number(a.reading_value) !== Number(b.reading_value)
+  || toDay(a.reading_date) !== toDay(b.reading_date);
+
+// Lectura de tall que es pot posar com a lectura inicial del punt actual
+const cutReadingToCopy = computed(() => {
+  if (!props.isChangeOfNameRequest || fullPeriodItem.value || continueWithoutMeter.value || withoutMeter.value) return null;
+  const cut = savedCutReading(props.supply_point.id);
+  if (!cut || (cut.meter?.id ?? cut.meter) != selectedMeter.value) return null;
+  return last_is_initial.value && last_reading.value && !readingsDiffer(cut, last_reading.value) ? null : cut;
+});
+
+const canCopyInitialToCut = (supplyPointId) => {
+  if (!props.isChangeOfNameRequest || fullPeriodItem.value || terminationFinalized.value) return false;
+  if (supplyPointId != props.supply_point.id || !last_is_initial.value || !last_reading.value?.reading_date) return false;
+  const cut = savedCutReading(supplyPointId);
+  return !cut || readingsDiffer(cut, last_reading.value);
+};
+
+const copyInitialToCut = async (supplyPointId, meterId) => {
+  const entry = last_reading_values.value.find(item => item.supply_point == supplyPointId);
+  if (!entry) return;
+  entry.value = last_reading.value.reading_value;
+  entry.date = toDay(last_reading.value.reading_date);
+  entry.leak_value = last_reading.value.leak_value || null;
+  await clickGuardarLectura(supplyPointId, meterId);
+};
+
+// "Facturar període complert": si el punt té contracte anterior, la lectura inicial no
+// s'entra a mà, es tria l'inici o el final del darrer període d'aquell contracte.
+const fullPeriod = ref(null); // { option, supply_points }
+const fullPeriodError = ref(false);
+let fullPeriodRequestId = 0;
+
+const fullPeriodItem = computed(() => (props.billFullPeriod
+  ? fullPeriod.value?.supply_points.find(item => item.id == props.supply_point.id) || null
+  : null));
+const fullPeriodOption = computed(() => fullPeriod.value?.option || '');
+
+const fetchFullPeriod = async () => {
+  const requestId = ++fullPeriodRequestId;
+  fullPeriodError.value = false;
+  if (!props.billFullPeriod) {
+    fullPeriod.value = null;
     return;
   }
   try {
-    const response = await $ReadingApiService.getRequestTransferableReading(props.request.id, props.supply_point.id, selectedMeter.value);
-    if (requestId === transferableReadingRequestId) {
-      transferable_reading.value = response?.reading || null;
-    }
+    const response = await $ReadingApiService.getRequestFullPeriod(props.request.id);
+    if (requestId === fullPeriodRequestId) fullPeriod.value = response;
   } catch (error) {
-    console.error('Error fetching transferable reading:', error);
-    if (requestId === transferableReadingRequestId) {
-      transferable_reading.value = null;
+    console.error('Error fetching full period readings:', error);
+    if (requestId === fullPeriodRequestId) {
+      fullPeriod.value = null;
+      fullPeriodError.value = true;
     }
   }
 }
 
-watch([() => props.billFullPeriod, selectedMeter, last_is_initial, continueWithoutMeter, withoutMeter], fetchTransferableReading);
+// `props.request` canvia quan el pare acaba de desar la casella; la baixa, quan es crea.
+watch([() => props.billFullPeriod, () => props.request, () => termination_request.value?.id], fetchFullPeriod, { immediate: true });
 
-const useTransferableReading = async () => {
-  if (!transferable_reading.value) return;
-  if (!confirm(t('confirmation_text_block.confirm_use_transferable_reading'))) return;
+const chooseFullPeriodOption = async (option) => {
   saving.value = true;
   try {
-    const response = await $ReadingApiService.transferRequestReading({
-      contract_request_id: props.request.id,
-      reading_id: transferable_reading.value.id,
+    const response = await $ReadingApiService.setRequestFullPeriod({ contract_request_id: props.request.id, option });
+    // La resposta porta una inicial per cada punt amb contracte anterior
+    response.readings.forEach(item => {
+      const supplyPoint = props.request.supply_points.find(sp => sp.id == item.supply_point?.id);
+      if (supplyPoint && supplyPoint.id != props.supply_point.id) {
+        emit('change-sp', { ...supplyPoint, last_meter_reading: item });
+      }
     });
-    if (response) {
-      last_reading.value = response.reading;
+    const reading = response.readings.find(item => item.supply_point?.id == props.supply_point.id);
+    if (reading) {
+      last_reading.value = reading;
       last_is_initial.value = true;
-      request_reading.value = response.reading.reading_value;
-      transferable_reading.value = null;
-      emit('change-sp', { ...props.supply_point, last_meter_reading: response.reading });
+      request_reading.value = reading.reading_value;
+      editingInitialReading.value = false;
+      billCutReading.value = false;
+      emit('change-sp', { ...props.supply_point, last_meter_reading: reading });
+      toast.success(t('contract_block.marked_as_initial_reading'));
     }
   } catch (error) {
-    console.error('Error transferring reading as initial reading:', error);
+    console.error('Error setting full period option:', error);
     const backendMessage = error.response?._data?.error || error.data?.error;
     toast.error(backendMessage || t('contract_block.validation_error_fallback'));
-    fetchTransferableReading();
   } finally {
     saving.value = false;
+    fetchFullPeriod();
   }
 }
 
@@ -1316,7 +1363,7 @@ watch(billCutReading, async (newVal) => {
 
         <!-- Card: Lectura inicial -->
         <section class="flex flex-col bg-white border rounded-lg shadow-sm overflow-hidden"
-          :class="continueWithoutMeter ? 'border-orange-200' : 'border-gray-200'">
+          :class="[continueWithoutMeter ? 'border-orange-200' : 'border-gray-200', { 'order-last': isChangeOfNameRequest }]">
           <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100"
             :class="continueWithoutMeter ? 'bg-orange-50' : 'bg-slate-50'">
             <div class="flex items-center gap-2 font-semibold text-slate-800">
@@ -1328,7 +1375,39 @@ watch(billCutReading, async (newVal) => {
           </header>
 
           <div class="flex-1 p-4 flex flex-col gap-3 text-sm">
-            <p v-if="withoutMeter" class="text-slate-500 italic">{{ t('contract_block.without_meter_info') }}</p>
+            <p v-if="fullPeriodError" class="text-red-700 font-medium">{{ t('contract_block.full_period_load_error') }}</p>
+            <template v-if="fullPeriodItem">
+              <p class="text-slate-600">{{ t('contract_block.full_period_choose') }}</p>
+              <button v-for="option in ['start', 'end']" :key="option" type="button" role="radio"
+                :aria-checked="fullPeriodOption === option"
+                :disabled="loading || saving || !fullPeriodItem.options[option].available"
+                @click="chooseFullPeriodOption(option)"
+                class="text-left px-3 py-2 rounded-lg border-2 transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed"
+                :class="fullPeriodOption === option && last_is_initial
+                  ? 'border-sky-500 bg-sky-50 ring-1 ring-sky-500'
+                  : 'border-gray-200 bg-white hover:border-gray-300'">
+                <span class="flex items-center gap-2 flex-wrap">
+                  <Icon :name="fullPeriodOption === option && last_is_initial ? 'fa6-solid:circle-check' : 'fa6-regular:circle'"
+                    :class="fullPeriodOption === option && last_is_initial ? 'text-sky-500' : 'text-gray-300'" />
+                  <span class="font-semibold text-slate-800">{{ t(`contract_block.full_period_${option}`) }}</span>
+                  <span v-if="fullPeriodItem[`${option}_reading`]" class="text-slate-600">
+                    {{ fullPeriodItem[`${option}_reading`].reading_value }}
+                    ({{ formatDate(fullPeriodItem[`${option}_reading`].reading_date) }})
+                  </span>
+                </span>
+                <span v-if="!fullPeriodItem.options[option].available" class="block mt-1 text-amber-700">
+                  {{ fullPeriodItem.options[option].message }}
+                </span>
+                <span v-else class="block mt-1 text-slate-500">
+                  {{ option === 'start'
+                    ? t('contract_block.full_period_start_info')
+                    : fullPeriodItem.end_is_billed
+                      ? t('contract_block.full_period_end_billed_info')
+                      : t('contract_block.full_period_end_pending_info') }}
+                </span>
+              </button>
+            </template>
+            <p v-else-if="withoutMeter" class="text-slate-500 italic">{{ t('contract_block.without_meter_info') }}</p>
             <p v-else-if="!selectedMeter && !continueWithoutMeter" class="text-slate-500">{{ t('service_block.no_meter') }}</p>
             <template v-else>
               <div v-if="last_is_initial" class="flex flex-col gap-1">
@@ -1446,21 +1525,11 @@ watch(billCutReading, async (newVal) => {
                 </p>
               </div>
 
-              <div v-if="transferable_reading && !last_is_initial && !continueWithoutMeter"
-                class="flex flex-col md:flex-row md:items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-md px-3 py-2 text-sm text-amber-800">
-                <div class="flex items-start gap-2">
-                  <Icon name="fa6-solid:triangle-exclamation" class="mt-0.5 shrink-0 text-amber-500" />
-                  <span>{{ t('contract_block.transferable_reading_warning', {
-                    contract: transferable_reading.contract,
-                    value: transferable_reading.reading_value,
-                    date: formatDate(transferable_reading.reading_date)
-                  }) }}</span>
-                </div>
-                <button type="button" class="button-default shrink-0" @click="useTransferableReading"
-                  :disabled="loading || saving">
-                  {{ t('contract_block.use_as_initial_reading') }}
-                </button>
-              </div>
+              <button v-if="cutReadingToCopy" type="button" class="button-default-xs w-fit"
+                :disabled="loading || saving" @click="markAsInitialReading(cutReadingToCopy)">
+                <Icon name="fa6-solid:equals" class="text-orange-600 mr-1" />
+                {{ t('contract_block.equal_to_cut_reading', { value: cutReadingToCopy.reading_value, date: formatDate(cutReadingToCopy.reading_date) }) }}
+              </button>
 
               <div v-if="continueWithoutMeter" class="flex items-start gap-2 bg-orange-100 border border-orange-300 rounded-md px-3 py-2 text-sm text-orange-800">
                 <Icon name="fa6-solid:triangle-exclamation" class="mt-0.5 shrink-0 text-orange-500" />
@@ -1550,7 +1619,7 @@ watch(billCutReading, async (newVal) => {
 
       <!-- Dades de la baixa (lectura de tall i ordres): formulari complet a sota de les cards -->
       <div v-if="activeContract && termination_request" key="termination-container" class="mb-4 w-full">
-            <fieldset v-if="isChangeOfNameRequest" class="mb-4 border px-3 py-2 bg-sky-50">
+            <fieldset v-if="isChangeOfNameRequest && !fullPeriodItem" class="mb-4 border px-3 py-2 bg-sky-50">
               <legend class="px-3 font-semibold bg-white shadow">{{ t('contract_block.bill_cut_reading_choice_title') }}</legend>
               <div class="flex items-center gap-4">
                 <button type="button" role="radio" :aria-checked="billCutReading === true" :disabled="saving || terminationFinalized"
@@ -1639,7 +1708,11 @@ watch(billCutReading, async (newVal) => {
                   </div>
                 </div>
 
-                <div class="border border-orange-300 bg-orange-50/60 rounded-md px-3 pt-2 pb-2 mb-2">
+                <p v-if="billFullPeriod && fullPeriod?.supply_points.some(item => item.id == supply_point.id)"
+                  class="text-sm text-slate-600 italic mb-2">
+                  {{ t('contract_block.full_period_no_cut_reading') }}
+                </p>
+                <div v-else class="border border-orange-300 bg-orange-50/60 rounded-md px-3 pt-2 pb-2 mb-2">
                 <div class="flex items-center gap-2 mb-1">
                   <Icon name="fa6-solid:scissors" class="text-orange-600" />
                   <span class="text-sm font-bold uppercase tracking-wide text-orange-700">{{ t('billing_block.cut_reading') }}</span>
@@ -1677,6 +1750,12 @@ watch(billCutReading, async (newVal) => {
                           : ''"
                         :disabled="saving || loading_termination">
                         {{ t('billing_block.save_cut_reading') }}
+                      </button>
+                      <button v-if="canCopyInitialToCut(supply_point.id)" type="button" class="button-default"
+                        :disabled="saving || loading_termination"
+                        @click="copyInitialToCut(supply_point.id, supply_point.meter_id)">
+                        <Icon name="fa6-solid:equals" class="mr-1 text-orange-600" />
+                        {{ t('contract_block.equal_to_initial_reading', { value: last_reading.reading_value, date: formatDate(last_reading.reading_date) }) }}
                       </button>
                       <button
                         v-if="isSmartMeteringSupplyPoint(supply_point)"

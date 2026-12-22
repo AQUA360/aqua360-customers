@@ -24,9 +24,11 @@ from billing.serializers.reading_serializer import (
 )
 from billing.filter.reading_filter import ReadingFilter
 from billing.utils.request_initial_reading_service import (
-    get_transferable_reading,
+    FullPeriodError,
+    apply_full_period_option,
+    get_full_period_options,
+    previous_contract_supply_points,
     restore_transferred_readings,
-    transfer_reading_as_initial,
 )
 from billing.utils.reading_service import (
     check_billing_period,
@@ -375,6 +377,15 @@ class ReadingViewSet(viewsets.ModelViewSet):
         'status': 'error'
       }, status=status.HTTP_404_NOT_FOUND)
 
+    if contract_request.bill_full_period:
+      selected_meter = Meter.objects.filter(id=meter_id or None).first()
+      selected = selected_meter.supply_points.first() if selected_meter else contract_request.supply_point_default
+      if selected and selected.id in {sp.id for sp, _ids in previous_contract_supply_points(contract_request)}:
+        return Response({
+          'error': _('With full period billing the initial reading is taken from the previous period'),
+          'status': 'error'
+        }, status=status.HTTP_400_BAD_REQUEST)
+
     try:
       meter = Meter.objects.get(id=meter_id)
       supply_point = meter.supply_points.first()
@@ -427,62 +438,58 @@ class ReadingViewSet(viewsets.ModelViewSet):
         'status': 'ok'
     })
   
-  @action(detail=False, methods=['get'], url_path='request-transferable-reading')
-  def get_request_transferable_reading(self, request):
-    """"Facturar període complert": darrera lectura no facturada del contracte anterior."""
-    contract_request_id = request.query_params.get('contract_request_id', None)
-    supply_point_id = request.query_params.get('supply_point_id', None)
-    meter_id = request.query_params.get('meter_id', None)
-
-    contract_request = ContractRequest.objects.filter(id=contract_request_id).first()
-    supply_point = SupplyPoint.objects.filter(id=supply_point_id).first()
-    meter = Meter.objects.filter(id=meter_id).first()
+  @action(detail=False, methods=['get'], url_path='request-full-period')
+  def get_request_full_period(self, request):
+    """"Facturar període complert": lectura inicial possible a l'inici i al final del període anterior."""
+    contract_request = ContractRequest.objects.filter(id=request.query_params.get('contract_request_id') or None).first()
     if not contract_request:
       return Response({
         'error': 'Contract request not found',
         'status': 'error'
       }, status=status.HTTP_404_NOT_FOUND)
 
-    reading = get_transferable_reading(contract_request, supply_point, meter)
+    def reading_data(reading):
+      return ReadingMinimalSerializer(reading).data if reading else None
+
+    supply_points = [{
+      'id': item['supply_point'].id,
+      'token': item['supply_point'].token,
+      'start_reading': reading_data(item['start_reading']),
+      'end_reading': reading_data(item['end_reading']),
+      'end_is_billed': item['end_is_billed'],
+      'options': {
+        option: {'available': data['available'], 'message': data['message']}
+        for option, data in item['options'].items()
+      },
+    } for item in get_full_period_options(contract_request)]
+
     return Response({
-        'reading': ReadingMinimalSerializer(reading).data if reading else None,
+        'option': contract_request.full_period_reading,
+        'supply_points': supply_points,
         'status': 'ok'
     })
 
-  @action(detail=False, methods=['post'], url_path='request-transfer-reading')
-  def transfer_request_reading(self, request):
-    """Fa servir la lectura no facturada del contracte anterior com a lectura inicial de l'alta."""
-    contract_request_id = request.data.get('contract_request_id', None)
-    reading_id = request.data.get('reading_id', None)
-
-    contract_request = ContractRequest.objects.filter(id=contract_request_id).first()
-    reading = Reading.objects.filter(id=reading_id).first()
-    if not contract_request or not reading:
+  @action(detail=False, methods=['post'], url_path='request-full-period-reading')
+  def set_request_full_period(self, request):
+    """Crea les lectures inicials de l'alta a l'inici o al final del període anterior."""
+    contract_request = ContractRequest.objects.filter(id=request.data.get('contract_request_id') or None).first()
+    if not contract_request:
       return Response({
-        'error': 'Contract request or reading not found',
+        'error': 'Contract request not found',
         'status': 'error'
       }, status=status.HTTP_404_NOT_FOUND)
 
-    if not contract_request.bill_full_period:
+    try:
+      readings = apply_full_period_option(contract_request, request.data.get('option'))
+    except FullPeriodError as e:
       return Response({
-        'error': _('The contract request does not bill the full period'),
+        'error': ' '.join(e.errors),
+        'errors': e.errors,
         'status': 'error'
       }, status=status.HTTP_400_BAD_REQUEST)
-
-    # Es torna a comprovar al servidor: la lectura ha de continuar sent la darrera lectura
-    # no facturada del contracte anterior.
-    transferable = get_transferable_reading(contract_request, reading.supply_point, reading.meter)
-    if not transferable or transferable.id != reading.id:
-      return Response({
-        'error': _('The reading can no longer be used as initial reading'),
-        'status': 'error'
-      }, status=status.HTTP_400_BAD_REQUEST)
-
-    with transaction.atomic():
-      reading = transfer_reading_as_initial(contract_request, reading)
 
     return Response({
-        'reading': ReadingMinimalSerializer(reading).data,
+        'readings': ReadingMinimalSerializer(readings, many=True).data,
         'status': 'ok'
     })
 

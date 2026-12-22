@@ -110,15 +110,10 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
   
-    // "Facturar període complert": darrera lectura no facturada del contracte anterior
-    const getRequestTransferableReading = async (contract_request_id, supply_point_id, meter_id) => {
-      const params = new URLSearchParams({ contract_request_id, supply_point_id, meter_id });
-      let apiUrl = `${apiHost}${entity}request-transferable-reading/?${params.toString()}`;
-      try {
-        return await $apiManager.fetch(apiUrl, 'GET');
-      } catch (error) {
-        throw error;
-      }
+    // "Facturar període complert": lectura inicial a l'inici o al final del període anterior
+    const getRequestFullPeriod = async (contract_request_id) => {
+      const params = new URLSearchParams({ contract_request_id });
+      return await $apiManager.fetch(`${apiHost}${entity}request-full-period/?${params.toString()}`, 'GET');
     }
 
     const getPreviousReading = async ({ contract_id, supply_point_id, reading_date, meter_id, is_close = false, exclude_ids = [] }) => {
@@ -138,13 +133,8 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
 
-    const transferRequestReading = async (data) => {
-      let apiUrl = `${apiHost}${entity}request-transfer-reading/`;
-      try {
-        return await $apiManager.fetch(apiUrl, 'POST', data, { 'Content-Type': 'application/json' })
-      } catch (error) {
-        throw error;
-      }
+    const setRequestFullPeriod = async (data) => {
+      return await $apiManager.fetch(`${apiHost}${entity}request-full-period-reading/`, 'POST', data, { 'Content-Type': 'application/json' })
     }
 
     const saveModifiedReadings = async (data) => {
@@ -383,8 +373,8 @@ export default defineNuxtPlugin(nuxtApp => {
       save,
       saveModifiedReadings,
       saveRequestReading,
-      getRequestTransferableReading,
-      transferRequestReading,
+      getRequestFullPeriod,
+      setRequestFullPeriod,
       checkAllowSave,
       getDetail,
       getReadingDetail,
