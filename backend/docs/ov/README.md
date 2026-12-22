@@ -28,8 +28,9 @@ Publica els talls planificats i accidentals (llei SAC) amb un criteri de «nomé
 
 - **Una sola font** (`service/utils/supply_cut_public_service.py`) per a l'endpoint i per a
   l'exportació a Excel de la pantalla de talls: mateixos talls i mateixes columnes.
-- **Quins talls:** de Giswater, vius, amb motiu temporal, que afecten més d'un punt i iniciats en
-  els últims 30 dies (`PUBLIC_SUPPLY_CUTS_DAYS`) o futurs.
+- **Quins talls:** de Giswater, vius, amb motiu temporal, que afecten més d'un punt de Customers o
+  més d'una connexió segons Giswater, i iniciats en els últims 30 dies (`PUBLIC_SUPPLY_CUTS_DAYS`)
+  o futurs.
 - **Quines dades:** motiu, estat, dates, explotacions i carrers amb rang de números. Cap titular,
   contracte, identificador de punt ni coordenada.
 - **Accés:** com la resta de l'OV (token del grup `ov`, signatura segons el mode i límit general
