@@ -376,12 +376,12 @@ const applyFilters = async () => {
 
 const handleDocumentUpdate = async (event) => {
   try {
-    clearOtherSelections('document');
     const response = await $ClaimRequestApiService.getContractsClaimRequest({
       file: event,
       claim_request_id: props.request.id
     });
     if (response) {
+      clearOtherSelections('document');
       documentSelectedContractIds.value = response.contract_ids;
       lastSelectionMethod.value = 'document';
       updateSelectedContracts();

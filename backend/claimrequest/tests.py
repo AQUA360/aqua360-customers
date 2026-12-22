@@ -1162,6 +1162,38 @@ class ReadContractTokensTests(SimpleTestCase):
       _read_contract_tokens(SimpleUploadedFile('c.xlsx', b'no es un xlsx'))
 
 
+class ReadContractTokensEdgeCaseTests(SimpleTestCase):
+  def _xlsx_with_uncached_formula(self):
+    import io
+    from openpyxl import Workbook
+    workbook = Workbook()
+    for value in ('Contracte', 'CT-0001', '=A2'):
+      workbook.active.append([value])
+    # El projecte desa com a text els valors que comencen per «=»: cal forçar el tipus fórmula
+    workbook.active['A3'].data_type = 'f'
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return SimpleUploadedFile('c.xlsx', buffer.getvalue())
+
+  def test_xlsx_formula_without_cached_value_raises(self):
+    with self.assertRaises(DRFValidationError):
+      _read_contract_tokens(self._xlsx_with_uncached_formula())
+
+  def test_csv_oversized_field_raises(self):
+    file = SimpleUploadedFile('c.csv', b'Contracte;Nota\nCT-0001;' + b'x' * 200000 + b'\n')
+    with self.assertRaises(DRFValidationError):
+      _read_contract_tokens(file)
+
+  def test_header_in_other_interface_languages(self):
+    for header in ('Contracte', 'Contrato', 'Contract'):
+      file = SimpleUploadedFile('c.csv', f'{header}\nCT-0001\n'.encode())
+      self.assertEqual(_read_contract_tokens(file), ['CT-0001'])
+
+  def test_exact_header_has_priority(self):
+    file = SimpleUploadedFile('c.csv', b'contracte;Contracte\nA;B\n')
+    self.assertEqual(_read_contract_tokens(file), ['B'])
+
+
 class GetContractsClaimRequestFileTests(TestCase):
   def setUp(self):
     self.user = User.objects.create_superuser('claim_file_user', 'claim_file@example.com', 'x')
