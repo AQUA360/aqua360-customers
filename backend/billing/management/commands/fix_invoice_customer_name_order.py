@@ -1,10 +1,21 @@
 import unicodedata
+from collections import defaultdict
+from itertools import islice
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import F
 
 from billing.models import Invoice, Payment
 from coredata.models import Person
+
+BATCH_SIZE = 200
+
+
+def batched(items, size):
+    iterator = iter(items)
+    while batch := list(islice(iterator, size)):
+        yield batch
 
 
 def _normalize(value):
@@ -48,58 +59,61 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             '--limit', type=int, default=None,
-            help='Limita el nombre de factures a revisar (per fer proves).',
+            help='Limita el nombre de factures i de pagaments a revisar (per fer proves).',
         )
 
     def handle(self, *args, **options):
         dry_run = options['dry_run']
         limit = options['limit']
 
-        invoices = Invoice.objects.filter(
-            customer_token_final__isnull=False,
-            customer_final__isnull=False,
-        ).exclude(customer_token_final='').exclude(customer_final='').order_by('id')
-        if limit:
-            invoices = invoices[:limit]
+        persons = {
+            person.token: person
+            for person in Person.objects.exclude(token__isnull=True).exclude(token='')
+            .only('token', 'name', 'surname').order_by('-id')
+        }
+        checked, invoice_names = self.corrections(Invoice.objects.all(), persons, limit)
+        _, payment_names = self.corrections(
+            Payment.objects.filter(invoice__customer_token_final=F('customer_token_final')), persons, limit)
 
-        persons = {}
-        checked = fixed_invoices = fixed_payments = 0
-
-        with transaction.atomic():
-            for invoice in invoices.iterator(chunk_size=500):
-                checked += 1
-                token = invoice.customer_token_final
-                if token not in persons:
-                    persons[token] = Person.objects.filter(token=token).first()
-                person = persons[token]
-                if person is None:
-                    continue
-
-                new_name = corrected_name(invoice.customer_final, person)
-                if new_name:
-                    fixed_invoices += 1
-                    self.stdout.write(f"Factura ID {invoice.id}: -> '{new_name}'")
-                    if not dry_run:
-                        # update(): sense senyals, només canvia el nom
-                        Invoice.objects.filter(pk=invoice.pk).update(customer_final=new_name)
-
-                payments = Payment.objects.filter(
-                    invoice=invoice, customer_token_final=token,
-                ).exclude(customer_final__isnull=True)
-                for payment in payments:
-                    new_payment_name = corrected_name(payment.customer_final, person)
-                    if not new_payment_name:
-                        continue
-                    fixed_payments += 1
-                    if not dry_run:
-                        # update(): els senyals de Payment recalculen l'estat de la factura
-                        # i els compromisos, i aquí no s'han de tocar
-                        Payment.objects.filter(pk=payment.pk).update(customer_final=new_payment_name)
-
-            if dry_run:
-                transaction.set_rollback(True)
+        for model, names in ((Invoice, invoice_names), (Payment, payment_names)):
+            for pk, (_old, new_name) in names.items():
+                self.stdout.write(f"{model.__name__} ID {pk}: -> '{new_name}'")
+            if not dry_run:
+                self.apply(model, names)
 
         verb = "es corregirien" if dry_run else "corregides"
         self.stdout.write(self.style.SUCCESS(f"Factures revisades: {checked}"))
-        self.stdout.write(self.style.SUCCESS(f"Factures {verb}: {fixed_invoices}"))
-        self.stdout.write(self.style.SUCCESS(f"Pagaments {verb}: {fixed_payments}"))
+        self.stdout.write(self.style.SUCCESS(f"Factures {verb}: {len(invoice_names)}"))
+        self.stdout.write(self.style.SUCCESS(f"Pagaments {verb}: {len(payment_names)}"))
+
+    def corrections(self, queryset, persons, limit):
+        """Files revisades i {id: (nom actual, nom corregit)} de les que cal corregir."""
+        rows = (
+            queryset.exclude(customer_token_final__isnull=True).exclude(customer_token_final='')
+            .exclude(customer_final__isnull=True).exclude(customer_final='')
+            .order_by('id').values_list('id', 'customer_token_final', 'customer_final')
+        )
+        if limit:
+            rows = rows[:limit]
+        checked, names = 0, {}
+        for pk, token, current in rows.iterator(chunk_size=5000):
+            checked += 1
+            person = persons.get(token)
+            new_name = corrected_name(current, person) if person else None
+            if new_name:
+                names[pk] = (current, new_name)
+        return checked, names
+
+    def apply(self, model, names):
+        """Desa per lots curts, per no bloquejar les factures mentre s'hi treballa.
+
+        Amb update(), sense senyals: els de Payment recalculen l'estat de la factura i els
+        compromisos, i aquí no s'han de tocar. Si el nom ha canviat mentrestant, es respecta.
+        """
+        by_change = defaultdict(list)
+        for pk, change in names.items():
+            by_change[change].append(pk)
+        for changes in batched(by_change.items(), BATCH_SIZE):
+            with transaction.atomic():
+                for (old_name, new_name), pks in changes:
+                    model.objects.filter(pk__in=pks, customer_final=old_name).update(customer_final=new_name)
