@@ -660,8 +660,15 @@ const clearFinalizeBudgetFlow = () => {
   invoiceConfirmedForFinalize.value = false;
 };
 
+// Data de baixa del contracte: per defecte la d'alta del nou titular (canvi de nom) o la d'avui
+const todayIso = () => format(new Date(), 'yyyy-MM-dd');
+const terminationDate = ref('');
+// Canvi de nom: la sol·licitud ho és, o la baixa és d'un tipus de canvi de titular
+const isChangeOfName = computed(() => props.isChangeOfNameRequest || termination_request.value?.type?.is_change_of_name === true);
+
 const closeTermination = async ({ ignore_invoice = false } = {}) => {
   const payload = ignore_invoice ? { ignore_invoice: true } : {};
+  if (terminationDate.value) payload.termination_date = terminationDate.value;
   const closed = await $ContractTerminationApiService.close(termination_request.value.id, payload);
   if (closed?.id) {
     termination_request.value = { ...termination_request.value, status: closed.status, ignore_invoice: closed.ignore_invoice };
@@ -713,6 +720,9 @@ const finalizeTermination = () => {
     toast.warning(t('contract_block.cut_reading_required_to_finalize'));
     return;
   }
+  terminationDate.value = isChangeOfName.value && props.request?.registration_date
+    ? props.request.registration_date
+    : todayIso();
   finalizeChoiceOpen.value = true;
 };
 
@@ -1870,6 +1880,9 @@ watch(billCutReading, async (newVal) => {
             <p class="text-sm text-slate-600 mb-4">
               {{ t('contract_block.finalize_termination_choose') }}
             </p>
+
+            <AtomsTerminationDateField v-model="terminationDate" class="mb-4"
+              :hint="isChangeOfName ? t('contract_block.termination_date_change_of_name_hint') : ''" />
 
             <div class="flex flex-col gap-3">
               <button type="button" class="text-left px-4 py-3 rounded-lg border-2 border-gray-200 bg-white

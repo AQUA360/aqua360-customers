@@ -2396,6 +2396,8 @@ export default {
     termination_without_invoice: 'Baja finalizada sin factura',
     finalize_termination: 'Finalizar baja',
     finalize_termination_choose: '¿Cómo quieres finalizar la baja?',
+    termination_date: 'Fecha de baja',
+    termination_date_change_of_name_hint: 'Por defecto, la fecha de alta del nuevo titular.',
     finalize_termination_option_no_invoice: 'Finalizar sin factura relacionada',
     finalize_termination_option_no_invoice_hint: 'El contrato queda dado de baja definitivamente. El presupuesto se puede generar más adelante desde Bajas de contrato.',
     finalize_termination_option_with_bail: 'Generar presupuesto y factura con fianza en el saldo',
