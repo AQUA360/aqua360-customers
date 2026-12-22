@@ -13,3 +13,6 @@ DATABASES["default"] = {
         'HOST': config('DATABASE_HOST', default='localhost'),
         'PORT': config('DATABASE_PORT', cast=int, default=5432),
     }
+# Control d'accés per dispositiu i adreça: desactivat a les proves en general (molts tests fan
+# login repetit sense dispositiu); els seus tests l'activen amb override_settings.
+LOGIN_ACCESS_CONTROL = False

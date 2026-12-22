@@ -5796,5 +5796,71 @@ export default {
     load_error: "No s'ha pogut obtenir l'estat de la sincronització.",
     error_control_dir_unavailable: "L'aplicació no pot accedir a la carpeta de control de la sincronització: cal revisar-ne la instal·lació.",
     save_error: "No s'ha pogut desar el canvi."
+  },
+  login_access: {
+    title: "Accessos per dispositiu i IP",
+    intro: "Dispositius i adreces IP amb què entren els usuaris. Un dispositiu o una adreça nova queda pendent fins que un superusuari l'aprova. Els rangs dels usuaris restringits només es poden canviar al servidor.",
+    access: "Accés",
+    device: "Dispositiu",
+    last_seen: "Darrer ús",
+    all_statuses: "Tots els estats",
+    all_kinds: "Tots els tipus",
+    status: {
+      pending: "Pendent",
+      trusted: "De confiança",
+      blocked: "Bloquejat"
+    },
+    kind: {
+      device: "Dispositiu (persona)",
+      address: "Adreça (integració)",
+      network: "Rang permès"
+    },
+    approve: "Aprova",
+    block: "Bloqueja",
+    approved: "Accés aprovat",
+    blocked: "Accés bloquejat",
+    confirm_block: "Segur que vols bloquejar aquest accés de {username}? Se'n tancaran les sessions obertes.",
+    decided_by: "Decidit per {username}",
+    network_read_only: "Només al servidor",
+    login_pending: "No es reconeix aquest dispositiu. S'ha avisat un administrador: torna-ho a provar quan s'hagi aprovat l'accés.",
+    login_blocked: "S'ha bloquejat l'accés des d'aquest dispositiu o adreça IP.",
+    login_network_denied: "No es permet l'accés des d'aquesta xarxa.",
+    learning_mode: "L'aprovació de dispositius està desactivada (mode d'aprenentatge): els dispositius i les adreces noves es registren com a de confiança sense avisar. Els bloquejos fets a mà i els rangs dels comptes de desenvolupament sí que s'apliquen.",
+    control_disabled: "El control d'accés està desactivat en aquest servidor: no es comprova ni es registra cap dispositiu.",
+    tab_access: "Accessos",
+    tab_history: "Historial",
+    view_history: "Veure l'historial d'aquest accés",
+    history_intro: "Logins, intents fallits, logouts i sessions tancades dels últims 12 mesos.",
+    all_events: "Tots els tipus",
+    all_outcomes: "Tots els resultats",
+    date: "Data",
+    event_label: "Esdeveniment",
+    outcome_label: "Resultat",
+    date_from: "Des de",
+    date_to: "Fins a",
+    filtered_by_access: "Filtrat per un accés",
+    event: {
+      login: "Login",
+      request: "Petició",
+      logout: "Logout",
+      session_end: "Fi de sessió"
+    },
+    outcome: {
+      success: "Correcte",
+      bad_credentials: "Credencials incorrectes",
+      locked_out: "Usuari bloquejat per intents",
+      throttled: "Massa intents des de l'adreça",
+      wrong_group: "Usuari no autoritzat",
+      pending: "Pendent d'aprovació",
+      blocked: "Bloquejat",
+      network_denied: "Fora de la xarxa permesa",
+      expired: "Caducada",
+      revoked: "Tancada"
+    },
+    channel: {
+      web: "Aplicació",
+      integration: "Integració",
+      admin: "Admin de Django"
+    }
   }
 }

@@ -132,3 +132,12 @@ def user_password_change_revoke_tokens(sender, instance, created, **kwargs):
         instance._keep_token_key = None
         from coredata.authentication import revoke_user_tokens
         revoke_user_tokens(instance, except_key=keep_key)
+
+
+# Registre de logins de l'admin de Django (els de l'API es registren a la vista de login)
+from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed  # noqa: E402
+from coredata.utils import login_event_service  # noqa: E402
+
+user_logged_in.connect(login_event_service.on_admin_login, dispatch_uid="login_event_admin_login")
+user_login_failed.connect(login_event_service.on_admin_login_failed, dispatch_uid="login_event_admin_failed")
+user_logged_out.connect(login_event_service.on_admin_logout, dispatch_uid="login_event_admin_logout")

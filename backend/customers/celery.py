@@ -133,6 +133,11 @@ beat_schedule = {
         'task': 'documentmanager.tasks.cleanup_export_jobs',
         'schedule': crontab(minute=45, hour=0),
     },
+    # Control d'accés: esborra les parelles dispositiu-adreça no usades (LOGIN_ACCESS_RETENTION_DAYS)
+    'purge-stale-login-accesses': {
+        'task': 'coredata.tasks.purge_stale_login_accesses',
+        'schedule': crontab(minute=50, hour=0),
+    },
     'backfill-billing-consumption-monthly': {
         'task': 'statistics.tasks.backfill_billing_consumption',
         'schedule': crontab(minute=15, hour=2, day_of_month='1'),

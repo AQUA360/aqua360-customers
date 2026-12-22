@@ -5648,5 +5648,71 @@ export default {
     load_error: "Non se puido obter o estado da sincronización.",
     error_control_dir_unavailable: "A aplicación non pode acceder ao cartafol de control da sincronización: hai que revisar a súa instalación.",
     save_error: "Non se puido gardar o cambio."
+  },
+  login_access: {
+    title: "Accesos por dispositivo e IP",
+    intro: "Dispositivos e enderezos IP cos que entran os usuarios. Un dispositivo ou un enderezo novo queda pendente ata que un superusuario o aproba. Os rangos dos usuarios restrinxidos só se poden cambiar no servidor.",
+    access: "Acceso",
+    device: "Dispositivo",
+    last_seen: "Último uso",
+    all_statuses: "Todos os estados",
+    all_kinds: "Todos os tipos",
+    status: {
+      pending: "Pendente",
+      trusted: "De confianza",
+      blocked: "Bloqueado"
+    },
+    kind: {
+      device: "Dispositivo (persoa)",
+      address: "Enderezo (integración)",
+      network: "Rango permitido"
+    },
+    approve: "Aprobar",
+    block: "Bloquear",
+    approved: "Acceso aprobado",
+    blocked: "Acceso bloqueado",
+    confirm_block: "Seguro que queres bloquear este acceso de {username}? Pecharanse as súas sesións abertas.",
+    decided_by: "Decidido por {username}",
+    network_read_only: "Só no servidor",
+    login_pending: "Non se recoñece este dispositivo. Avisouse a un administrador: volve tentalo cando se aprobe o acceso.",
+    login_blocked: "Bloqueouse o acceso desde este dispositivo ou enderezo IP.",
+    login_network_denied: "Non se permite o acceso desde esta rede.",
+    learning_mode: "A aprobación de dispositivos está desactivada (modo de aprendizaxe): os dispositivos e os enderezos novos rexístranse como de confianza sen avisar. Os bloqueos feitos a man e os rangos das contas de desenvolvemento si se aplican.",
+    control_disabled: "O control de acceso está desactivado neste servidor: non se comproba nin se rexistra ningún dispositivo.",
+    tab_access: "Accesos",
+    tab_history: "Historial",
+    view_history: "Ver o historial deste acceso",
+    history_intro: "Logins, intentos fallidos, logouts e sesións pechadas dos últimos 12 meses.",
+    all_events: "Todos os tipos",
+    all_outcomes: "Todos os resultados",
+    date: "Data",
+    event_label: "Evento",
+    outcome_label: "Resultado",
+    date_from: "Desde",
+    date_to: "Ata",
+    filtered_by_access: "Filtrado por un acceso",
+    event: {
+      login: "Login",
+      request: "Petición",
+      logout: "Logout",
+      session_end: "Fin de sesión"
+    },
+    outcome: {
+      success: "Correcto",
+      bad_credentials: "Credenciais incorrectas",
+      locked_out: "Usuario bloqueado por intentos",
+      throttled: "Demasiados intentos desde o enderezo",
+      wrong_group: "Usuario non autorizado",
+      pending: "Pendente de aprobación",
+      blocked: "Bloqueado",
+      network_denied: "Fóra da rede permitida",
+      expired: "Caducada",
+      revoked: "Pechada"
+    },
+    channel: {
+      web: "Aplicación",
+      integration: "Integración",
+      admin: "Admin de Django"
+    }
   }
 }

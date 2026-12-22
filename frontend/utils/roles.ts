@@ -15,7 +15,7 @@ export function getUserRole(user: RoleUser): UserRole {
   if (user.role === 'superuser' || user.role === 'admin' || user.role === 'none') {
     return user.role;
   }
-  if (user.is_superuser && user.username === CANONICAL_SUPERUSER_USERNAME) {
+  if (user.is_superuser && user.username?.startsWith(CANONICAL_SUPERUSER_USERNAME)) {
     return 'superuser';
   }
   if (user.is_staff || user.is_superuser) {

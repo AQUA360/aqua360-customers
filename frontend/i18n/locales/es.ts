@@ -5796,5 +5796,71 @@ supply_cut_actions:   {
     load_error: "No se ha podido obtener el estado de la sincronización.",
     error_control_dir_unavailable: "La aplicación no puede acceder a la carpeta de control de la sincronización: hay que revisar su instalación.",
     save_error: "No se ha podido guardar el cambio."
+  },
+  login_access: {
+    title: "Accesos por dispositivo e IP",
+    intro: "Dispositivos y direcciones IP con los que entran los usuarios. Un dispositivo o una dirección nueva queda pendiente hasta que un superusuario la aprueba. Los rangos de los usuarios restringidos solo se pueden cambiar en el servidor.",
+    access: "Acceso",
+    device: "Dispositivo",
+    last_seen: "Último uso",
+    all_statuses: "Todos los estados",
+    all_kinds: "Todos los tipos",
+    status: {
+      pending: "Pendiente",
+      trusted: "De confianza",
+      blocked: "Bloqueado"
+    },
+    kind: {
+      device: "Dispositivo (persona)",
+      address: "Dirección (integración)",
+      network: "Rango permitido"
+    },
+    approve: "Aprobar",
+    block: "Bloquear",
+    approved: "Acceso aprobado",
+    blocked: "Acceso bloqueado",
+    confirm_block: "¿Seguro que quieres bloquear este acceso de {username}? Se cerrarán sus sesiones abiertas.",
+    decided_by: "Decidido por {username}",
+    network_read_only: "Solo en el servidor",
+    login_pending: "No se reconoce este dispositivo. Se ha avisado a un administrador: vuelve a intentarlo cuando se haya aprobado el acceso.",
+    login_blocked: "Se ha bloqueado el acceso desde este dispositivo o dirección IP.",
+    login_network_denied: "No se permite el acceso desde esta red.",
+    learning_mode: "La aprobación de dispositivos está desactivada (modo de aprendizaje): los dispositivos y las direcciones nuevas se registran como de confianza sin avisar. Los bloqueos hechos a mano y los rangos de las cuentas de desarrollo sí se aplican.",
+    control_disabled: "El control de acceso está desactivado en este servidor: no se comprueba ni se registra ningún dispositivo.",
+    tab_access: "Accesos",
+    tab_history: "Historial",
+    view_history: "Ver el historial de este acceso",
+    history_intro: "Logins, intentos fallidos, logouts y sesiones cerradas de los últimos 12 meses.",
+    all_events: "Todos los tipos",
+    all_outcomes: "Todos los resultados",
+    date: "Fecha",
+    event_label: "Evento",
+    outcome_label: "Resultado",
+    date_from: "Desde",
+    date_to: "Hasta",
+    filtered_by_access: "Filtrado por un acceso",
+    event: {
+      login: "Login",
+      request: "Petición",
+      logout: "Logout",
+      session_end: "Fin de sesión"
+    },
+    outcome: {
+      success: "Correcto",
+      bad_credentials: "Credenciales incorrectas",
+      locked_out: "Usuario bloqueado por intentos",
+      throttled: "Demasiados intentos desde la dirección",
+      wrong_group: "Usuario no autorizado",
+      pending: "Pendiente de aprobación",
+      blocked: "Bloqueado",
+      network_denied: "Fuera de la red permitida",
+      expired: "Caducada",
+      revoked: "Cerrada"
+    },
+    channel: {
+      web: "Aplicación",
+      integration: "Integración",
+      admin: "Admin de Django"
+    }
   }
 }

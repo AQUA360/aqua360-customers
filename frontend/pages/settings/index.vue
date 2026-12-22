@@ -16,7 +16,7 @@ import AccountValuesRegion from '~/components/molecules/AccountValuesRegion.vue'
 import MeterDictionaryList from '~/components/organisms/MeterDictionaryList.vue';
 const { $ConfigProjectApiService } = useNuxtApp();
 import { usePermissions } from '~/middleware/permission';
-import { CANONICAL_SUPERUSER_USERNAME } from '~/utils/roles';
+import { CANONICAL_SUPERUSER_USERNAME, getUserRole } from '~/utils/roles';
 import { useToast } from 'vue-toastification';
 
 const { t } = useI18n();
@@ -34,6 +34,7 @@ const toggleRegion = (force) => {
 const { permissions, loading } = usePermissions();
 // La numeració de les factures (sèries, format i regles) només la modifica el compte customers.
 const canEditInvoiceSeries = computed(() => permissions.value?.user?.username === CANONICAL_SUPERUSER_USERNAME);
+const isSuperuser = computed(() => getUserRole(permissions.value?.user) === 'superuser');
 
 const configureColor = ref(false);
 const configureMandatory = ref(false);
@@ -349,6 +350,8 @@ const settingsSections = computed(() => {
       general: [
         link(t('settings_block.mng_groups'), '/user/groups/'),
         link(t('settings_block.mng_users'), '/user/users/'),
+        // Control d'accés per dispositiu i IP: només el superusuari
+        link(t('login_access.title'), '/settings/login-access/', isSuperuser.value),
       ],
       master: [],
     },

@@ -5654,5 +5654,71 @@ export default {
     load_error: "Could not get the sync status.",
     error_control_dir_unavailable: "The app cannot access the sync control folder: its installation needs checking.",
     save_error: "Could not save the change."
+  },
+  login_access: {
+    title: "Access by device and IP",
+    intro: "Devices and IP addresses users log in from. A new device or address stays pending until a superuser approves it. The ranges of restricted users can only be changed on the server.",
+    access: "Access",
+    device: "Device",
+    last_seen: "Last used",
+    all_statuses: "All statuses",
+    all_kinds: "All types",
+    status: {
+      pending: "Pending",
+      trusted: "Trusted",
+      blocked: "Blocked"
+    },
+    kind: {
+      device: "Device (person)",
+      address: "Address (integration)",
+      network: "Allowed range"
+    },
+    approve: "Approve",
+    block: "Block",
+    approved: "Access approved",
+    blocked: "Access blocked",
+    confirm_block: "Are you sure you want to block this access for {username}? Their open sessions will be closed.",
+    decided_by: "Decided by {username}",
+    network_read_only: "Server only",
+    login_pending: "This device is not recognised. An administrator has been notified: try again once the access has been approved.",
+    login_blocked: "Access from this device or IP address has been blocked.",
+    login_network_denied: "Access is not allowed from this network.",
+    learning_mode: "Device approval is off (learning mode): new devices and addresses are recorded as trusted without notice. Manual blocks and the development accounts' ranges still apply.",
+    control_disabled: "Access control is disabled on this server: no device is checked or recorded.",
+    tab_access: "Accesses",
+    tab_history: "History",
+    view_history: "View this access's history",
+    history_intro: "Logins, failed attempts, logouts and closed sessions from the last 12 months.",
+    all_events: "All types",
+    all_outcomes: "All outcomes",
+    date: "Date",
+    event_label: "Event",
+    outcome_label: "Outcome",
+    date_from: "From",
+    date_to: "To",
+    filtered_by_access: "Filtered by one access",
+    event: {
+      login: "Login",
+      request: "Request",
+      logout: "Logout",
+      session_end: "Session end"
+    },
+    outcome: {
+      success: "Success",
+      bad_credentials: "Wrong credentials",
+      locked_out: "User locked out after attempts",
+      throttled: "Too many attempts from the address",
+      wrong_group: "User not authorised",
+      pending: "Pending approval",
+      blocked: "Blocked",
+      network_denied: "Outside the allowed network",
+      expired: "Expired",
+      revoked: "Closed"
+    },
+    channel: {
+      web: "App",
+      integration: "Integration",
+      admin: "Django admin"
+    }
   }
 }
