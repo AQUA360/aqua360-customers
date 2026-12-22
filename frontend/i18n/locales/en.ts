@@ -4752,7 +4752,7 @@ export default {
     info_readings_added_to_communication_process: '{n} reading added to a communication process | {n} readings added to a communication process',
     info_no_readings_added_to_communication_process: "No readings were added: they are already in a communication process or cannot be communicated",
     info_reading_change_logs: 'Log of changes made to the readings of this contract and meter',
-    info_select_contracts_from_file: 'Select contracts from the CSV file',
+    info_select_contracts_from_file: 'Select contracts from a CSV file (separated by ; or ,) or XLSX, with a "Contract" column',
     info_step_expenses_highlight: 'Contracts with a blue background already have the expenses invoice created for this step',
     info_selected_contracts_with_expenses: 'You are selecting {count} contract(s) whose expenses invoices have already been created',
     info_no_route_supply_points: 'There are {count} supply points without an assigned route.'

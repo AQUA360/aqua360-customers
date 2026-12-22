@@ -2,11 +2,14 @@ from types import SimpleNamespace
 
 from django.contrib.auth.models import User
 from django.db.models import Q
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.test import APIClient
 
 from billing.models import Invoice, InvoiceStatus, ReadingBatchTemplate
 from claimrequest.tasks import _build_claim_request_filters
+from claimrequest.views.claim_request_view import _read_contract_tokens
 from claimrequest.utils.claim_request_service import (
     change_of_name_contract_ids,
     claim_contract_invoices_q,
@@ -1093,3 +1096,115 @@ class ExcludeContractsFromClaimTests(TestCase):
         self.assertEqual(response.status_code, 200)
         holders = {row['token']: row['holder_id'] for row in response.data['results']}
         self.assertEqual(holders['C-A2'], self.holder_a.id)
+
+
+class ReadContractTokensTests(SimpleTestCase):
+  """ Lectura del fitxer de contractes de la sol·licitud de reclamació (CSV amb diversos separadors i xlsx). """
+
+  TOKENS = ['CT-0001', 'CT-0002', 'CT-0003']
+
+  def _csv(self, delimiter, encoding='utf-8-sig', name='contractes.csv', header='Contracte', extra='Titular'):
+    lines = [f'{extra}{delimiter}{header}'] + [f'Joan Pèrez{delimiter}{token}' for token in self.TOKENS]
+    lines.insert(2, '')
+    return SimpleUploadedFile(name, '\n'.join(lines).encode(encoding))
+
+  def _xlsx(self, name='contractes.xlsx'):
+    import io
+    from openpyxl import Workbook
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(['Titular', ' contracte '])
+    for token in self.TOKENS:
+      sheet.append(['Joan Pèrez', token])
+    sheet.append(['Sense contracte', None])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return SimpleUploadedFile(name, buffer.getvalue())
+
+  def test_csv_semicolon(self):
+    self.assertEqual(_read_contract_tokens(self._csv(';')), self.TOKENS)
+
+  def test_csv_comma(self):
+    self.assertEqual(_read_contract_tokens(self._csv(',')), self.TOKENS)
+
+  def test_csv_tab(self):
+    self.assertEqual(_read_contract_tokens(self._csv('\t')), self.TOKENS)
+
+  def test_csv_cp1252_with_accents(self):
+    self.assertEqual(_read_contract_tokens(self._csv(';', encoding='cp1252')), self.TOKENS)
+
+  def test_csv_single_column(self):
+    file = SimpleUploadedFile('c.csv', ('Contracte\n' + '\n'.join(self.TOKENS)).encode())
+    self.assertEqual(_read_contract_tokens(file), self.TOKENS)
+
+  def test_xlsx(self):
+    self.assertEqual(_read_contract_tokens(self._xlsx()), self.TOKENS)
+
+  def test_xlsx_detected_by_content_without_extension(self):
+    self.assertEqual(_read_contract_tokens(self._xlsx(name='contractes.dat')), self.TOKENS)
+
+  def test_missing_header_raises_validation_error(self):
+    with self.assertRaises(DRFValidationError):
+      _read_contract_tokens(self._csv(';', header='Altre'))
+
+  def test_xlsx_missing_header_raises_validation_error(self):
+    import io
+    from openpyxl import Workbook
+    workbook = Workbook()
+    workbook.active.append(['Altre'])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    with self.assertRaises(DRFValidationError):
+      _read_contract_tokens(SimpleUploadedFile('c.xlsx', buffer.getvalue()))
+
+  def test_corrupt_xlsx_raises_validation_error(self):
+    with self.assertRaises(DRFValidationError):
+      _read_contract_tokens(SimpleUploadedFile('c.xlsx', b'no es un xlsx'))
+
+
+class ReadContractTokensEdgeCaseTests(SimpleTestCase):
+  def _xlsx_with_uncached_formula(self):
+    import io
+    from openpyxl import Workbook
+    workbook = Workbook()
+    for value in ('Contracte', 'CT-0001', '=A2'):
+      workbook.active.append([value])
+    # El projecte desa com a text els valors que comencen per «=»: cal forçar el tipus fórmula
+    workbook.active['A3'].data_type = 'f'
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return SimpleUploadedFile('c.xlsx', buffer.getvalue())
+
+  def test_xlsx_formula_without_cached_value_raises(self):
+    with self.assertRaises(DRFValidationError):
+      _read_contract_tokens(self._xlsx_with_uncached_formula())
+
+  def test_csv_oversized_field_raises(self):
+    file = SimpleUploadedFile('c.csv', b'Contracte;Nota\nCT-0001;' + b'x' * 200000 + b'\n')
+    with self.assertRaises(DRFValidationError):
+      _read_contract_tokens(file)
+
+  def test_header_in_other_interface_languages(self):
+    for header in ('Contracte', 'Contrato', 'Contract'):
+      file = SimpleUploadedFile('c.csv', f'{header}\nCT-0001\n'.encode())
+      self.assertEqual(_read_contract_tokens(file), ['CT-0001'])
+
+  def test_exact_header_has_priority(self):
+    file = SimpleUploadedFile('c.csv', b'contracte;Contracte\nA;B\n')
+    self.assertEqual(_read_contract_tokens(file), ['B'])
+
+
+class GetContractsClaimRequestFileTests(TestCase):
+  def setUp(self):
+    self.user = User.objects.create_superuser('claim_file_user', 'claim_file@example.com', 'x')
+    self.client = APIClient()
+    self.client.force_authenticate(self.user)
+
+  def test_file_without_contract_column_returns_400(self):
+    file = SimpleUploadedFile('c.csv', b'Altre;Valor\n1;2\n')
+    response = self.client.post(
+      '/claimrequest/claim-request/get-contracts-claim-request/',
+      {'claim_request_id': 1, 'file': file},
+      format='multipart',
+    )
+    self.assertEqual(response.status_code, 400)

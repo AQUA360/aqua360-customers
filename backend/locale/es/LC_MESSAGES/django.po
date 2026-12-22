@@ -7350,6 +7350,19 @@ msgstr "Cortes de suministro públicos"
 msgid "No forecast end date"
 msgstr "sin fecha de fin prevista"
 
+#: claimrequest/views/claim_request_view.py
+msgid "No s'ha pogut llegir el fitxer de contractes. Comprova que sigui un fitxer CSV o XLSX vàlid."
+msgstr "No se ha podido leer el fichero de contratos. Comprueba que sea un fichero CSV o XLSX válido."
+
+#: claimrequest/views/claim_request_view.py
+msgid "El fitxer té fórmules sense el valor calculat. Desa la columna de contractes com a valors."
+msgstr "El fichero tiene fórmulas sin el valor calculado. Guarda la columna de contratos como valores."
+
+#: claimrequest/views/claim_request_view.py
+#, python-format
+msgid "El fitxer no té la columna «%(column)s»."
+msgstr "El fichero no tiene la columna «%(column)s»."
+
 #: billing/views/billing_view.py
 #: billing/serializers/billing_serializer.py
 #, python-format
