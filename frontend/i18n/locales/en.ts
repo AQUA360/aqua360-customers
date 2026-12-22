@@ -2388,6 +2388,8 @@ export default {
     termination_without_invoice: 'Termination finalized without invoice',
     finalize_termination: 'Finalize termination',
     finalize_termination_choose: 'How do you want to finalize the termination?',
+    termination_date: 'Termination date',
+    termination_date_change_of_name_hint: 'By default, the new holder\'s registration date.',
     finalize_termination_option_no_invoice: 'Finalize without a related invoice',
     finalize_termination_option_no_invoice_hint: 'The contract is permanently terminated. The budget can be generated later from Contract terminations.',
     finalize_termination_option_with_bail: 'Generate budget and invoice with bail in the balance',

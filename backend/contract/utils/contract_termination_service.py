@@ -147,6 +147,37 @@ def _getTerminationDocument(instance, request=None):
         return signed_pdf_buffer.getvalue()
 
 
+def fixed_termination_date(contract):
+    """Data de baixa ja fixada: la del contracte si ja és de baixa (la notificada), si no None.
+
+    Si un primer tancament deixa la baixa pendent d'ordres, el contracte ja és de baixa
+    amb aquesta data i un segon tancament no la pot canviar.
+    """
+    if contract is None or not contract.termination_date or not contract.status_id:
+        return None
+    terminated_token = ConfigProject.objects.filter(token='contract_terminated_status').values_list('value', flat=True).first()
+    return contract.termination_date if contract.status.token == terminated_token else None
+
+
+def default_termination_date(termination_request):
+    """Data de baixa que es proposa en tancar la baixa.
+
+    Si el contracte ja és de baixa, la que ja té. En un canvi de nom (la sol·licitud d'alta
+    vinculada ho és, o la baixa és d'un tipus de canvi de titular), la data d'alta del nou
+    titular; si no, la d'avui.
+    """
+    fixed = fixed_termination_date(termination_request.contract)
+    if fixed:
+        return fixed
+    linked = termination_request.contract_requests_termination_requests.filter(
+        is_active=True, registration_date__isnull=False,
+    )
+    if not (termination_request.type and termination_request.type.is_change_of_name):
+        linked = linked.filter(is_change_of_name=True)
+    linked = linked.order_by('-id').first()
+    return linked.registration_date if linked else datetime.date.today()
+
+
 def mark_contract_terminated(contract, termination_request, termination_date=None):
     """Posa el contracte de baixa. És l'únic lloc on es fa, per a tots els camins de
     baixa (tancar la sol·licitud, completar-ne les ordres, canvi de titular...).

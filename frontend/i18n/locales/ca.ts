@@ -2396,6 +2396,8 @@ export default {
     termination_without_invoice: 'Baixa finalitzada sense factura',
     finalize_termination: 'Finalitzar baixa',
     finalize_termination_choose: 'Com vols finalitzar la baixa?',
+    termination_date: 'Data de baixa',
+    termination_date_change_of_name_hint: 'Per defecte, la data d\'alta del nou titular.',
     finalize_termination_option_no_invoice: 'Finalitzar sense factura relacionada',
     finalize_termination_option_no_invoice_hint: 'El contracte queda donat de baixa definitivament. El pressupost es pot generar més endavant des de Baixes de contracte.',
     finalize_termination_option_with_bail: 'Generar pressupost i factura amb fiança al saldo',
