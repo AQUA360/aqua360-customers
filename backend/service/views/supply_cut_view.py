@@ -774,10 +774,13 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         sheet.append([str(PUBLIC_COLUMN_LABELS[field]) for field in PUBLIC_FIELDS])
         for row in rows:
             *fields, contracts = PUBLIC_FIELDS
-            sheet.append(
-                [cell(field, row[field]) for field in fields]
-                + [csv_safe_value(chunk) for chunk in split_for_cells(row[contracts])]
-            )
+            chunks = split_for_cells(row[contracts])
+            sheet.append([cell(field, row[field]) for field in fields] + chunks)
+            # Números de contracte tal com són: com a text, mai com a fórmula. Sense l'apòstrof de
+            # `csv_safe_value`, que quedaria desat al valor i pot passar del límit de la cel·la.
+            for column in range(len(fields) + 1, len(fields) + len(chunks) + 1):
+                if chunks[column - len(fields) - 1]:
+                    sheet.cell(row=sheet.max_row, column=column).data_type = 's'
         buffer = BytesIO()
         workbook.save(buffer)
         response = HttpResponse(

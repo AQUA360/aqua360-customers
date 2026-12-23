@@ -3915,7 +3915,8 @@ paths:
         Los resultados se ordenan por `date_start`, del más reciente al más antiguo (los que no la
         tienen, al final). La
         pantalla de cortes de la aplicación exporta a Excel este mismo conjunto, para quien no
-        tiene OV. Si el Excel se publica, hay que quitar antes la columna de contratos.
+        tiene OV. Si el Excel se publica, hay que quitar antes la columna de contratos y todas las de
+        su derecha (las listas largas continúan en columnas sin cabecera).
       operationId: getSupplyCuts
       security:
         - tokenAuth: []

@@ -3913,7 +3913,8 @@ paths:
         Els resultats s'ordenen per `date_start`, del més recent al més antic (els que no en tenen,
         al final). La pantalla
         de talls de l'aplicació exporta a Excel aquest mateix conjunt, per a qui no té OV. Si l'Excel
-        es publica, cal treure'n abans la columna de contractes.
+        es publica, cal treure'n abans la columna de contractes i totes les de la seva dreta (les
+        llistes llargues continuen en columnes sense capçalera).
       operationId: getSupplyCuts
       security:
         - tokenAuth: []

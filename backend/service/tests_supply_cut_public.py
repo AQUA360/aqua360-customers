@@ -4,6 +4,7 @@ Totes les dades són inventades.
 """
 from datetime import timedelta
 from io import BytesIO
+from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission, User
 from django.core.cache import cache
@@ -27,7 +28,9 @@ from service.models import (
     SupplyPoint,
 )
 from service.utils import supply_cut_service
-from service.utils.supply_cut_public_service import PUBLIC_FIELDS, public_addresses, split_for_cells
+from service.utils.supply_cut_public_service import (
+    EXCEL_CELL_MAX, PUBLIC_FIELDS, public_addresses, split_for_cells,
+)
 
 
 class PublicSupplyCutsMixin:
@@ -537,6 +540,24 @@ class PublicSupplyCutsExcelTests(PublicSupplyCutsMixin, TestCase):
             self.assertEqual(
                 {row[0]: (row[-1] or '').split() for row in excel},
                 {row['id']: row['contracts'] for row in api})
+
+    def test_excel_keeps_contract_numbers_as_literal_text(self):
+        ConfigProject.objects.update_or_create(token='contract_active_token', defaults={'value': 'alta-test'})
+        active = ContractStatus.objects.get_or_create(token='alta-test', defaults={'name': 'Alta'})[0]
+        numbers = ['-A123', '=1+1']
+        for number in numbers:
+            Contract.objects.create(token=number, supply_point_default=self.sp3, status=active)
+        self.client.force_authenticate(self.reader)
+        response = self.client.get(self.url, {'exploitation': self.expl_2.id})
+        cell = list(load_workbook(BytesIO(response.content)).active.rows)[1][-1]
+        self.assertEqual((cell.value, cell.data_type), ('\n'.join(sorted(numbers)), 's'))
+
+    def test_excel_does_not_truncate_a_chunk_at_the_cell_limit(self):
+        number = '-' + 'A' * (EXCEL_CELL_MAX - 1)
+        self.client.force_authenticate(self.reader)
+        with patch('service.utils.supply_cut_public_service.public_contracts', return_value=[number]):
+            rows = self.rows(self.client.get(self.url))[1:]
+        self.assertEqual({row[-1] for row in rows}, {number})
 
     def test_long_contract_list_is_split_not_truncated(self):
         self.assertEqual(split_for_cells([]), [''])
