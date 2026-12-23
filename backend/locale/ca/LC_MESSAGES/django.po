@@ -7280,3 +7280,75 @@ msgstr "El fitxer no té la columna «%(column)s»."
 #, python-format
 msgid "A billing with code '%(token)s' already exists."
 msgstr "Ja existeix una facturació amb el codi '%(token)s'."
+
+msgid "The previous contract has no reading on this supply point."
+msgstr "El contracte anterior no té cap lectura en aquest punt de subministrament."
+
+msgid "There is no reading at the start of the previous period."
+msgstr "No hi ha cap lectura a l'inici del període anterior."
+
+msgid "The meter has changed since the previous period."
+msgstr "El comptador ha canviat des del període anterior."
+
+msgid "The reading of the previous period is estimated."
+msgstr "La lectura del període anterior és estimada."
+
+msgid "The previous period is already billed to the previous holder."
+msgstr "El període anterior ja està facturat al contracte anterior."
+
+msgid "The termination has a cut reading. Uncheck full period billing to use it."
+msgstr "La baixa té una lectura de tall. Desmarca «Facturar període complert» per fer-la servir."
+
+msgid "The reading of the previous period is in a termination invoice or budget."
+msgstr "La lectura del període anterior és en una factura o pressupost de baixa."
+
+msgid "Invalid option."
+msgstr "Opció no vàlida."
+
+msgid "The contract request does not bill the full period"
+msgstr "La sol·licitud no factura el període complert"
+
+msgid "The contract request already has a contract."
+msgstr "La sol·licitud ja té contracte."
+
+msgid "The supply point has no previous contract with a termination."
+msgstr "El punt de subministrament no té cap contracte anterior amb baixa."
+
+msgid "Choose whether the initial reading is at the start or at the end of the previous period."
+msgstr "Tria si la lectura inicial és a l'inici o al final del període anterior."
+
+msgid "The readings of the previous period have changed: choose the option again."
+msgstr "Les lectures del període anterior han canviat: torna a triar l'opció."
+
+msgid "Initial reading"
+msgstr "Lectura inicial"
+
+msgid "With full period billing the initial reading is taken from the previous period"
+msgstr "Amb període complert la lectura inicial surt del període anterior"
+
+msgid "With full period billing there is no cut reading"
+msgstr "Amb període complert no hi ha lectura de tall"
+
+msgid "Start of the previous period"
+msgstr "Inici del període anterior"
+
+msgid "End of the previous period"
+msgstr "Final del període anterior"
+
+msgid "The contract request has an unpaid invoice."
+msgstr "La sol·licitud té una factura sense cobrar."
+
+msgid "The full period cannot be billed with the chosen option."
+msgstr "No es pot facturar el període complert amb l'opció triada."
+
+msgid "Contract request not found"
+msgstr "No s'ha trobat la sol·licitud d'alta."
+
+msgid "There is a termination invoice or budget made with the current option. Cancel it first."
+msgstr "Hi ha una factura o pressupost de baixa fet amb l'opció actual. Anul·la'l primer."
+
+msgid "You do not have permission to change the contract request."
+msgstr "No tens permís per modificar la sol·licitud d'alta."
+
+msgid "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
+msgstr "No hi ha res a facturar al titular anterior: el període anterior passa al nou. Finalitza la baixa sense factura."
