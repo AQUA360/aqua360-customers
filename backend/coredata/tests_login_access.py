@@ -2,7 +2,7 @@
 from datetime import timedelta
 from unittest import mock
 
-from django.contrib.auth.models import Group, User
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -298,6 +298,7 @@ class LoginEventTests(TestCase):
         login_access_service.decide(row, LoginAccess.STATUS_BLOCKED, decided_by=self.superuser)
         self.assertEqual(self.outcomes()[-1], (LoginEvent.EVENT_SESSION_END, LoginEvent.OUTCOME_REVOKED))
 
+    @override_settings(AUTH_TOKEN_NON_EXPIRING_USERS=["integracio"])
     def test_peticio_rebutjada_un_cop_per_minut(self, _email):
         # Integració per nom d'usuari: els grups (gmao...) només poden anar a les seves rutes
         integration = User.objects.create_user("integracio", "i@example.com", "pwd-int")
