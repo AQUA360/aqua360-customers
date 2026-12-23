@@ -1128,9 +1128,10 @@ def generate_aca_summary_report(request, black_fill=None, white_bold_font=None, 
                 lines_part_variable = aca_line_items_ex.exclude(line_item_type__article__token=part_fixa_token).distinct()
                 
                 most_used_date_range = (None, None)
-                invoice_issue_dates = list(
-                    invoices_exploitation.values_list("issue_date", flat=True)
-                )
+                # Amb l'id: la consulta porta distinct() i, només amb la data, cada data comptaria una vegada
+                invoice_issue_dates = [
+                    issue_date for _invoice_id, issue_date in invoices_exploitation.values_list("id", "issue_date")
+                ]
                 total_invoices_ex = len(invoice_issue_dates)
                 if total_invoices_ex:
                     issue_date_counts = {}
@@ -1654,9 +1655,10 @@ def generate_aca_summary_report_second_ver(request, black_fill=None, white_bold_
                             dom_not_social[1] += dom_line.units
 
                 most_used_date_range = (None, None)
-                invoice_issue_dates = list(
-                    invoices_exploitation.values_list("issue_date", flat=True)
-                )
+                # Amb l'id: la consulta porta distinct() i, només amb la data, cada data comptaria una vegada
+                invoice_issue_dates = [
+                    issue_date for _invoice_id, issue_date in invoices_exploitation.values_list("id", "issue_date")
+                ]
                 total_invoices_ex = len(invoice_issue_dates)
                 if total_invoices_ex:
                     issue_date_counts = {}
