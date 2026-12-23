@@ -14,7 +14,11 @@ class LoginAccessSessionMiddleware:
 
     def __call__(self, request):
         session = getattr(request, "session", None)
-        if session is not None and session.get(SESSION_KEY):
+        # Amb un token, la identitat de la petició és la del token (l'API només autentica per
+        # token i els fitxers privats també el fan servir primer), que ja es comprova a
+        # l'autenticació: la cookie de Django no compta i no es toca.
+        uses_token = request.META.get("HTTP_AUTHORIZATION", "").startswith("Token ")
+        if session is not None and not uses_token and session.get(SESSION_KEY):
             from coredata.models import LoginEvent
             from coredata.utils import login_access_service, login_event_service
             user = request.user
@@ -29,7 +33,6 @@ class LoginAccessSessionMiddleware:
                     logout(request)
                     return JsonResponse({"detail": "Access is not allowed from this network."}, status=403)
         return self.get_response(request)
-
 
 
 class SetPostgresUserMiddleware:
