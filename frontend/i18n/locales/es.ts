@@ -5834,6 +5834,8 @@ supply_cut_actions:   {
     confirm_block: "¿Seguro que quieres bloquear este acceso de {username}? Se cerrarán sus sesiones abiertas.",
     decided_by: "Decidido por {username}",
     network_read_only: "Solo en el servidor",
+    range_controlled: "Controlado por rangos",
+    range_controlled_hint: "Este usuario solo puede entrar desde sus rangos, que se cambian en el servidor; aquí no se aprueba ni se bloquea.",
     login_pending: "No se reconoce este dispositivo y el acceso debe ser aprobado. Si no te han avisado, contacta con un administrador y vuelve a intentarlo cuando lo haya aprobado.",
     login_blocked: "Se ha bloqueado el acceso desde este dispositivo o dirección IP.",
     login_network_denied: "No se permite el acceso desde esta red.",

@@ -5834,6 +5834,8 @@ export default {
     confirm_block: "Segur que vols bloquejar aquest accés de {username}? Se'n tancaran les sessions obertes.",
     decided_by: "Decidit per {username}",
     network_read_only: "Només al servidor",
+    range_controlled: "Controlat per rangs",
+    range_controlled_hint: "Aquest usuari només pot entrar des dels seus rangs, que es canvien al servidor; aquí no s'aprova ni es bloqueja.",
     login_pending: "No es reconeix aquest dispositiu i l'accés ha de ser aprovat. Si no te n'han avisat, contacta amb un administrador i torna-ho a provar quan l'hagi aprovat.",
     login_blocked: "S'ha bloquejat l'accés des d'aquest dispositiu o adreça IP.",
     login_network_denied: "No es permet l'accés des d'aquesta xarxa.",

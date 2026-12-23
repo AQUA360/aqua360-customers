@@ -5686,6 +5686,8 @@ export default {
     confirm_block: "Seguro que queres bloquear este acceso de {username}? Pecharanse as súas sesións abertas.",
     decided_by: "Decidido por {username}",
     network_read_only: "Só no servidor",
+    range_controlled: "Controlado por rangos",
+    range_controlled_hint: "Este usuario só pode entrar desde os seus rangos, que se cambian no servidor; aquí non se aproba nin se bloquea.",
     login_pending: "Non se recoñece este dispositivo e o acceso debe ser aprobado. Se non che avisaron, contacta cun administrador e volve tentalo cando o aprobe.",
     login_blocked: "Bloqueouse o acceso desde este dispositivo ou enderezo IP.",
     login_network_denied: "Non se permite o acceso desde esta rede.",

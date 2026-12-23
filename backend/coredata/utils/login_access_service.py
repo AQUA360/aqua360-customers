@@ -136,6 +136,12 @@ def _trusted_networks_exist(user):
     ).exists()
 
 
+def range_controlled(user):
+    """Usuari controlat només pels rangs (té files `network` o és `customers*`): les seves parelles de
+    dispositiu o adreça no es poden aprovar ni bloquejar, perquè els rangs ja passen per davant."""
+    return requires_network(user) or _trusted_networks_exist(user)
+
+
 def requires_network(user):
     """Comptes de desenvolupament (`customers*`): només entren des dels seus rangs."""
     from auth.roles import CANONICAL_SUPERUSER_USERNAME
@@ -172,6 +178,24 @@ def _get_or_create(user, kind, device_hash, ip, status, request):
             return LoginAccess.objects.create(status=status, user_agent=_user_agent(request), **lookup), True
     except IntegrityError:
         return LoginAccess.objects.get(**lookup), False
+
+
+def _get_or_create_new(user, kind, device_hash, ip, request):
+    """Fila d'un dispositiu o una adreça que pot ser nova: de confiança si és el primer accés de
+    l'usuari d'aquest tipus (o en mode d'aprenentatge), si no pendent.
+
+    Amb l'aprovació activa, el «primer accés» es decideix amb l'usuari bloquejat, perquè dues
+    admissions alhora no puguin entrar totes dues com a primer accés."""
+    if not approval_enabled():
+        return _get_or_create(user, kind, device_hash, ip, LoginAccess.STATUS_TRUSTED, request)[0]
+    row = LoginAccess.objects.filter(user=user, kind=kind, device_hash=device_hash, ip=ip).first()
+    if row is not None:
+        return row
+    with transaction.atomic():
+        User.objects.select_for_update().get(pk=user.pk)
+        first = not LoginAccess.objects.filter(user=user, kind=kind).exists()
+        status = LoginAccess.STATUS_TRUSTED if first else LoginAccess.STATUS_PENDING
+        return _get_or_create(user, kind, device_hash, ip, status, request)[0]
 
 
 def _device_blocked(user, device_hash):
@@ -263,10 +287,7 @@ def _check_device(user, ip, request, device_secret):
         device_secret = secrets.token_urlsafe(32)
         device_hash = hash_device_secret(device_secret)
 
-    first_login = not LoginAccess.objects.filter(user=user, kind=LoginAccess.KIND_DEVICE).exists()
-    trusted = first_login or not approval_enabled()
-    status = LoginAccess.STATUS_TRUSTED if trusted else LoginAccess.STATUS_PENDING
-    pair, _created = _get_or_create(user, LoginAccess.KIND_DEVICE, device_hash, ip, status, request)
+    pair = _get_or_create_new(user, LoginAccess.KIND_DEVICE, device_hash, ip, request)
     if pair.status == LoginAccess.STATUS_PENDING and not approval_enabled():
         _learn(LoginAccess.objects.filter(pk=pair.pk))
         pair.status = LoginAccess.STATUS_TRUSTED
@@ -280,10 +301,7 @@ def _check_device(user, ip, request, device_secret):
 
 def check_address(user, ip, request=None):
     """Usuari d'integració: l'adreça ha de ser de confiança (la primera ho és sola)."""
-    first_use = not LoginAccess.objects.filter(user=user, kind=LoginAccess.KIND_ADDRESS).exists()
-    trusted = first_use or not approval_enabled()
-    status = LoginAccess.STATUS_TRUSTED if trusted else LoginAccess.STATUS_PENDING
-    row, _created = _get_or_create(user, LoginAccess.KIND_ADDRESS, "", ip, status, request)
+    row = _get_or_create_new(user, LoginAccess.KIND_ADDRESS, "", ip, request)
     if row.status == LoginAccess.STATUS_PENDING and not approval_enabled():
         _learn(LoginAccess.objects.filter(pk=row.pk))
         row.status = LoginAccess.STATUS_TRUSTED
@@ -377,6 +395,8 @@ def decide(row, status, decided_by=None):
         raise ValueError("Network rows can only be changed with the login_access command")
     if status not in (LoginAccess.STATUS_TRUSTED, LoginAccess.STATUS_BLOCKED):
         raise ValueError(f"Invalid status: {status}")
+    if range_controlled(row.user):
+        raise ValueError("This user is controlled by network ranges: change them with the login_access command")
     rows = related_rows(row)
     with transaction.atomic():
         rows.update(status=status, decided_by=decided_by, decided_at=timezone.now())

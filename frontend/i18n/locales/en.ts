@@ -5692,6 +5692,8 @@ export default {
     confirm_block: "Are you sure you want to block this access for {username}? Their open sessions will be closed.",
     decided_by: "Decided by {username}",
     network_read_only: "Server only",
+    range_controlled: "Controlled by ranges",
+    range_controlled_hint: "This user can only log in from their ranges, which are changed on the server; nothing is approved or blocked here.",
     login_pending: "This device is not recognised and the access must be approved. If you haven't been told, contact an administrator and try again once it has been approved.",
     login_blocked: "Access from this device or IP address has been blocked.",
     login_network_denied: "Access is not allowed from this network.",

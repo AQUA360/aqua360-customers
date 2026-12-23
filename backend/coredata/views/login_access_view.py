@@ -7,6 +7,8 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 from auth.roles import is_canonical_superuser
+from django.db.models import Exists, OuterRef
+
 from coredata.models import LoginAccess
 from coredata.utils import login_access_service
 
@@ -23,17 +25,25 @@ class LoginAccessSerializer(serializers.ModelSerializer):
     decided_by_username = serializers.CharField(source="decided_by.username", read_only=True, default=None)
     # Identificador curt del dispositiu per agrupar les parelles a la pantalla (no és el secret)
     device = serializers.SerializerMethodField()
+    # Usuari controlat pels rangs: les seves files no es poden aprovar ni bloquejar
+    range_controlled = serializers.SerializerMethodField()
 
     class Meta:
         model = LoginAccess
         fields = [
             "id", "user", "username", "kind", "device", "ip", "status", "user_agent",
-            "first_seen", "last_seen", "decided_by_username", "decided_at",
+            "first_seen", "last_seen", "decided_by_username", "decided_at", "range_controlled",
         ]
         read_only_fields = fields
 
     def get_device(self, obj):
         return obj.device_hash[:12] if obj.device_hash else None
+
+    def get_range_controlled(self, obj):
+        has_ranges = getattr(obj, "user_has_ranges", None)
+        if has_ranges is None:
+            return login_access_service.range_controlled(obj.user)
+        return bool(has_ranges) or login_access_service.requires_network(obj.user)
 
 
 class LoginAccessFilter(filters.FilterSet):
@@ -47,7 +57,11 @@ class LoginAccessViewSet(viewsets.ReadOnlyModelViewSet):
 
     Només lectura, a part de les dues accions. Les files `network` (rangs dels usuaris restringits)
     es mostren però no es poden canviar: només amb l'ordre `login_access` o a la base de dades."""
-    queryset = LoginAccess.objects.select_related("user", "decided_by")
+    queryset = LoginAccess.objects.select_related("user", "decided_by").annotate(
+        user_has_ranges=Exists(LoginAccess.objects.filter(
+            user=OuterRef("user"), kind=LoginAccess.KIND_NETWORK, status=LoginAccess.STATUS_TRUSTED,
+        ))
+    )
     serializer_class = LoginAccessSerializer
     permission_classes = [IsAuthenticated, IsCanonicalSuperuser]
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
@@ -63,8 +77,13 @@ class LoginAccessViewSet(viewsets.ReadOnlyModelViewSet):
                 {"detail": "Network rows can only be changed with the login_access command."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        if login_access_service.range_controlled(row.user):
+            return Response(
+                {"detail": "This user is controlled by network ranges: change them with the login_access command."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         row = login_access_service.decide(row, new_status, decided_by=request.user)
-        return Response(self.get_serializer(row).data)
+        return Response(self.get_serializer(self.get_object()).data)
 
     @action(detail=False, methods=["get"])
     def mode(self, request):

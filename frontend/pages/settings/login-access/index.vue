@@ -29,7 +29,8 @@ const items = ref([]);
 const searchInput = ref('');
 const statusFilter = ref(typeof route.query.status === 'string' ? route.query.status : '');
 const kindFilter = ref('');
-const busyId = ref(null);
+// Files amb una decisió en curs (n'hi pot haver més d'una alhora)
+const busyIds = ref(new Set());
 // Estat del control (servidor): null fins que es carrega
 const mode = ref(null);
 
@@ -96,7 +97,7 @@ const decide = async (item, action) => {
   if (action === 'block' && !window.confirm(t('login_access.confirm_block', { username: item.username }))) {
     return;
   }
-  busyId.value = item.id;
+  busyIds.value = new Set(busyIds.value).add(item.id);
   try {
     if (action === 'approve') {
       await $LoginAccessApiService.approve(item.id);
@@ -109,7 +110,9 @@ const decide = async (item, action) => {
   } catch (err) {
     // L'api-manager ja mostra l'error
   } finally {
-    busyId.value = null;
+    const next = new Set(busyIds.value);
+    next.delete(item.id);
+    busyIds.value = next;
   }
 };
 
@@ -227,14 +230,17 @@ onMounted(async () => {
             <Icon name="fa6-solid:clock-rotate-left" />
           </NuxtLink>
           <span v-if="item.kind === 'network'" class="text-xs text-slate-500">{{ t('login_access.network_read_only') }}</span>
+          <span v-else-if="item.range_controlled" class="text-xs text-slate-500" :title="t('login_access.range_controlled_hint')">
+            {{ t('login_access.range_controlled') }}
+          </span>
           <template v-else>
             <button v-if="item.status !== 'trusted'" type="button" class="button-primary text-sm"
-              :disabled="busyId === item.id" @click="decide(item, 'approve')">
+              :disabled="busyIds.has(item.id)" @click="decide(item, 'approve')">
               {{ t('login_access.approve') }}
             </button>
             <button v-if="item.status !== 'blocked'" type="button"
               class="px-2 py-1 text-sm rounded-md text-red-700 ring-1 ring-red-300 hover:bg-red-50 disabled:opacity-60"
-              :disabled="busyId === item.id" @click="decide(item, 'block')">
+              :disabled="busyIds.has(item.id)" @click="decide(item, 'block')">
               {{ t('login_access.block') }}
             </button>
           </template>
