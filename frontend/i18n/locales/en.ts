@@ -610,6 +610,7 @@ export default {
     bank_not_in_catalog: 'The bank of this IBAN is not in the catalog{name}. It can be saved anyway.',
     barcode_cif: 'Barcode tax ID',
     barcode_suffix: 'Barcode suffix',
+    accounting_journal: 'Accounting journal name',
     bic: 'BIC',
     batch: 'Batch',
     cancel: 'Cancel',
