@@ -4,11 +4,12 @@ import os
 import re
 import uuid
 from django.conf import settings
+from django.utils.translation import gettext_lazy
 from django.db import transaction
 from django.db.models import Q
 from django.utils.timezone import make_aware
 from billing.models import EstimatedBag, GeneralPayment, GeneralPaymentMandateLog, Reading, Invoice
-from billing.utils.request_initial_reading_service import move_newer_readings_to_contract
+from billing.utils.request_initial_reading_service import full_period_errors, move_newer_readings_to_contract
 from order.models import Order
 from documentmanager.models import DocumentSign
 from claimrequest.models import VulnerabilityRequest
@@ -137,12 +138,26 @@ def _rename_old_contract_and_get_reused_token(contract_request):
     return base_token, termination_request
 
 
-class ContractRequestUnpaidInvoiceError(Exception):
-    """La sol·licitud té una factura sense cobrar i el paràmetre impedeix crear el contracte."""
+class ContractRequestBlockedError(Exception):
+    """No es pot crear el contracte: `message` i `errors` es mostren a l'usuari."""
+
+    message = ""
 
     def __init__(self, errors):
         self.errors = list(errors)
         super().__init__(" ".join(self.errors))
+
+
+class ContractRequestUnpaidInvoiceError(ContractRequestBlockedError):
+    """La sol·licitud té una factura sense cobrar i el paràmetre impedeix crear el contracte."""
+
+    message = gettext_lazy("The contract request has an unpaid invoice.")
+
+
+class ContractRequestFullPeriodError(ContractRequestBlockedError):
+    """"Facturar període complert": falta triar inici o final, o l'opció ja no és vàlida."""
+
+    message = gettext_lazy("The full period cannot be billed with the chosen option.")
 
 
 # Create Contract from ContractRequest
@@ -159,6 +174,9 @@ def contract_create(user, contract_request_id):
         errors = contract_request_payment_block_errors(contract_request)
         if errors:
             raise ContractRequestUnpaidInvoiceError(errors)
+        errors = full_period_errors(contract_request)
+        if errors:
+            raise ContractRequestFullPeriodError(errors)
         return _contract_create_locked(user, contract_request)
 
 
@@ -356,7 +374,9 @@ def _contract_create_locked(user, contract_request):
     # de baixa es vincula al nou contracte (alta) en lloc de facturar-se de seguida,
     # perquè es reculli junt amb la resta de lectures pendents al proper cicle de
     # facturació (trimestral).
-    if reused_termination_request:
+    # Amb "Facturar període complert" i opció inici/final no hi ha lectura de tall, i les
+    # lectures del contracte anterior no es fusionen amb la inicial.
+    if reused_termination_request and not contract_request.full_period_reading:
         termination_readings = reused_termination_request.readings.filter(is_active=True)
         for termination_reading in termination_readings:
             # La mateixa lectura de tall es pot haver introduït també com a

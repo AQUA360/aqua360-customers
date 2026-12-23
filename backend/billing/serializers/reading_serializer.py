@@ -158,6 +158,28 @@ class ReadingSerializer(serializers.ModelSerializer):
                 pass
             
         return reading
+def prefer_own_contract_reading(previous_reading, validated_data):
+    """
+    En un canvi de titular el contracte vell i el nou comparteixen punt i comptador i poden tenir
+    una lectura el mateix dia. Si la lectura anterior és d'un altre contracte però el contracte de la
+    lectura nova ja en té una de pròpia (de la mateixa data o posterior, i anterior a la nova), aquesta
+    és l'anterior: si no, la nova quedaria com a inicial i amb consum 0.
+    """
+    contract = validated_data.get('contract')
+    if not contract or not previous_reading or previous_reading.contract_id == contract.id:
+        return previous_reading
+    own_previous = Reading.objects.filter(
+        supply_point=validated_data['supply_point'],
+        meter=validated_data['meter'],
+        contract=contract,
+        is_active=True,
+        reading_value__isnull=False,
+        reading_date__gte=previous_reading.reading_date,
+        reading_date__lt=validated_data['reading_date'],
+    ).exclude(is_control=True).order_by('-reading_date', '-id').first()
+    return own_previous or previous_reading
+
+
 class ReadingSaveSerializer(serializers.ModelSerializer):
     
     meter = serializers.PrimaryKeyRelatedField(queryset=Meter.objects.all(), required=False, allow_null=True)
@@ -198,6 +220,7 @@ class ReadingSaveSerializer(serializers.ModelSerializer):
                 supply_point=validated_data['supply_point'],
                 meter=validated_data['meter'],
                 reading_date__lt=validated_data['reading_date']).exclude(is_control=True).order_by('-reading_date').first()
+        previous_reading = prefer_own_contract_reading(previous_reading, validated_data)
         
         # Només es reaprofita una lectura anterior SENSE valor (pendent d'omplir). Una
         # lectura amb valor 0 és una lectura real, i una lectura facturada no es pot
@@ -213,9 +236,16 @@ class ReadingSaveSerializer(serializers.ModelSerializer):
                 meter=validated_data['meter'],
                 reading_value__isnull=False,
                 reading_date__lt=validated_data['reading_date']).exclude(is_control=True).order_by('-reading_date').first()
+            previous_reading = prefer_own_contract_reading(previous_reading, validated_data)
         
         if not validated_data['is_control'] and previous_reading:
-            if not existing_reading:
+            # Una pendent reaprofitada conserva el seu enllaç, tret que sigui buit o d'un altre
+            # contracte i el consum es calculi amb una lectura del mateix contracte.
+            contract = validated_data.get('contract')
+            stale_link = existing_reading and contract and previous_reading.contract_id == contract.id and (
+                not existing_reading.previous_reading
+                or existing_reading.previous_reading.contract_id != contract.id)
+            if not existing_reading or stale_link:
                 validated_data['previous_reading'] = previous_reading
             validated_data['consumption_days'] = (validated_data['reading_date'] - previous_reading.reading_date).days
         
@@ -443,6 +473,8 @@ class ReadingMinimalSerializer(serializers.ModelSerializer):
         representation = super().to_representation(instance)
         representation['contract'] = representation['contract']['token'] if representation['contract'] else None
         representation['supply_point'] = representation['supply_point']['address_complete'] if representation['supply_point'] else None
+        # `supply_point` és l'adreça: per saber de quin punt és cal l'id.
+        representation['supply_point_id'] = instance.supply_point_id
         representation['meter_code'] = instance.meter.code if instance.meter else None
         representation['meter_caliber'] = instance.meter.caliber.token if instance.meter and instance.meter.caliber else None
         return representation

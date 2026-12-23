@@ -739,7 +739,7 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         from documentmanager.utils.csv_safety import csv_safe_value
         from service.utils.supply_cut_public_service import (
             PUBLIC_COLUMN_LABELS, PUBLIC_FIELDS, build_public_rows, public_supply_cuts_queryset,
-            restrict_to_recent_window, InvalidExploitation, parse_exploitation_id,
+            restrict_to_recent_window, InvalidExploitation, parse_exploitation_id, split_for_cells,
         )
 
         try:
@@ -751,7 +751,7 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         rows = build_public_rows(restrict_to_recent_window(public_supply_cuts_queryset(
             exploitation_id=exploitation_id,
             exploitation_token=exploitation_token or None,
-        )))
+        )), exploitation_id, exploitation_token or None)
 
         def cell(field, value):
             if value is None:
@@ -772,8 +772,15 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         sheet = workbook.active
         sheet.title = str(gettext('Public supply cuts'))[:31]
         sheet.append([str(PUBLIC_COLUMN_LABELS[field]) for field in PUBLIC_FIELDS])
-        for row in rows:
-            sheet.append([cell(field, row[field]) for field in PUBLIC_FIELDS])
+        for row_number, row in enumerate(rows, start=2):
+            *fields, contracts = PUBLIC_FIELDS
+            chunks = split_for_cells(row[contracts])
+            sheet.append([cell(field, row[field]) for field in fields] + chunks)
+            # Números de contracte tal com són: com a text, mai com a fórmula. Sense l'apòstrof de
+            # `csv_safe_value`, que quedaria desat al valor i pot passar del límit de la cel·la.
+            for column in range(len(fields) + 1, len(fields) + len(chunks) + 1):
+                if chunks[column - len(fields) - 1]:
+                    sheet.cell(row=row_number, column=column).data_type = 's'
         buffer = BytesIO()
         workbook.save(buffer)
         response = HttpResponse(

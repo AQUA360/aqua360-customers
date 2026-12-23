@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.utils.module_loading import import_string
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from auth.serializers import UserMinimalSerializer
 from billing.models import Reading
@@ -188,6 +189,10 @@ class ContractTerminationRequestSaveSerializer(serializers.ModelSerializer):
         
         if last_reading != None and last_reading_at:
             from billing.models import Reading
+            if instance.contract_requests_termination_requests.filter(
+                is_active=True, bill_full_period=True,
+            ).exclude(full_period_reading='').exists():
+                raise serializers.ValidationError(_("With full period billing there is no cut reading"))
             supply_point = SupplyPoint.objects.get(id=supply_point_id)
             existing_reading = Reading.objects.filter(
                 supply_point=supply_point, reading_date=last_reading_at, contract=instance.contract, is_close=False

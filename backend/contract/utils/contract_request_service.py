@@ -659,4 +659,8 @@ def contract_request_validate_data(contract_request):
     from contract.utils.contract_request_payment_service import contract_request_payment_block_errors
     errors.extend(contract_request_payment_block_errors(contract_request))
 
+    # "Facturar període complert": inici o final del període anterior, i encara vàlid
+    from billing.utils.request_initial_reading_service import full_period_errors
+    errors.extend(full_period_errors(contract_request))
+
     return errors

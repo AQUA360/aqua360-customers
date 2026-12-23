@@ -5263,6 +5263,10 @@ msgid "Affected connections"
 msgstr "Affected connections"
 
 #: service/utils/supply_cut_public_service.py
+msgid "Affected contracts"
+msgstr "Affected contracts"
+
+#: service/utils/supply_cut_public_service.py
 msgid "Exploitations"
 msgstr "Exploitations"
 
@@ -5300,3 +5304,75 @@ msgstr "The file does not have the \"%(column)s\" column."
 #, python-format
 msgid "A billing with code '%(token)s' already exists."
 msgstr "A billing with code '%(token)s' already exists."
+
+msgid "The previous contract has no reading on this supply point."
+msgstr "The previous contract has no reading on this supply point."
+
+msgid "There is no reading at the start of the previous period."
+msgstr "There is no reading at the start of the previous period."
+
+msgid "The meter has changed since the previous period."
+msgstr "The meter has changed since the previous period."
+
+msgid "The reading of the previous period is estimated."
+msgstr "The reading of the previous period is estimated."
+
+msgid "The previous period is already billed to the previous holder."
+msgstr "The previous period is already billed to the previous holder."
+
+msgid "The termination has a cut reading. Uncheck full period billing to use it."
+msgstr "The termination has a cut reading. Uncheck full period billing to use it."
+
+msgid "The reading of the previous period is in a termination invoice or budget."
+msgstr "The reading of the previous period is in a termination invoice or budget."
+
+msgid "Invalid option."
+msgstr "Invalid option."
+
+msgid "The contract request does not bill the full period"
+msgstr "The contract request does not bill the full period"
+
+msgid "The contract request already has a contract."
+msgstr "The contract request already has a contract."
+
+msgid "The supply point has no previous contract with a termination."
+msgstr "The supply point has no previous contract with a termination."
+
+msgid "Choose whether the initial reading is at the start or at the end of the previous period."
+msgstr "Choose whether the initial reading is at the start or at the end of the previous period."
+
+msgid "The readings of the previous period have changed: choose the option again."
+msgstr "The readings of the previous period have changed: choose the option again."
+
+msgid "Initial reading"
+msgstr "Initial reading"
+
+msgid "With full period billing the initial reading is taken from the previous period"
+msgstr "With full period billing the initial reading is taken from the previous period"
+
+msgid "With full period billing there is no cut reading"
+msgstr "With full period billing there is no cut reading"
+
+msgid "Start of the previous period"
+msgstr "Start of the previous period"
+
+msgid "End of the previous period"
+msgstr "End of the previous period"
+
+msgid "The contract request has an unpaid invoice."
+msgstr "The contract request has an unpaid invoice."
+
+msgid "The full period cannot be billed with the chosen option."
+msgstr "The full period cannot be billed with the chosen option."
+
+msgid "Contract request not found"
+msgstr "Contract request not found"
+
+msgid "There is a termination invoice or budget made with the current option. Cancel it first."
+msgstr "There is a termination invoice or budget made with the current option. Cancel it first."
+
+msgid "You do not have permission to change the contract request."
+msgstr "You do not have permission to change the contract request."
+
+msgid "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
+msgstr "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."

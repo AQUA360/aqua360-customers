@@ -31,8 +31,12 @@ Publica els talls planificats i accidentals (llei SAC) amb un criteri de «nomé
 - **Quins talls:** de Giswater, vius, amb motiu temporal, que afecten més d'un punt de Customers o
   més d'una connexió segons Giswater, i iniciats en els últims 30 dies (`PUBLIC_SUPPLY_CUTS_DAYS`)
   o futurs.
-- **Quines dades:** motiu, estat, dates, explotacions i carrers amb rang de números. Cap titular,
-  contracte, identificador de punt ni coordenada.
+- **Quines dades:** motiu, estat, dates, explotacions, carrers amb rang de números i números dels
+  contractes vigents afectats. Cap titular, identificador de punt ni coordenada. Els números de
+  contracte identifiquen abonats: l'OV no els ha de mostrar a tothom, només fer-los servir per saber
+  si el contracte d'un usuari està afectat. Si l'Excel es publica, cal treure'n abans la columna
+  de contractes i totes les de la seva dreta (les llistes llargues continuen en columnes sense
+  capçalera).
 - **Accés:** com la resta de l'OV (token del grup `ov`, signatura segons el mode i límit general
   de peticions). Que un tall sigui públic vol dir que l'OV el pot mostrar, no que l'API sigui oberta.
 

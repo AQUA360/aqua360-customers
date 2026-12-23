@@ -5013,8 +5013,8 @@ class PublicSupplyCutsOVView(APIView):
 
     Talls de subministrament planificats i accidentals que es poden publicar (Giswater,
     motiu temporal, vigents i que afecten més d'un punt). Només lectura. Per cada tall:
-    motiu, estat, dates, explotacions i adreces (carrer i rang de números); mai dades de
-    titulars, contractes, identificadors de punts ni coordenades.
+    motiu, estat, dates, explotacions, adreces (carrer i rang de números) i números dels
+    contractes vigents afectats; mai dades de titulars, identificadors de punts ni coordenades.
     """
 
     permission_classes = [IsAuthenticated, IsOVUser]
@@ -5042,4 +5042,6 @@ class PublicSupplyCutsOVView(APIView):
             return Response(
                 {"error": "Invalid page"}, status=status.HTTP_400_BAD_REQUEST
             )
-        return paginator.get_paginated_response(build_public_rows(page))
+        return paginator.get_paginated_response(
+            build_public_rows(page, exploitation_id, exploitation_token or None)
+        )
