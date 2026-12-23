@@ -1,12 +1,14 @@
 """Avisos de canvis de mètode de pagament que el sistema fa sol.
 
-Hi ha dos casos, que queden marcats a l'historial de la factura (`LogInvoiceDataChange.auto_reason`):
+Hi ha tres casos, que queden marcats a l'historial de la factura (`LogInvoiceDataChange.auto_reason`):
 
 - Retorn SEPA per compte invàlid (`sepa_invalid_account_service`): les factures obertes que es
   domiciliaven al compte retornat passen a «Pagament bancari».
 - Paràmetre `block_remittance_if_unpaid` (`remittance_block_service`): el procés de facturació no
   domicilia les factures noves d'un contracte que ja té factures pendents de cobrar. El contracte
   continua domiciliat, així que l'avís ha de sortir també a la fitxa del contracte.
+- Retorns SEPA acumulats (`sepa_accumulated_returns_service`): les factures obertes que es
+  domiciliaven al compte amb massa retorns passen a la forma de pagament configurada.
 
 L'avís d'una factura només surt mentre la factura conserva el mètode de pagament que hi va posar el
 sistema (qualsevol canvi posterior, a mà o automàtic, el treu) i no està cobrada, anul·lada ni abonada.
@@ -53,6 +55,7 @@ def invoice_payment_method_alert(invoice, closed_status_tokens=None):
         'reason': change.auto_reason,
         'date': change.timestamp,
         'previous_payment_type': change.previous_payment_type,
+        'current_payment_type': change.current_payment_type,
         'previous_iban': change.previous_iban,
         'motive_token': motive.token if motive else None,
         'motive_name': motive.name if motive else None,

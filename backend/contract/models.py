@@ -858,6 +858,10 @@ class ContractDataChange(models.Model):
     # Canvi automàtic per un retorn SEPA de compte invàlid: motiu del retorn i forma de pagament creada
     reject_motive = models.ForeignKey('billing.RejectMotive', on_delete=models.SET_NULL, null=True, blank=True, related_name='contract_data_changes')
     new_general_payment = models.ForeignKey('billing.GeneralPayment', on_delete=models.SET_NULL, null=True, blank=True, related_name='contract_data_changes')
+    # Què ha fet el canvi automàtic; buit: a mà o per un retorn SEPA de compte invàlid
+    ORIGIN_ACCUMULATED_RETURNS = 'accumulated_returns'
+    ORIGIN_CHOICES = ((ORIGIN_ACCUMULATED_RETURNS, 'Retorns SEPA acumulats'),)
+    origin = models.CharField(max_length=50, choices=ORIGIN_CHOICES, null=True, blank=True)
 
     def __str__(self):
         return f'ContractDataChange {self.token} '

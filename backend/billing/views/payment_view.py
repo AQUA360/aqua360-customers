@@ -29,6 +29,7 @@ from billing.utils.commitment_deposit_service import get_configured_status, get_
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
 from billing.utils.payment_return_warnings import is_rectified_invoice
 from billing.utils.remittance_mark_service import payment_in_pending_remittance
+from billing.utils.sepa_accumulated_returns_service import add_return_candidate, apply_accumulated_returns
 from billing.utils.sepa_invalid_account_service import get_invalid_account_reject_tokens, handle_invalid_account_return, invalid_account_return_has_changes, is_invalid_account_reject_token
 from billing.utils.payment_service import check_claim_payments_for_paid_invoice, check_paid_claim_requests_for_payments, disconnect_payment_signals, generate_method_change_rejection_movements, generate_payment_movement, get_sii_invoices, is_paid_by_direct_debit_with_other_method, log_invoice_status, log_payment_status, reconnect_payment_signals, settle_negative_payment_to_piggy
 from coredata.utils.name_utils import generate_token
@@ -268,6 +269,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
         invalid_account_tokens = get_invalid_account_reject_tokens()
         invalid_account_status = {}
         invalid_account_changes = []
+        # Parells (contracte, IBAN) amb retorns nous, per mirar els acumulats un cop aplicats tots
+        accumulated_candidates = {}
         # Pagaments retornats dels quals no s'ha tocat el compromís perquè està cancel·lat
         commitment_return_skipped = set()
         
@@ -438,13 +441,19 @@ class PaymentViewSet(viewsets.ModelViewSet):
                     finally:
                         reconnect_payment_signals()
 
+                returned_iban = (
+                    direct_debit_movement.payment_bank
+                    if direct_debit_movement and direct_debit_movement.payment_bank else payment.payment_bank
+                )
+                if returned_now:
+                    try:
+                        add_return_candidate(accumulated_candidates, payment, returned_iban, return_motive)
+                    except Exception:
+                        logger.exception("Error en recollir un retorn per als retorns acumulats")
+
                 if return_motive and is_invalid_account_reject_token(return_motive.token, invalid_account_tokens):
                     change = None
                     if returned_now:
-                        returned_iban = (
-                            direct_debit_movement.payment_bank
-                            if direct_debit_movement and direct_debit_movement.payment_bank else payment.payment_bank
-                        )
                         # Sense deduplicar per IBAN: l'abast és el titular i el contracte de cada pagament, i
                         # tornar-ho a aplicar per al mateix titular no canvia res
                         try:
@@ -460,6 +469,10 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 
         Payment.objects.bulk_update(payments_to_return, ['reject', 'reject_date'], batch_size=100)
         Invoice.objects.bulk_update(invoices_to_update_rejection, ['reject'], batch_size=100)
+
+        # Després de tots els rebuts del fitxer (cap save() posterior no pot desfer el canvi) i abans
+        # de crear les factures de despeses
+        accumulated_returns_changes = apply_accumulated_returns(accumulated_candidates, request.user)
         
         return_instances = Payment.objects.filter(id__in=return_payments)
         # La gestio d'impagats es crea amb els pagaments que marca el frontal, pero
@@ -583,7 +596,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         
         return Response(
-            {"rejections": payments_data, "invalid_account_changes": invalid_account_changes},
+            {"rejections": payments_data, "invalid_account_changes": invalid_account_changes,
+             "accumulated_returns_changes": accumulated_returns_changes},
             status=status.HTTP_200_OK)
     
     @action(detail=False, methods=['post'], url_path='manual-payment')

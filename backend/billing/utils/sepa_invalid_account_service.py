@@ -288,6 +288,8 @@ def invalid_account_payment_alert(contract):
     data_change = (
         ContractDataChange.objects.filter(
             contract_id=contract.id, new_general_payment_id=payment.id, reject_motive__isnull=False)
+        # Els canvis per retorns acumulats tenen el seu propi avís
+        .exclude(origin=ContractDataChange.ORIGIN_ACCUMULATED_RETURNS)
         .select_related('reject_motive', 'previous_payment')
         .order_by('-created_at')
         .first()

@@ -3418,5 +3418,41 @@
             "value": "1.7",
             "file": "General"
         }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 286,
+        "fields": {
+            "created_at": "2026-12-23T00:00:00.000Z",
+            "updated_at": "2026-12-23T00:00:00.000Z",
+            "token": "sepa_accumulated_returns_limit",
+            "name": "Retorns SEPA acumulats d'un contracte (mateix compte) per canviar-ne la forma de pagament. Buit o 0: desactivat; 3: actua al tercer retorn",
+            "value": "",
+            "file": "BILLING"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 287,
+        "fields": {
+            "created_at": "2026-12-23T00:00:00.000Z",
+            "updated_at": "2026-12-23T00:00:00.000Z",
+            "token": "sepa_accumulated_returns_payment_type",
+            "name": "Retorns SEPA acumulats: codi de la forma de pagament on passa el contracte. Buit: la de bank_payment_token. No pot ser DIRECT_DEBIT",
+            "value": "",
+            "file": "BILLING"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 288,
+        "fields": {
+            "created_at": "2026-12-23T00:00:00.000Z",
+            "updated_at": "2026-12-23T00:00:00.000Z",
+            "token": "sepa_accumulated_returns_months",
+            "name": "Retorns SEPA acumulats: mesos enrere que es compten. Buit: tot l'historial",
+            "value": "",
+            "file": "BILLING"
+        }
     }
 ]

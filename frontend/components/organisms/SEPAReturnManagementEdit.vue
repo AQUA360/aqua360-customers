@@ -32,6 +32,7 @@ const fileToReturn = ref(null);
 
 const saveResponse = ref(false);
 const returnedData = ref(null);
+const accumulatedChanges = ref([]);
 const isSaving = ref(false);
 
 const toggleRegion = (force) => {
@@ -67,6 +68,7 @@ const clickFinalize = async () => {
 
 const updateFile = (file) => {
   fileToReturn.value = file;
+  accumulatedChanges.value = [];
 }
 
 const showDetail = async (region, id) => {
@@ -116,6 +118,10 @@ const save = async () => {
     if (response){
       saveResponse.value = !saveResponse.value;
       returnedData.value = response.rejections;
+      // Desar un altre cop no repeteix els canvis: no s'esborra el resum que ja hi ha
+      if (response.accumulated_returns_changes?.length) {
+        accumulatedChanges.value = response.accumulated_returns_changes;
+      }
     }
   } catch (error) {
     console.error(error);
@@ -137,7 +143,8 @@ const save = async () => {
 
       <div class="mb-6">
         <SEPAReturnSetup @show-detail="showDetail" @changed="handleChanged" 
-        @update-file="updateFile" :save_response="saveResponse" :returned_data="returnedData" />
+        @update-file="updateFile" :save_response="saveResponse" :returned_data="returnedData"
+        :accumulated_changes="accumulatedChanges" />
       </div>
 
       <hr v-if="selectedReturnPayments.length > 0 || selectedClaimPayments.length > 0 || paymentsToReturn.length > 0" />

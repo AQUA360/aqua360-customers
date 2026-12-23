@@ -128,6 +128,8 @@ class PinnedContractSerializer(serializers.ModelSerializer):
     blocking_incident = serializers.SerializerMethodField()
     # Domiciliació anul·lada per un retorn SEPA de compte invàlid, pendent de revisar
     invalid_account_payment_alert = serializers.SerializerMethodField()
+    # Domiciliació anul·lada per acumulació de retorns SEPA
+    accumulated_returns_payment_alert = serializers.SerializerMethodField()
     # Factures pendents que el procés de facturació no ha domiciliat per deute (block_remittance_if_unpaid)
     remittance_blocked_alert = serializers.SerializerMethodField()
     debt_amount = serializers.SerializerMethodField()
@@ -214,6 +216,10 @@ class PinnedContractSerializer(serializers.ModelSerializer):
         """Avís de domiciliació anul·lada per un retorn SEPA de compte invàlid, o None."""
         from billing.utils.sepa_invalid_account_service import invalid_account_payment_alert
         return invalid_account_payment_alert(obj)
+
+    def get_accumulated_returns_payment_alert(self, obj):
+        from billing.utils.sepa_accumulated_returns_service import accumulated_returns_payment_alert
+        return accumulated_returns_payment_alert(obj)
 
     def get_remittance_blocked_alert(self, obj):
         """Avís de factures que no es domicilien perquè el contracte deu diners, o None."""
