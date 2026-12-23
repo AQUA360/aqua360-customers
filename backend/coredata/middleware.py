@@ -1,4 +1,35 @@
+from django.contrib.auth import SESSION_KEY, logout
 from django.db import DatabaseError, connection
+from django.http import JsonResponse
+
+
+class LoginAccessSessionMiddleware:
+    """Aplica els rangs del control d'accés també a la sessió de Django (admin i fitxers privats
+    amb la cookie): un usuari controlat pels rangs que hi entra des de fora en perd la sessió.
+
+    Els tokens de l'API ja es comproven a l'autenticació (coredata.authentication)."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        session = getattr(request, "session", None)
+        if session is not None and session.get(SESSION_KEY):
+            from coredata.models import LoginEvent
+            from coredata.utils import login_access_service, login_event_service
+            user = request.user
+            if user.is_authenticated:
+                try:
+                    login_access_service.check_django_session(user, request)
+                except login_access_service.LoginAccessDenied as denied:
+                    login_event_service.record(
+                        LoginEvent.EVENT_REQUEST, login_event_service.outcome_for_denied(denied.code),
+                        request=request, user=user, channel=LoginEvent.CHANNEL_ADMIN, collapse=True,
+                    )
+                    logout(request)
+                    return JsonResponse({"detail": "Access is not allowed from this network."}, status=403)
+        return self.get_response(request)
+
 
 
 class SetPostgresUserMiddleware:

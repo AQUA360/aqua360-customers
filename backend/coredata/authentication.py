@@ -102,7 +102,10 @@ def issue_token(user, login_access=None):
             token.delete()
         token, _created = Token.objects.get_or_create(user=user)
         return token.key, integration_token_expires_at(token)
-    AuthSessionToken.purge_expired(user)
+    # Les sessions caducades de l'usuari s'esborren, i queden al registre com a finals de sessió
+    expired = AuthSessionToken.expired(user).select_related("user", "login_access")
+    login_event_service.record_sessions_closed(expired, LoginEvent.OUTCOME_EXPIRED)
+    expired.delete()
     session = AuthSessionToken.create_for(user, login_access=login_access)
     return session.key, session.expires_at()
 

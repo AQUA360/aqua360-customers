@@ -83,7 +83,8 @@ class LoginAccessViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
         row = login_access_service.decide(row, new_status, decided_by=request.user)
-        return Response(self.get_serializer(self.get_object()).data)
+        # La fila decidida, sense tornar a aplicar els filtres de la petició (p. ex. ?status=pending)
+        return Response(self.get_serializer(row).data)
 
     @action(detail=False, methods=["get"])
     def mode(self, request):

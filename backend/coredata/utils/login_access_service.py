@@ -365,6 +365,15 @@ def check_session_request(session, request):
     session.login_access = pair
 
 
+def check_django_session(user, request):
+    """Sessió de Django (admin, fitxers privats amb la cookie): els usuaris controlats pels rangs
+    només hi poden entrar des dels seus rangs. Llança LoginAccessDenied si no."""
+    if not is_enabled() or request is None or not range_controlled(user):
+        return
+    if not ip_in_networks(client_ip(request), _trusted_networks(user)):
+        raise LoginAccessDenied(CODE_NETWORK)
+
+
 def check_integration_request(user, request):
     """Token d'un usuari d'integració: adreça de confiança o dins dels seus rangs."""
     if not is_enabled() or request is None:

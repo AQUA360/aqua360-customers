@@ -795,13 +795,18 @@ class AuthSessionToken(models.Model):
         return (now or timezone.now()) > self.expires_at()
 
     @classmethod
-    def purge_expired(cls, user=None):
-        """Esborra els tokens caducats (d'un usuari o de tots)."""
+    def expired(cls, user=None):
+        """Tokens caducats (d'un usuari o de tots)."""
         idle_limit, age_limit = cls.expiration_limits()
         queryset = cls.objects.filter(models.Q(last_used__lt=idle_limit) | models.Q(created__lt=age_limit))
         if user is not None:
             queryset = queryset.filter(user=user)
-        return queryset.delete()
+        return queryset
+
+    @classmethod
+    def purge_expired(cls, user=None):
+        """Esborra els tokens caducats (d'un usuari o de tots)."""
+        return cls.expired(user).delete()
 
 
 class LoginAccess(models.Model):
