@@ -44,11 +44,16 @@ from billing.utils.connection_request_invoice import format_location, get_addres
 from billing.utils.adjustment_service import calc_consumption_responsible, get_contract_min_persons
 from .invoice_line_item_service import create_from_lineitemtype, create_from_lineitemtype_connection, constrain_total_value, get_last_reading
 from billing.utils.reading_filters import PENDING_READING_FILTER
+from billing.utils.request_initial_reading_service import termination_reading_limit
 from billing.utils.termination_close_reading_service import ensure_termination_close_readings
 from faker import Faker
 fake = Faker()
 
 logger = logging.getLogger(__name__)
+
+
+class TerminationNothingToBillError(Exception):
+    """El període anterior passa al nou titular: al que es dona de baixa no li queda res a facturar."""
 
 
 class TerminationCloseReadingMissingError(Exception):
@@ -2425,6 +2430,7 @@ def invoice_contract_termination_generate(
         if not readings or len(readings) == 0:
             readings = []
             billed_supply_points = []
+            start_supply_points = []
             for supply_point in contract.supply_points.all():
                 reading_query = Reading.objects.filter(
                     # batch__isnull=False, 
@@ -2434,7 +2440,10 @@ def invoice_contract_termination_generate(
                     is_active=True,
                     is_initial=False
                 )
-                if reading_query.filter(contract=contract).exists():
+                limit_date = termination_reading_limit(contract_termination, supply_point)
+                if limit_date:
+                    reading_query = reading_query.filter(contract=contract, reading_date__lte=limit_date)
+                elif reading_query.filter(contract=contract).exists():
                     reading_query = reading_query.filter(contract=contract)
                 if contract.registration_date:
                     reading_query = reading_query.filter(reading_date__gte=contract.registration_date)
@@ -2446,12 +2455,20 @@ def invoice_contract_termination_generate(
                 reading = reading_query.filter(PENDING_READING_FILTER).order_by('-reading_date').first()
                 if reading:
                     readings.append(reading)
+                elif limit_date:
+                    # Fins a l'inici del període ja està tot cobrat (o és la lectura d'alta).
+                    start_supply_points.append(supply_point)
                 elif reading_query.exists():
                     billed_supply_points.append(supply_point)
             if billed_supply_points:
                 raise TerminationCloseReadingMissingError(
                     f"Termination {contract_termination.id} has no closing reading pending to bill "
                     f"(supply points {[sp.id for sp in billed_supply_points]})"
+                )
+            # Sense aquest tall es calcularien quotes fixes d'un període que ja paga el nou titular.
+            if start_supply_points and not readings:
+                raise TerminationNothingToBillError(
+                    f"Termination {contract_termination.id}: the previous period goes to the new holder"
                 )
     except ContractTerminationRequest.DoesNotExist:
         raise Exception("Contract termination request not found")

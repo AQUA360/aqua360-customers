@@ -4,6 +4,7 @@ Totes les dades són inventades.
 """
 from datetime import timedelta
 from io import BytesIO
+from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission, User
 from django.core.cache import cache
@@ -16,6 +17,7 @@ from django.utils.translation import gettext
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
+from contract.models import Contract, ContractStatus
 from coredata.models import Address, City, ConfigProject, Country, Street, StreetNumber, StreetType
 from service.models import (
     Connection,
@@ -26,7 +28,9 @@ from service.models import (
     SupplyPoint,
 )
 from service.utils import supply_cut_service
-from service.utils.supply_cut_public_service import PUBLIC_FIELDS, public_addresses
+from service.utils.supply_cut_public_service import (
+    EXCEL_CELL_MAX, PUBLIC_FIELDS, public_addresses, split_for_cells,
+)
 
 
 class PublicSupplyCutsMixin:
@@ -65,6 +69,8 @@ class PublicSupplyCutsMixin:
         cls.street_b = Street.objects.create(name='Carrer Prova B', city=cls.city, type=cls.street_type)
         cls.expl_1 = Exploitation.objects.create(token='EXP-T1', name='Explotacio de prova 1')
         cls.expl_2 = Exploitation.objects.create(token='EXP-T2', name='Explotacio de prova 2')
+        # El senyal de desar un contracte llegeix l'estat de baixa.
+        ConfigProject.objects.update_or_create(token='contract_terminated_status', defaults={'value': 'baixa-test'})
         cls._counter = 0
 
     @classmethod
@@ -373,7 +379,7 @@ class PublicSupplyCutsApiTests(PublicSupplyCutsMixin, TestCase):
     def test_no_forbidden_fields(self):
         text = self.get_ov().content.decode()
         for forbidden in (
-            'holder', 'contract', 'supply_point_id', 'supply_point_ids', 'latitude', 'longitude',
+            'holder', 'supply_point_id', 'supply_point_ids', 'latitude', 'longitude',
             'token', 'giswater_connec_ids', 'Edifici secret', 'SP-T', 'CON-T', 'GIS-T',
         ):
             self.assertNotIn(forbidden, text)
@@ -397,19 +403,65 @@ class PublicSupplyCutsApiTests(PublicSupplyCutsMixin, TestCase):
         self.assertEqual(
             ids, [self.cut_2.id, recent.id, same_day_b.id, same_day_a.id, self.cut.id, no_date.id])
 
+    def make_contracts(self):
+        def status(token):
+            return ContractStatus.objects.get_or_create(token=token, defaults={'name': token})[0]
+
+        ConfigProject.objects.update_or_create(token='contract_active_token', defaults={'value': 'alta-test'})
+        active, closed = status('alta-test'), status('baixa-test')
+
+        def contract(number, default=None, linked=(), status=active, is_active=True):
+            obj = Contract.objects.create(
+                token=number, supply_point_default=default, status=status, is_active=is_active)
+            obj.supply_points.set(linked)
+
+        # sp1 i sp2 són de l'explotació 1; sp3, de la 2.
+        contract('N-3', default=self.sp3)
+        contract('N-1', default=self.sp1, linked=[self.sp1, self.sp2])  # per les dues relacions
+        contract('N-2', linked=[self.sp2])
+        contract('N-BAIXA', default=self.sp1, status=closed)
+        contract('N-INACTIU', linked=[self.sp1], is_active=False)
+
+    def rows_by_id(self, **params):
+        return {r['id']: r for r in self.get_ov(limit=100, **params).data['results']}
+
+    def test_affected_contracts(self):
+        self.make_contracts()
+        rows = self.rows_by_id()
+        # Només vigents, sense repetits i ordenats.
+        self.assertEqual(rows[self.cut.id]['contracts'], ['N-1', 'N-2'])
+        self.assertEqual(rows[self.cut_2.id]['contracts'], ['N-1', 'N-3'])
+
+    def test_affected_contracts_follow_exploitation_filter(self):
+        self.make_contracts()
+        for params in ({'exploitation': self.expl_2.id}, {'exploitation_token': 'EXP-T2'}):
+            self.assertEqual(self.rows_by_id(**params)[self.cut_2.id]['contracts'], ['N-3'])
+        self.assertEqual(self.rows_by_id(exploitation=self.expl_1.id)[self.cut_2.id]['contracts'], ['N-1'])
+
+    def test_no_contracts_without_active_status_config(self):
+        self.make_contracts()
+        ConfigProject.objects.filter(token='contract_active_token').delete()
+        self.assertEqual([r['contracts'] for r in self.rows_by_id().values()], [[], []])
+
     def test_pagination(self):
         data = self.get_ov(limit=1).data
         self.assertEqual((data['count'], data['limit'], data['total_pages'], len(data['results'])), (2, 1, 2, 1))
         self.assertEqual(self.get_ov(page=9).status_code, 400)
 
     def test_no_n_plus_one(self):
+        self.make_contracts()
         self.client.force_authenticate(self.ov_user)
         self.client.get(self.url)
         with CaptureQueriesContext(connection) as small:
             self.client.get(self.url)
         for _ in range(4):
-            self.make_cut([self.make_point(self.street_a, 1, exploitation=self.expl_1),
-                           self.make_point(self.street_b, 1, exploitation=self.expl_2)])
+            points = [self.make_point(self.street_a, 1, exploitation=self.expl_1),
+                      self.make_point(self.street_b, 1, exploitation=self.expl_2)]
+            self.make_cut(points)
+            for point in points:
+                Contract.objects.create(
+                    token=f'N-{point.token}', supply_point_default=point,
+                    status=ContractStatus.objects.get(token='alta-test'))
         cache.clear()
         with CaptureQueriesContext(connection) as large:
             self.client.get(self.url)
@@ -474,6 +526,42 @@ class PublicSupplyCutsExcelTests(PublicSupplyCutsMixin, TestCase):
         self.assertEqual(excel_ids, api_ids)
         self.assertTrue({recent.id, future.id} <= excel_ids)
         self.assertTrue({old.id, old_active.id}.isdisjoint(excel_ids))
+
+    def test_excel_has_same_contracts_as_endpoint(self):
+        ConfigProject.objects.update_or_create(token='contract_active_token', defaults={'value': 'alta-test'})
+        active = ContractStatus.objects.get_or_create(token='alta-test', defaults={'name': 'Alta'})[0]
+        for number, point in (('N-1', self.sp1), ('N-3', self.sp3)):
+            Contract.objects.create(token=number, supply_point_default=point, status=active)
+        for params in ({}, {'exploitation': self.expl_2.id}):
+            self.client.force_authenticate(self.ov_user)
+            api = self.client.get(reverse('supply-cuts-ov'), params).data['results']
+            self.client.force_authenticate(self.reader)
+            excel = self.rows(self.client.get(self.url, params))[1:]
+            self.assertEqual(
+                {row[0]: (row[-1] or '').split() for row in excel},
+                {row['id']: row['contracts'] for row in api})
+
+    def test_excel_keeps_contract_numbers_as_literal_text(self):
+        ConfigProject.objects.update_or_create(token='contract_active_token', defaults={'value': 'alta-test'})
+        active = ContractStatus.objects.get_or_create(token='alta-test', defaults={'name': 'Alta'})[0]
+        numbers = ['-A123', '=1+1']
+        for number in numbers:
+            Contract.objects.create(token=number, supply_point_default=self.sp3, status=active)
+        self.client.force_authenticate(self.reader)
+        response = self.client.get(self.url, {'exploitation': self.expl_2.id})
+        cell = list(load_workbook(BytesIO(response.content)).active.rows)[1][-1]
+        self.assertEqual((cell.value, cell.data_type), ('\n'.join(sorted(numbers)), 's'))
+
+    def test_excel_does_not_truncate_a_chunk_at_the_cell_limit(self):
+        number = '-' + 'A' * (EXCEL_CELL_MAX - 1)
+        self.client.force_authenticate(self.reader)
+        with patch('service.utils.supply_cut_public_service.public_contracts', return_value=[number]):
+            rows = self.rows(self.client.get(self.url))[1:]
+        self.assertEqual({row[-1] for row in rows}, {number})
+
+    def test_long_contract_list_is_split_not_truncated(self):
+        self.assertEqual(split_for_cells([]), [''])
+        self.assertEqual(split_for_cells(['AA', 'BB', 'CC'], limit=5), ['AA\nBB', 'CC'])
 
     def test_exploitation_filter_and_headers_translated(self):
         self.client.force_authenticate(self.reader)

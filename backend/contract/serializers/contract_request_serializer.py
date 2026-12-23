@@ -27,6 +27,8 @@ from .contract_request_type_serializer import ContractRequestTypeSerializer
 from .contract_request_base_serializer import ContractRequestSerializer
 
 logger = logging.getLogger(__name__)
+from billing.utils.request_initial_reading_service import clear_initial_readings, has_termination_documents, previous_contract_supply_points
+
 
 class ContractRequestRepresentativeSerializer(serializers.ModelSerializer):
     person = PersonSerializer(required=False, allow_null=True)
@@ -84,7 +86,7 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
     class Meta:
         model = ContractRequest
         fields = '__all__'
-        read_only_fields = ['is_active']
+        read_only_fields = ['is_active', 'full_period_reading']
 
     
     @transaction.atomic
@@ -160,7 +162,7 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
             for price_rate in obj.type.price_rates.all():
                 for supply_point in obj.supply_points.all():
                     try:
-                        contract_price_rate, _ = ContractPriceRate.objects.get_or_create(
+                        contract_price_rate, _created = ContractPriceRate.objects.get_or_create(
                             supply_point=supply_point,
                             price_rate=price_rate
                         )
@@ -262,6 +264,10 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
         previous_status = instance.status
         
         previous_holder = instance.holder
+        previous_bill_full_period = instance.bill_full_period
+
+        if last_reading is not None and instance.full_period_reading:
+            raise serializers.ValidationError(_("With full period billing there is no cut reading"))
         
         # Important: Do not update person if it's None in the request data
         if 'person' in validated_data and validated_data['person'] is None:
@@ -281,7 +287,25 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
         # Sense sol·licitant, el titular fa de sol·licitant
         if instance.person_id is None and instance.holder_id:
             instance.person = instance.holder
-        instance.save()
+        # L'opció inici/final la desa un altre endpoint: es torna a llegir amb la fila bloquejada
+        # perquè aquest desament complet no la trepitgi amb el valor antic.
+        with transaction.atomic():
+            instance.full_period_reading = ContractRequest.objects.select_for_update().values_list(
+                'full_period_reading', flat=True,
+            ).get(pk=instance.pk)
+            # Marcar o desmarcar "Facturar període complert" treu les lectures inicials dels
+            # punts amb contracte anterior: amb la marca s'han de triar a l'inici o al final.
+            if instance.bill_full_period != previous_bill_full_period and not instance.contract.exists():
+                if instance.full_period_reading and has_termination_documents(instance):
+                    raise serializers.ValidationError({'message': _(
+                        "There is a termination invoice or budget made with the current option. Cancel it first."
+                    )})
+                for supply_point, _contract_ids in previous_contract_supply_points(instance):
+                    clear_initial_readings(instance, supply_point)
+                instance.full_period_reading = ''
+            if instance.full_period_reading:
+                instance.bill_cut_reading = False
+            instance.save()
         
         # Assignar els contacts si estan presents
         if contacts_data is not None:
@@ -327,7 +351,7 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
                     )
                 else:
                     try:
-                        contract_price_rate, _ = ContractPriceRate.objects.get_or_create(
+                        contract_price_rate, _created = ContractPriceRate.objects.get_or_create(
                             price_rate=price_rate_instance,
                             supply_point=supply_point_instance
                         )
