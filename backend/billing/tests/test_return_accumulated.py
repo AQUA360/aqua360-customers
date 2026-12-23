@@ -216,6 +216,17 @@ class TestAccumulatedReturnsFile(AccumulatedReturnsBase):
 
         self.assertEqual(count_account_returns(self.contract, INVALID_IBAN), 1)
 
+    def test_count_is_kept_after_the_receipt_loses_its_iban(self):
+        self.old_return(iban=None)
+        self.old_return(iban=None)
+
+        self.post_return(self.motive)
+
+        self.assert_switched()
+        self.payment.refresh_from_db()
+        self.assertIsNone(self.payment.payment_bank)
+        self.assertEqual(count_account_returns(self.contract, INVALID_IBAN), 3)
+
     def test_inactive_movements_do_not_count(self):
         self.old_return(is_active=False)
 
@@ -323,7 +334,10 @@ class TestAccumulatedReturnsFile(AccumulatedReturnsBase):
             (LIMIT_CONFIG_TOKEN, ''), (LIMIT_CONFIG_TOKEN, '0'), (LIMIT_CONFIG_TOKEN, 'tres'),
             (LIMIT_CONFIG_TOKEN, '-1'), (MONTHS_CONFIG_TOKEN, 'sis'), (MONTHS_CONFIG_TOKEN, '0'),
             (PAYMENT_TYPE_CONFIG_TOKEN, 'UNKNOWN'), (PAYMENT_TYPE_CONFIG_TOKEN, 'DIRECT_DEBIT'),
+            (PAYMENT_TYPE_CONFIG_TOKEN, 'BANK_TRANSFER'),
         ]
+        # Existeix, però no s'admet com a destí
+        PaymentType.objects.create(token='BANK_TRANSFER', name='Transferència')
         for token, value in cases:
             with self.subTest(token=token, value=value):
                 self.set_config(LIMIT_CONFIG_TOKEN, '3')
@@ -351,17 +365,16 @@ class TestAccumulatedReturnsFile(AccumulatedReturnsBase):
         self.assert_direct_debit_kept()
 
     def test_configured_destination_type(self):
-        transfer = PaymentType.objects.create(token='BANK_TRANSFER', name='Transferència')
-        self.set_config(PAYMENT_TYPE_CONFIG_TOKEN, 'BANK_TRANSFER')
+        self.set_config(PAYMENT_TYPE_CONFIG_TOKEN, 'CASH')
         self.old_return()
         self.old_return()
 
         self.post_return(self.motive)
 
-        self.assert_switched(payment_type=transfer)
+        self.assert_switched(payment_type=self.cash)
         self.invoice.refresh_from_db()
-        self.assertEqual(self.invoice.payment_type_token_final, 'BANK_TRANSFER')
-        self.assertEqual(accumulated_returns_payment_alert(self.fresh_contract())['payment_type'], 'Transferència')
+        self.assertEqual(self.invoice.payment_type_token_final, 'CASH')
+        self.assertEqual(accumulated_returns_payment_alert(self.fresh_contract())['payment_type'], self.cash.name)
 
 
 class TestAccumulatedReturnsManual(AccumulatedReturnsBase):

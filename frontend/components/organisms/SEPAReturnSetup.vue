@@ -453,7 +453,7 @@ watch(() => props.save_response, (newValue) => {
                 <li v-for="change in accumulated_changes" :key="change.contract_id">
                     <button type="button" class="font-medium underline"
                         @click="showDetail('ContractRegion', change.contract_id)">{{ change.contract }}</button>:
-                    {{ t("billing_block.accumulated_returns_summary_returns", { count: change.returns }) }}
+                    {{ t("billing_block.accumulated_returns_summary_returns", { count: change.returns }, change.returns) }}
                     <template v-if="change.contract_changed">
                         · {{ t("billing_block.accumulated_returns_summary_contract", { type: change.payment_type }) }}
                     </template>

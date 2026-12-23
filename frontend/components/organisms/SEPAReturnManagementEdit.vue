@@ -66,6 +66,21 @@ const clickFinalize = async () => {
   }
 }
 
+// Desar més d'un cop el mateix fitxer pot afegir canvis (retorns que abans no s'havien aplicat):
+// es fusionen per contracte amb el resum que ja hi ha
+const mergeAccumulatedChanges = (previous, changes) => {
+  const byContract = new Map(previous.map((change) => [change.contract_id, change]));
+  for (const change of changes) {
+    const old = byContract.get(change.contract_id);
+    byContract.set(change.contract_id, old ? {
+      ...change,
+      contract_changed: old.contract_changed || change.contract_changed,
+      invoices: [...new Set([...old.invoices, ...change.invoices])],
+    } : change);
+  }
+  return [...byContract.values()];
+}
+
 const updateFile = (file) => {
   fileToReturn.value = file;
   accumulatedChanges.value = [];
@@ -118,10 +133,9 @@ const save = async () => {
     if (response){
       saveResponse.value = !saveResponse.value;
       returnedData.value = response.rejections;
-      // Desar un altre cop no repeteix els canvis: no s'esborra el resum que ja hi ha
-      if (response.accumulated_returns_changes?.length) {
-        accumulatedChanges.value = response.accumulated_returns_changes;
-      }
+      // El resum només s'esborra en carregar un altre fitxer
+      accumulatedChanges.value = mergeAccumulatedChanges(
+        accumulatedChanges.value, response.accumulated_returns_changes || []);
     }
   } catch (error) {
     console.error(error);

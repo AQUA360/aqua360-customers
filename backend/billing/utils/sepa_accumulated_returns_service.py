@@ -11,6 +11,7 @@ rebuts de compromís, arriben a `sepa_accumulated_returns_limit` (buit o 0: desa
 
 A diferència del retorn per compte invàlid (`sepa_invalid_account_service`), no es desactiva el
 compte del titular ni cap forma de pagament: només canvia el contracte afectat.
+El tipus destí no pot ser `DIRECT_DEBIT` ni `BANK_TRANSFER`; si ho és, no es fa res.
 `sepa_accumulated_returns_months` limita els mesos enrere que es compten (buit: tot l'historial).
 """
 import logging
@@ -36,6 +37,8 @@ logger = logging.getLogger(__name__)
 LIMIT_CONFIG_TOKEN = 'sepa_accumulated_returns_limit'
 PAYMENT_TYPE_CONFIG_TOKEN = 'sepa_accumulated_returns_payment_type'
 MONTHS_CONFIG_TOKEN = 'sepa_accumulated_returns_months'
+# La domiciliació no serveix de destí, i la transferència demana el compte de l'empresa on cobrar
+EXCLUDED_PAYMENT_TYPE_TOKENS = (DIRECT_DEBIT_TOKEN, 'BANK_TRANSFER')
 
 
 def _positive_int(value):
@@ -69,16 +72,16 @@ def get_accumulated_returns_config():
     payment_type = (
         PaymentType.objects.filter(token=type_token).first() if type_token else _bank_payment_type()
     )
-    if not payment_type or payment_type.token == DIRECT_DEBIT_TOKEN:
-        logger.warning("Retorns acumulats: la forma de pagament destí no existeix o és la domiciliació")
+    if not payment_type or payment_type.token in EXCLUDED_PAYMENT_TYPE_TOKENS:
+        logger.warning("Retorns acumulats: la forma de pagament destí no existeix o no s'admet")
         return None
     return limit, payment_type, months
 
 
-def count_account_returns(contract, iban, months=None):
-    """Retorns de domiciliació del contracte sobre l'IBAN."""
+def _account_returns(contract, iban):
+    """Moviments de retorn de domiciliació del contracte sobre l'IBAN."""
     returned_token = _config_value('payment_status_returned_token')
-    movements = (
+    return (
         PaymentMovement.objects.filter(
             Q(payment__invoice__contract=contract)
             | Q(payment__invoice__contract_request__contract=contract)
@@ -98,9 +101,25 @@ def count_account_returns(contract, iban, months=None):
             payment__invoice__suppressed_at__isnull=False,
         )
     )
+
+
+def count_account_returns(contract, iban, months=None):
+    """Nombre de retorns de domiciliació del contracte sobre l'IBAN."""
+    movements = _account_returns(contract, iban)
     if months:
         movements = movements.filter(movement_date__gte=timezone.localdate() - relativedelta(months=months))
     return movements.values('id').distinct().count()
+
+
+def _keep_movement_accounts(contract, iban):
+    """Desa l'IBAN als retorns que no en tenen i es compten pel del rebut.
+
+    En canviar de forma de pagament l'IBAN del rebut es buida i deixarien de comptar.
+    """
+    PaymentMovement.objects.filter(
+        Q(payment_bank__isnull=True) | Q(payment_bank=''),
+        id__in=_account_returns(contract, iban).values('id'),
+    ).update(payment_bank=iban)
 
 
 def add_return_candidate(candidates, payment, iban, motive):
@@ -154,6 +173,8 @@ def _apply_candidate(contract_id, iban, candidate, config, user):
     if returns < limit:
         return None
 
+    # Abans de canviar factures i contracte, que buiden l'IBAN dels rebuts
+    _keep_movement_accounts(contract, iban)
     payment = contract.payment
     contract_changed = bool(
         payment and payment.type and payment.type.token == DIRECT_DEBIT_TOKEN

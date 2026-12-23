@@ -3438,7 +3438,7 @@
             "created_at": "2026-12-23T00:00:00.000Z",
             "updated_at": "2026-12-23T00:00:00.000Z",
             "token": "sepa_accumulated_returns_payment_type",
-            "name": "Retorns SEPA acumulats: codi de la forma de pagament on passa el contracte. Buit: la de bank_payment_token. No pot ser DIRECT_DEBIT",
+            "name": "Retorns SEPA acumulats: codi de la forma de pagament on passa el contracte. Buit: la de bank_payment_token. No pot ser DIRECT_DEBIT ni BANK_TRANSFER",
             "value": "",
             "file": "BILLING"
         }

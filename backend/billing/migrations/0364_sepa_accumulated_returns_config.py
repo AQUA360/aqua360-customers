@@ -10,7 +10,7 @@ CONFIGS = {
     ),
     'sepa_accumulated_returns_payment_type': (
         "Retorns SEPA acumulats: codi de la forma de pagament on passa el contracte. "
-        "Buit: la de bank_payment_token. No pot ser DIRECT_DEBIT"
+        "Buit: la de bank_payment_token. No pot ser DIRECT_DEBIT ni BANK_TRANSFER"
     ),
     'sepa_accumulated_returns_months': (
         "Retorns SEPA acumulats: mesos enrere que es compten. Buit: tot l'historial"
