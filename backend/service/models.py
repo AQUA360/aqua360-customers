@@ -436,6 +436,8 @@ class CompanyBank(models.Model):
     barcode_cif = models.CharField(max_length=255, null=True, blank=True)
     # Sufix de la referència del codi de barres (quadern 60), propi de cada compte
     barcode_suffix = models.CharField(max_length=255, null=True, blank=True)
+    # Nom del diari comptable d'aquest compte al programa de comptabilitat (Odoo)
+    accounting_journal = models.CharField(max_length=255, null=True, blank=True)
     is_default = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     

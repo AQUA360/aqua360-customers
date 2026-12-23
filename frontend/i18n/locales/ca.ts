@@ -611,6 +611,7 @@ export default {
     bank_not_in_catalog: 'El banc d\'aquest IBAN no és al catàleg{name}. Es pot desar igualment.',
     barcode_cif: 'CIF del codi de barres',
     barcode_suffix: 'Sufix del codi de barres',
+    accounting_journal: 'Nom del diari comptable',
     bic: 'BIC',
     batch: 'Lot',
     cancel: 'Cancel·lar',

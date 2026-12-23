@@ -611,6 +611,7 @@ export default {
     bank_not_in_catalog: 'El banco de este IBAN no está en el catálogo{name}. Se puede guardar igualmente.',
     barcode_cif: 'CIF del código de barras',
     barcode_suffix: 'Sufijo del código de barras',
+    accounting_journal: 'Nombre del diario contable',
     bic: 'BIC',
     batch: 'Lote',
     cancel: 'Cancelar',

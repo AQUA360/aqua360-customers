@@ -199,13 +199,14 @@ def _company_bank_journal(company_bank) -> dict | None:
     if not company_bank or not company_bank.token:
         return None
 
-    bank_name = company_bank.token
-    if company_bank.bank and company_bank.bank.name:
-        bank_name = company_bank.bank.name
+    # El nom de diari del compte; si no en té, el nom del banc.
+    journal_name = (company_bank.accounting_journal or "").strip()
+    if not journal_name and company_bank.bank:
+        journal_name = company_bank.bank.name
 
     return {
         "aqua_id": company_bank.token,
-        "name": bank_name,
+        "name": journal_name or company_bank.token,
     }
 
 
