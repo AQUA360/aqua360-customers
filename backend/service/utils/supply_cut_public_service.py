@@ -2,7 +2,8 @@
 
 Una sola font: `build_public_rows` dona les files que es publiquen, i només hi surt el que
 és públic (motiu, estat, dates, explotacions i adreces com a carrer i rang de números).
-Mai titulars, contractes, identificadors de punts de subministrament ni coordenades.
+De cada tall hi ha també els números dels contractes vigents afectats.
+Mai titulars, identificadors de punts de subministrament ni coordenades.
 """
 from datetime import timedelta
 
@@ -13,6 +14,8 @@ from django.utils import timezone
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy
 
+from contract.models import Contract
+from coredata.models import ConfigProject
 from service.models import SupplyPoint
 from service.utils.supply_cut_service import public_supply_cuts
 
@@ -30,6 +33,8 @@ PUBLIC_FIELDS = (
     'exploitations',
     'addresses',
     'partial_addresses',
+    # L'última: si no hi cap en una cel·la, l'Excel la continua cap a la dreta.
+    'contracts',
 )
 
 # Capçaleres de l'Excel (traduïdes en generar-lo).
@@ -46,13 +51,26 @@ PUBLIC_COLUMN_LABELS = {
     'exploitations': gettext_lazy('Exploitations'),
     'addresses': gettext_lazy('Addresses'),
     'partial_addresses': gettext_lazy('Partial addresses'),
+    'contracts': gettext_lazy('Affected contracts'),
 }
 
 
+def _active_contracts():
+    """Contractes vigents: actius i amb l'estat de `contract_active_token` (sense configurar, cap)."""
+    config = ConfigProject.objects.filter(token='contract_active_token').first()
+    if not config or not config.value:
+        return Contract.objects.none()
+    return Contract.objects.filter(is_active=True, status__token=config.value)
+
+
 def public_supply_cuts_queryset(exploitation_id=None, exploitation_token=None):
-    """Talls públics amb els punts, adreces i explotacions ja carregats (sense N+1)."""
+    """Talls públics amb punts, adreces, explotacions i contractes vigents ja carregats (sense N+1)."""
+    active = _active_contracts()
     points = SupplyPoint.objects.select_related(
         'address__street__type', 'address__street__city', 'address__street_number', 'connection__exploitation',
+    ).prefetch_related(
+        Prefetch('contracts', queryset=active, to_attr='_public_contracts'),
+        Prefetch('default_contracts', queryset=active, to_attr='_public_default_contracts'),
     )
     return public_supply_cuts(exploitation_id, exploitation_token).prefetch_related(
         Prefetch('supply_points', queryset=points, to_attr='_public_points')
@@ -160,12 +178,42 @@ def _has_unrepresented_connections(connec_ids, points):
     return any(str(connec_id) not in represented for connec_id in connec_ids)
 
 
-def public_row(supply_cut):
-    points = getattr(supply_cut, '_public_points', None)
-    if points is None:
-        points = list(supply_cut.supply_points.select_related(
-            'address__street__type', 'address__street__city', 'address__street_number',
-            'connection__exploitation'))
+def public_contracts(points, exploitation_id=None, exploitation_token=None):
+    """Números dels contractes vigents dels punts (per qualsevol de les dues relacions).
+
+    Amb filtre d'explotació, només els dels punts d'aquella explotació. Cal que els punts
+    vinguin de `public_supply_cuts_queryset`.
+    """
+    numbers = set()
+    for point in points:
+        exploitation = point.connection.exploitation if point.connection else None
+        if exploitation_id is not None and (exploitation is None or exploitation.id != exploitation_id):
+            continue
+        if exploitation_token and (exploitation is None or exploitation.token != exploitation_token):
+            continue
+        for contract in point._public_contracts + point._public_default_contracts:
+            if contract.token:
+                numbers.add(contract.token)
+    return sorted(numbers)
+
+
+# Màxim de caràcters d'una cel·la d'Excel; openpyxl retalla la resta sense avisar.
+EXCEL_CELL_MAX = 32767
+
+
+def split_for_cells(numbers, limit=EXCEL_CELL_MAX):
+    """Reparteix els números en textos (un per línia) que caben en una cel·la. Sense cap, ['']."""
+    chunks = []
+    for number in numbers:
+        if chunks and len(chunks[-1]) + 1 + len(number) <= limit:
+            chunks[-1] += f'\n{number}'
+        else:
+            chunks.append(number)
+    return chunks or ['']
+
+
+def public_row(supply_cut, exploitation_id=None, exploitation_token=None):
+    points = supply_cut._public_points
     connec_ids = supply_cut.giswater_connec_ids
     affected_connections = len(connec_ids) if isinstance(connec_ids, list) else None
     return {
@@ -182,8 +230,10 @@ def public_row(supply_cut):
         'addresses': public_addresses(points),
         # Alguna connexió de Giswater no està representada als punts de Customers.
         'partial_addresses': _has_unrepresented_connections(connec_ids, points),
+        'contracts': public_contracts(points, exploitation_id, exploitation_token),
     }
 
 
-def build_public_rows(supply_cuts):
-    return [public_row(supply_cut) for supply_cut in supply_cuts]
+def build_public_rows(supply_cuts, exploitation_id=None, exploitation_token=None):
+    """Els filtres d'explotació són els de la petició: limiten els contractes de cada fila."""
+    return [public_row(supply_cut, exploitation_id, exploitation_token) for supply_cut in supply_cuts]

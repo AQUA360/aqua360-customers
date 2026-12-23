@@ -7331,6 +7331,10 @@ msgid "Affected connections"
 msgstr "Conexiones afectadas"
 
 #: service/utils/supply_cut_public_service.py
+msgid "Affected contracts"
+msgstr "Contratos afectados"
+
+#: service/utils/supply_cut_public_service.py
 msgid "Exploitations"
 msgstr "Explotaciones"
 
