@@ -148,8 +148,13 @@ def _record_request_denied(denied, request, user, login_access=None):
 
 
 class ExpiringTokenAuthentication(TokenAuthentication):
-    # Petició en curs, per al control d'accés per adreça (None fora de DRF: get_user_from_token_key)
+    # Petició en curs, per al control d'accés per adreça. La instància no s'ha de compartir entre
+    # peticions (DRF en crea una per petició; el middleware i les vistes fora de DRF també).
     _request = None
+
+    def __init__(self, request=None):
+        super().__init__()
+        self._request = request
 
     def authenticate(self, request):
         self._request = request
@@ -218,12 +223,14 @@ class ExpiringTokenAuthentication(TokenAuthentication):
         return (session.user, session)
 
 
-def get_user_from_token_key(key):
-    """Usuari d'una clau de token vàlida, o None (per a vistes fora de DRF)."""
+def get_user_from_token_key(key, request=None):
+    """Usuari d'una clau de token vàlida, o None (per a vistes fora de DRF).
+
+    Amb `request`, també s'hi aplica el control d'accés per adreça."""
     if not key:
         return None
     try:
-        user, _token = ExpiringTokenAuthentication().authenticate_credentials(key)
+        user, _token = ExpiringTokenAuthentication(request).authenticate_credentials(key)
     except exceptions.AuthenticationFailed:
         return None
     return user

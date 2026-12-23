@@ -5890,8 +5890,8 @@ msgstr "Este dispositivo ou enderezo IP foi bloqueado."
 msgid "Access is not allowed from this network."
 msgstr "Non se permite o acceso desde esta rede."
 
-msgid "This device is not recognised. An administrator has been notified: try again once the access has been approved."
-msgstr "Non se recoñece este dispositivo. Avisouse a un administrador: volve tentalo cando se aprobe o acceso."
+msgid "This device is not recognised and the access must be approved. If you haven't been told, contact an administrator and try again once it has been approved."
+msgstr "Non se recoñece este dispositivo e o acceso debe ser aprobado. Se non che avisaron, contacta cun administrador e volve tentalo cando o aprobe."
 
 msgid "Access from this device or IP address has been blocked."
 msgstr "Bloqueouse o acceso desde este dispositivo ou enderezo IP."

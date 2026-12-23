@@ -57,8 +57,12 @@ const outcomeOptions = computed(() => [
   ...OUTCOMES.map(value => ({ value, label: t(`login_access.outcome.${value}`) })),
 ]);
 
+// Només la darrera petició actualitza la llista: una resposta endarrerida es descarta
+let lastRequestId = 0;
+
 const getData = async (page = 1) => {
   if (!isSuperuser.value) return;
+  const requestId = ++lastRequestId;
   pending.value = true;
   error.value = null;
   try {
@@ -69,6 +73,7 @@ const getData = async (page = 1) => {
       date_to: dateTo.value,
       login_access: loginAccessFilter.value,
     });
+    if (requestId !== lastRequestId) return;
     items.value = data.results || [];
     Object.assign(pagination.value, {
       page,
@@ -82,9 +87,9 @@ const getData = async (page = 1) => {
       ),
     });
   } catch (err) {
-    error.value = err;
+    if (requestId === lastRequestId) error.value = err;
   } finally {
-    pending.value = false;
+    if (requestId === lastRequestId) pending.value = false;
   }
 };
 

@@ -143,9 +143,10 @@ class LoginAccessTests(TestCase):
         self.assertEqual(self.get(session.key).status_code, 401)
         self.assertEqual(self.get(self.superuser_token()).status_code, 200)
 
+    @override_settings(AUTH_TOKEN_NON_EXPIRING_USERS=["integracio"])
     def test_integracio_adreca_nova_queda_pendent(self, _email):
+        # Integració per nom d'usuari: els grups (gmao...) només poden anar a les seves rutes
         integration = User.objects.create_user("integracio", "i@example.com", "pwd-int")
-        integration.groups.add(Group.objects.get_or_create(name="gmao")[0])
         response = self.login("integracio", "pwd-int")
         self.assertEqual(response.status_code, 200)
         token = response.json()["token"]
@@ -298,8 +299,8 @@ class LoginEventTests(TestCase):
         self.assertEqual(self.outcomes()[-1], (LoginEvent.EVENT_SESSION_END, LoginEvent.OUTCOME_REVOKED))
 
     def test_peticio_rebutjada_un_cop_per_minut(self, _email):
+        # Integració per nom d'usuari: els grups (gmao...) només poden anar a les seves rutes
         integration = User.objects.create_user("integracio", "i@example.com", "pwd-int")
-        integration.groups.add(Group.objects.get_or_create(name="gmao")[0])
         token = self.login("integracio", "pwd-int").json()["token"]
         for _ in range(3):
             self.assertEqual(self.get(token, ip=ADDRESS_2).status_code, 401)
@@ -386,9 +387,10 @@ class LoginAccessLearningModeTests(TestCase):
         self.assertEqual(blocked.status_code, 403)
         self.assertEqual(blocked.json()["code"], login_access_service.CODE_BLOCKED)
 
+    @override_settings(AUTH_TOKEN_NON_EXPIRING_USERS=["integracio"])
     def test_integracio_adreca_nova_entra(self, _email):
+        # Integració per nom d'usuari: els grups (gmao...) només poden anar a les seves rutes
         integration = User.objects.create_user("integracio", "i@example.com", "pwd-int")
-        integration.groups.add(Group.objects.get_or_create(name="gmao")[0])
         token = self.login("integracio", "pwd-int").json()["token"]
         self.assertEqual(self.get(token, ip=ADDRESS_2).status_code, 200)
         self.assertEqual(LoginAccess.objects.filter(user=integration, status=LoginAccess.STATUS_TRUSTED).count(), 2)

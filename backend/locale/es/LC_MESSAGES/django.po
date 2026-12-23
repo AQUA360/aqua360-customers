@@ -7378,8 +7378,8 @@ msgstr "Este dispositivo o dirección IP ha sido bloqueado."
 msgid "Access is not allowed from this network."
 msgstr "No se permite el acceso desde esta red."
 
-msgid "This device is not recognised. An administrator has been notified: try again once the access has been approved."
-msgstr "No se reconoce este dispositivo. Se ha avisado a un administrador: vuelve a intentarlo cuando se haya aprobado el acceso."
+msgid "This device is not recognised and the access must be approved. If you haven't been told, contact an administrator and try again once it has been approved."
+msgstr "No se reconoce este dispositivo y el acceso debe ser aprobado. Si no te han avisado, contacta con un administrador y vuelve a intentarlo cuando lo haya aprobado."
 
 msgid "Access from this device or IP address has been blocked."
 msgstr "Se ha bloqueado el acceso desde este dispositivo o dirección IP."

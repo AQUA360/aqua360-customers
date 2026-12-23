@@ -1,9 +1,10 @@
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 
 from coredata.authentication import revoke_user_tokens
-from coredata.models import LoginAccess
-from coredata.utils import login_access_service
+from coredata.models import AuthSessionToken, LoginAccess, LoginEvent
+from coredata.utils import login_access_service, login_event_service
 
 
 class Command(BaseCommand):
@@ -81,16 +82,21 @@ class Command(BaseCommand):
             network = login_access_service.parse_network(options["network"])
         except ValueError:
             raise CommandError(f"Invalid network: {options['network']}")
-        first = not LoginAccess.objects.filter(user=user, kind=LoginAccess.KIND_NETWORK).exists()
-        row, created = LoginAccess.objects.get_or_create(
-            user=user, kind=LoginAccess.KIND_NETWORK, device_hash="", ip=network,
-            defaults={"status": LoginAccess.STATUS_TRUSTED},
-        )
-        if not created and row.status != LoginAccess.STATUS_TRUSTED:
-            LoginAccess.objects.filter(pk=row.pk).update(status=LoginAccess.STATUS_TRUSTED)
+        # El rang i el tancament de sessions van junts: si la revocació falla, el rang no es desa
+        # i un reintent la torna a fer. (Igualment, una sessió no lligada a cap rang d'un usuari
+        # amb rangs es rebutja a cada petició.)
+        with transaction.atomic():
+            first = not LoginAccess.objects.filter(user=user, kind=LoginAccess.KIND_NETWORK).exists()
+            row, created = LoginAccess.objects.get_or_create(
+                user=user, kind=LoginAccess.KIND_NETWORK, device_hash="", ip=network,
+                defaults={"status": LoginAccess.STATUS_TRUSTED},
+            )
+            if not created and row.status != LoginAccess.STATUS_TRUSTED:
+                LoginAccess.objects.filter(pk=row.pk).update(status=LoginAccess.STATUS_TRUSTED)
+            if first:
+                # Les sessions obertes abans de la restricció no hi estan lligades: es tanquen
+                revoke_user_tokens(user)
         if first:
-            # Les sessions obertes abans de la restricció no hi estan lligades: es tanquen
-            revoke_user_tokens(user)
             self.stdout.write(f"Sessions of {user.username} closed")
         self.stdout.write(self.style.SUCCESS(f"Network {network} allowed for {user.username} (id {row.pk})"))
 
@@ -99,7 +105,11 @@ class Command(BaseCommand):
         if row.kind != LoginAccess.KIND_NETWORK:
             raise CommandError(f"Login access {row.pk} is not a network")
         username = row.user.username
-        row.delete()
+        with transaction.atomic():
+            # Les sessions obertes des d'aquest rang s'esborren amb ell: queden al registre
+            sessions = AuthSessionToken.objects.filter(login_access=row).select_related("user", "login_access")
+            login_event_service.record_sessions_closed(sessions, LoginEvent.OUTCOME_REVOKED)
+            row.delete()
         remaining = LoginAccess.objects.filter(user__username=username, kind=LoginAccess.KIND_NETWORK).count()
         self.stdout.write(self.style.SUCCESS(f"Network removed; {username} has {remaining} left"))
         if not remaining:

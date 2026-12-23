@@ -7286,8 +7286,8 @@ msgstr "Aquest dispositiu o adreça IP s'ha bloquejat."
 msgid "Access is not allowed from this network."
 msgstr "No es permet l'accés des d'aquesta xarxa."
 
-msgid "This device is not recognised. An administrator has been notified: try again once the access has been approved."
-msgstr "No es reconeix aquest dispositiu. S'ha avisat un administrador: torna-ho a provar quan s'hagi aprovat l'accés."
+msgid "This device is not recognised and the access must be approved. If you haven't been told, contact an administrator and try again once it has been approved."
+msgstr "No es reconeix aquest dispositiu i l'accés ha de ser aprovat. Si no te n'han avisat, contacta amb un administrador i torna-ho a provar quan l'hagi aprovat."
 
 msgid "Access from this device or IP address has been blocked."
 msgstr "S'ha bloquejat l'accés des d'aquest dispositiu o adreça IP."

@@ -56,8 +56,12 @@ const kindOptions = computed(() => [
   { value: 'network', label: t('login_access.kind.network') },
 ]);
 
+// Només la darrera petició actualitza la llista: una resposta endarrerida es descarta
+let lastRequestId = 0;
+
 const getData = async (page = 1) => {
   if (!isSuperuser.value) return;
+  const requestId = ++lastRequestId;
   pending.value = true;
   error.value = null;
   try {
@@ -65,6 +69,7 @@ const getData = async (page = 1) => {
       status: statusFilter.value,
       kind: kindFilter.value,
     });
+    if (requestId !== lastRequestId) return;
     items.value = data.results || [];
     Object.assign(pagination.value, {
       page,
@@ -75,9 +80,9 @@ const getData = async (page = 1) => {
       isFiltered: Boolean(searchInput.value.trim() || statusFilter.value || kindFilter.value),
     });
   } catch (err) {
-    error.value = err;
+    if (requestId === lastRequestId) error.value = err;
   } finally {
-    pending.value = false;
+    if (requestId === lastRequestId) pending.value = false;
   }
 };
 

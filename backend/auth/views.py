@@ -145,8 +145,8 @@ class CustomAuthToken(ObtainAuthToken):
 def _login_access_denied_body(denied):
     messages = {
         login_access_service.CODE_PENDING: _(
-            'This device is not recognised. An administrator has been notified: '
-            'try again once the access has been approved.'
+            "This device is not recognised and the access must be approved. If you haven't been told, "
+            'contact an administrator and try again once it has been approved.'
         ),
         login_access_service.CODE_BLOCKED: _('Access from this device or IP address has been blocked.'),
         login_access_service.CODE_NETWORK: _('Access is not allowed from this network.'),

@@ -130,6 +130,12 @@ def _trusted_networks(user):
     )
 
 
+def _trusted_networks_exist(user):
+    return LoginAccess.objects.filter(
+        user=user, kind=LoginAccess.KIND_NETWORK, status=LoginAccess.STATUS_TRUSTED
+    ).exists()
+
+
 def requires_network(user):
     """Comptes de desenvolupament (`customers*`): només entren des dels seus rangs."""
     from auth.roles import CANONICAL_SUPERUSER_USERNAME
@@ -166,6 +172,29 @@ def _get_or_create(user, kind, device_hash, ip, status, request):
             return LoginAccess.objects.create(status=status, user_agent=_user_agent(request), **lookup), True
     except IntegrityError:
         return LoginAccess.objects.get(**lookup), False
+
+
+def _device_blocked(user, device_hash):
+    return LoginAccess.objects.filter(
+        user=user, kind=LoginAccess.KIND_DEVICE, device_hash=device_hash, status=LoginAccess.STATUS_BLOCKED,
+    ).exists()
+
+
+def _trust_pair(user, device_hash, ip, request):
+    """Parella de confiança per a un dispositiu de confiança des d'una adreça.
+
+    Si mentrestant s'ha bloquejat el dispositiu (decisió concurrent), la parella nova també queda
+    bloquejada i es rebutja: el bloqueig del dispositiu sempre mana."""
+    pair, created = _get_or_create(user, LoginAccess.KIND_DEVICE, device_hash, ip, LoginAccess.STATUS_TRUSTED, request)
+    if pair.status == LoginAccess.STATUS_BLOCKED:
+        raise LoginAccessDenied(CODE_BLOCKED)
+    if pair.status == LoginAccess.STATUS_PENDING:
+        LoginAccess.objects.filter(pk=pair.pk, status=LoginAccess.STATUS_PENDING).update(status=LoginAccess.STATUS_TRUSTED)
+        pair.status = LoginAccess.STATUS_TRUSTED
+    if _device_blocked(user, device_hash):
+        LoginAccess.objects.filter(pk=pair.pk).update(status=LoginAccess.STATUS_BLOCKED)
+        raise LoginAccessDenied(CODE_BLOCKED)
+    return pair
 
 
 # --- Login -------------------------------------------------------------------------------------
@@ -216,12 +245,7 @@ def _check_device(user, ip, request, device_secret):
 
     if LoginAccess.STATUS_TRUSTED in statuses:
         # Dispositiu de confiança: l'adreça nova és una parella nova, també de confiança
-        pair, _created = _get_or_create(
-            user, LoginAccess.KIND_DEVICE, device_hash, ip, LoginAccess.STATUS_TRUSTED, request
-        )
-        if pair.status == LoginAccess.STATUS_PENDING:
-            LoginAccess.objects.filter(pk=pair.pk).update(status=LoginAccess.STATUS_TRUSTED)
-            pair.status = LoginAccess.STATUS_TRUSTED
+        pair = _trust_pair(user, device_hash, ip, request)
         _touch(pair, request)
         return pair, device_secret
 
@@ -268,6 +292,7 @@ def check_address(user, ip, request=None):
         return row
     if row.status == LoginAccess.STATUS_BLOCKED:
         raise LoginAccessDenied(CODE_BLOCKED)
+    _touch(row, request)
     notify_pending(row)
     raise LoginAccessDenied(CODE_PENDING)
 
@@ -282,6 +307,10 @@ def check_session_request(session, request):
     if requires_network(session.user) and (row is None or row.kind != LoginAccess.KIND_NETWORK):
         # Compte de desenvolupament amb una sessió que no és d'un rang (d'abans del control
         # o d'abans de tenir rangs): fora
+        raise LoginAccessDenied(CODE_NETWORK)
+    if (row is None or row.kind != LoginAccess.KIND_NETWORK) and _trusted_networks_exist(session.user):
+        # L'usuari té rangs, però la sessió no hi està lligada (oberta abans d'afegir-los, o en
+        # paral·lel): fora
         raise LoginAccessDenied(CODE_NETWORK)
     if row is None:
         # Sessió d'abans del control (o oberta amb el control desactivat): caduca sola
@@ -310,17 +339,9 @@ def check_session_request(session, request):
         return
     # Mateix dispositiu des d'una adreça nova: parella nova de confiança, si el dispositiu no
     # s'ha bloquejat entretant
-    if LoginAccess.objects.filter(
-        user=session.user, kind=LoginAccess.KIND_DEVICE, device_hash=row.device_hash,
-        status=LoginAccess.STATUS_BLOCKED,
-    ).exists():
+    if _device_blocked(session.user, row.device_hash):
         raise LoginAccessDenied(CODE_BLOCKED)
-    pair, _created = _get_or_create(
-        session.user, LoginAccess.KIND_DEVICE, row.device_hash, ip, LoginAccess.STATUS_TRUSTED, request
-    )
-    if pair.status != LoginAccess.STATUS_TRUSTED:
-        LoginAccess.objects.filter(pk=pair.pk).update(status=LoginAccess.STATUS_TRUSTED)
-        pair.status = LoginAccess.STATUS_TRUSTED
+    pair = _trust_pair(session.user, row.device_hash, ip, request)
     _touch(pair, request)
     AuthSessionToken.objects.filter(pk=session.pk).update(login_access=pair)
     session.login_access = pair

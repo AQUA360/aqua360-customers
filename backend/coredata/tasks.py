@@ -39,9 +39,11 @@ def purge_stale_login_accesses():
     return {"deleted": purge_stale(), "events_deleted": purge_old()}
 
 
-@shared_task
-def send_login_access_pending_email(login_access_id):
-    """Correu als superusuaris d'un accés pendent d'aprovació (dispositiu o adreça nova)."""
+@shared_task(bind=True, max_retries=3, default_retry_delay=300)
+def send_login_access_pending_email(self, login_access_id):
+    """Correu als superusuaris d'un accés pendent d'aprovació (dispositiu o adreça nova).
+
+    Si l'enviament falla, es torna a provar fins a 3 vegades (cada 5 minuts)."""
     from django.conf import settings
     from django.utils import translation
     from django.utils.html import escape
@@ -67,5 +69,7 @@ def send_login_access_pending_email(login_access_id):
         send_staff_email(recipients, subject, html)
     except Exception as e:
         print(f"Error sending login access email for {login_access_id}: {e}")
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=e)
         return {"sent": 0}
     return {"sent": len(recipients)}

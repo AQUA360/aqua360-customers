@@ -16,6 +16,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
 from django.utils import timezone
 
 from coredata.models import LoginEvent
@@ -70,17 +71,19 @@ def record(event, outcome, request=None, user=None, username=None, channel=None,
             channel = channel_for(user)
         if not device_hash and login_access is not None:
             device_hash = login_access.device_hash or ""
-        return LoginEvent.objects.create(
-            event=event,
-            outcome=outcome,
-            channel=channel,
-            user=user if getattr(user, "pk", None) else None,
-            username=username,
-            ip=ip,
-            user_agent=_user_agent(request),
-            device_hash=device_hash or "",
-            login_access=login_access,
-        )
+        # Savepoint propi: si l'escriptura falla, la transacció de la petició no queda trencada
+        with transaction.atomic():
+            return LoginEvent.objects.create(
+                event=event,
+                outcome=outcome,
+                channel=channel,
+                user=user if getattr(user, "pk", None) else None,
+                username=username,
+                ip=ip,
+                user_agent=_user_agent(request),
+                device_hash=device_hash or "",
+                login_access=login_access,
+            )
     except Exception:
         logger.exception("No s'ha pogut registrar l'esdeveniment de login %s/%s", event, outcome)
         return None
