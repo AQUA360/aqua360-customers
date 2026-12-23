@@ -25,6 +25,8 @@ from auth.permissions import PermissionManager
 from auth.validators import validate_user_password
 from auth import password_reset_service
 from coredata.authentication import issue_token
+from coredata.models import LoginEvent
+from coredata.utils import login_access_service, login_event_service
 from coredata.permissions import can_edit_config_project
 
 
@@ -64,33 +66,95 @@ class CustomAuthToken(ObtainAuthToken):
     # Si s'informa, només els usuaris d'aquest grup obtenen token (logins d'integracions)
     required_group = None
 
+    def _login_channel(self):
+        # Els logins d'integració propis (p. ex. GMAO) sempre són d'integració; si no, ho decideix l'usuari
+        return LoginEvent.CHANNEL_INTEGRATION if self.required_group else None
+
+    def _record_login(self, request, outcome, user=None, login_access=None, device_secret=None, collapse=False):
+        username = request.data.get('username') if isinstance(request.data, dict) else None
+        login_event_service.record(
+            LoginEvent.EVENT_LOGIN, outcome, request=request, user=user,
+            username=username if isinstance(username, str) else '',
+            channel=self._login_channel(), login_access=login_access,
+            device_hash=(
+                login_access_service.hash_device_secret(device_secret)
+                if isinstance(device_secret, str) and device_secret else ''
+            ),
+            collapse=collapse,
+        )
+
+    def throttled(self, request, wait):
+        # Límit per IP: es registra com a molt un cop per minut
+        self._record_login(request, LoginEvent.OUTCOME_THROTTLED, collapse=True)
+        super().throttled(request, wait)
+
     def post(self, request, *args, **kwargs):
         # Usuari bloquejat per massa intents fallits: 429 explícit (sense validar la contrasenya)
         credentials = {'username': request.data.get('username')}
         if not AxesProxyHandler.is_allowed(request._request, credentials):
+            self._record_login(request, LoginEvent.OUTCOME_LOCKED_OUT, collapse=True)
             return Response(
                 {'detail': 'Too many failed login attempts. Try again later.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
         serializer = self.serializer_class(data=request.data, context={'request': request})
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            self._record_login(request, LoginEvent.OUTCOME_BAD_CREDENTIALS)
+            # Com is_valid(raise_exception=True), sense tornar a validar (seria un altre intent per a axes)
+            raise ValidationError(serializer.errors)
 
         user = serializer.validated_data['user']
         if self.required_group and not user.groups.filter(name=self.required_group).exists():
+            self._record_login(request, LoginEvent.OUTCOME_WRONG_GROUP, user=user)
             # Mateixa resposta que amb credencials incorrectes: no revela si l'usuari existeix
             raise ValidationError(
                 {'non_field_errors': [_('Unable to log in with provided credentials.')]},
                 code='authorization',
             )
 
-        key, expires_at = issue_token(user)
+        # Control d'accés per dispositiu i adreça (només amb credencials correctes)
+        device_secret = request.data.get('device_id')
+        try:
+            login_access, device_secret = login_access_service.check_login(
+                user, request, device_secret if isinstance(device_secret, str) else None,
+            )
+        except login_access_service.LoginAccessDenied as denied:
+            self._record_login(
+                request, login_event_service.outcome_for_denied(denied.code), user=user,
+                device_secret=denied.device_secret,
+            )
+            return Response(_login_access_denied_body(denied), status=status.HTTP_403_FORBIDDEN)
+
+        key, expires_at = issue_token(user, login_access=login_access)
+        self._record_login(
+            request, LoginEvent.OUTCOME_SUCCESS, user=user, login_access=login_access,
+            device_secret=device_secret,
+        )
         # Sempre present (ISO 8601, UTC); null només si el token no caduqués mai
         data = {
             'username': user.username,
             'token': key,
             'expires_at': expires_at.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if expires_at else None,
         }
+        if device_secret:
+            # El frontend el desa i el torna a enviar als logins següents
+            data['device_id'] = device_secret
         return Response(data)
+
+
+def _login_access_denied_body(denied):
+    messages = {
+        login_access_service.CODE_PENDING: _(
+            "This device is not recognised and the access must be approved. If you haven't been told, "
+            'contact an administrator and try again once it has been approved.'
+        ),
+        login_access_service.CODE_BLOCKED: _('Access from this device or IP address has been blocked.'),
+        login_access_service.CODE_NETWORK: _('Access is not allowed from this network.'),
+    }
+    body = {'detail': messages.get(denied.code), 'code': denied.code}
+    if denied.device_secret:
+        body['device_id'] = denied.device_secret
+    return body
 
 
 class LogoutView(APIView):
@@ -99,6 +163,10 @@ class LogoutView(APIView):
 
     def post(self, request):
         if request.auth is not None:
+            login_event_service.record(
+                LoginEvent.EVENT_LOGOUT, LoginEvent.OUTCOME_SUCCESS, request=request, user=request.user,
+                login_access=getattr(request.auth, 'login_access', None),
+            )
             request.auth.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
     

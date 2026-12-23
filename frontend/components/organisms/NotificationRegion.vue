@@ -164,6 +164,10 @@ const redirectNotification = async (result) => {
   if (result.module === 'notification' && result.entity === 'calendar') {
     return navigateTo('/calendar' + (result.object_id ? '?date=' + result.object_id : ''));
   }
+  // Accés pendent d'aprovació (dispositiu o adreça nova): la pantalla d'accessos, amb els pendents
+  if (result.module === 'settings' && result.entity === 'login-access') {
+    return navigateTo('/settings/login-access?status=pending');
+  }
   if (result.object_id) {
     // For orders and incidents, open in lateral panel instead of edit page
     if ((result.module === 'order' && result.entity === 'orders') || (result.module === 'incident' && result.entity === 'incidents')) {

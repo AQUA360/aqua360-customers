@@ -750,6 +750,11 @@ class AuthSessionToken(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="auth_session_tokens")
     created = models.DateTimeField(auto_now_add=True)
     last_used = models.DateTimeField(default=timezone.now)
+    # Parella dispositiu-adreça amb què s'ha obert la sessió (control d'accés, LoginAccess).
+    # Buida en les sessions d'abans del control o si està desactivat.
+    login_access = models.ForeignKey(
+        "LoginAccess", on_delete=models.CASCADE, null=True, blank=True, related_name="sessions"
+    )
 
     class Meta:
         verbose_name = "Auth session token"
@@ -763,8 +768,8 @@ class AuthSessionToken(models.Model):
         return secrets.token_hex(20)
 
     @classmethod
-    def create_for(cls, user):
-        return cls.objects.create(user=user, key=cls.generate_key())
+    def create_for(cls, user, login_access=None):
+        return cls.objects.create(user=user, key=cls.generate_key(), login_access=login_access)
 
     @staticmethod
     def expiration_limits(now=None):
@@ -790,10 +795,158 @@ class AuthSessionToken(models.Model):
         return (now or timezone.now()) > self.expires_at()
 
     @classmethod
-    def purge_expired(cls, user=None):
-        """Esborra els tokens caducats (d'un usuari o de tots)."""
+    def expired(cls, user=None):
+        """Tokens caducats (d'un usuari o de tots)."""
         idle_limit, age_limit = cls.expiration_limits()
         queryset = cls.objects.filter(models.Q(last_used__lt=idle_limit) | models.Q(created__lt=age_limit))
         if user is not None:
             queryset = queryset.filter(user=user)
-        return queryset.delete()
+        return queryset
+
+    @classmethod
+    def purge_expired(cls, user=None):
+        """Esborra els tokens caducats (d'un usuari o de tots)."""
+        return cls.expired(user).delete()
+
+
+class LoginAccess(models.Model):
+    """Control d'accés per dispositiu i adreça IP (vegeu coredata/utils/login_access_service.py).
+
+    Tres tipus de fila:
+    - `device`: persones. Una fila per parella dispositiu + adreça. Un dispositiu desconegut queda
+      pendent d'aprovació; un dispositiu de confiança que entra des d'una adreça nova crea una
+      parella nova ja de confiança.
+    - `address`: usuaris d'integració (servidors). Una fila per adreça; una adreça nova queda pendent.
+    - `network`: rangs permesos d'un usuari restringit (p. ex. el compte tècnic). Si un usuari en té,
+      només pot entrar des d'aquests rangs, sense aprovació possible. Només es creen a mà a la base de
+      dades o amb l'ordre `login_access`: l'API no les crea, ni les modifica, ni les aprova.
+    """
+
+    KIND_DEVICE = "device"
+    KIND_ADDRESS = "address"
+    KIND_NETWORK = "network"
+    KIND_CHOICES = [
+        (KIND_DEVICE, "Device"),
+        (KIND_ADDRESS, "Address"),
+        (KIND_NETWORK, "Network"),
+    ]
+
+    STATUS_TRUSTED = "trusted"
+    STATUS_PENDING = "pending"
+    STATUS_BLOCKED = "blocked"
+    STATUS_CHOICES = [
+        (STATUS_TRUSTED, "Trusted"),
+        (STATUS_PENDING, "Pending"),
+        (STATUS_BLOCKED, "Blocked"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="login_accesses")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    # Resum SHA-256 del secret del dispositiu (mai el secret): només a les files `device`
+    device_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    # Adreça vista (device, address) o rang en notació CIDR (network)
+    ip = models.CharField(max_length=64)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES)
+    user_agent = models.CharField(max_length=512, blank=True, default="")
+    first_seen = models.DateTimeField(default=timezone.now)
+    last_seen = models.DateTimeField(default=timezone.now)
+    decided_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="login_access_decisions"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    # Ja s'ha avisat els superusuaris d'aquesta fila pendent (un sol avís)
+    notified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Login access"
+        verbose_name_plural = "Login accesses"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "kind", "device_hash", "ip"], name="unique_login_access"),
+        ]
+        indexes = [
+            models.Index(fields=["user", "kind", "status"]),
+            models.Index(fields=["status", "last_seen"]),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} {self.status} for {self.user}"
+
+
+class LoginEvent(models.Model):
+    """Registre de logins, intents, logouts i finals de sessió (vegeu coredata/utils/login_event_service.py).
+
+    Només s'hi afegeixen files: no es modifiquen. Es conserven LOGIN_EVENT_RETENTION_DAYS dies.
+    Mai s'hi desa cap contrasenya ni cap secret de dispositiu sencer (només el resum)."""
+
+    EVENT_LOGIN = "login"
+    EVENT_REQUEST = "request"
+    EVENT_LOGOUT = "logout"
+    EVENT_SESSION_END = "session_end"
+    EVENT_CHOICES = [
+        (EVENT_LOGIN, "Login"),
+        (EVENT_REQUEST, "Request"),
+        (EVENT_LOGOUT, "Logout"),
+        (EVENT_SESSION_END, "Session end"),
+    ]
+
+    OUTCOME_SUCCESS = "success"
+    OUTCOME_BAD_CREDENTIALS = "bad_credentials"
+    OUTCOME_LOCKED_OUT = "locked_out"
+    OUTCOME_THROTTLED = "throttled"
+    OUTCOME_WRONG_GROUP = "wrong_group"
+    OUTCOME_PENDING = "pending"
+    OUTCOME_BLOCKED = "blocked"
+    OUTCOME_NETWORK_DENIED = "network_denied"
+    OUTCOME_EXPIRED = "expired"
+    OUTCOME_REVOKED = "revoked"
+    OUTCOME_CHOICES = [
+        (OUTCOME_SUCCESS, "Success"),
+        (OUTCOME_BAD_CREDENTIALS, "Bad credentials"),
+        (OUTCOME_LOCKED_OUT, "Locked out"),
+        (OUTCOME_THROTTLED, "Throttled"),
+        (OUTCOME_WRONG_GROUP, "Wrong group"),
+        (OUTCOME_PENDING, "Pending approval"),
+        (OUTCOME_BLOCKED, "Blocked"),
+        (OUTCOME_NETWORK_DENIED, "Network denied"),
+        (OUTCOME_EXPIRED, "Expired"),
+        (OUTCOME_REVOKED, "Revoked"),
+    ]
+
+    CHANNEL_WEB = "web"
+    CHANNEL_INTEGRATION = "integration"
+    CHANNEL_ADMIN = "admin"
+    CHANNEL_CHOICES = [
+        (CHANNEL_WEB, "Web"),
+        (CHANNEL_INTEGRATION, "Integration"),
+        (CHANNEL_ADMIN, "Django admin"),
+    ]
+
+    created_at = models.DateTimeField(default=timezone.now)
+    # Nom d'usuari tal com s'ha escrit (també si l'usuari no existeix)
+    username = models.CharField(max_length=150, blank=True, default="")
+    user = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="login_events"
+    )
+    event = models.CharField(max_length=12, choices=EVENT_CHOICES)
+    outcome = models.CharField(max_length=20, choices=OUTCOME_CHOICES)
+    channel = models.CharField(max_length=12, choices=CHANNEL_CHOICES, default=CHANNEL_WEB)
+    ip = models.CharField(max_length=64, blank=True, default="")
+    user_agent = models.CharField(max_length=512, blank=True, default="")
+    device_hash = models.CharField(max_length=64, blank=True, default="")
+    # Parella o rang amb què s'ha relacionat; la fila es manté si la parella s'esborra
+    login_access = models.ForeignKey(
+        "LoginAccess", on_delete=models.SET_NULL, null=True, blank=True, related_name="events"
+    )
+
+    class Meta:
+        verbose_name = "Login event"
+        verbose_name_plural = "Login events"
+        indexes = [
+            models.Index(fields=["created_at"]),
+            models.Index(fields=["user", "created_at"]),
+            models.Index(fields=["ip", "created_at"]),
+            models.Index(fields=["outcome", "created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.event} {self.outcome} {self.username}"

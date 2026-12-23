@@ -23,7 +23,8 @@ from rest_framework import exceptions
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
 
-from coredata.models import AuthSessionToken, IntegrationAccessToken
+from coredata.models import AuthSessionToken, IntegrationAccessToken, LoginEvent
+from coredata.utils import login_access_service, login_event_service
 
 # Com a molt, una escriptura de la darrera activitat per token cada 5 minuts.
 LAST_USED_REFRESH = timedelta(minutes=5)
@@ -85,11 +86,13 @@ def _purge_dead_access_tokens(user, now):
             access_token.delete()
 
 
-def issue_token(user):
+def issue_token(user, login_access=None):
     """Token per a un login: (clau, caducitat). Integracions: token de DRF (renovat si ha caducat) i data fixa
     de caducitat. Persones: token de sessió i caducitat si no s'usa (inactivitat o antiguitat, la més propera).
     La caducitat només seria None per a un token que no caduqui mai, cosa que avui no passa: els usuaris
-    «sense caducitat» (per nom o grup) són d'integració i tenen la caducitat fixa."""
+    «sense caducitat» (per nom o grup) són d'integració i tenen la caducitat fixa.
+
+    `login_access`: parella dispositiu-adreça del login (control d'accés), que queda lligada a la sessió."""
     if is_rotating_token_user(user):
         token = _rotate_access_token(user)
         return token.key, integration_token_expires_at(token)
@@ -99,8 +102,11 @@ def issue_token(user):
             token.delete()
         token, _created = Token.objects.get_or_create(user=user)
         return token.key, integration_token_expires_at(token)
-    AuthSessionToken.purge_expired(user)
-    session = AuthSessionToken.create_for(user)
+    # Les sessions caducades de l'usuari s'esborren, i queden al registre com a finals de sessió
+    expired = AuthSessionToken.expired(user).select_related("user", "login_access")
+    login_event_service.record_sessions_closed(expired, LoginEvent.OUTCOME_EXPIRED)
+    expired.delete()
+    session = AuthSessionToken.create_for(user, login_access=login_access)
     return session.key, session.expires_at()
 
 
@@ -118,14 +124,47 @@ def revoke_user_tokens(user, except_key=None):
         sessions = sessions.exclude(key=except_key)
         tokens = tokens.exclude(key=except_key)
         access_tokens = access_tokens.exclude(key=except_key)
+    login_event_service.record_sessions_closed(
+        sessions.select_related("user", "login_access"), LoginEvent.OUTCOME_REVOKED
+    )
     sessions.delete()
     tokens.delete()
     access_tokens.delete()
 
 
+def _login_access_failed(denied):
+    """Resposta 401 d'una petició rebutjada pel control de dispositius i adreces."""
+    messages = {
+        login_access_service.CODE_PENDING: _("This device or IP address is pending approval by an administrator."),
+        login_access_service.CODE_BLOCKED: _("This device or IP address has been blocked."),
+        login_access_service.CODE_NETWORK: _("Access is not allowed from this network."),
+    }
+    return exceptions.AuthenticationFailed(messages.get(denied.code, _("Invalid token.")), code=denied.code)
+
+
+def _record_request_denied(denied, request, user, login_access=None):
+    """Petició rebutjada pel control d'accés: al registre, com a molt un cop per minut."""
+    login_event_service.record(
+        LoginEvent.EVENT_REQUEST, login_event_service.outcome_for_denied(denied.code),
+        request=request, user=user, login_access=login_access, collapse=True,
+    )
+
+
 class ExpiringTokenAuthentication(TokenAuthentication):
+    # Petició en curs, per al control d'accés per adreça. La instància no s'ha de compartir entre
+    # peticions (DRF en crea una per petició; el middleware i les vistes fora de DRF també).
+    _request = None
+
+    def __init__(self, request=None):
+        super().__init__()
+        self._request = request
+
+    def authenticate(self, request):
+        self._request = request
+        return super().authenticate(request)
+
     def authenticate_credentials(self, key):
-        session = AuthSessionToken.objects.select_related("user").filter(key=key).first()
+        session = AuthSessionToken.objects.select_related("user", "login_access").filter(key=key).first()
         if session is not None:
             return self._authenticate_session(session)
 
@@ -146,7 +185,15 @@ class ExpiringTokenAuthentication(TokenAuthentication):
             raise exceptions.AuthenticationFailed(_("Invalid token."))
         if not token.user.is_active:
             raise exceptions.AuthenticationFailed(_("User inactive or deleted."))
+        self._check_integration_access(token.user)
         return (token.user, token)
+
+    def _check_integration_access(self, user):
+        try:
+            login_access_service.check_integration_request(user, self._request)
+        except login_access_service.LoginAccessDenied as denied:
+            _record_request_denied(denied, self._request, user)
+            raise _login_access_failed(denied)
 
     def _authenticate_access_token(self, access_token):
         # Només serveix mentre l'usuari continua sent d'integració del grup `ov`
@@ -154,27 +201,39 @@ class ExpiringTokenAuthentication(TokenAuthentication):
             raise exceptions.AuthenticationFailed(_("Invalid token."))
         if not access_token.user.is_active:
             raise exceptions.AuthenticationFailed(_("User inactive or deleted."))
+        self._check_integration_access(access_token.user)
         return (access_token.user, access_token)
 
     def _authenticate_session(self, session):
         now = timezone.now()
         if session.is_expired(now):
+            login_event_service.record(
+                LoginEvent.EVENT_SESSION_END, LoginEvent.OUTCOME_EXPIRED, request=self._request,
+                user=session.user, login_access=session.login_access,
+            )
             session.delete()
             raise exceptions.AuthenticationFailed(_("Invalid token."))
         if not session.user.is_active:
             raise exceptions.AuthenticationFailed(_("User inactive or deleted."))
+        try:
+            login_access_service.check_session_request(session, self._request)
+        except login_access_service.LoginAccessDenied as denied:
+            _record_request_denied(denied, self._request, session.user, session.login_access)
+            raise _login_access_failed(denied)
         if now - session.last_used > LAST_USED_REFRESH:
             AuthSessionToken.objects.filter(pk=session.pk).update(last_used=now)
             session.last_used = now
         return (session.user, session)
 
 
-def get_user_from_token_key(key):
-    """Usuari d'una clau de token vàlida, o None (per a vistes fora de DRF)."""
+def get_user_from_token_key(key, request=None):
+    """Usuari d'una clau de token vàlida, o None (per a vistes fora de DRF).
+
+    Amb `request`, també s'hi aplica el control d'accés per adreça."""
     if not key:
         return None
     try:
-        user, _token = ExpiringTokenAuthentication().authenticate_credentials(key)
+        user, _token = ExpiringTokenAuthentication(request).authenticate_credentials(key)
     except exceptions.AuthenticationFailed:
         return None
     return user

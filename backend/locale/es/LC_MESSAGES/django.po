@@ -7373,6 +7373,34 @@ msgstr "El fichero no tiene la columna «%(column)s»."
 msgid "A billing with code '%(token)s' already exists."
 msgstr "Ya existe una facturación con el código '%(token)s'."
 
+msgid "This device or IP address is pending approval by an administrator."
+msgstr "Este dispositivo o dirección IP está pendiente de aprobación por un administrador."
+
+msgid "This device or IP address has been blocked."
+msgstr "Este dispositivo o dirección IP ha sido bloqueado."
+
+msgid "Access is not allowed from this network."
+msgstr "No se permite el acceso desde esta red."
+
+msgid "This device is not recognised and the access must be approved. If you haven't been told, contact an administrator and try again once it has been approved."
+msgstr "No se reconoce este dispositivo y el acceso debe ser aprobado. Si no te han avisado, contacta con un administrador y vuelve a intentarlo cuando lo haya aprobado."
+
+msgid "Access from this device or IP address has been blocked."
+msgstr "Se ha bloqueado el acceso desde este dispositivo o dirección IP."
+
+#, python-format
+msgid "User %(username)s is trying to log in from a new device (IP %(ip)s)."
+msgstr "El usuario %(username)s intenta entrar desde un dispositivo nuevo (IP %(ip)s)."
+
+#, python-format
+msgid "Integration user %(username)s is connecting from a new IP address (%(ip)s)."
+msgstr "El usuario de integración %(username)s se conecta desde una dirección IP nueva (%(ip)s)."
+
+msgid "Access pending approval"
+msgstr "Acceso pendiente de aprobación"
+
+msgid "Review it in Settings > Users > Access by device and IP to approve or block it."
+msgstr "Revísalo en Configuración > Usuarios > Accesos por dispositivo e IP para aprobarlo o bloquearlo."
 msgid "The previous contract has no reading on this supply point."
 msgstr "El contrato anterior no tiene ninguna lectura en este punto de suministro."
 

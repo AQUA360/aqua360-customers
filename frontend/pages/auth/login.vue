@@ -24,6 +24,8 @@ const loading = ref(false);
  * Codis possibles del backend:
  *   200 → Login correcte (retorna username + token)
  *   400 → Credencials incorrectes, camps buits, usuari inactiu
+ *   403 → Control d'accés per dispositiu i adreça (`code`): dispositiu pendent d'aprovació,
+ *         bloquejat o xarxa no permesa
  *   405 → Mètode HTTP incorrecte (no és POST)
  *   415 → Content-Type no suportat
  */
@@ -56,6 +58,22 @@ const resolveLoginError = (err) => {
     return t('dashboard.login_wrong');
   }
 
+  if (status === 403) {
+    const code = err?.data?.code;
+    if (code === 'login_pending_approval') {
+      error_type.value = 'warning';
+      return t('login_access.login_pending');
+    }
+    if (code === 'login_blocked') {
+      error_type.value = 'error';
+      return t('login_access.login_blocked');
+    }
+    if (code === 'login_network_denied') {
+      error_type.value = 'error';
+      return t('login_access.login_network_denied');
+    }
+  }
+
   if (status === 405) {
     error_type.value = 'error';
     return t('dashboard.login_method_not_allowed');
@@ -77,6 +95,15 @@ const resolveLoginError = (err) => {
   return t('dashboard.login_server_error');
 };
 
+// Identificador del dispositiu que dona el backend (control d'accés): es desa i s'envia a cada
+// login. No s'esborra en tancar la sessió, perquè el dispositiu continuï sent conegut.
+const DEVICE_ID_KEY = 'device_id';
+const saveDeviceId = (deviceId) => {
+  if (typeof deviceId === 'string' && deviceId) {
+    localStorage.setItem(DEVICE_ID_KEY, deviceId);
+  }
+};
+
 const login = async () => {
   try {
     loading.value = true;
@@ -88,9 +115,12 @@ const login = async () => {
       body: {
         username: username.value,
         password: password.value,
+        device_id: localStorage.getItem(DEVICE_ID_KEY) || undefined,
       },
     }).catch((err) => {
       console.error('Error during login:', err);
+      // Dispositiu pendent d'aprovació: es desa l'identificador per tornar-ho a provar amb el mateix
+      saveDeviceId(err?.data?.device_id);
       error_message.value = resolveLoginError(err);
       loading.value = false;
     });
@@ -102,6 +132,7 @@ const login = async () => {
     }
 
     const token = response.token;
+    saveDeviceId(response.device_id);
 
     localStorage.setItem('auth_token', token);
     localStorage.setItem('user_username', username.value);

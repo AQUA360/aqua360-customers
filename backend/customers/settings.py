@@ -311,6 +311,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Rangs del control d'accés també per a la sessió de Django (admin)
+    "coredata.middleware.LoginAccessSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "axes.middleware.AxesMiddleware",  # Resposta de bloqueig (429) d'axes
@@ -637,6 +639,17 @@ AUTH_TOKEN_NON_EXPIRING_USERS = sorted({
     if username
 })
 AUTH_TOKEN_NON_EXPIRING_GROUPS = ("ov", "gmao", "giswater", "smartmetering")
+
+# Control d'accés per dispositiu i adreça IP (coredata.LoginAccess). Va al .env i no a
+# ConfigProject: ConfigProject es pot editar des de l'API, i un compte robat no s'ha de poder
+# desactivar el control. Les files no usades s'esborren passats LOGIN_ACCESS_RETENTION_DAYS.
+LOGIN_ACCESS_CONTROL = config("LOGIN_ACCESS_CONTROL", default=True, cast=bool)
+LOGIN_ACCESS_RETENTION_DAYS = config("LOGIN_ACCESS_RETENTION_DAYS", default=90, cast=int)
+# Aprovació de dispositius i adreces noves. Desactivada = mode d'aprenentatge: es registren com a
+# de confiança sense avisos; els rangs dels comptes `customers*` i els bloquejos fets a mà s'apliquen igual
+LOGIN_ACCESS_APPROVAL = config("LOGIN_ACCESS_APPROVAL", default=False, cast=bool)
+# Registre de logins, intents i logouts (coredata.LoginEvent): un any per defecte
+LOGIN_EVENT_RETENTION_DAYS = config("LOGIN_EVENT_RETENTION_DAYS", default=365, cast=int)
 
 # django-axes: bloqueig per nom d'usuari després de N intents fallits (login API i /admin/).
 # Els intents es guarden a la base de dades, així que es comparteixen entre workers.

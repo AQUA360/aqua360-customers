@@ -7281,6 +7281,34 @@ msgstr "El fitxer no té la columna «%(column)s»."
 msgid "A billing with code '%(token)s' already exists."
 msgstr "Ja existeix una facturació amb el codi '%(token)s'."
 
+msgid "This device or IP address is pending approval by an administrator."
+msgstr "Aquest dispositiu o adreça IP està pendent d'aprovació per un administrador."
+
+msgid "This device or IP address has been blocked."
+msgstr "Aquest dispositiu o adreça IP s'ha bloquejat."
+
+msgid "Access is not allowed from this network."
+msgstr "No es permet l'accés des d'aquesta xarxa."
+
+msgid "This device is not recognised and the access must be approved. If you haven't been told, contact an administrator and try again once it has been approved."
+msgstr "No es reconeix aquest dispositiu i l'accés ha de ser aprovat. Si no te n'han avisat, contacta amb un administrador i torna-ho a provar quan l'hagi aprovat."
+
+msgid "Access from this device or IP address has been blocked."
+msgstr "S'ha bloquejat l'accés des d'aquest dispositiu o adreça IP."
+
+#, python-format
+msgid "User %(username)s is trying to log in from a new device (IP %(ip)s)."
+msgstr "L'usuari %(username)s intenta entrar des d'un dispositiu nou (IP %(ip)s)."
+
+#, python-format
+msgid "Integration user %(username)s is connecting from a new IP address (%(ip)s)."
+msgstr "L'usuari d'integració %(username)s es connecta des d'una adreça IP nova (%(ip)s)."
+
+msgid "Access pending approval"
+msgstr "Accés pendent d'aprovació"
+
+msgid "Review it in Settings > Users > Access by device and IP to approve or block it."
+msgstr "Revisa'l a Configuració > Usuaris > Accessos per dispositiu i IP per aprovar-lo o bloquejar-lo."
 msgid "The previous contract has no reading on this supply point."
 msgstr "El contracte anterior no té cap lectura en aquest punt de subministrament."
 
