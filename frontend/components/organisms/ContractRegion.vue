@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router';
 import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
 import { formatDate } from '~/utils/date';
 import ContractInvalidAccountAlert from '~/components/molecules/ContractInvalidAccountAlert.vue';
+import ContractAccumulatedReturnsAlert from '~/components/molecules/ContractAccumulatedReturnsAlert.vue';
 import ContractRemittanceBlockedAlert from '~/components/molecules/ContractRemittanceBlockedAlert.vue';
 import ContractMissingDefaultClausesAlert from '~/components/molecules/ContractMissingDefaultClausesAlert.vue';
 import { useI18n } from 'vue-i18n';
@@ -756,6 +757,7 @@ const addWalletBalance = () => {
         </div>
 
         <ContractInvalidAccountAlert :alert="data.invalid_account_payment_alert" />
+        <ContractAccumulatedReturnsAlert :alert="data.accumulated_returns_payment_alert" />
         <ContractRemittanceBlockedAlert :alert="data.remittance_blocked_alert" />
         <ContractMissingDefaultClausesAlert :clauses="data.missing_default_clauses" />
 

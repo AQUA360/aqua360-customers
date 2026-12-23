@@ -14,6 +14,11 @@ const props = defineProps({
     returned_data: {
         type: Array,
         default: () => []
+    },
+    // Contractes i factures canviats per acumulació de retorns (resposta del desat)
+    accumulated_changes: {
+        type: Array,
+        default: () => []
     }
 });
 
@@ -436,6 +441,30 @@ watch(() => props.save_response, (newValue) => {
         </div>
 
         <!-- Compact Results -->
+        <div v-if="accumulated_changes.length" role="alert"
+            class="mb-4 px-4 py-2 rounded-lg border border-rose-300 bg-rose-50 text-rose-800">
+            <div class="flex items-center gap-2">
+                <Icon name="fa6-solid:building-columns" class="text-sm" />
+                <span class="text-sm font-semibold text-rose-900">
+                    {{ t("billing_block.accumulated_returns_summary_title") }}
+                </span>
+            </div>
+            <ul class="mt-1 text-sm list-disc pl-5">
+                <li v-for="change in accumulated_changes" :key="change.contract_id">
+                    <button type="button" class="font-medium underline"
+                        @click="showDetail('ContractRegion', change.contract_id)">{{ change.contract }}</button>:
+                    {{ t("billing_block.accumulated_returns_summary_returns", { count: change.returns }, change.returns) }}
+                    <template v-if="change.contract_changed">
+                        · {{ t("billing_block.accumulated_returns_summary_contract", { type: change.payment_type }) }}
+                    </template>
+                    <template v-if="change.invoices.length">
+                        · {{ t("billing_block.accumulated_returns_summary_invoices", { type: change.payment_type }) }}:
+                        {{ change.invoices.join(', ') }}
+                    </template>
+                </li>
+            </ul>
+        </div>
+
         <div v-if="!loading_rejections && !error_rejections" class="space-y-3">
 
             <div v-if="showLegacyTab"

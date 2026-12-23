@@ -3418,5 +3418,41 @@
             "value": "1.7",
             "file": "General"
         }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 286,
+        "fields": {
+            "created_at": "2026-12-23T00:00:00.000Z",
+            "updated_at": "2026-12-23T00:00:00.000Z",
+            "token": "sepa_accumulated_returns_limit",
+            "name": "Devoluciones SEPA acumuladas de un contrato (misma cuenta) para cambiar su forma de pago. Vacío o 0: desactivado; 3: actúa a la tercera devolución",
+            "value": "",
+            "file": "BILLING"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 287,
+        "fields": {
+            "created_at": "2026-12-23T00:00:00.000Z",
+            "updated_at": "2026-12-23T00:00:00.000Z",
+            "token": "sepa_accumulated_returns_payment_type",
+            "name": "Devoluciones SEPA acumuladas: código de la forma de pago a la que pasa el contrato. Vacío: la de bank_payment_token. No puede ser DIRECT_DEBIT ni BANK_TRANSFER",
+            "value": "",
+            "file": "BILLING"
+        }
+    },
+    {
+        "model": "coredata.configproject",
+        "pk": 288,
+        "fields": {
+            "created_at": "2026-12-23T00:00:00.000Z",
+            "updated_at": "2026-12-23T00:00:00.000Z",
+            "token": "sepa_accumulated_returns_months",
+            "name": "Devoluciones SEPA acumuladas: meses hacia atrás que se cuentan. Vacío: todo el historial",
+            "value": "",
+            "file": "BILLING"
+        }
     }
 ]
