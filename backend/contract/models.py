@@ -1,6 +1,7 @@
 # contract/models.py
 
 from django.conf import settings
+from django.utils.translation import gettext_lazy
 from django.core.validators import MinValueValidator
 from django.db import models
 from coredata.models import Person, PersonAddress, PersonCNAE, PersonBank, PersonContact
@@ -675,6 +676,13 @@ def contract_request_upload_to(instance, filename):
     return f'uploads/contract/contract-requests/{instance.id}/{filename}'
 
 class ContractRequest(models.Model):
+    FULL_PERIOD_START = 'start'
+    FULL_PERIOD_END = 'end'
+    FULL_PERIOD_CHOICES = (
+        (FULL_PERIOD_START, gettext_lazy('Start of the previous period')),
+        (FULL_PERIOD_END, gettext_lazy('End of the previous period')),
+    )
+
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     token = models.CharField(max_length=255, null=True, blank=True)
@@ -744,6 +752,8 @@ class ContractRequest(models.Model):
     registration_date = models.DateField(null=True, blank=True)
     bill_cut_reading = models.BooleanField(default=False)
     bill_full_period = models.BooleanField(default=False, verbose_name="Facturar Període Complert")
+    # Amb "Facturar període complert" i contracte anterior: d'on surt la lectura inicial.
+    full_period_reading = models.CharField(max_length=5, choices=FULL_PERIOD_CHOICES, blank=True, default='')
     company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True, related_name='contract_requests')
     
     mandate_id = models.CharField(max_length=255, null=True, blank=True)
