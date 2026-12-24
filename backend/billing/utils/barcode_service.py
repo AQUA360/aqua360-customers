@@ -159,13 +159,33 @@ def get_late_payment_extra_days():
         return 30
     return days if days >= 1 else 30
 
+def get_late_payment_percent():
+    """Percentatge del recàrrec (`late_payment_surcharge_percent`); 0 si no està configurat o no és vàlid."""
+    try:
+        return Decimal(_config_value('late_payment_surcharge_percent').replace(',', '.') or '0')
+    except Exception:
+        return Decimal('0')
+
 def refresh_late_payment_due_date(invoice):
     """
     Torna a calcular la data límit del termini tardà quan canvia el venciment, sense tocar
-    el percentatge ni l'import ja fixats. No desa la factura.
+    l'import ja fixat. No desa la factura.
     """
     if invoice.late_payment_amount and invoice.due_date:
         invoice.late_payment_due_date = invoice.due_date + timedelta(days=get_late_payment_extra_days())
+
+def refresh_late_payment_amount(invoice):
+    """
+    Torna a calcular l'import del recàrrec quan canvia el pendent (p. ex. en tornar pagaments).
+    Sense pendent, deixa d'oferir l'import (la data límit es conserva: marca que la factura
+    ha tingut recàrrec). No desa la factura. Si la factura mai no n'ha tingut, no fa res.
+    """
+    if invoice.late_payment_amount is None and invoice.late_payment_due_date is None:
+        return
+    terms = get_late_payment_terms(invoice.left_to_pay, invoice.due_date) if (invoice.left_to_pay or 0) > 0 else None
+    invoice.late_payment_amount = terms['amount'] if terms else None
+    if terms:
+        invoice.late_payment_due_date = terms['limit_date']
 
 def get_late_payment_terms(total_final, due_date):
     """
@@ -178,10 +198,7 @@ def get_late_payment_terms(total_final, due_date):
     """
     if not due_date or total_final is None:
         return None
-    try:
-        percent = Decimal(_config_value('late_payment_surcharge_percent').replace(',', '.') or '0')
-    except Exception:
-        return None
+    percent = get_late_payment_percent()
     if percent <= 0:
         return None
     extra_days = get_late_payment_extra_days()
@@ -207,7 +224,6 @@ def set_late_payment_fields(invoice):
     if (invoice.payment_type_token_final not in ('DIRECT_DEBIT', 'BANK_TRANSFER')
             and invoice.left_to_pay and invoice.left_to_pay > 0):
         terms = get_late_payment_terms(invoice.left_to_pay, invoice.due_date)
-    invoice.late_payment_percent = terms['percent'] if terms else None
     invoice.late_payment_amount = terms['amount'] if terms else None
     invoice.late_payment_due_date = terms['limit_date'] if terms else None
     return terms
@@ -227,7 +243,7 @@ def get_late_payment_barcode(barcode_data, invoice):
         'barcode': base64.b64encode(image.getvalue()).decode('utf-8'),
         'barcode_values': get_barcode_values(late_data),
         'amount': invoice.late_payment_amount,
-        'percent': invoice.late_payment_percent,
+        'percent': get_late_payment_percent(),
         'valid_from': invoice.due_date + timedelta(days=1) if invoice.due_date else None,
         'limit_date': invoice.late_payment_due_date,
     }

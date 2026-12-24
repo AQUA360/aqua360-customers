@@ -3,8 +3,12 @@ from decimal import Decimal
 
 from django.test import TestCase
 
-from billing.models import Invoice
-from billing.utils.barcode_service import get_late_payment_barcode, get_late_payment_terms, set_late_payment_fields
+from billing.models import Invoice, Payment, PaymentStatus
+from billing.utils.late_payment_service import split_late_payment_surcharge
+from billing.utils.barcode_service import (
+    get_late_payment_barcode, get_late_payment_terms, refresh_late_payment_amount, refresh_late_payment_due_date,
+    set_late_payment_fields,
+)
 from coredata.models import ConfigProject
 from service.models import Company, CompanyBank
 
@@ -51,11 +55,46 @@ class TestLatePayment(TestCase):
         self.enable(extra_days='10')
         self.assertEqual(get_late_payment_terms(Decimal('100'), date(2026, 1, 15))['limit_date'], date(2026, 1, 25))
 
-    def test_set_fields_stores_percent_amount_and_date(self):
+    def test_extra_days_invalid_falls_back_to_30(self):
+        self.enable()
+        for value in ('0', '-5', 'abc'):
+            ConfigProject.objects.update_or_create(token='late_payment_extra_days', defaults={'value': value})
+            self.assertEqual(get_late_payment_terms(Decimal('100'), date(2026, 1, 15))['limit_date'], date(2026, 2, 14))
+
+    def test_refresh_amount_when_pending_changes(self):
+        self.enable()
+        invoice = self.invoice(left_to_pay=Decimal('80'))
+        set_late_payment_fields(invoice)
+        self.assertEqual(invoice.late_payment_amount, Decimal('84.00'))
+        invoice.left_to_pay = Decimal('100')
+        refresh_late_payment_amount(invoice)
+        self.assertEqual(invoice.late_payment_amount, Decimal('105.00'))
+        invoice.left_to_pay = Decimal('0')
+        refresh_late_payment_amount(invoice)
+        self.assertIsNone(invoice.late_payment_amount)
+        self.assertEqual(invoice.late_payment_due_date, date(2026, 2, 14))
+        invoice.left_to_pay = Decimal('50')
+        refresh_late_payment_amount(invoice)
+        self.assertEqual(invoice.late_payment_amount, Decimal('52.50'))
+
+    def test_refresh_without_surcharge_does_nothing(self):
+        invoice = self.invoice()
+        refresh_late_payment_amount(invoice)
+        self.assertIsNone(invoice.late_payment_amount)
+
+    def test_refresh_due_date_follows_new_due_date(self):
         self.enable()
         invoice = self.invoice()
         set_late_payment_fields(invoice)
-        self.assertEqual(invoice.late_payment_percent, Decimal('5'))
+        invoice.due_date = date(2026, 3, 15)
+        refresh_late_payment_due_date(invoice)
+        self.assertEqual(invoice.late_payment_due_date, date(2026, 4, 14))
+        self.assertEqual(invoice.late_payment_amount, Decimal('105.11'))
+
+    def test_set_fields_stores_amount_and_date(self):
+        self.enable()
+        invoice = self.invoice()
+        set_late_payment_fields(invoice)
         self.assertEqual(invoice.late_payment_amount, Decimal('105.11'))
         self.assertEqual(invoice.late_payment_due_date, date(2026, 2, 14))
 
@@ -77,7 +116,6 @@ class TestLatePayment(TestCase):
         ConfigProject.objects.filter(token='late_payment_surcharge_percent').update(value='10')
         late = get_late_payment_barcode(self.barcode_data(invoice), invoice)
         self.assertEqual(late['amount'], Decimal('105.11'))
-        self.assertEqual(late['percent'], Decimal('5'))
 
     def test_barcode_uses_stored_amount_and_limit_date(self):
         self.enable()
@@ -91,3 +129,51 @@ class TestLatePayment(TestCase):
     def test_no_barcode_without_stored_fields(self):
         invoice = self.invoice()
         self.assertIsNone(get_late_payment_barcode(self.barcode_data(invoice), invoice))
+
+
+class TestLatePaymentSplit(TestCase):
+    """Cobrament amb el segon codi: el rebut original salda els 100 i el recàrrec va a un segon rebut."""
+
+    def setUp(self):
+        paid = PaymentStatus.objects.create(token='PAID_TEST', name='Pagat')
+        ConfigProject.objects.create(token='payment_status_paid_token', value=paid.token)
+        self.paid = paid
+        self.invoice = Invoice.objects.create(
+            token='F1', left_to_pay=Decimal('100.00'), total_final=Decimal('100.00'),
+            late_payment_amount=Decimal('105.00'),
+            late_payment_due_date=date(2026, 2, 14), due_date=date(2026, 1, 15),
+        )
+        self.payment = Payment.objects.create(
+            token='F101', name='Factura F1', invoice=self.invoice, amount=Decimal('100.00'),
+            due_date=date(2026, 1, 15), payment_type='Codi de barres', payment_type_token='BARCODE',
+        )
+
+    def split(self, amount, payment=None):
+        return split_late_payment_surcharge(payment or self.payment, amount, date(2026, 1, 20))
+
+    def test_creates_second_paid_payment_for_the_surcharge(self):
+        surcharge = self.split('105.00')
+        self.assertEqual(surcharge.amount, Decimal('5.00'))
+        self.assertEqual(surcharge.status, self.paid)
+        self.assertEqual(surcharge.invoice, self.invoice)
+        self.assertEqual(surcharge.token, 'F101R')
+        self.assertEqual(surcharge.payment_date, date(2026, 1, 20))
+        self.assertEqual(Payment.objects.filter(invoice=self.invoice).count(), 2)
+
+    def test_ordinary_amount_does_nothing(self):
+        self.assertIsNone(self.split('100.00'))
+        self.assertEqual(Payment.objects.filter(invoice=self.invoice).count(), 1)
+
+    def test_other_amount_does_nothing(self):
+        self.assertIsNone(self.split('103.00'))
+
+    def test_without_late_payment_does_nothing(self):
+        self.invoice.late_payment_amount = None
+        self.invoice.save()
+        self.payment.refresh_from_db()
+        self.assertIsNone(self.split('105.00'))
+
+    def test_is_idempotent(self):
+        self.assertIsNotNone(self.split('105.00'))
+        self.assertIsNone(self.split('105.00'))
+        self.assertEqual(Payment.objects.filter(invoice=self.invoice).count(), 2)

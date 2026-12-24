@@ -29,6 +29,6 @@ class Command(BaseCommand):
             if set_late_payment_fields(invoice):
                 filled += 1
                 if options['apply']:
-                    invoice.save(update_fields=['late_payment_percent', 'late_payment_amount', 'late_payment_due_date'])
+                    invoice.save(update_fields=['late_payment_amount', 'late_payment_due_date'])
         mode = 'desades' if options['apply'] else 'sense desar (afegeix --apply)'
         self.stdout.write(f"Factures revisades: {seen}. Amb recàrrec: {filled} ({mode}).")

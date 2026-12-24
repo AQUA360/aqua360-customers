@@ -34,6 +34,7 @@ from billing.utils.payment_service import (
     get_status_map,
     split_general_payment,
 )
+from billing.utils.late_payment_service import split_late_payment_surcharge
 from billing.utils.joined_payment_service import close_joined_payments_of_payments
 from billing.utils.remittance_mark_service import in_pending_remittance
 from billing.utils.estimated_reading_value import get_displayed_reading_value
@@ -974,13 +975,22 @@ class InvoicePaidSerializer(serializers.Serializer):
                 self.already_paid = not active_unpaid_ids
 
                 amount = validated_data.get("amount")
+                late_split = False
                 if amount is not None and active_unpaid_ids:
                     pending_total = sum(
                         (p.amount or Decimal("0"))
                         for p in unpaid
                         if p.is_active
                     )
-                    if pending_total.quantize(Decimal("0.01")) != amount.quantize(Decimal("0.01")):
+                    # Segon codi de barres: l'import és el del rebut més el recàrrec de la factura
+                    if (
+                        pending_total.quantize(Decimal("0.01")) != amount.quantize(Decimal("0.01"))
+                        and len(active_unpaid_ids) == 1
+                        and invoice.late_payment_amount
+                        and amount.quantize(Decimal("0.01")) == invoice.late_payment_amount.quantize(Decimal("0.01"))
+                    ):
+                        late_split = True
+                    elif pending_total.quantize(Decimal("0.01")) != amount.quantize(Decimal("0.01")):
                         raise serializers.ValidationError(
                             {"amount": "Amount does not match the pending amount of the invoice."}
                         )
@@ -996,6 +1006,9 @@ class InvoicePaidSerializer(serializers.Serializer):
 
                     payment.payment_date = timezone.now().date()
                     payment.save()
+                    if late_split:
+                        split_late_payment_surcharge(
+                            payment, amount, payment.payment_date, payment.payment_type, payment.payment_type_token)
 
                 # Si el rebut és d'un pagament agrupat i ja són tots pagats, l'agrupat es tanca
                 # (també si la factura ja estava pagada: arregla els agrupats que van quedar pendents)

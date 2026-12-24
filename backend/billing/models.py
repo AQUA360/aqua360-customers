@@ -819,7 +819,6 @@ class Invoice(models.Model):
 
     # Pagament fora del període voluntari (recàrrec). Es fixen en confirmar la factura i
     # no es recalculen: queda constància del % aplicat i de l'import del segon pagament.
-    late_payment_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     late_payment_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     late_payment_due_date = models.DateField(null=True, blank=True)
 
