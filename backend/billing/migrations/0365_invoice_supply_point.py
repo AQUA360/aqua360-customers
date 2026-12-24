@@ -5,7 +5,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('billing', '0363_commitmentdeposit_person'),
+        ('billing', '0364_sepa_accumulated_returns_config'),
         ('service', '0150_exploitation_nucli_label'),
     ]
 
