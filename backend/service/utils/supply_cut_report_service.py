@@ -21,7 +21,7 @@ from service.utils.supply_cut_service import (
 )
 
 REPORT_COLUMN_LABELS = (
-    gettext_lazy('Name'),
+    gettext_lazy('Current holder'),
     gettext_lazy('Tax ID'),
     gettext_lazy('Address'),
     gettext_lazy('Contract number'),
@@ -70,7 +70,9 @@ def build_report_rows(exploitation_id=None, now=None):
     active_status_token = config.value if config else None
     contracts = Contract.objects.filter(is_active=True).select_related('holder', 'status')
 
-    points = SupplyPoint.objects.select_related('address__street__type', 'address__street_number', 'address__city')
+    points = SupplyPoint.objects.select_related(
+        'address__street__type', 'address__street_number__number_type', 'address__city', 'address__country',
+    )
     if exploitation_id is not None:
         points = points.filter(connection__exploitation_id=exploitation_id)
     points = points.prefetch_related(

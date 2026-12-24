@@ -7478,8 +7478,8 @@ msgid "Supply cuts carried out"
 msgstr "Relación de cortes efectuados"
 
 #: service/utils/supply_cut_report_service.py
-msgid "Name"
-msgstr "Nombre"
+msgid "Current holder"
+msgstr "Titular actual"
 
 #: service/utils/supply_cut_report_service.py
 msgid "Tax ID"

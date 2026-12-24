@@ -5382,8 +5382,8 @@ msgid "Supply cuts carried out"
 msgstr "Supply cuts carried out"
 
 #: service/utils/supply_cut_report_service.py
-msgid "Name"
-msgstr "Name"
+msgid "Current holder"
+msgstr "Current holder"
 
 #: service/utils/supply_cut_report_service.py
 msgid "Tax ID"
