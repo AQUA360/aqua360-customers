@@ -20,10 +20,15 @@ def is_late_payment_amount(payment, paid_amount):
 
 
 def has_other_pending_payments(payment):
-    """La factura té altres rebuts actius encara per cobrar (a més d'aquest)."""
+    """
+    La factura té altres rebuts actius encara per cobrar (a més d'aquest). El rebut del recàrrec
+    d'aquest mateix rebut no compta: si va ser retornat, es torna a cobrar.
+    """
     paid_token = ConfigProject.objects.filter(token='payment_status_paid_token').values_list('value', flat=True).first()
-    return Payment.objects.filter(invoice=payment.invoice, is_active=True).exclude(id=payment.id).exclude(
-        status__token=paid_token).exists()
+    others = Payment.objects.filter(invoice=payment.invoice, is_active=True).exclude(id=payment.id)
+    if payment.token:
+        others = others.exclude(token=f"{payment.token}R")
+    return others.exclude(status__token=paid_token).exists()
 
 
 def split_late_payment_surcharge(payment, paid_amount, payment_date, payment_type_name=None,
