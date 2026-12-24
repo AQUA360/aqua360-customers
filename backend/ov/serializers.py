@@ -986,6 +986,7 @@ class InvoicePaidSerializer(serializers.Serializer):
                     if (
                         pending_total.quantize(Decimal("0.01")) != amount.quantize(Decimal("0.01"))
                         and len(active_unpaid_ids) == 1
+                        and amount.quantize(Decimal("0.01")) > pending_total.quantize(Decimal("0.01"))
                         and invoice.late_payment_amount
                         and amount.quantize(Decimal("0.01")) == invoice.late_payment_amount.quantize(Decimal("0.01"))
                     ):
@@ -1008,7 +1009,7 @@ class InvoicePaidSerializer(serializers.Serializer):
                     payment.save()
                     if late_split:
                         split_late_payment_surcharge(
-                            payment, amount, payment.payment_date, payment.payment_type, payment.payment_type_token)
+                            payment, amount, payment.payment_date, payment.payment_type, payment.payment_type_token, user)
 
                 # Si el rebut és d'un pagament agrupat i ja són tots pagats, l'agrupat es tanca
                 # (també si la factura ja estava pagada: arregla els agrupats que van quedar pendents)

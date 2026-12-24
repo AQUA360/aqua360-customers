@@ -137,6 +137,11 @@ class TestLatePaymentSplit(TestCase):
     def setUp(self):
         paid = PaymentStatus.objects.create(token='PAID_TEST', name='Pagat')
         ConfigProject.objects.create(token='payment_status_paid_token', value=paid.token)
+        for token in ('invoice_status_cancelled_token', 'payment_status_piggy_token',
+                      'payment_status_cancelled_token', 'payment_status_payoff_token'):
+            ConfigProject.objects.create(token=token, value=f'{token}_TEST')
+        pending = PaymentStatus.objects.create(token='PENDING_TEST', name='Pendent')
+        ConfigProject.objects.create(token='payment_status_pending_token', value=pending.token)
         self.paid = paid
         self.invoice = Invoice.objects.create(
             token='F1', left_to_pay=Decimal('100.00'), total_final=Decimal('100.00'),
@@ -172,6 +177,22 @@ class TestLatePaymentSplit(TestCase):
         self.invoice.save()
         self.payment.refresh_from_db()
         self.assertIsNone(self.split('105.00'))
+
+    def test_creates_movement_and_status_log(self):
+        surcharge = self.split('105.00')
+        self.assertEqual(surcharge.movements.count(), 1)
+        self.assertTrue(surcharge.movements.first().is_positive)
+
+    def test_does_nothing_when_other_payments_are_pending(self):
+        Payment.objects.create(token='F102', invoice=self.invoice, amount=Decimal('20.00'))
+        self.assertIsNone(self.split('105.00'))
+
+    def test_returned_surcharge_is_paid_again(self):
+        surcharge = self.split('105.00')
+        Payment.objects.filter(pk=surcharge.pk).update(status=PaymentStatus.objects.get(token='PENDING_TEST'))
+        again = self.split('105.00')
+        self.assertEqual(again.id, surcharge.id)
+        self.assertEqual(Payment.objects.filter(invoice=self.invoice).count(), 2)
 
     def test_is_idempotent(self):
         self.assertIsNotNone(self.split('105.00'))

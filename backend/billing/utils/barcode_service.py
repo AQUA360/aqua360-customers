@@ -171,8 +171,16 @@ def refresh_late_payment_due_date(invoice):
     Torna a calcular la data límit del termini tardà quan canvia el venciment, sense tocar
     l'import ja fixat. No desa la factura.
     """
-    if invoice.late_payment_amount and invoice.due_date:
-        invoice.late_payment_due_date = invoice.due_date + timedelta(days=get_late_payment_extra_days())
+    if not invoice.due_date:
+        invoice.late_payment_amount = None
+        invoice.late_payment_due_date = None
+        return
+    if invoice.late_payment_amount:
+        try:
+            invoice.late_payment_due_date = invoice.due_date + timedelta(days=get_late_payment_extra_days())
+        except OverflowError:
+            invoice.late_payment_amount = None
+            invoice.late_payment_due_date = None
 
 def refresh_late_payment_amount(invoice):
     """
@@ -206,12 +214,17 @@ def get_late_payment_terms(total_final, due_date):
     base = Decimal(str(total_final))
     cent = Decimal('0.01')
     surcharge = (base * percent / Decimal(100)).quantize(cent, rounding=ROUND_HALF_UP)
+    try:
+        valid_from = due_date + timedelta(days=1)
+        limit_date = due_date + timedelta(days=extra_days)
+    except OverflowError:
+        return None
     return {
         'amount': (base + surcharge).quantize(cent),
         'surcharge': surcharge,
         'percent': percent,
-        'valid_from': due_date + timedelta(days=1),
-        'limit_date': due_date + timedelta(days=extra_days),
+        'valid_from': valid_from,
+        'limit_date': limit_date,
     }
 
 def set_late_payment_fields(invoice):

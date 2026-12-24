@@ -27,12 +27,12 @@ from billing.utils.commitment_return_service import (
 )
 from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
-from billing.utils.late_payment_service import split_late_payment_surcharge
+from billing.utils.late_payment_service import has_other_pending_payments, is_late_payment_amount, split_late_payment_surcharge
 from billing.utils.payment_return_warnings import is_rectified_invoice
 from billing.utils.remittance_mark_service import payment_in_pending_remittance
 from billing.utils.sepa_accumulated_returns_service import add_return_candidate, apply_accumulated_returns
 from billing.utils.sepa_invalid_account_service import get_invalid_account_reject_tokens, handle_invalid_account_return, invalid_account_return_has_changes, is_invalid_account_reject_token
-from billing.utils.late_payment_service import split_late_payment_surcharge
+from billing.utils.late_payment_service import has_other_pending_payments, is_late_payment_amount, split_late_payment_surcharge
 from billing.utils.payment_service import check_claim_payments_for_paid_invoice, check_paid_claim_requests_for_payments, disconnect_payment_signals, generate_method_change_rejection_movements, generate_payment_movement, get_sii_invoices, is_paid_by_direct_debit_with_other_method, log_invoice_status, log_payment_status, reconnect_payment_signals, settle_negative_payment_to_piggy
 from coredata.utils.name_utils import generate_token
 from documentmanager.utils.main_utils import upload_document
@@ -641,6 +641,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         if amount == None:
             amount = payment.amount
+        elif (used_token == paid_status_token and pay_method.token != 'BALANCE'
+              and is_late_payment_amount(payment, amount) and has_other_pending_payments(payment)):
+            # Cobrament amb recàrrec: només es pot dividir si aquest és l'únic rebut per cobrar
+            return Response(
+                {"error": "Late payment amount requires a single pending payment.", "code": "late_payment_multiple_payments"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         
         invoice = payment.invoice
         if invoice:
@@ -797,7 +804,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
         if used_token == paid_status_token and pay_method.token != 'BALANCE':
             split_late_payment_surcharge(
                 payment, request.data.get('amount', None), payment.payment_date,
-                pay_method.name, pay_method.token)
+                pay_method.name, pay_method.token, user)
         if payment.invoice:
             disconnect_payment_signals()
             try:
