@@ -39,7 +39,7 @@ from service.serializers.company_serializer import CompanySerializer
 from ..models import Invoice, InvoiceLineItem, InvoiceTemplate, Reading
 from service.utils.exploitation_logo import exploitation_logo_path
 from coredata.models import ConfigProject
-from billing.utils.barcode_service import generate_barcode, get_barcode_values
+from billing.utils.barcode_service import generate_barcode, get_barcode_values, get_late_payment_barcode
 from service.serializers.company_bank_serializer import CompanyBankSerializer
 from service.utils.company_bank_service import get_company_bank
 import base64
@@ -331,6 +331,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
         
         barcode = None
         barcode_base64 = None
+        late_barcode = None
         
         simplified_invoice_token = get_config_value('token_simplified_invoice_serie', '', config_cache)
         
@@ -407,6 +408,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
                 barcode_values = get_barcode_values(barcode_data)
                 if barcode:
                     barcode_base64 = base64.b64encode(barcode.getvalue()).decode('utf-8')
+                late_barcode = get_late_payment_barcode(barcode_data, invoice)
 
 
         verifactu_qr_base64 = None
@@ -652,6 +654,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
                 'consumption_day': consumption_day,
                 'barcode': barcode_base64,
                 'barcode_values': barcode_values if 'barcode_values' in locals() else None,
+                'late_barcode': late_barcode,
                 'used_import': used_import,
                 'corrected_readings': corrected_readings,
                 'other_pending_invoices_count': other_pending_invoices_count,
@@ -714,6 +717,7 @@ def _generate_report_invoice_pdf(invoice, request = None, context = None, save_p
                 'consumption_day': consumption_day,
                 'barcode': barcode_base64,
                 'barcode_values': barcode_values if 'barcode_values' in locals() else None,
+                'late_barcode': late_barcode,
                 'used_import': used_import,
                 'corrected_readings': corrected_readings,
                 'other_pending_invoices_count': other_pending_invoices_count,

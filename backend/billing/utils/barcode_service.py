@@ -1,6 +1,9 @@
 from io import BytesIO
 import os
 import re
+import base64
+from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
 import barcode
 from barcode.writer import SVGWriter, ImageWriter
 from coredata.models import ConfigProject
@@ -143,3 +146,75 @@ def repeat_to_at_least_length(s, wanted):
     if wanted >= 0:
         return s * (wanted//len(s))
     return ''
+
+def _config_value(token):
+    config = ConfigProject.objects.filter(token=token).first()
+    return str(config.value).strip() if config and config.value else ''
+
+def get_late_payment_terms(total_final, due_date):
+    """
+    Condicions de pagament fora del període voluntari (recàrrec). Font única del càlcul:
+    la fan servir el codi de barres, el PDF i l'Oficina Virtual.
+    Només si el ConfigProject `late_payment_surcharge_percent` és > 0 (si no, None).
+    - Import: total + el percentatge (arrodonit al cèntim).
+    - Vàlid des del dia següent a due_date i fins a due_date + `late_payment_extra_days`
+      dies (per defecte 30).
+    """
+    if not due_date or total_final is None:
+        return None
+    try:
+        percent = Decimal(_config_value('late_payment_surcharge_percent').replace(',', '.') or '0')
+    except Exception:
+        return None
+    if percent <= 0:
+        return None
+    try:
+        extra_days = int(_config_value('late_payment_extra_days') or 30)
+    except ValueError:
+        extra_days = 30
+
+    base = Decimal(str(total_final))
+    cent = Decimal('0.01')
+    surcharge = (base * percent / Decimal(100)).quantize(cent, rounding=ROUND_HALF_UP)
+    return {
+        'amount': (base + surcharge).quantize(cent),
+        'surcharge': surcharge,
+        'percent': percent,
+        'valid_from': due_date + timedelta(days=1),
+        'limit_date': due_date + timedelta(days=extra_days),
+    }
+
+def set_late_payment_fields(invoice):
+    """
+    Fixa a la factura el recàrrec del pagament fora del període voluntari (percentatge,
+    import i data límit), segons la configuració d'ara. No desa la factura.
+    Sense configuració, amb domiciliació o transferència, o sense import pendent, les deixa buides.
+    """
+    terms = None
+    if (invoice.payment_type_token_final not in ('DIRECT_DEBIT', 'BANK_TRANSFER')
+            and invoice.left_to_pay and invoice.left_to_pay > 0):
+        terms = get_late_payment_terms(invoice.left_to_pay, invoice.due_date)
+    invoice.late_payment_percent = terms['percent'] if terms else None
+    invoice.late_payment_amount = terms['amount'] if terms else None
+    invoice.late_payment_due_date = terms['limit_date'] if terms else None
+    return terms
+
+def get_late_payment_barcode(barcode_data, invoice):
+    """
+    Segon codi de barres per pagar fora del període voluntari, a partir del recàrrec
+    guardat a la factura (late_payment_*). La data límit és la identificació del codi.
+    Retorna les dades per a la plantilla (barcode en base64 inclòs), o None si la factura no en té.
+    """
+    if not invoice.late_payment_amount or not invoice.late_payment_due_date:
+        return None
+    late_data = dict(barcode_data, total_final=invoice.late_payment_amount,
+                     ident=invoice.late_payment_due_date.strftime("%d%m%y"))
+    image = generate_barcode(late_data)
+    return {
+        'barcode': base64.b64encode(image.getvalue()).decode('utf-8'),
+        'barcode_values': get_barcode_values(late_data),
+        'amount': invoice.late_payment_amount,
+        'percent': invoice.late_payment_percent,
+        'valid_from': invoice.due_date + timedelta(days=1) if invoice.due_date else None,
+        'limit_date': invoice.late_payment_due_date,
+    }

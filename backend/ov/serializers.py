@@ -1554,6 +1554,8 @@ class InvoiceFullDetailSerializer(
     invoice_status = serializers.CharField(source="status.name", read_only=True)
     status = serializers.SerializerMethodField()
     due_date = serializers.DateField(read_only=True, allow_null=True)
+    late_payment_amount = serializers.FloatField(read_only=True, allow_null=True)
+    late_payment_due_date = serializers.DateField(read_only=True, allow_null=True)
     invoice_amount = serializers.FloatField(source="left_to_pay", read_only=True)
     total_amount = serializers.FloatField(source="total_final", read_only=True)
     subtotal_amount = serializers.FloatField(source="subtotal_final", read_only=True)
@@ -1578,6 +1580,8 @@ class InvoiceFullDetailSerializer(
             "invoice_date",
             "invoice_status",
             "due_date",
+            "late_payment_amount",
+            "late_payment_due_date",
             "invoice_amount",
             "total_amount",
             "subtotal_amount",
@@ -2822,6 +2826,10 @@ class QuickPayResponseSerializer(serializers.Serializer):
     left_to_pay = serializers.DecimalField(
         max_digits=10, decimal_places=2, allow_null=True, coerce_to_string=False
     )
+    late_payment_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, allow_null=True, coerce_to_string=False, required=False
+    )
+    late_payment_due_date = serializers.DateField(allow_null=True, required=False)
     status = serializers.DictField(allow_null=True)
     payable = serializers.BooleanField()
 
