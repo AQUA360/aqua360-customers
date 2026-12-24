@@ -559,6 +559,20 @@ elif OV_SECURITY_MODE not in ("false", "debug", "true"):
         "OV_SECURITY_MODE desconegut; s'usa «false»."
     )
     OV_SECURITY_MODE = "false"
+# Segona validació de les consultes de contracte de l'OV (capçalera X-OV-Document, HMAC del DNI
+# amb OV_SHARED_SECRET). Independent d'OV_SECURITY_MODE. OV_DOCUMENT_CHECK_MODE: «false» (per
+# defecte, no es mira res), «debug» (valida i registra però mai bloqueja) o «true» (sense
+# coincidència es respon com si el token no existís).
+OV_DOCUMENT_CHECK_MODE = config("OV_DOCUMENT_CHECK_MODE", default="false").strip().lower()
+if OV_DOCUMENT_CHECK_MODE == "":
+    OV_DOCUMENT_CHECK_MODE = "false"
+elif OV_DOCUMENT_CHECK_MODE not in ("false", "debug", "true"):
+    import logging as _logging
+
+    _logging.getLogger("ov.document").warning(
+        "OV_DOCUMENT_CHECK_MODE desconegut; s'usa «false»."
+    )
+    OV_DOCUMENT_CHECK_MODE = "false"
 # Secret compartit amb l'OV i el seu valor anterior (per rotar-lo sense tallar el servei)
 OV_SHARED_SECRET = config("OV_SHARED_SECRET", default="")
 OV_SHARED_SECRET_PREVIOUS = config("OV_SHARED_SECRET_PREVIOUS", default="")

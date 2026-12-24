@@ -108,6 +108,7 @@ from service.utils.route_scope import effective_route
 from ov.invoice_visibility import exclude_future_invoices
 from ov.invoice_returns import annotate_ov_returns
 from ov.blocked_dni import OVBlockedDniQueryMixin
+from ov.document_check import document_allowed
 from ov.serializers import (
     BASE64_TOO_LARGE_CODE,
     PROCEDURE_BANK_FIELDS,
@@ -229,7 +230,7 @@ class ContractOVView(OVBlockedDniQueryMixin, APIView):
             )
 
         contract = self.queryset.filter(token=contract_token).first()
-        if contract is None:
+        if contract is None or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -257,7 +258,7 @@ class BillingDataOVView(APIView):
             )
 
         contract = self.queryset.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_400_BAD_REQUEST
             )
@@ -274,7 +275,7 @@ class BillingDataOVView(APIView):
             )
 
         contract = self.queryset.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_400_BAD_REQUEST
             )
@@ -324,7 +325,7 @@ class BillingDataOVUpdateIBANView(APIView):
             )
 
         contract = self.queryset.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -395,7 +396,7 @@ class BillingContractInvoicesOVView(APIView):
             )
 
         contract = self.queryset.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"},
                 status=status.HTTP_404_NOT_FOUND,
@@ -437,7 +438,9 @@ class BillingContractInvoiceOVView(APIView):
             )
         ).first()
 
-        if not invoice:
+        if not invoice or not document_allowed(
+            request, lambda: invoice.contract, [(invoice,)]
+        ):
             return Response(
                 {"error": "Invoice not found"}, status=status.HTTP_400_BAD_REQUEST
             )
@@ -493,7 +496,7 @@ class UnpayedInvoicesOVView(APIView):
             )
 
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -594,7 +597,7 @@ class BilledConsumptionsOVView(APIView):
             )
 
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_400_BAD_REQUEST
             )
@@ -704,7 +707,9 @@ class InvoicePDFView(APIView):
                 type_final=file_type_value,
             ).first()
 
-        if not invoice:
+        if not invoice or not document_allowed(
+            request, lambda: invoice.contract, [(invoice,)]
+        ):
             return Response(
                 {"error": "Invoice not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -909,7 +914,7 @@ class ContractDetailByTokenOVView(OVBlockedDniQueryMixin, RetrieveAPIView):
     def get_object(self):
         token = self.kwargs.get(self.lookup_url_kwarg)
         contract = self.get_queryset().filter(**{self.lookup_field: token}).first()
-        if contract is None:
+        if contract is None or not document_allowed(self.request, contract):
             raise NotFound({"error": "Contract not found"})
         self.check_object_permissions(self.request, contract)
         return contract
@@ -992,7 +997,7 @@ class ContractByNicView(RetrieveAPIView):
         if active_token:
             ordering.insert(0, "not_active")
         contract = candidates.order_by(*ordering).first()
-        if contract is None:
+        if contract is None or not document_allowed(self.request, contract):
             raise NotFound({"error": "Contract not found"})
         self.check_object_permissions(self.request, contract)
         return contract
@@ -1027,7 +1032,9 @@ class InvoiceDetailByTokenOVView(RetrieveAPIView):
     def get_object(self):
         token = self.kwargs.get(self.lookup_url_kwarg)
         invoice = self.get_queryset().filter(**{self.lookup_field: token}).first()
-        if invoice is None:
+        if invoice is None or not document_allowed(
+            self.request, lambda: invoice.contract, [(invoice,)]
+        ):
             raise NotFound({"error": "Invoice not found"})
         self.check_object_permissions(self.request, invoice)
         return invoice
@@ -1046,7 +1053,7 @@ class MeterDetailByTokenOVView(RetrieveAPIView):
     def get_object(self):
         token = self.kwargs.get(self.lookup_url_kwarg)
         contract = self.get_queryset().filter(**{self.lookup_field: token}).first()
-        if contract is None:
+        if contract is None or not document_allowed(self.request, contract):
             raise NotFound({"error": "Contract not found"})
         self.check_object_permissions(self.request, contract)
         return contract
@@ -1095,6 +1102,17 @@ def _person_contract_invoices(contract, dni):
             ov_payer_dni=_normalized_dni_expression("payer_token_final"),
         )
         .filter(Q(ov_customer_dni=dni) | Q(ov_payer_dni=dni))
+    )
+
+
+def _document_allowed_for_readings(request, contract, dni):
+    """`document_allowed` dels endpoints de consums: amb filtre `dni`, també
+    val el document d'un antic titular o pagador del contracte."""
+    return document_allowed(
+        request,
+        contract,
+        dni=dni,
+        dni_invoices=lambda: _person_contract_invoices(contract, dni),
     )
 
 
@@ -1151,7 +1169,8 @@ class ConsumptionHistoryOVView(OVBlockedDniQueryMixin, APIView):
             )
 
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        dni = _ov_optional_dni(request.query_params.get("dni"))
+        if not contract or not _document_allowed_for_readings(request, contract, dni):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1173,7 +1192,6 @@ class ConsumptionHistoryOVView(OVBlockedDniQueryMixin, APIView):
 
         # Només consums facturats del propi contracte i del seu període; amb
         # DNI, només els de les factures d'aquella persona.
-        dni = _ov_optional_dni(request.query_params.get("dni"))
         queryset = _contract_billed_readings(
             _contract_readings(contract), contract, dni
         )
@@ -1269,7 +1287,8 @@ class ConsumptionDownloadOVView(OVBlockedDniQueryMixin, APIView):
             )
 
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        dni = _ov_optional_dni(request.query_params.get("dni"))
+        if not contract or not _document_allowed_for_readings(request, contract, dni):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1277,7 +1296,7 @@ class ConsumptionDownloadOVView(OVBlockedDniQueryMixin, APIView):
         reading = _contract_billed_readings(
             _contract_readings(contract).filter(pk=id),
             contract,
-            _ov_optional_dni(request.query_params.get("dni")),
+            dni,
         ).first()
 
         if not reading:
@@ -1320,7 +1339,8 @@ class ConsumptionsDownloadOVView(APIView):
 
         contract_token = data["contract_token"]
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        dni = _ov_optional_dni(data.get("dni"))
+        if not contract or not _document_allowed_for_readings(request, contract, dni):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1356,9 +1376,7 @@ class ConsumptionsDownloadOVView(APIView):
 
         # Només consums facturats: les lectures no facturades (o, amb DNI, no
         # facturades a aquella persona) s'ometen del fitxer
-        queryset = _contract_billed_readings(
-            queryset, contract, _ov_optional_dni(data.get("dni"))
-        )
+        queryset = _contract_billed_readings(queryset, contract, dni)
 
         if export_format == "csv":
             payload = _consumptions_csv(queryset)
@@ -1415,7 +1433,7 @@ class BillingPeriodsOVView(APIView):
             .filter(token=contract_token)
             .first()
         )
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1585,8 +1603,12 @@ class SepaDocumentDownloadView(APIView):
 
     def get(self, request, contract_token):
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract or not _sepa_holder_dni_ok(
-            contract, request.query_params.get("holder_dni")
+        if (
+            not contract
+            or not _sepa_holder_dni_ok(
+                contract, request.query_params.get("holder_dni")
+            )
+            or not document_allowed(request, contract)
         ):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
@@ -1646,7 +1668,7 @@ class CancelDirectDebitView(APIView):
 
     def post(self, request, contract_token):
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1797,13 +1819,36 @@ class ContactDataOVView(APIView):
             )
 
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(request, contract):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
 
         serializer = ContactDataOVSerializer(contract)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+def _batch_invoice_documents(request, contract):
+    """Factures demanades a la descàrrega en lot, per validar `X-OV-Document`
+    contra els DNI congelats quan no és cap dels del contracte. Llista buida
+    (no valida) si el cos no és correcte o alguna factura no és del contracte."""
+    serializer = BatchInvoiceDownloadSerializer(data=request.data)
+    if not serializer.is_valid():
+        return []
+    tokens = serializer.validated_data["invoice_tokens"]
+    invoice_type = ConfigProject.objects.filter(
+        token="invoice_type_invoice_token"
+    ).first().value
+    invoices = list(
+        exclude_future_invoices(Invoice.objects).filter(
+            token__in=tokens,
+            contract__token=contract.token,
+            type_final=invoice_type,
+        )
+    )
+    if set(tokens) - {invoice.token for invoice in invoices}:
+        return []
+    return [(invoice,) for invoice in invoices]
 
 
 class BatchInvoiceDownloadView(APIView):
@@ -1834,7 +1879,9 @@ class BatchInvoiceDownloadView(APIView):
         requested_language = get_requested_language(request)
 
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract:
+        if not contract or not document_allowed(
+            request, contract, lambda: _batch_invoice_documents(request, contract)
+        ):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -3549,7 +3596,13 @@ class PaymentReceiptOVView(OVBlockedDniQueryMixin, APIView):
             .first()
         )
 
-        if payment is None or dni not in self._payment_dni_candidates(payment):
+        if (
+            payment is None
+            or dni not in self._payment_dni_candidates(payment)
+            or not document_allowed(
+                request, payment.invoice.contract, [(payment, payment.invoice)]
+            )
+        ):
             return Response(
                 {"error": "Payment receipt not found"},
                 status=status.HTTP_404_NOT_FOUND,
