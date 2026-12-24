@@ -40,7 +40,7 @@ class ContractManageMassivelyViewSet(APIView):
         if client_type_ids:
             filters &= Q(client_type__id__in=client_type_ids)
         if category_ids:
-            filters &= Q(category__id__in=category_ids)
+            filters &= Contract.categories_q(category_ids)
         if use_type_ids:
             filters &= Q(use_type__id__in=use_type_ids)
         if variable_type_ids and operation == "OFF":

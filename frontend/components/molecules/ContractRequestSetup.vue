@@ -252,7 +252,7 @@ const onSupplyPointSelected = async (item) => {
             }) : [];
 
             copiedContractData.value = {
-              category: contractDetail.category?.id || null,
+              category_ids: (contractDetail.categories || []).map(c => c.id),
               use_type: contractDetail.use_type?.id || null,
               client_type: contractDetail.client_type?.id || null,
               debt_management: contractDetail.debt_management?.id || null,

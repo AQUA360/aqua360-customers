@@ -184,6 +184,7 @@ def build_invoice_reading_summary_csv_bytes(progress_callback=None):
             'supply_point_default__route_position__route__route_zone',
             'supply_point_default__meter__meter_general',
         )
+        .prefetch_related('additional_categories')
         .order_by('id')
     )
 
@@ -240,9 +241,9 @@ def build_invoice_reading_summary_csv_bytes(progress_callback=None):
                 c.client_type_id or '',
                 c.client_type.token if c.client_type else '',
                 c.client_type.name if c.client_type else '',
-                c.category_id or '',
-                c.category.token if c.category else '',
-                c.category.name if c.category else '',
+                ', '.join(str(category.id) for category in c.all_categories),
+                ', '.join(category.token or '' for category in c.all_categories),
+                c.category_names,
                 expl.id if expl else '',
                 expl.token if expl else '',
                 expl.name if expl else '',

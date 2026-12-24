@@ -1141,13 +1141,13 @@ def obtain_claim_request_data(payload=None):
     total_payments = contracts.aggregate(total=Sum('payments_count'))['total'] or 0
     total_amount = contracts.aggregate(total=Sum('total_amount'))['total'] or 0
 
-    contract_list = list(contracts)
+    contract_list = list(contracts.prefetch_related('additional_categories'))
     # Contractes que només tenen deute per la sol·licitud: no els troba la consulta
     # de dalt, que va per `Contract.invoices`.
     found_ids = {contract.id for contract in contract_list}
     missing_ids = [contract_id for contract_id in extra_payments if contract_id not in found_ids]
     if missing_ids:
-        contract_list += list(Contract.objects.filter(id__in=missing_ids))
+        contract_list += list(Contract.objects.filter(id__in=missing_ids).prefetch_related('additional_categories'))
         total_contracts += len(missing_ids)
     if extra_payments:
         extra_payment_ids = [
