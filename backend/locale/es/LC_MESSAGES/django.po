@@ -7500,3 +7500,37 @@ msgstr "Fecha del corte"
 #: service/utils/supply_cut_report_service.py
 msgid "Cut today"
 msgstr "Cortado hoy"
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "Payment commitment %(token)s has not been settled automatically."
+msgstr "El compromiso de pago %(token)s no se ha liquidado automáticamente."
+
+#: billing/utils/commitment_close_service.py
+msgid "Not all the installments are paid."
+msgstr "No todas las cuotas están pagadas."
+
+#: billing/utils/commitment_close_service.py
+msgid "There are installment receipts returned or pending collection."
+msgstr "Hay recibos de cuota devueltos o pendientes de cobro."
+
+#: billing/utils/commitment_close_service.py
+msgid "The commitment has been collected in excess."
+msgstr "Se ha cobrado de más en el compromiso."
+
+#: billing/utils/commitment_close_service.py
+msgid "The collected installment receipts do not add up to the commitment total."
+msgstr "La suma de los recibos de cuota cobrados no cuadra con el total del compromiso."
+
+#: billing/utils/commitment_close_service.py
+msgid "The pending invoices exceed the balance available to share."
+msgstr "Las facturas pendientes superan el saldo disponible para repartir."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "Installment receipts %(tokens)s are collected by direct debit (SEPA) and can still be returned: watch for a return before settling the invoices."
+msgstr "Los recibos de cuota %(tokens)s se han cobrado por domiciliación (SEPA) y aún se pueden devolver: hay que vigilarlo antes de liquidar las facturas."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "The payment method of installment receipts %(tokens)s is unknown: check that they cannot be returned before settling the invoices."
+msgstr "No se conoce el método de pago de los recibos de cuota %(tokens)s: hay que comprobar que no se puedan devolver antes de liquidar las facturas."

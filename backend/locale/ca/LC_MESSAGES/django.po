@@ -7408,3 +7408,37 @@ msgstr "Data del tall"
 #: service/utils/supply_cut_report_service.py
 msgid "Cut today"
 msgstr "Tallat avui"
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "Payment commitment %(token)s has not been settled automatically."
+msgstr "El compromís de pagament %(token)s no s'ha liquidat automàticament."
+
+#: billing/utils/commitment_close_service.py
+msgid "Not all the installments are paid."
+msgstr "No totes les quotes estan pagades."
+
+#: billing/utils/commitment_close_service.py
+msgid "There are installment receipts returned or pending collection."
+msgstr "Hi ha rebuts de quota retornats o pendents de cobrament."
+
+#: billing/utils/commitment_close_service.py
+msgid "The commitment has been collected in excess."
+msgstr "S'ha cobrat de més en el compromís."
+
+#: billing/utils/commitment_close_service.py
+msgid "The collected installment receipts do not add up to the commitment total."
+msgstr "La suma dels rebuts de quota cobrats no quadra amb el total del compromís."
+
+#: billing/utils/commitment_close_service.py
+msgid "The pending invoices exceed the balance available to share."
+msgstr "Les factures pendents superen el saldo disponible per repartir."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "Installment receipts %(tokens)s are collected by direct debit (SEPA) and can still be returned: watch for a return before settling the invoices."
+msgstr "Els rebuts de quota %(tokens)s s'han cobrat per domiciliació (SEPA) i encara es poden retornar: cal vigilar-ho abans de liquidar les factures."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "The payment method of installment receipts %(tokens)s is unknown: check that they cannot be returned before settling the invoices."
+msgstr "No es coneix el mètode de pagament dels rebuts de quota %(tokens)s: cal comprovar que no es puguin retornar abans de liquidar les factures."
