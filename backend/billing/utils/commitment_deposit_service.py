@@ -2,6 +2,7 @@ from billing.utils.commitment_deposit_resolvers import get_deposit_holder
 from django.db import transaction
 from django.utils.translation import gettext as _
 from decimal import Decimal
+from functools import partial
 import uuid
 from rest_framework.exceptions import ValidationError
 from billing.models import (
@@ -14,6 +15,8 @@ from coredata.utils.name_utils import generate_token
 from logger.models import LogCommitmentDepositMovement
 from notification.models import Notification
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
+from billing.utils.commitment_close_service import (
+    LIQUIDABLE_NOTIFICATION_NAME, close_settled_commitment, has_liquidable_payments)
 
 def get_configured_token(config_token):
     """Valor (token d'estat) configurat al ConfigProject. Si falta, és buit o està duplicat, error de validació (400) en lloc d'un 500."""
@@ -123,6 +126,8 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
     if deposit.remaining <= 0:
         deposit.status = commitment_deposit_paid
         log.current_status = commitment_deposit_paid
+        # Cobrat del tot: en confirmar la transacció es liquiden les factures (o s'avisa)
+        transaction.on_commit(partial(close_settled_commitment, deposit.pk), robust=True)
         if deposit.remaining < 0:
             notification_save = {
                 'token': uuid.uuid4(),
@@ -193,26 +198,16 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
         if round(payments_currency, 3) <= 0:
             break
     
-    payment_status_paid = get_configured_status(PaymentStatus, 'payment_status_paid_token')
-    payments_invoices = Payment.objects.filter(invoice__in=deposit.invoices.all()).exclude(status=payment_status_paid)
-    usable_remaining = False
-    counter = 0
-    while not usable_remaining and counter < len(payments_invoices):
-        payment = payments_invoices[counter]
-        if payment.amount <= deposit.remaining_to_share:
-            usable_remaining = True
-            notification_save = {
-            'token': uuid.uuid4(),
-            'name': f"Pagament liquidable",
-            'description': f"Compromís de pagament {deposit.token} amb pagaments de factura liquidables",
-            'module': 'billing',
-            'entity': 'commitment-deposits',
-            'object_id': deposit.id,
-            'is_active': True
-            }
-            Notification.objects.create(**notification_save)
-            
-        counter += 1
+    if has_liquidable_payments(deposit):
+        Notification.objects.create(
+            token=uuid.uuid4(),
+            name=LIQUIDABLE_NOTIFICATION_NAME,
+            description=f"Compromís de pagament {deposit.token} amb pagaments de factura liquidables",
+            module='billing',
+            entity='commitment-deposits',
+            object_id=deposit.id,
+            is_active=True,
+        )
     
     
 

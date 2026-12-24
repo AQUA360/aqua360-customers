@@ -14,6 +14,7 @@ import calendar
 from faker import Faker
 from billing.models import Billing, ReadingBatch, CommitmentDeposit, EstimatedBag, EstimatedBagMovement, Invoice, InvoiceLog, InvoiceSerie, InvoiceStatus, InvoiceType, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus, Reading
 from billing.utils.metrics_snapshot_service import sync_billing_snapshot, sync_reading_batch_snapshot
+from billing.utils.commitment_close_service import clear_notifications_if_settled
 from billing.utils.commitment_deposit_service import update_deposit, wallet_payment_deposit_update
 from billing.utils.payment_service import *
 from contract.models import Bail, BailStatus, Contract, PaymentType, PiggyBank, PiggyBankMovement
@@ -353,7 +354,9 @@ def update_payment(sender, instance, created, **kwargs):
                         "user": user,
                     }
                     log = LogCommitmentDepositMovement.objects.create(**log_data)
-                
+                    # Liquidats tots els originals (també d'un en un): els avisos ja no toquen
+                    clear_notifications_if_settled(commitment_deposit)
+
                 except CommitmentDeposit.DoesNotExist:
                     pass
         
@@ -636,13 +639,15 @@ def payment_status_changed(sender, instance, **kwargs):
                 
                 log_payment_status(original_instance, instance.status, user, instance.payment_date, instance.payment_type_token)
                 movement_date = instance.payment_date if instance.status.token == paid_token else timezone.now()
-                generate_payment_movement(
-                    original_instance, instance.status, 
-                    movement_date, instance.payment_type_token, 
-                    instance.payment_bank, user,
-                    None, 
-                    instance.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first()
-                    )
+                # Canvi d'estat sense entrada de diners (liquidació des d'un compromís): només queda al log
+                if getattr(instance, '_without_movement', False) is not True:
+                    generate_payment_movement(
+                        original_instance, instance.status, 
+                        movement_date, instance.payment_type_token, 
+                        instance.payment_bank, user,
+                        None, 
+                        instance.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first()
+                        )
             
         except Exception as e:
             print(e)
