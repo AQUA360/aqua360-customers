@@ -188,9 +188,7 @@ const recording_consent = ref(false)
 const callPerson = () => {
     has_called.value = true
     time_called.value = new Date()
-    if (!call_start.value) {
-        call_start.value = toLocalDatetime(time_called.value)
-    }
+    call_start.value = toLocalDatetime(time_called.value)
     contacted_by_client.value = false
     channel.value = 'PHONE'
     if (contact.value?.phone) {
@@ -378,6 +376,11 @@ onMounted(async () => {
     contract.value = props.data?.contract || null
     incident.value = props.data?.incident || null
     isManual.value = props.data?.mode === 'manual'
+
+    // Per defecte, inici i fi de trucada amb la data d'avui (es poden modificar)
+    const now = toLocalDatetime()
+    call_start.value = now
+    call_end.value = now
 
     phone.value = contact.value?.phone || ''
     email.value = contact.value?.email || ''
