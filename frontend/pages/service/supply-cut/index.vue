@@ -101,6 +101,27 @@ const exportPublicCuts = async () => {
   }
 };
 
+const exportingReport = ref(false);
+// Excel «Relació de talls efectuats», amb les dades dels abonats afectats.
+const exportCutsReport = async () => {
+  if (exportingReport.value) return;
+  exportingReport.value = true;
+  try {
+    const { $i18n } = useNuxtApp();
+    const locale = $i18n?.locale?.value;
+    const exploitation = localStorage.getItem('exploitation');
+    const query = exploitation && /^\d+$/.test(exploitation) ? `?exploitation=${exploitation}` : '';
+    await openAuthenticatedFileUrl(
+      `/service/supply-cut/export-report-xlsx/${query}`, false, 'supply_cuts_report.xlsx', undefined,
+      locale ? { 'Accept-Language': locale } : undefined,
+    );
+  } catch {
+    // openAuthenticatedFileUrl ja ha mostrat l'error
+  } finally {
+    exportingReport.value = false;
+  }
+};
+
 const syncGiswater = async () => {
   if (syncingGiswater.value) return;
   syncingGiswater.value = true;
@@ -429,6 +450,11 @@ watch(() => route.query, () => {
           :disabled="exportingPublicCuts" @click="exportPublicCuts">
           <Icon name="fa6-solid:file-excel" />
           {{ $t('service_block.export_public_supply_cuts') }}
+        </button>
+        <button v-if="permissions?.can_view" type="button" class="button-secondary flex items-center gap-2"
+          :disabled="exportingReport" @click="exportCutsReport">
+          <Icon name="fa6-solid:file-excel" />
+          {{ $t('service_block.export_supply_cuts_report') }}
         </button>
         <NuxtLink v-if="permissions?.can_add" to="/service/supply-cut/add" class="button-primary">{{ $t('service_block.new_supply_cut') }}</NuxtLink>
       </div>
