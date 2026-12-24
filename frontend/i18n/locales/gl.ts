@@ -1613,6 +1613,7 @@ export default {
     sync_giswater_error: 'Erro ao sincronizar con GIS Water',
     sync_giswater_timeout: 'Non se puido confirmar a sincronización con GIS Water. Volve tentalo máis tarde.',
     export_public_supply_cuts: 'Exportar cortes públicos (Excel)',
+    export_supply_cuts_report: 'Relación de cortes efectuados (Excel)',
     cut_supply: 'Cortar subministración',
     no_supply_cuts: 'Sen cortes de subministración',
     active_supply_cut_warning: 'Punto de subministración con corte vixente',
