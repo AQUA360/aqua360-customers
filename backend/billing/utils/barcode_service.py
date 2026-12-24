@@ -151,6 +151,22 @@ def _config_value(token):
     config = ConfigProject.objects.filter(token=token).first()
     return str(config.value).strip() if config and config.value else ''
 
+def get_late_payment_extra_days():
+    """Dies addicionals del termini tardà (`late_payment_extra_days`); 30 si no és un enter >= 1."""
+    try:
+        days = int(_config_value('late_payment_extra_days') or 30)
+    except ValueError:
+        return 30
+    return days if days >= 1 else 30
+
+def refresh_late_payment_due_date(invoice):
+    """
+    Torna a calcular la data límit del termini tardà quan canvia el venciment, sense tocar
+    el percentatge ni l'import ja fixats. No desa la factura.
+    """
+    if invoice.late_payment_amount and invoice.due_date:
+        invoice.late_payment_due_date = invoice.due_date + timedelta(days=get_late_payment_extra_days())
+
 def get_late_payment_terms(total_final, due_date):
     """
     Condicions de pagament fora del període voluntari (recàrrec). Font única del càlcul:
@@ -168,10 +184,7 @@ def get_late_payment_terms(total_final, due_date):
         return None
     if percent <= 0:
         return None
-    try:
-        extra_days = int(_config_value('late_payment_extra_days') or 30)
-    except ValueError:
-        extra_days = 30
+    extra_days = get_late_payment_extra_days()
 
     base = Decimal(str(total_final))
     cent = Decimal('0.01')

@@ -15,11 +15,12 @@ class Command(BaseCommand):
         parser.add_argument('--apply', action='store_true', help="Desa els canvis (sense això, només es mostra).")
 
     def handle(self, *args, **options):
-        status_token = ConfigProject.objects.filter(token='invoice_status_confirmed_token').values_list('value', flat=True).first()
-        if not status_token:
-            raise CommandError("Falta el ConfigProject invoice_status_confirmed_token")
+        tokens = ['invoice_status_confirmed_token', 'invoice_status_sent_token', 'invoice_status_expired_token']
+        status_tokens = list(ConfigProject.objects.filter(token__in=tokens).values_list('value', flat=True))
+        if not status_tokens:
+            raise CommandError("Falten els ConfigProject d'estat de factura (confirmada, enviada, vençuda)")
         invoices = Invoice.objects.filter(
-            status__token=status_token, left_to_pay__gt=0, due_date__isnull=False, late_payment_amount__isnull=True,
+            status__token__in=status_tokens, left_to_pay__gt=0, due_date__isnull=False, late_payment_amount__isnull=True,
         ).exclude(payment_type_token_final__in=['DIRECT_DEBIT', 'BANK_TRANSFER'])
 
         seen = filled = 0

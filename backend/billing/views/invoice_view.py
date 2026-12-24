@@ -17,6 +17,7 @@ import time
 import io
 from billing.utils.payment_service import log_invoice_status
 from billing.utils.invoice_service import generate_payment_id
+from billing.utils.barcode_service import refresh_late_payment_due_date
 from django.utils.translation import gettext as _
 from auth.permissions import PermissionManager
 from billing.filter.invoice_filter import InvoiceFilter
@@ -246,6 +247,10 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     invoice.due_date = due_date
     invoice.send_at = send_date
     invoice.save()
+    # El termini tardà (recàrrec) segueix el nou venciment, amb el percentatge i l'import ja fixats
+    invoice.refresh_from_db(fields=['due_date'])
+    refresh_late_payment_due_date(invoice)
+    invoice.save(update_fields=['late_payment_due_date'])
     payments = invoice.payments.all()
     payments.update(
         due_date=due_date,
