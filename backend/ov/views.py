@@ -3417,6 +3417,8 @@ class QuickPayOVView(APIView):
             "due_date": invoice.due_date,
             "invoice_amount": invoice.total_final,
             "left_to_pay": invoice.left_to_pay,
+            "late_payment_amount": invoice.late_payment_amount,
+            "late_payment_due_date": invoice.late_payment_due_date,
             "status": status_payload,
             "payable": True,
         }

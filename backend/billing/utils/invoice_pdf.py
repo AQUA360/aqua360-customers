@@ -15,7 +15,7 @@ from decouple import config
 
 from billing.models import Invoice, InvoiceTemplate
 from billing.signals import check_paid_invoice, create_payment_invoice
-from billing.utils.barcode_service import generate_barcode, get_barcode_values
+from billing.utils.barcode_service import generate_barcode, get_barcode_values, get_late_payment_barcode
 from billing.utils.invoice_service import get_totals, reading_has_blocking_invoices
 from billing.utils.invoice_verification import invoice_verification_code
 from billing.utils.pdf_overlap import client_info_overlaps_header, count_pdf_pages
@@ -302,6 +302,7 @@ def generate(context, invoice, exploitation, temporary=False):
         barcode = None
         barcode_base64 = None
         barcode_values = None
+        late_barcode = None
         
         logo = company_obj.logo.path if company_obj and company_obj.logo else None
         qr_web = None
@@ -424,6 +425,7 @@ def generate(context, invoice, exploitation, temporary=False):
             barcode_values = get_barcode_values(barcode_data)
             if barcode:
                 barcode_base64 = base64.b64encode(barcode.getvalue()).decode('utf-8')
+            late_barcode = get_late_payment_barcode(barcode_data, invoice)
 
         verifactu_qr_base64 = None
         if invoice.verifactu_notification:
@@ -637,6 +639,7 @@ def generate(context, invoice, exploitation, temporary=False):
             'consumption_day': consumption_day,
             'barcode': barcode_base64,
             'barcode_values': barcode_values,
+            'late_barcode': late_barcode,
             'used_import': used_import,
             'corrected_readings': corrected_readings,
             'other_pending_invoices_count': other_pending_invoices_count,
