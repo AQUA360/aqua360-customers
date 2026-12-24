@@ -261,6 +261,11 @@ class GenerateInvoiceBudgetView(APIView):
             link_contract_id = request.data.get('link_contract_id') or None
             link_supply_point_id = request.data.get('link_supply_point_id') or None
             if link_contract_id or link_supply_point_id:
+                try:
+                    link_contract_id = int(link_contract_id) if link_contract_id else None
+                    link_supply_point_id = int(link_supply_point_id) if link_supply_point_id else None
+                except (TypeError, ValueError):
+                    return Response({'error': 'El contracte o el punt de subministrament seleccionat no és vàlid.'}, status=status.HTTP_400_BAD_REQUEST)
                 link_contract = Contract.objects.filter(id=link_contract_id).first() if link_contract_id else None
                 link_supply_point = SupplyPoint.objects.filter(id=link_supply_point_id).first() if link_supply_point_id else None
                 if (link_contract_id and not link_contract) or (link_supply_point_id and not link_supply_point):
@@ -268,7 +273,7 @@ class GenerateInvoiceBudgetView(APIView):
                 try:
                     link_budget_to_contract_or_supply_point(budget, link_contract, link_supply_point)
                 except ValueError:
-                    return Response({'error': 'El pressupost no es pot vincular: ja és confirmat o ja té contracte.'}, status=status.HTTP_400_BAD_REQUEST)
+                    return Response({'error': 'El pressupost no es pot vincular: ja és confirmat, ja té factura o ja té contracte.'}, status=status.HTTP_400_BAD_REQUEST)
             invoice = pass_budget_to_invoice(budget)
         
         elif entity == "contract_request":

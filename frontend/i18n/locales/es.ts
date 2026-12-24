@@ -2954,7 +2954,7 @@ export default {
     link_no_contract: 'Sin contrato',
     link_search_contract: 'Buscar otro contrato',
     link_search_supply_point: 'Buscar punto de suministro',
-    link_supply_point: 'Punt de subministrament',
+    link_supply_point: 'Punto de suministro',
     cancel_invoice: 'Anular factura',
     cancelled_invoice: 'Factura anulada',
     prev_invoices: 'Pre-facturas',

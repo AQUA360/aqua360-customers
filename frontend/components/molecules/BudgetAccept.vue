@@ -95,7 +95,10 @@ const accept = async () => {
           {{ contractLabel(contract) }}
         </option>
       </select>
-      <div v-if="supplyPoint">{{ $t('billing_block.link_supply_point') }}: {{ supplyPoint.token }}</div>
+      <div v-if="supplyPoint" class="flex items-center gap-2">
+        {{ $t('billing_block.link_supply_point') }}: {{ supplyPoint.token }}
+        <button type="button" class="text-red-500 hover:underline" @click="supplyPoint = null">{{ $t('common.delete') }}</button>
+      </div>
       <div class="flex gap-3">
         <ButtonOutline @click="view = 'contracts'">{{ $t('billing_block.link_search_contract') }}</ButtonOutline>
         <ButtonOutline @click="view = 'supply_points'">{{ $t('billing_block.link_search_supply_point') }}</ButtonOutline>

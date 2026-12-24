@@ -2967,11 +2967,21 @@ def link_budget_to_contract_or_supply_point(budget, contract=None, supply_point=
 
     Amb contracte, el punt de subministrament és el del contracte (el per defecte o, si no
     n'hi ha, el primer) i `supply_point` s'ignora. La connexió del pressupost és la del punt.
-    Llança ValueError si el document no és un pressupost o ja té contracte.
+    Llança ValueError si el document no és un pressupost, ja té contracte o ja s'ha convertit
+    en factura.
+
+    Bloqueja el pressupost abans de comprovar-lo (com la conversió a factura), de manera que
+    una petició simultània no pugui sobreescriure el vincle ni duplicar la factura. Cal
+    cridar-la dins d'una transacció.
     """
+    if not lock_budget(budget.pk):
+        raise ValueError("Budget not found")
+    budget.refresh_from_db()
     budget_type_token = ConfigProject.objects.get(token='invoice_type_budget_token').value
     if not budget.type or budget.type.token != budget_type_token:
         raise ValueError("Only budgets can be linked")
+    if budget.budget_token or Invoice.objects.filter(budget_token=budget.token).exists():
+        raise ValueError("The budget already has an invoice")
     if budget.contract_id:
         raise ValueError("The budget already has a contract")
     if contract:
