@@ -221,13 +221,13 @@ watch(() => props.show, (newValue, oldValue) => {
       <span class="flex gap-3" v-if="filter_status.length">
         <label v-for="status in filter_status" :key="status.id"
           class="text-slate-800 text-base flex items-center gap-1">
-          <input type="checkbox" v-model="selectedFilters" :value="status.id" @change="handleFilterChange" /> {{
+          <input type="checkbox" class="shrink-0" v-model="selectedFilters" :value="status.id" @change="handleFilterChange" /> {{
             status.name }}
         </label>
       </span>
 
       <label v-if="debt_filter" class="text-slate-800 text-base flex items-center gap-1">
-        <input type="checkbox" v-model="onlyDebt" @change="handleFilterChange" /> {{ $t('contract_block.debtor') }}
+        <input type="checkbox" class="shrink-0" v-model="onlyDebt" @change="handleFilterChange" /> {{ $t('contract_block.debtor') }}
       </label>
 
       <span>

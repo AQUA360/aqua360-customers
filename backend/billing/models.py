@@ -768,6 +768,7 @@ class Invoice(models.Model):
 
     person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True, blank=True)
     contract = models.ForeignKey(Contract, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
+    supply_point = models.ForeignKey(SupplyPoint, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
     contract_request = models.ForeignKey(ContractRequest, on_delete=models.SET_NULL, null=True, blank=True)
     contract_termination = models.ForeignKey(ContractTerminationRequest, on_delete=models.SET_NULL, null=True, blank=True)
     piggy_bank = models.ForeignKey(PiggyBank, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
