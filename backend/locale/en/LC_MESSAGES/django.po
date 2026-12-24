@@ -5376,3 +5376,38 @@ msgstr "You do not have permission to change the contract request."
 
 msgid "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
 msgstr "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "Payment commitment %(token)s has not been settled automatically."
+msgstr "Payment commitment %(token)s has not been settled automatically."
+
+#: billing/utils/commitment_close_service.py
+msgid "Not all the installments are paid."
+msgstr "Not all the installments are paid."
+
+#: billing/utils/commitment_close_service.py
+msgid "There are installment receipts returned or pending collection."
+msgstr "There are installment receipts returned or pending collection."
+
+#: billing/utils/commitment_close_service.py
+msgid "The commitment has been collected in excess."
+msgstr "The commitment has been collected in excess."
+
+#: billing/utils/commitment_close_service.py
+msgid "The collected installment receipts do not add up to the commitment total."
+msgstr "The collected installment receipts do not add up to the commitment total."
+
+#: billing/utils/commitment_close_service.py
+msgid "The pending invoices exceed the balance available to share."
+msgstr "The pending invoices exceed the balance available to share."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "Installment receipts %(tokens)s are collected by direct debit (SEPA) and can still be returned: watch for a return before settling the invoices."
+msgstr "Installment receipts %(tokens)s are collected by direct debit (SEPA) and can still be returned: watch for a return before settling the invoices."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "The payment method of installment receipts %(tokens)s is unknown: check that they cannot be returned before settling the invoices."
+msgstr "The payment method of installment receipts %(tokens)s is unknown: check that they cannot be returned before settling the invoices."
