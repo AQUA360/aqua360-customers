@@ -5376,3 +5376,35 @@ msgstr "You do not have permission to change the contract request."
 
 msgid "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
 msgstr "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
+
+#: service/utils/supply_cut_report_service.py
+msgid "Supply cuts carried out"
+msgstr "Supply cuts carried out"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Name"
+msgstr "Name"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Tax ID"
+msgstr "Tax ID"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Address"
+msgstr "Address"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Contract number"
+msgstr "Contract number"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Cut date"
+msgstr "Cut date"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Cut today"
+msgstr "Cut today"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Yes"
+msgstr "Yes"

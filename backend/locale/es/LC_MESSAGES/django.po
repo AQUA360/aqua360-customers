@@ -7472,3 +7472,31 @@ msgstr "No tiene permiso para modificar la solicitud de alta."
 
 msgid "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
 msgstr "No hay nada que facturar al titular anterior: el periodo anterior pasa al nuevo. Finalice la baja sin factura."
+
+#: service/utils/supply_cut_report_service.py
+msgid "Supply cuts carried out"
+msgstr "Relación de cortes efectuados"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Name"
+msgstr "Nombre"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Tax ID"
+msgstr "NIF"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Address"
+msgstr "Dirección"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Contract number"
+msgstr "Número de contrato"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Cut date"
+msgstr "Fecha del corte"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Cut today"
+msgstr "Cortado hoy"
