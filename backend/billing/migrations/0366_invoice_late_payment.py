@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('billing', '0364_sepa_accumulated_returns_config'),
+        ('billing', '0365_invoice_supply_point'),
     ]
 
     operations = [
