@@ -36,7 +36,7 @@ const toggleRegion = (force, isReload = false) => {
 
 const router = useRouter();
 const route = useRoute()
-const { $SupplyPointApiService, $ClusterNozzleApiService, $ConfiglistApiService, $ConfigProjectApiService } = useNuxtApp();
+const { $SupplyPointApiService, $ClusterNozzleApiService, $ConfiglistApiService, $ConfigProjectApiService, $RouteApiService } = useNuxtApp();
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
@@ -76,6 +76,9 @@ const supply_types = ref([]);
 const filter_placements = ref([]);
 const selected_placements = ref([]);
 const placements = ref([]);
+const filter_routes = ref([]);
+const selected_routes = ref([]);
+const route_ids = ref([]);
 
 const pagination = ref({
   page: 1,
@@ -106,7 +109,7 @@ const getData = async (searchQuery = '', filters = [], page = 1, sort = null, de
   error.value = null;
   
   try {
-    const data = await $SupplyPointApiService.getList(searchQuery, filters, page, sort, desc, false, false, is_potable, cluster_nozzle_type, type, has_fraud, supply_type, searchByAddressQuery, placement_id);
+    const data = await $SupplyPointApiService.getList(searchQuery, filters, page, sort, desc, false, false, is_potable, cluster_nozzle_type, type, has_fraud, supply_type, searchByAddressQuery, placement_id, route_ids.value);
 
     items.value = data.results;
     Object.assign(pagination.value, {
@@ -114,7 +117,7 @@ const getData = async (searchQuery = '', filters = [], page = 1, sort = null, de
       totalPages: Math.ceil(data.count / pagination.value.perPage),
       previous: data.previous,
       next: data.next,
-      isFiltered: String(searchQuery).trim() !== '' || filters.length > 0 || String(searchByAddressQuery).trim() !== '' || placement_id.length > 0
+      isFiltered: String(searchQuery).trim() !== '' || filters.length > 0 || String(searchByAddressQuery).trim() !== '' || placement_id.length > 0 || route_ids.value.length > 0
     });
 
   } catch (err) {
@@ -248,6 +251,10 @@ const checkInAdvacedFilters = (newFilters) => {
     placements.value = [];
     selected_placements.value = [];
     getData(searchInput.value, selectedFilters.value, pagination.value.page, sortBy.value, sortDesc.value, is_potable.value, noozle_types.value, types.value, has_fraud.value, supply_types.value, searchByAddress.value, []);
+  } else if (isFilterShown.value.some(filter => filter.id === 'route') && !newFilters.some(filter => filter.id === 'route')) {
+    route_ids.value = [];
+    selected_routes.value = [];
+    getData(searchInput.value, selectedFilters.value, pagination.value.page, sortBy.value, sortDesc.value, is_potable.value, noozle_types.value, types.value, has_fraud.value, supply_types.value, searchByAddress.value, placements.value);
   }
 }
 
@@ -281,6 +288,22 @@ const handleFilterSupplyTypeChange = (event) => {
   })
   pagination.value.page = 1;
   handleSearch();
+}
+
+const handleFilterRouteChange = (event) => {
+  selected_routes.value = event;
+  route_ids.value = selected_routes.value.map(element => element.id);
+  pagination.value.page = 1;
+  handleSearch();
+}
+
+const getFilterRoute = async () => {
+  try {
+    const routes = await $RouteApiService.getAllForFilter();
+    filter_routes.value = routes.map(r => ({ id: r.id, name: [r.token, r.name].filter(Boolean).join(' - ') }));
+  } catch (e) {
+    console.log('Routes filter could not be loaded...');
+  }
 }
 
 const handleFilterPlacementChange = (event) => {
@@ -401,7 +424,7 @@ const rowClass = (item) => ({
 const exportSupplyPoints = (columns) => $SupplyPointApiService.exportData(
   searchInput.value, selectedFilters.value, sortBy.value, sortDesc.value,
   false, false, is_potable.value, noozle_types.value, types.value, has_fraud.value, supply_types.value, searchByAddress.value,
-  placements.value, columns,
+  placements.value, route_ids.value, columns,
 );
 
 const resetFilters = () => {
@@ -420,6 +443,8 @@ const resetFilters = () => {
   selected_supply_types.value = [];
   placements.value = [];
   selected_placements.value = [];
+  route_ids.value = [];
+  selected_routes.value = [];
   pagination.value.page = 1;
   isFilterOpen.value = false;
   showAddressSearch.value = false;
@@ -485,7 +510,8 @@ onMounted(async () => {
       { name: t("service_block.nozzle_type"), id: "cluster_nozzle_type" },
       { name: t("service_block.short_type"), id: "type" },
       { name: t("service_block.short_supply_type"), id: "supply_type" },
-      { name: t("service_block.zone"), id: "placement" }
+      { name: t("service_block.zone"), id: "placement" },
+      { name: t("route"), id: "route" }
     );
   await getFilterStatus();
   await getData('', selectedFilters.value);
@@ -493,6 +519,7 @@ onMounted(async () => {
   await getType();
   await getFilterSupplyType();
   await getFilterPlacement();
+  await getFilterRoute();
   filter_is_potable.value = [{id: true, name: t("service_block.potable")}, {id: false, name: t("service_block.no_potable")}]
   filter_has_fraud.value = [{id: true, name: t("service_block.has_fraud")}, {id: false, name: t("service_block.no_fraud")}]
   checkRouteQuery()
@@ -595,6 +622,14 @@ watch(() => route.query, () => {
         @update:modelValue="handleFilterSupplyTypeChange($event)">
         <template #icon>
           <Icon name="fa6-solid:circle-check" class="text-md ml-2 mr-1" size="10px" />
+        </template>
+      </FilterSelect>
+
+      <FilterSelect v-if="isFilterShown.some(filter => filter.id === 'route')" :options="filter_routes"
+        :filters="selected_routes" :multiple="true" :placeholder="t(`route`)"
+        @update:modelValue="handleFilterRouteChange($event)">
+        <template #icon>
+          <Icon name="fa6-solid:route" class="text-md ml-2 mr-1" size="10px" />
         </template>
       </FilterSelect>
 

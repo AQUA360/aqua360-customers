@@ -44,6 +44,22 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  // Totes les rutes (sense paginar) per als selectors de filtre
+  const getAllForFilter = async () => {
+    let exploitation_id = localStorage.getItem('exploitation');
+    let apiUrl = `${apiHost}${entity}?page_size=200&ordering=token`;
+    if (exploitation_id) {
+      apiUrl += `&exploitation=${exploitation_id}`;
+    }
+    const all = [];
+    while (apiUrl) {
+      const response = await $apiManager.fetch(apiUrl, 'GET');
+      all.push(...(response.results || []));
+      apiUrl = response.next;
+    }
+    return all;
+  }
+
   const createRoute = async (data) => {
     let apiUrl = `${apiHost}${entity}`;
 
@@ -450,6 +466,7 @@ export default defineNuxtPlugin(nuxtApp => {
 
   const apiService = {
     getData,
+    getAllForFilter,
     getDetail,
     createRoute,
     updateRoute,
