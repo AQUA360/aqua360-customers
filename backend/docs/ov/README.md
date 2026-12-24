@@ -147,3 +147,47 @@ memòria cau local (1.000 entrades) amb el sostre del compte i, amb molts abonat
 desplaçar abans que acabi la finestra.
 Amb Redis els comptadors es comparteixen entre processos; amb moltes peticions simultànies del mateix
 comptador el recompte pot quedar lleugerament per sota del real.
+
+## Segona validació: document de la persona (`X-OV-Document`)
+
+Les consultes d'un contracte i les accions de dades de facturació (canvi de dades i d'IBAN,
+cancel·lació de la domiciliació) admeten a més la capçalera `X-OV-Document`: l'HMAC-SHA256 en
+hexadecimal (64 caràcters, majúscules o minúscules) del DNI/NIF de la persona identificada a
+l'OV, amb el secret compartit (`OV_SHARED_SECRET`, o l'anterior durant una rotació). Abans de
+calcular-lo, el DNI es normalitza: es treuen espais, guions i punts i es passa a majúscules.
+
+Valen el DNI del titular del contracte i el del pagador actual (compte de domiciliació). A les
+rutes d'una factura o d'un pagament (`/ov/invoice/`, `/ov/invoice/{token}/detail/`,
+`/ov/invoice-pdf/`, `/ov/invoices/download/` i `/ov/payment-receipt/`) també el titular o
+pagador que consta en aquella factura o pagament; a la descàrrega en lot, a totes les factures
+demanades. Representants, propietari i llogater no compten. Un DNI genèric no val mai.
+
+Mode `OV_DOCUMENT_CHECK_MODE`, independent d'`OV_SECURITY_MODE`: `false` (per defecte,
+s'ignora), `debug` (es valida i es registra, mai bloqueja) o `true`: si la capçalera falta o no
+coincideix, cada endpoint respon exactament igual que si el recurs no existís (el seu `400` o
+`404` habitual). En `true` sense secret configurat es rebutja tot.
+
+Signatura: si la petició porta `X-OV-Document`, `X-OV-Signature` es pot calcular sobre
+`METHOD\nRUTA\nCLIENT\nTS\nDOCUMENT`, on `DOCUMENT` és el valor de la capçalera tal com
+s'envia. El format sense document se segueix acceptant excepte amb
+`OV_DOCUMENT_CHECK_MODE=true`, on una petició amb la capçalera s'ha de signar amb el format nou
+(val per a qualsevol ruta `/ov/`). Sense capçalera, sempre el format anterior.
+
+Les rutes afectades: `contract-detail`, `contract/{token}`, `contract/by-nic/{nic}`, `billing-data`
+(GET i POST), `billing-data/update-iban`, `contact-data`, `invoices`, `invoices/download`,
+`invoice`, `invoice/{token}/detail`, `unpayed-invoices`, `billed-consumptions`, `invoice-pdf`,
+`payment-receipt`, `consumptions`, `consumption/{id}/download`, `consumptions/download`,
+`billing-periods`, `meter/{contract_token}`, `procedures/{contract_token}/sepa-signed` i
+`procedures/{contract_token}/cancel-direct-debit`. La resta no la comproven. Les comprovacions de
+DNI que ja feien alguns endpoints (`dni`, `holder_dni`) es mantenen.
+
+Exemple (valors inventats):
+
+```python
+dni = "<DNI>"  # ja normalitzat
+document = hmac.new(secret.encode(), dni.encode(), hashlib.sha256).hexdigest()
+msg = f"GET\n/ov/invoices/\n{client}\n{ts}\n{document}"
+```
+
+Desplegament: primer `debug` (logs `ov.document`, sense DNI ni hash) i, quan l'OV enviï la
+capçalera a totes les rutes, `true`.

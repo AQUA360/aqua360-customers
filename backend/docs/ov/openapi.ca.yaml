@@ -101,6 +101,32 @@ info:
     Rotació: el client signa sempre amb el secret nou; el servidor accepta el nou i l'anterior
     (`OV_SHARED_SECRET_PREVIOUS`).
 
+    ## Segona validació: document de la persona (`X-OV-Document`)
+
+    Les consultes d'un contracte i les accions de dades de facturació (canvi de dades i d'IBAN,
+    cancel·lació de la domiciliació) admeten a més la capçalera `X-OV-Document`: l'HMAC-SHA256 en
+    hexadecimal (64 caràcters, majúscules o minúscules) del DNI/NIF de la persona identificada a
+    l'OV, amb el secret compartit (`OV_SHARED_SECRET`, o l'anterior durant una rotació). Abans de
+    calcular-lo, el DNI es normalitza: es treuen espais, guions i punts i es passa a majúscules.
+
+    Valen el DNI del titular del contracte i el del pagador actual (compte de domiciliació). A les
+    rutes d'una factura o d'un pagament (`/ov/invoice/`, `/ov/invoice/{token}/detail/`,
+    `/ov/invoice-pdf/`, `/ov/invoices/download/` i `/ov/payment-receipt/`) també el titular o
+    pagador que consta en aquella factura o pagament; a la descàrrega en lot, a totes les factures
+    demanades. Representants, propietari i llogater no compten. Un DNI genèric no val mai.
+
+    Mode `OV_DOCUMENT_CHECK_MODE`, independent d'`OV_SECURITY_MODE`: `false` (per defecte,
+    s'ignora), `debug` (es valida i es registra, mai bloqueja) o `true`: si la capçalera falta o no
+    coincideix, cada endpoint respon exactament igual que si el recurs no existís (el seu `400` o
+    `404` habitual). En `true` sense secret configurat es rebutja tot. Els endpoints que ho
+    comproven porten el paràmetre `X-OV-Document`.
+
+    Signatura: si la petició porta `X-OV-Document`, `X-OV-Signature` es pot calcular sobre
+    `METHOD\nRUTA\nCLIENT\nTS\nDOCUMENT`, on `DOCUMENT` és el valor de la capçalera tal com
+    s'envia. El format sense document se segueix acceptant excepte amb
+    `OV_DOCUMENT_CHECK_MODE=true`, on una petició amb la capçalera s'ha de signar amb el format nou
+    (val per a qualsevol ruta `/ov/`). Sense capçalera, sempre el format anterior.
+
     ## Límits de peticions
 
     Els límits es compten per compte OV (l'usuari autenticat), no per IP ni per DNI:
@@ -251,6 +277,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/contractToken"
         - $ref: "#/components/parameters/dniOptional"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Dades del contracte
@@ -308,6 +335,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Dades de facturació del contracte
@@ -352,6 +380,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/ovDocument"
       requestBody:
         required: true
         content:
@@ -430,6 +459,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/ovDocument"
       requestBody:
         required: true
         content:
@@ -492,6 +522,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Configuració del perfil del contracte
@@ -899,6 +930,7 @@ paths:
             type: string
             format: date
           example: "2026-12-31"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Llista de factures
@@ -968,6 +1000,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/contractToken"
         - $ref: "#/components/parameters/documentLang"
+        - $ref: "#/components/parameters/ovDocument"
       requestBody:
         required: true
         content:
@@ -1039,6 +1072,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/contractToken"
         - $ref: "#/components/parameters/invoiceToken"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Detall de la factura
@@ -1096,6 +1130,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/invoiceTokenPath"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Detall complet de la factura
@@ -1507,6 +1542,7 @@ paths:
             enum: [ca, es, gl, en]
             default: ca
           example: es
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Justificant de pagament en PDF codificat en base64
@@ -1624,6 +1660,7 @@ paths:
           schema:
             type: string
           example: DOM
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Llista de factures filtrades
@@ -1655,6 +1692,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Llista de consums facturats per factura
@@ -1733,6 +1771,7 @@ paths:
         - $ref: "#/components/parameters/dateTo"
         - $ref: "#/components/parameters/pageParam"
         - $ref: "#/components/parameters/pageSize"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Pàgina de l'historial de consums
@@ -1788,6 +1827,7 @@ paths:
         - $ref: "#/components/parameters/contractToken"
         - $ref: "#/components/parameters/consumptionDni"
         - $ref: "#/components/parameters/downloadFormat"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Fitxer del consum
@@ -1837,6 +1877,8 @@ paths:
       operationId: downloadConsumptions
       security:
         - tokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ovDocument"
       requestBody:
         required: true
         content:
@@ -1894,6 +1936,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractToken"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Períodes de facturació disponibles del contracte
@@ -1949,6 +1992,7 @@ paths:
         - $ref: "#/components/parameters/contractToken"
         - $ref: "#/components/parameters/invoiceToken"
         - $ref: "#/components/parameters/documentLang"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: PDF de la factura codificat en Base64
@@ -2414,6 +2458,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/contractTokenPath"
         - $ref: "#/components/parameters/dniOptional"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Dades del contracte
@@ -2504,6 +2549,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/nicPath"
         - $ref: "#/components/parameters/dniOptional"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Dades del contracte associat al NIC
@@ -2571,6 +2617,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractTokenMeterPath"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Dades del comptador
@@ -3426,6 +3473,7 @@ paths:
           schema:
             type: string
           example: "12345678Z"
+        - $ref: "#/components/parameters/ovDocument"
       responses:
         "200":
           description: Fitxer del mandat SEPA signat
@@ -3518,6 +3566,7 @@ paths:
         - tokenAuth: []
       parameters:
         - $ref: "#/components/parameters/contractTokenCancelPath"
+        - $ref: "#/components/parameters/ovDocument"
       requestBody:
         required: true
         content:
@@ -3994,6 +4043,16 @@ components:
         Format de la capçalera: `Authorization: Token <token>`
 
   parameters:
+    ovDocument:
+      name: X-OV-Document
+      in: header
+      required: false
+      description: |
+        HMAC-SHA256 hexadecimal del DNI/NIF normalitzat de la persona, amb el secret compartit.
+        Obligatòria de fet amb `OV_DOCUMENT_CHECK_MODE=true`. Vegeu «Segona validació».
+      schema:
+        type: string
+        pattern: "^[0-9a-fA-F]{64}$"
     documentLang:
       name: lang
       in: query

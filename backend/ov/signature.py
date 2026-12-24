@@ -8,6 +8,12 @@ L'OV envia dues capçaleres:
   ``hexHMAC`` = HMAC-SHA256 en hexadecimal minúscules de
   ``"{METHOD}\\n{path}\\n{client}\\n{ts}"``, amb clau ``OV_SHARED_SECRET``.
 
+Si la petició porta la capçalera ``X-OV-Document`` (vegeu
+``ov.document_check``), la signatura la pot cobrir afegint-ne el valor:
+``"{METHOD}\\n{path}\\n{client}\\n{ts}\\n{document}"``. El format sense
+document se segueix acceptant excepte quan ``OV_DOCUMENT_CHECK_MODE`` és
+``true``.
+
 ``path`` és la ruta sense query string i sense el prefix ``/api`` (queda ``/ov/...``).
 
 Modes (``settings.OV_SECURITY_MODE``):
@@ -49,9 +55,12 @@ def get_mode():
     return getattr(settings, "OV_SECURITY_MODE", "false")
 
 
-def compute_signature(secret, method, path, client, ts):
-    """HMAC-SHA256 hexadecimal (minúscules) de ``METHOD\\npath\\nclient\\nts``."""
+def compute_signature(secret, method, path, client, ts, document=None):
+    """HMAC-SHA256 hexadecimal (minúscules) de ``METHOD\\npath\\nclient\\nts``,
+    seguit de ``\\ndocument`` si s'indica (valor d'``X-OV-Document``)."""
     message = f"{str(method).upper()}\n{path}\n{client}\n{ts}"
+    if document is not None:
+        message = f"{message}\n{document}"
     return hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
 
 
@@ -75,6 +84,16 @@ def _secrets():
         )
         if s
     ]
+
+
+def _signed_documents(document):
+    """Variants del missatge que s'accepten segons la capçalera ``X-OV-Document``
+    (``None`` = format sense document)."""
+    if document is None:
+        return (None,)
+    if getattr(settings, "OV_DOCUMENT_CHECK_MODE", "false") == "true":
+        return (document,)
+    return (document, None)
 
 
 def _check(request, debug_info):
@@ -118,12 +137,14 @@ def _check(request, debug_info):
             False, f"timestamp fora de finestra (decalatge {skew} s, màxim ±{window} s)"
         )
     first_expected = None
+    documents = _signed_documents(meta.get("HTTP_X_OV_DOCUMENT"))
     for secret in secrets:
-        expected = compute_signature(secret, method, path, client, ts_raw)
-        if first_expected is None:
-            first_expected = expected
-        if hmac.compare_digest(expected, received):
-            return SignatureResult(True, "ok", client)
+        for document in documents:
+            expected = compute_signature(secret, method, path, client, ts_raw, document)
+            if first_expected is None:
+                first_expected = expected
+            if hmac.compare_digest(expected, received):
+                return SignatureResult(True, "ok", client)
     debug_info["expected"] = first_expected[:6]
     return SignatureResult(False, "signatura no coincideix", None)
 
