@@ -505,6 +505,77 @@ class StrictModeTests(DocumentCheckTestCase):
                 with self.subTest(route=key, invoice="INV-DOC"):
                     self.assertIn(self.allowed((key, case), document).status_code, (400, 404))
 
+    def _consumption_requests(self, dni, reading):
+        """Les tres rutes de consums, amb el filtre `dni` (``None``: sense)."""
+        query = {"contract_token": TOKEN}
+        body = {"contract_token": TOKEN, "format": "csv"}
+        if dni is not None:
+            query["dni"] = body["dni"] = dni
+        return (
+            ("get", self.url("consumptions-ov", **query), None),
+            (
+                "get",
+                self.url("consumption-download-ov", {"id": reading.pk}, format="csv", **query),
+                None,
+            ),
+            ("post", self.url("consumptions-download-ov"), body),
+        )
+
+    def _historic_reading(self):
+        """Lectura facturada a l'antic titular, amb un altre antic pagador."""
+        reading = Reading.objects.create(
+            meter=self.reading.meter,
+            contract=self.contract,
+            reading_date=date(2025, 1, 10),
+            reading_value=50,
+            real_consumption=5,
+        )
+        self.historic_invoice.readings.add(reading)
+        Invoice.objects.filter(pk=self.historic_invoice.pk).update(
+            payer_token_final="DOCANTICPAGADOR"
+        )
+        return reading
+
+    def test_historic_dni_reads_its_own_consumptions(self):
+        reading = self._historic_reading()
+        for dni, filtered in (
+            (HISTORIC_DNI, HISTORIC_DNI),
+            (HISTORIC_DNI, "doc-histor.ic"),
+            ("DOCANTICPAGADOR", "DOCANTICPAGADOR"),
+        ):
+            listing, one, many = self._consumption_requests(filtered, reading)
+            with self.subTest(dni=filtered):
+                response = self.request(*listing, document=document_hash(dni))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([r["id"] for r in response.data["results"]], [reading.pk])
+                for method, url, body in (one, many):
+                    status, content = self.signature(
+                        self.request(method, url, body, document_hash(dni))
+                    )
+                    self.assertEqual(status, 200, content)
+                    rows = content.decode().strip().splitlines()[1:]
+                    self.assertEqual([row.split(",")[0] for row in rows], [str(reading.pk)])
+        # La lectura d'un altre període continua tancada
+        _, one, _ = self._consumption_requests(HISTORIC_DNI, self.reading)
+        response = self.request(*one, document=document_hash(HISTORIC_DNI))
+        self.assertEqual(response.status_code, 404)
+
+    def test_historic_dni_filter_requires_its_own_document(self):
+        reading = self._historic_reading()
+        for label, dni, filtered in (
+            ("hash d'un altre DNI", OTHER_DNI, HISTORIC_DNI),
+            ("hash d'un altre de la mateixa factura", "DOCANTICPAGADOR", HISTORIC_DNI),
+            ("filtre d'un altre DNI", HISTORIC_DNI, "DOCANTICPAGADOR"),
+            ("sense filtre", HISTORIC_DNI, None),
+            ("filtre buit", HISTORIC_DNI, " - "),
+            ("DNI que no és en cap factura", OTHER_DNI, OTHER_DNI),
+        ):
+            for method, url, body in self._consumption_requests(filtered, reading):
+                with self.subTest(label, route=url):
+                    response = self.request(method, url, body, document_hash(dni))
+                    self.assertEqual(response.status_code, 404)
+                    self.assertEqual(response.data, {"error": "Contract not found"})
+
     def test_payment_receipt_accepts_the_frozen_payer_of_that_payment(self):
         document = document_hash(HISTORIC_DNI)
         for payment, expected in (("PAY-HIST", 200), ("PAY-DOC", 404)):
@@ -700,6 +771,25 @@ class DocumentSignatureTests(TestCase):
                 # Capçalera canviada o treta després de signar
                 self.assertEqual(self.status(doc, "b" * 64), 403)
                 self.assertEqual(self.status(doc, None), 403)
+
+    def test_debug_warns_when_the_signature_does_not_cover_the_document(self):
+        doc = self.DOCUMENT
+        with override_settings(OV_DOCUMENT_CHECK_MODE="debug"):
+            with self.assertLogs("ov.signature", "WARNING") as logs:
+                self.assertEqual(self.status(None, doc), 200)
+            output = " ".join(logs.output)
+            self.assertIn("format antic", output)
+            self.assertNotIn(doc[:6], output)
+            self.assertNotIn(SIGNING_SECRET, output)
+            with self.assertNoLogs("ov.signature", "WARNING"):
+                self.status(doc, doc)
+                self.status(None, None)
+        for mode in ("false", "true"):
+            with override_settings(OV_DOCUMENT_CHECK_MODE=mode), self.assertLogs(
+                "ov.signature", "INFO"
+            ) as logs:
+                self.status(None, doc)
+            self.assertNotIn("format antic", " ".join(logs.output))
 
     def test_message_format(self):
         expected = hmac.new(

@@ -156,11 +156,16 @@ hexadecimal (64 caràcters, majúscules o minúscules) del DNI/NIF de la persona
 l'OV, amb el secret compartit (`OV_SHARED_SECRET`, o l'anterior durant una rotació). Abans de
 calcular-lo, el DNI es normalitza: es treuen espais, guions i punts i es passa a majúscules.
 
-Valen el DNI del titular del contracte i el del pagador actual (compte de domiciliació). A les
+Valen el DNI del titular del contracte i el del pagador actual (tant el DNI del compte de
+domiciliació com el de la persona vinculada al compte). A les
 rutes d'una factura o d'un pagament (`/ov/invoice/`, `/ov/invoice/{token}/detail/`,
 `/ov/invoice-pdf/`, `/ov/invoices/download/` i `/ov/payment-receipt/`) també el titular o
 pagador que consta en aquella factura o pagament; a la descàrrega en lot, a totes les factures
 demanades. Representants, propietari i llogater no compten. Un DNI genèric no val mai.
+
+A `consumptions/`, `consumption/{id}/download/` i `consumptions/download/` amb el filtre `dni`,
+també val el document d'aquell mateix DNI si consta com a titular o pagador en alguna factura
+del contracte; només veu les lectures que el filtre ja limita.
 
 Mode `OV_DOCUMENT_CHECK_MODE`, independent d'`OV_SECURITY_MODE`: `false` (per defecte,
 s'ignora), `debug` (es valida i es registra, mai bloqueja) o `true`: si la capçalera falta o no
@@ -190,4 +195,5 @@ msg = f"GET\n/ov/invoices/\n{client}\n{ts}\n{document}"
 ```
 
 Desplegament: primer `debug` (logs `ov.document`, sense DNI ni hash) i, quan l'OV enviï la
-capçalera a totes les rutes, `true`.
+capçalera a totes les rutes i la signi amb el format nou (en `debug`, el logger `ov.signature`
+avisa quan no la cobreix), `true`.

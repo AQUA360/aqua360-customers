@@ -1105,6 +1105,17 @@ def _person_contract_invoices(contract, dni):
     )
 
 
+def _document_allowed_for_readings(request, contract, dni):
+    """`document_allowed` dels endpoints de consums: amb filtre `dni`, també
+    val el document d'un antic titular o pagador del contracte."""
+    return document_allowed(
+        request,
+        contract,
+        dni=dni,
+        dni_invoices=lambda: _person_contract_invoices(contract, dni),
+    )
+
+
 def _contract_billed_readings(queryset, contract, dni=None):
     """Restrict `queryset` to readings billed in an invoice of `contract`.
 
@@ -1158,7 +1169,8 @@ class ConsumptionHistoryOVView(OVBlockedDniQueryMixin, APIView):
             )
 
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract or not document_allowed(request, contract):
+        dni = _ov_optional_dni(request.query_params.get("dni"))
+        if not contract or not _document_allowed_for_readings(request, contract, dni):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1180,7 +1192,6 @@ class ConsumptionHistoryOVView(OVBlockedDniQueryMixin, APIView):
 
         # Només consums facturats del propi contracte i del seu període; amb
         # DNI, només els de les factures d'aquella persona.
-        dni = _ov_optional_dni(request.query_params.get("dni"))
         queryset = _contract_billed_readings(
             _contract_readings(contract), contract, dni
         )
@@ -1276,7 +1287,8 @@ class ConsumptionDownloadOVView(OVBlockedDniQueryMixin, APIView):
             )
 
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract or not document_allowed(request, contract):
+        dni = _ov_optional_dni(request.query_params.get("dni"))
+        if not contract or not _document_allowed_for_readings(request, contract, dni):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1284,7 +1296,7 @@ class ConsumptionDownloadOVView(OVBlockedDniQueryMixin, APIView):
         reading = _contract_billed_readings(
             _contract_readings(contract).filter(pk=id),
             contract,
-            _ov_optional_dni(request.query_params.get("dni")),
+            dni,
         ).first()
 
         if not reading:
@@ -1327,7 +1339,8 @@ class ConsumptionsDownloadOVView(APIView):
 
         contract_token = data["contract_token"]
         contract = Contract.objects.filter(token=contract_token).first()
-        if not contract or not document_allowed(request, contract):
+        dni = _ov_optional_dni(data.get("dni"))
+        if not contract or not _document_allowed_for_readings(request, contract, dni):
             return Response(
                 {"error": "Contract not found"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -1363,9 +1376,7 @@ class ConsumptionsDownloadOVView(APIView):
 
         # Només consums facturats: les lectures no facturades (o, amb DNI, no
         # facturades a aquella persona) s'ometen del fitxer
-        queryset = _contract_billed_readings(
-            queryset, contract, _ov_optional_dni(data.get("dni"))
-        )
+        queryset = _contract_billed_readings(queryset, contract, dni)
 
         if export_format == "csv":
             payload = _consumptions_csv(queryset)

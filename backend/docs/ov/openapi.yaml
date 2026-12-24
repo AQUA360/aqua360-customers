@@ -110,11 +110,16 @@ info:
     rotación). Antes de calcularlo, el DNI se normaliza: se quitan espacios, guiones y puntos y se
     pasa a mayúsculas.
 
-    Valen el DNI del titular del contrato y el del pagador actual (cuenta de domiciliación). En las
+    Valen el DNI del titular del contrato y el del pagador actual (tanto el DNI de la cuenta de
+    domiciliación como el de la persona vinculada a la cuenta). En las
     rutas de una factura o de un pago (`/ov/invoice/`, `/ov/invoice/{token}/detail/`,
     `/ov/invoice-pdf/`, `/ov/invoices/download/` y `/ov/payment-receipt/`) también el titular o
     pagador que consta en aquella factura o pago; en la descarga en lote, en todas las facturas
     pedidas. Representantes, propietario e inquilino no cuentan. Un DNI genérico nunca vale.
+
+    En `consumptions/`, `consumption/{id}/download/` y `consumptions/download/` con el filtro `dni`,
+    también vale el documento de ese mismo DNI si consta como titular o pagador en alguna factura
+    del contrato; solo ve las lecturas que el filtro ya limita.
 
     Modo `OV_DOCUMENT_CHECK_MODE`, independiente de `OV_SECURITY_MODE`: `false` (por defecto, se
     ignora), `debug` (se valida y registra, nunca bloquea) o `true`: si la cabecera falta o no

@@ -79,7 +79,7 @@ def _matches(received, dnis, secrets):
     )
 
 
-def _check(request, contract, documents):
+def _check(request, contract, documents, dni, dni_invoices):
     """Retorna ``(ok, motiu)``."""
     secrets = _secrets()
     if not secrets:
@@ -94,6 +94,10 @@ def _check(request, contract, documents):
         contract = contract()
     if _matches(received, _contract_dnis(contract), secrets):
         return True, "ok"
+    # Filtre per persona: només val el document d'aquell mateix DNI, i només si
+    # consta en alguna factura del contracte
+    if dni and _matches(received, [dni], secrets) and dni_invoices().exists():
+        return True, "ok"
     if callable(documents):
         documents = documents()
     if documents and all(
@@ -103,7 +107,7 @@ def _check(request, contract, documents):
     return False, "el document no coincideix amb cap dels admesos"
 
 
-def document_allowed(request, contract=None, documents=()):
+def document_allowed(request, contract=None, documents=(), dni=None, dni_invoices=None):
     """Indica si la petició pot veure (o modificar) les dades demanades.
 
     ``contract``: el contracte consultat (pot ser ``None``: factura sense
@@ -111,6 +115,10 @@ def document_allowed(request, contract=None, documents=()):
     una funció que la retorni, per no consultar res si no cal) amb una tupla per
     factura demanada, amb els registres que en porten els DNI congelats. Si el
     DNI no és del contracte, ha de ser a **totes** les factures demanades.
+    ``dni`` i ``dni_invoices``: a les rutes que filtren per persona, el DNI del
+    filtre i una funció que retorni les factures del contracte on consta; el
+    document d'aquest DNI (i de cap altre) també val si n'hi ha alguna. La vista
+    ha de limitar el resultat a aquestes factures.
 
     Amb mode ``false`` retorna sempre ``True`` sense consultar res i amb
     ``debug`` també, després de registrar el resultat. Cada vista ha de
@@ -120,7 +128,7 @@ def document_allowed(request, contract=None, documents=()):
     if mode == "false":
         return True
     try:
-        ok, reason = _check(request, contract, documents)
+        ok, reason = _check(request, contract, documents, dni, dni_invoices)
     except Exception as error:  # en mode «true» qualsevol error tanca
         if mode == "debug" and isinstance(error, APIException):
             # Cos mal format: la vista ha de respondre el mateix error que en «false»

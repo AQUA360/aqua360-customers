@@ -144,6 +144,16 @@ def _check(request, debug_info):
             if first_expected is None:
                 first_expected = expected
             if hmac.compare_digest(expected, received):
+                if (
+                    document is None
+                    and "HTTP_X_OV_DOCUMENT" in meta
+                    and getattr(settings, "OV_DOCUMENT_CHECK_MODE", "false") == "debug"
+                ):
+                    logger.warning(
+                        "ov.signature: la signatura no cobreix %s (format antic); "
+                        "amb OV_DOCUMENT_CHECK_MODE=true es rebutjaria",
+                        "X-OV-Document",
+                    )
                 return SignatureResult(True, "ok", client)
     debug_info["expected"] = first_expected[:6]
     return SignatureResult(False, "signatura no coincideix", None)
