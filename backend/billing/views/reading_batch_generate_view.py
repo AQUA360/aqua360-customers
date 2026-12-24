@@ -15,6 +15,7 @@ from billing.tasks import process_reading_batch, assign_readings_task
 from django.db.models import Count, F, ExpressionWrapper, fields, Q
 from billing.permissions import NormalizeReadingDatesPermission, ReadingPermission, parse_apply_flag
 from coredata.models import ConfigProject
+from coredata.utils.task_owner_service import can_read_task_result
 from service.models import Meter, SupplyPoint
 from billing.utils.reading_filters import PENDING_READING_FILTER, BILLED_READING_FILTER
 from billing.utils.reading_batch_return import (
@@ -572,12 +573,20 @@ class ReadingBatchRevertView(views.APIView):
         
         
 class TaskProgressView(APIView):
+    """
+    Estat i progrés d'una tasca de Celery.
+
+    El resultat i el detall de l'error només els rep qui els pot llegir
+    (`can_read_task_result`); la resta d'usuaris, només l'estat i el progrés.
+    """
     permission_classes = [IsAuthenticated]
 
     def get(self, request, task_id):
         task_result = AsyncResult(task_id)
         if task_result.state == 'FAILURE':
-            response = {'state': task_result.state, 'error': str(task_result.info)}
+            response = {'state': task_result.state}
+            if can_read_task_result(request.user, task_id):
+                response['error'] = str(task_result.info)
         elif task_result.state == 'SUCCESS':
             result = task_result.result
             # Dict payloads (e.g. smart metering preview) are not sized like lists.
@@ -592,8 +601,9 @@ class TaskProgressView(APIView):
                 'percent': 100,
                 'current': current,
                 'total': total,
-                'result': result,
             }
+            if can_read_task_result(request.user, task_id):
+                response['result'] = result
         else:
             response = {
                 'state': task_result.state,

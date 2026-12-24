@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from claimrequest.models import ClaimRequest, ClaimRequestPayment
 from claimrequest.tasks import export_claim_contracts_task
+from coredata.utils.task_owner_service import can_read_task_result
 from documentmanager.utils.export_jobs import enqueue_export, export_job_response
 from documentmanager.utils.export_permissions import export_permission_class
 
@@ -27,7 +28,7 @@ class ClaimContractsExportSerializer(serializers.Serializer):
         return attrs
 
 
-def _scope_payments_by_contract(validated_data):
+def _scope_payments_by_contract(validated_data, user):
     """
     Pagaments reclamats per contracte dins l'abast del llistat, com a parelles
     (payment_id, exclòs), calculats al servidor (no es confia en la selecció del
@@ -46,6 +47,9 @@ def _scope_payments_by_contract(validated_data):
                 contract_payments.append((payment_id, is_excluded))
         return payments_by_contract
 
+    # La tasca d'un altre usuari es tracta com si no existís.
+    if not can_read_task_result(user, validated_data['filter_task_id']):
+        return None
     task_result = AsyncResult(validated_data['filter_task_id'])
     result = task_result.result if task_result.state == 'SUCCESS' else None
     if not isinstance(result, dict) or not isinstance(result.get('contracts'), list):
@@ -75,7 +79,7 @@ class ClaimContractsExportView(APIView):
         # dict.fromkeys: treu ids repetits i conserva l'ordre del llistat.
         contract_ids = list(dict.fromkeys(serializer.validated_data['contract_ids']))
 
-        payments_by_contract = _scope_payments_by_contract(serializer.validated_data)
+        payments_by_contract = _scope_payments_by_contract(serializer.validated_data, request.user)
         if payments_by_contract is None:
             return Response(
                 {"error": _("La tasca de filtratge no existeix o encara no ha acabat.")},
