@@ -1627,6 +1627,7 @@ export default {
     sync_giswater_error: 'Error en sincronitzar amb GIS Water',
     sync_giswater_timeout: 'No s\'ha pogut confirmar la sincronització amb GIS Water. Torna-ho a provar més tard.',
     export_public_supply_cuts: 'Exportar talls públics (Excel)',
+    export_supply_cuts_report: 'Relació de talls efectuats (Excel)',
     cut_supply: 'Tallar subministrament',
     no_supply_cuts: 'Sense talls de subministrament',
     active_supply_cut_warning: 'Punt de subministrament amb tall vigent',

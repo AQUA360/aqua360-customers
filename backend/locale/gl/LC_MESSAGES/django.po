@@ -5985,6 +5985,33 @@ msgstr "Non ten permiso para modificar a solicitude de alta."
 msgid "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
 msgstr "Non hai nada que facturarlle ao titular anterior: o período anterior pasa ao novo. Finalice a baixa sen factura."
 
+#: service/utils/supply_cut_report_service.py
+msgid "Supply cuts carried out"
+msgstr "Relación de cortes efectuados"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Current holder"
+msgstr "Titular actual"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Tax ID"
+msgstr "NIF"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Address"
+msgstr "Enderezo"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Contract number"
+msgstr "Número de contrato"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Cut date"
+msgstr "Data do corte"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Cut today"
+msgstr "Cortado hoxe"
 #: billing/utils/commitment_close_service.py
 #, python-format
 msgid "Payment commitment %(token)s has not been settled automatically."
