@@ -38,59 +38,58 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="h-full flex flex-col">
-    <div class="flex justify-between items-center mb-4">
-      <h3 class="text-lg font-semibold">{{ $t('common.contract_terminations') }}</h3>
-      <button @click="$emit('close')" class="text-gray-500 hover:text-gray-700">
-        <Icon name="fa6-solid:xmark" class="text-xl" />
-      </button>
-    </div>
-
-    <div class="flex-1 overflow-y-auto">
-      <div v-if="loading" class="flex justify-center items-center h-full">
-        <Icon name="fa6-solid:spinner" class="animate-spin text-2xl" />
+  <div class="region__content">
+    <div class="h-full flex flex-col">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-semibold">{{ $t('common.contract_terminations') }}</h3>
       </div>
-      <div v-else>
-        <div v-if="terminations.length === 0" class="text-gray-500 text-center py-4">
-          {{ $t('common.no_data_found') }}
+
+      <div class="flex-1 overflow-y-auto">
+        <div v-if="loading" class="flex justify-center items-center h-full">
+          <Icon name="fa6-solid:spinner" class="animate-spin text-2xl" />
         </div>
-        <div v-else class="flex flex-col max-h-[70vh] resp-table">
-          <div class="flex-1 overflow-y-auto divide-y divide-gray-200 border border-gray-200 rounded-md">
-            <div
-              class="sticky top-0 z-10 px-3 py-2 bg-slate-50 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
-              <div class="resp-grid">
-                <span>{{ $t('common.identification') }}</span>
-                <span>{{ $t('contract') }}</span>
-                <span class="rt-wide">{{ $t('contract_block.holder') }}</span>
-                <span class="rt-wide">{{ $t('common.identificator') }}</span>
-                <span class="rt-wide">{{ $t('common.type') }}</span>
-                <span>{{ $t('common.status') }}</span>
-                <span class="rt-wide">{{ $t('common.date') }}</span>
+        <div v-else>
+          <div v-if="terminations.length === 0" class="text-gray-500 text-center py-4">
+            {{ $t('common.no_data_found') }}
+          </div>
+          <div v-else class="flex flex-col max-h-[70vh] resp-table">
+            <div class="flex-1 overflow-y-auto divide-y divide-gray-200 border border-gray-200 rounded-md">
+              <div
+                class="sticky top-0 z-10 px-3 py-2 bg-slate-50 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
+                <div class="resp-grid">
+                  <span>{{ $t('common.identification') }}</span>
+                  <span>{{ $t('contract') }}</span>
+                  <span class="rt-wide">{{ $t('contract_block.holder') }}</span>
+                  <span class="rt-wide">{{ $t('common.identificator') }}</span>
+                  <span class="rt-wide">{{ $t('common.type') }}</span>
+                  <span>{{ $t('common.status') }}</span>
+                  <span class="rt-wide">{{ $t('common.date') }}</span>
+                </div>
               </div>
-            </div>
-            <div v-for="(termination, index) in terminations" :key="termination.id" class="px-3 py-3 hover:bg-gray-50"
-              :class="index % 2 === 0 ? 'bg-sky-50' : 'bg-white'">
-              <div class="resp-grid">
-                <div class="min-w-0">
-                  <div class="rt-clip">{{ termination.token }}</div>
-                  <!-- Panell estret: les columnes amagades passen sota la dada principal -->
-                  <div class="rt-narrow text-xs text-gray-600 mt-0.5 rt-clip">{{ termination.type?.name || '-' }}</div>
-                </div>
-                <div class="min-w-0">
-                  <div class="rt-clip">{{ termination.contract?.token || '-' }}</div>
-                  <div class="rt-narrow text-xs text-gray-600 mt-0.5 space-y-0.5">
-                    <div class="rt-clip">{{ termination.contract?.holder || '-' }}</div>
-                    <div class="rt-clip">{{ termination.contract?.holder_token || '-' }}</div>
+              <div v-for="(termination, index) in terminations" :key="termination.id" class="px-3 py-3 hover:bg-gray-50"
+                :class="index % 2 === 0 ? 'bg-sky-50' : 'bg-white'">
+                <div class="resp-grid">
+                  <div class="min-w-0">
+                    <div class="rt-clip">{{ termination.token }}</div>
+                    <!-- Panell estret: les columnes amagades passen sota la dada principal -->
+                    <div class="rt-narrow text-xs text-gray-600 mt-0.5 rt-clip">{{ termination.type?.name || '-' }}</div>
                   </div>
+                  <div class="min-w-0">
+                    <div class="rt-clip">{{ termination.contract?.token || '-' }}</div>
+                    <div class="rt-narrow text-xs text-gray-600 mt-0.5 space-y-0.5">
+                      <div class="rt-clip">{{ termination.contract?.holder || '-' }}</div>
+                      <div class="rt-clip">{{ termination.contract?.holder_token || '-' }}</div>
+                    </div>
+                  </div>
+                  <div class="rt-wide rt-clip">{{ termination.contract?.holder || '-' }}</div>
+                  <div class="rt-wide rt-clip">{{ termination.contract?.holder_token || '-' }}</div>
+                  <div class="rt-wide rt-clip">{{ termination.type?.name || '-' }}</div>
+                  <div class="min-w-0 space-y-1">
+                    <AtomsColorBadge :value="termination.status?.name || termination.status?.token" :color="termination.status?.color" />
+                    <div class="rt-narrow text-xs text-gray-600">{{ formatDate(termination.created_at) }}</div>
+                  </div>
+                  <div class="rt-wide">{{ formatDate(termination.created_at) }}</div>
                 </div>
-                <div class="rt-wide rt-clip">{{ termination.contract?.holder || '-' }}</div>
-                <div class="rt-wide rt-clip">{{ termination.contract?.holder_token || '-' }}</div>
-                <div class="rt-wide rt-clip">{{ termination.type?.name || '-' }}</div>
-                <div class="min-w-0 space-y-1">
-                  <AtomsColorBadge :value="termination.status?.name || termination.status?.token" :color="termination.status?.color" />
-                  <div class="rt-narrow text-xs text-gray-600">{{ formatDate(termination.created_at) }}</div>
-                </div>
-                <div class="rt-wide">{{ formatDate(termination.created_at) }}</div>
               </div>
             </div>
           </div>

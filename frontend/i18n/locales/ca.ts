@@ -5195,7 +5195,7 @@ export default {
     payments_with_paid: 'Amb cobrats',
     payments_without_paid: 'Sense cobrats',
     filter_status: 'Estat del contracte',
-    filter_invoice_status: 'Estat de la factura',
+    filter_payment_status: 'Estat del pagament',
     filter_holder: 'Titular',
     filter_amount_min: 'Import mínim',
     filter_amount_max: 'Import màxim',

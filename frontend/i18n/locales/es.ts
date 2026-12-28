@@ -5195,7 +5195,7 @@ supply_cut_actions:   {
     payments_with_paid: 'Con cobrados',
     payments_without_paid: 'Sin cobrados',
     filter_status: 'Estado del contrato',
-    filter_invoice_status: 'Estado de la factura',
+    filter_payment_status: 'Estado del pago',
     filter_holder: 'Titular',
     filter_amount_min: 'Importe mínimo',
     filter_amount_max: 'Importe máximo',

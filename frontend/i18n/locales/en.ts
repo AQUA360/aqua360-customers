@@ -5088,7 +5088,7 @@ export default {
     payments_with_paid: 'With collected',
     payments_without_paid: 'Without collected',
     filter_status: 'Contract status',
-    filter_invoice_status: 'Invoice status',
+    filter_payment_status: 'Payment status',
     filter_holder: 'Holder',
     filter_amount_min: 'Minimum amount',
     filter_amount_max: 'Maximum amount',

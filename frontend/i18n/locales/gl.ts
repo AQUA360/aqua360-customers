@@ -5082,7 +5082,7 @@ export default {
     payments_with_paid: 'Con cobrados',
     payments_without_paid: 'Sen cobrados',
     filter_status: 'Estado do contrato',
-    filter_invoice_status: 'Estado da factura',
+    filter_payment_status: 'Estado do pago',
     filter_holder: 'Titular',
     filter_amount_min: 'Importe mínimo',
     filter_amount_max: 'Importe máximo',

@@ -119,6 +119,8 @@ const useTypeOptions = computed(() => buildOptions('use_type'));
 const clientTypeOptions = computed(() => buildOptions('client_type'));
 const categoryOptions = computed(() => buildOptions('category'));
 
+// Els imports es comparen en cèntims enters: la suma en coma flotant (10.10 + 20.20) no dóna exactament 30.30
+const toCents = (value) => Math.round(Number(value) * 100);
 const toNumber = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
 
 const matchesFilters = (contract) => {
@@ -143,8 +145,8 @@ const matchesFilters = (contract) => {
   const max = toNumber(f.amountMax);
   if (min !== null || max !== null) {
     const amount = getContractAmount(contract);
-    if (min !== null && amount < min) return false;
-    if (max !== null && amount > max) return false;
+    if (min !== null && toCents(amount) < toCents(min)) return false;
+    if (max !== null && toCents(amount) > toCents(max)) return false;
   }
 
   if (f.holder) {

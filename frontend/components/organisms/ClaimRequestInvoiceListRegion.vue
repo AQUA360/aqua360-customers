@@ -82,7 +82,7 @@ const excludedInvoicesCount = computed(() => countDistinctInvoices(invoices.valu
 
 const optionKey = (item) => item?.id ?? item?.name;
 
-// Opcions de l'estat de la factura: només els valors que surten a la gestió
+// Opcions de l'estat del pagament (el que mostra la columna Estat): només els valors que surten a la gestió
 const statusOptions = computed(() => {
   const options = new Map();
   invoices.value.forEach(invoice => {
@@ -91,6 +91,7 @@ const statusOptions = computed(() => {
   return [...options].map(([value, label]) => ({ value, label })).sort((a, b) => String(a.label).localeCompare(String(b.label)));
 });
 
+const toCents = (value) => Math.round(Number(value) * 100);
 const toNumber = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
 
 const matchesFilters = (invoice) => {
@@ -110,8 +111,8 @@ const matchesFilters = (invoice) => {
 
   const min = toNumber(f.amountMin);
   const max = toNumber(f.amountMax);
-  if (min !== null && invoice.amount < min) return false;
-  if (max !== null && invoice.amount > max) return false;
+  if (min !== null && toCents(invoice.amount) < toCents(min)) return false;
+  if (max !== null && toCents(invoice.amount) > toCents(max)) return false;
 
   if (f.holder) {
     const holderText = `${contract.holder_name} ${contract.holder_surname} ${contract.holder_token || ''}`.toLowerCase();
@@ -149,7 +150,7 @@ const activeFilters = computed(() => {
   }
   if (f.status !== '') {
     const label = statusOptions.value.find(option => option.value === f.status)?.label ?? f.status;
-    add('status', `${t('claim_block.filter_invoice_status')}: ${label}`, () => { f.status = ''; });
+    add('status', `${t('claim_block.filter_payment_status')}: ${label}`, () => { f.status = ''; });
   }
   if (f.holder) add('holder', `${t('claim_block.filter_holder')}: ${f.holder}`, () => { f.holder = ''; });
   if (toNumber(f.amountMin) !== null) add('amountMin', t('claim_block.amount_from', { value: f.amountMin }), () => { f.amountMin = ''; });
@@ -274,7 +275,7 @@ onMounted(async () => {
             </select>
           </label>
           <label class="block">
-            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_invoice_status') }}</span>
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_payment_status') }}</span>
             <select v-model="filters.status" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
               <option value="">{{ $t('common.all') }}</option>
               <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
