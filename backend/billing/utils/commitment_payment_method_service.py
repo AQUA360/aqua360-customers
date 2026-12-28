@@ -136,13 +136,15 @@ def get_available_payment_types():
 def find_guide_commitment(payment):
     """Termini (guia) del compromís d'on surt el rebut.
 
-    No hi ha relació directa: en generar el rebut, el termini li copia el venciment,
+    Els rebuts antics no hi estan enllaçats: en generar el rebut, el termini li copia el venciment,
     l'import i la forma de pagament (`add_wallet_payment`), així que es fa coincidir per
     compromís i venciment i, amb més d'un candidat, també per import i forma de pagament.
     Si encara en queden diversos, són terminis iguals (mateix venciment, import i forma):
     se n'agafa el primer, i el rebut germà trobarà l'altre perquè aquest ja haurà canviat
     de forma de pagament.
     """
+    if payment.payment_commitment_id:
+        return PaymentCommitment.objects.select_for_update().filter(id=payment.payment_commitment_id).first()
     if not payment.due_date:
         return None
     candidates = PaymentCommitment.objects.select_for_update().filter(

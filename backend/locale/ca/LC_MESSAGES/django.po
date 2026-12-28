@@ -7447,3 +7447,13 @@ msgstr "Els rebuts de quota %(tokens)s s'han cobrat per domiciliació (SEPA) i e
 #, python-format
 msgid "The payment method of installment receipts %(tokens)s is unknown: check that they cannot be returned before settling the invoices."
 msgstr "No es coneix el mètode de pagament dels rebuts de quota %(tokens)s: cal comprovar que no es puguin retornar abans de liquidar les factures."
+
+#: billing/utils/commitment_deposit_service.py
+#, python-format
+msgid "The installment due on %(date)s already has a requested receipt pending collection."
+msgstr "La quota amb venciment %(date)s ja té un rebut sol·licitat pendent de cobrar."
+
+#: billing/utils/commitment_deposit_service.py
+#, python-format
+msgid "The installment due on %(date)s has nothing left to pay."
+msgstr "La quota amb venciment %(date)s no té res pendent de pagar."

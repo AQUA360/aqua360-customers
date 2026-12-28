@@ -55,11 +55,12 @@ class PaymentSerializer(serializers.ModelSerializer):
     joined_payments = serializers.SerializerMethodField()
     
     payment_origin = serializers.CharField(read_only=True, required=False, allow_null=True)
-    
+
     class Meta:
         model = Payment
         fields = '__all__'
-    
+        read_only_fields = ['payment_commitment']
+
     def get_remittances(self, obj):
         remittances = PaymentRemittance.objects.filter(payments=obj).order_by('-created_at')
         rem_data = []
@@ -96,11 +97,13 @@ class PaymentSerializer(serializers.ModelSerializer):
 class PaymentSaveSerializer(serializers.ModelSerializer):
     
     status_token = serializers.CharField(write_only=True, required=False, allow_null=True)
-    
+
     class Meta:
         model = Payment
         fields = '__all__'
-    
+        # La quota d'origen només l'assigna el servei en sol·licitar el rebut
+        read_only_fields = ['payment_commitment']
+
     def create(self, validated_data):
         print("create payment")
         status_token = validated_data.pop('status_token', None)

@@ -5447,3 +5447,13 @@ msgstr "Installment receipts %(tokens)s are collected by direct debit (SEPA) and
 #, python-format
 msgid "The payment method of installment receipts %(tokens)s is unknown: check that they cannot be returned before settling the invoices."
 msgstr "The payment method of installment receipts %(tokens)s is unknown: check that they cannot be returned before settling the invoices."
+
+#: billing/utils/commitment_deposit_service.py
+#, python-format
+msgid "The installment due on %(date)s already has a requested receipt pending collection."
+msgstr "The installment due on %(date)s already has a requested receipt pending collection."
+
+#: billing/utils/commitment_deposit_service.py
+#, python-format
+msgid "The installment due on %(date)s has nothing left to pay."
+msgstr "The installment due on %(date)s has nothing left to pay."

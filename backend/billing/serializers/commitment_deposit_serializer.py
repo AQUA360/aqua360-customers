@@ -11,7 +11,8 @@ from billing.utils.payment_service import log_payment_status
 from billing.utils.commitment_piggy_service import get_deposit_piggy_bank
 from billing.utils.commitment_close_service import has_liquidable_payments
 from billing.utils.commitment_return_service import CommitmentReturnConflict
-from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token, get_status_by_token
+from billing.utils.commitment_deposit_service import (
+    get_configured_status, get_configured_token, get_requestable_quotas, get_status_by_token)
 from coredata.models import ConfigProject
 from logger.models import LogCommitmentDepositMovement
 from ..models import *
@@ -41,8 +42,6 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
         fields = '__all__'
     
     def to_representation(self, instance):
-        pending_status_token = ConfigProject.objects.get(token='payment_commitment_status_pending_token').value
-        
         representation = super().to_representation(instance)
         holder = get_deposit_holder(instance)
         representation['holder'] = holder.id if holder else None
@@ -55,7 +54,8 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
         paid_status = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_paid_token').value)
         representation['paid_invoices'] = instance.invoices.filter(status=paid_status).count()
         representation['total_pending_invoices'] = sum(invoice.left_to_pay for invoice in instance.invoices.exclude(status=paid_status))
-        representation['total_pending_payments'] = instance.payment_commitments.filter(status__token=pending_status_token).count()
+        # Les mateixes quotes que llista «Sol·licitar Pagament»
+        representation['total_pending_payments'] = get_requestable_quotas(instance.payment_commitments.all()).count()
         return representation
     
     
