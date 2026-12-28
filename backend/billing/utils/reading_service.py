@@ -3002,6 +3002,14 @@ def check_billing_period(reading_date, supply_point, meter, contract, previous_r
   
   if is_termination:
     return True
+
+  # Si la lectura anterior és la primera d'un comptador nou (la seva anterior és un
+  # tancament per canvi de comptador, no cal que sigui is_initial), no hi ha període
+  # facturat que trepitgem: no es comprova la proximitat amb l'anterior. La comprovació
+  # amb la lectura següent es manté.
+  previous_is_after_meter_change = bool(
+    previous_reading and previous_reading.previous_reading_id and previous_reading.previous_reading.is_close
+  )
   
   previous_readings = Reading.objects.filter(
     supply_point=supply_point,
@@ -3045,7 +3053,7 @@ def check_billing_period(reading_date, supply_point, meter, contract, previous_r
   next_days_difference = (next_reading_date - reading_date).days if next_reading and next_reading_date else None
   # print("days_difference", days_difference)
   
-  if (billing_period_days-days_difference)/billing_period_days > 0.2:
+  if not previous_is_after_meter_change and (billing_period_days-days_difference)/billing_period_days > 0.2:
     # print("reading is within previous period")
     return False
   
