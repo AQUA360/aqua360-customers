@@ -148,7 +148,10 @@ PAID = 'paid'
 PENDING = 'pending'
 EXPIRED = 'expired'
 SETTLED = 'settled'  # anul·lades, abonades i abonaments: no compten en el resum
+DRAFT = 'draft'  # pre-factures: encara no s'han de cobrar, ni pendents ni vençudes
 PAYMENT_STATE_TOKENS = {
+    # Malgrat el nom, aquest paràmetre és l'estat de les pre-factures
+    'invoice_status_pending_token': DRAFT,
     'invoice_status_paid_token': PAID,
     'invoice_status_expired_token': EXPIRED,
     'invoice_status_irrecoverable_token': EXPIRED,
@@ -161,7 +164,10 @@ PAYMENT_STATE_TOKENS = {
 
 
 def invoice_payment_states(invoices, today):
-    """{id: estat de cobrament}. Una factura pendent amb el venciment passat compta com a vençuda."""
+    """{id: estat de cobrament}. Una factura pendent amb el venciment passat compta com a vençuda.
+
+    Les pre-factures tenen estat propi (`DRAFT`), sigui quin sigui el venciment.
+    """
     from coredata.models import ConfigProject
 
     state_by_status = {

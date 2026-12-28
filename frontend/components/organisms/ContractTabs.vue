@@ -239,7 +239,7 @@ const invoiceCycles = computed(() => {
         end: cycle ? monthIndex(cycle.end_year, cycle.end_month) : -1,
         invoices: [],
         total: 0,
-        states: { paid: 0, pending: 0, expired: 0 },
+        states: { paid: 0, pending: 0, expired: 0, draft: 0 },
       });
     }
     const group = cycles.get(key);
@@ -265,11 +265,12 @@ const invoiceCycles = computed(() => {
 });
 
 // Collection summary of a cycle: cancelled invoices and credit notes do not count.
+// Pre-invoices are neither pending nor expired, but the cycle is not fully paid yet.
 const cyclePaymentBadges = (group) => {
   if (invoiceListMode.value === 'budget') return [];
-  const { paid, pending, expired } = group.states;
+  const { paid, pending, expired, draft } = group.states;
   if (!pending && !expired) {
-    return paid ? [{ key: 'paid', icon: 'fa6-solid:circle-check', class: 'bg-green-100 text-green-800',
+    return paid && !draft ? [{ key: 'paid', icon: 'fa6-solid:circle-check', class: 'bg-green-100 text-green-800',
       label: t('contract_block.invoices_all_paid') }] : [];
   }
   const badges = [];
