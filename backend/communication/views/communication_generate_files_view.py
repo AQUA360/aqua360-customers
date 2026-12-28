@@ -9,6 +9,7 @@ from auth.permissions import DjangoModelViewPermissions
 from communication.models import Communication
 from communication.tasks import generate_files_task
 from communication.utils.communication_service import get_uploaded_file_from_request, upload_communication_document
+from coredata.utils.task_owner_service import can_read_task_result
 import logging
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,8 @@ class CommunicationGenerateFilesViewSet(APIView):
             
             if task_result.ready():
                 if task_result.successful():
-                    result = task_result.get()
+                    # Per aquí es pot demanar qualsevol task_id: el resultat, només a qui el pot llegir
+                    result = task_result.get() if can_read_task_result(request.user, task_id) else None
                     progress = 100
                     task_status = 'SUCCESS'
                 else:

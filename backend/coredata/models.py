@@ -950,3 +950,20 @@ class LoginEvent(models.Model):
 
     def __str__(self):
         return f"{self.event} {self.outcome} {self.username}"
+
+
+class TaskOwner(models.Model):
+    """Usuari que ha llançat una tasca de Celery (vegeu coredata/utils/task_owner_service.py)."""
+
+    task_id = models.CharField(max_length=255, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        verbose_name = "Task owner"
+        verbose_name_plural = "Task owners"
+        # Taula interna: no es consulta ni es dona permís des de cap pantalla
+        default_permissions = ()
+
+    def __str__(self):
+        return f"{self.task_id} ({self.user_id})"
