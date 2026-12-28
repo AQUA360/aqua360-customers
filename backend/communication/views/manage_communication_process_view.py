@@ -364,7 +364,7 @@ def filter_by_contract(filter_data, group_same, excluded=None):
     if len(client_types) > 0:
         filters &= Q(client_type__id__in=client_types)
     if len(categories) > 0:
-        filters &= Q(category__id__in=categories)
+        filters &= Contract.categories_q(categories)
     if len(rejection_reasons) > 0:
         filters &= Q(invoice__payments__reject__id__in=rejection_reasons)
     

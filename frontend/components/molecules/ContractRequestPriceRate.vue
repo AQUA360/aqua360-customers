@@ -29,7 +29,8 @@ const showRegionComponent = ref(null);
 const isSubRegionOpen = ref(false);
 const editVariable = ref(null);
 
-const selectedContractCategory = ref("");
+// Ids de les categories; la primera és la principal.
+const selectedContractCategories = ref([]);
 const selectedContractUseType = ref("");
 const selectedContractClientType = ref("");
 
@@ -168,7 +169,7 @@ const closeAllRegions = () => {
 
 const emitChange = () => {
   let data = {
-    category: selectedContractCategory.value || null,
+    category_ids: selectedContractCategories.value,
     use_type: selectedContractUseType.value || null,
     client_type: selectedContractClientType.value || null,
     price_rates_ids: priceRates.value || null,
@@ -297,7 +298,7 @@ const loadPriceRates = async () => {
 const loadData = async () => {
   if (props.request) {
     // Assigna les dades del request si estan disponibles
-    selectedContractCategory.value = props.request.category?.id || "";
+    selectedContractCategories.value = (props.request.categories || []).map(c => c.id);
     selectedContractUseType.value = props.request.use_type?.id || "";
     selectedContractClientType.value = props.request.client_type?.id || "";
     priceRates.value = props.request.price_rates || [];
@@ -437,7 +438,7 @@ watch(() => props.request, (newVal) => {
 });
 
 // Observa canvis en selectors per emetre l'esdeveniment
-watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientType, selectedContractUseType, singlePriceRate], () => {
+watch([selectedContractCategories, priceRateSelectedItems, selectedContractClientType, selectedContractUseType, singlePriceRate], () => {
   emitChange();
 });
 </script>
@@ -545,20 +546,16 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
       <!-- Selecció de Categoria de Contracte -->
       <div class="mb-4">
         <label for="contractCategory" class="flex text-sm font-medium text-gray-700 mb-3 gap-2">
-          <Icon v-show="selectedContractCategory" name="fa6-solid:circle-check" class="text-xl text-emerald-600" />
-          <Icon v-show="!selectedContractCategory" name="fa6-solid:asterisk" class="text-lg text-slate-400" />
-          <span>{{ $t('contract_block.category') }}:</span>
+          <Icon v-show="selectedContractCategories.length" name="fa6-solid:circle-check" class="text-xl text-emerald-600" />
+          <Icon v-show="!selectedContractCategories.length" name="fa6-solid:asterisk" class="text-lg text-slate-400" />
+          <span>{{ $t('contract_block.categories') }}:</span>
         </label>
 
         <div>
           <div class="flex items-center">
-            <select id="contractCategory" v-model="selectedContractCategory"
-              class="w-full text-base border border-gray-300 rounded p-2" :disabled="isLoadingContractCategories">
-              <option value="">--{{ $t('contract_block.no_category') }}</option>
-              <option v-for="category in optionsContractCategories" :key="category.id" :value="category.id">
-                {{ category.name }}
-              </option>
-            </select>
+            <v-select id="contractCategory" multiple v-model="selectedContractCategories" :options="optionsContractCategories"
+              label="name" :reduce="category => category.id" :placeholder="$t('contract_block.no_category')"
+              :loading="isLoadingContractCategories" :disabled="isLoadingContractCategories" class="w-full custom-select" />
           </div>
 
           <!-- Indicador de Carrega -->

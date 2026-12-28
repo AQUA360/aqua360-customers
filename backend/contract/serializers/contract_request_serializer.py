@@ -21,7 +21,7 @@ from pricing.serializers.price_rate_serializer import PriceRateSerializer
 from service.models import SupplyPoint
 from service.serializers.supply_point_serializer import SupplyPointContractsSerializer, SupplyPointMinimalSerializer
 from .value_objects_serializer import BailTypeSerializer, ContractCategorySerializer, ContractClientTypeSerializer, ContractDebtManagementSerializer, ContractRepresentativeTypeSerializer, ContractRequestDocumentationSerializer, ContractRequestStatusSerializer, ContractUseTypeSerializer
-from ..models import ContractPriceRate, ContractRequest, ContractRequestRepresentative, ContractRequestStatus, ContractRequestObservation, ContractTerminationRequest
+from ..models import ContractCategory, ContractPriceRate, ContractRequest, ContractRequestRepresentative, ContractRequestStatus, ContractRequestObservation, ContractTerminationRequest
 from .variable_serializer import VariableSerializer
 from .contract_request_type_serializer import ContractRequestTypeSerializer
 from .contract_request_base_serializer import ContractRequestSerializer
@@ -63,6 +63,11 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
     representatives = ContractRequestRepresentativeSaveSerializer(many=True, required=False)
     observation = serializers.CharField(write_only=True, required=False, allow_null=True, allow_blank=True)
     
+    # Totes les categories, la principal primer; una llista buida les treu totes.
+    category_ids = serializers.ListField(
+        child=serializers.PrimaryKeyRelatedField(queryset=ContractCategory.objects.all()),
+        write_only=True, required=False,
+    )
     cnaes_ids = serializers.PrimaryKeyRelatedField( many=True, queryset=PersonCNAE.objects.all(), required=False )
     price_rates_ids = serializers.ListField(write_only=True, required=False, allow_null=True)
     contract_termination_requests = serializers.ListField(write_only=True, required=False, allow_null=True)
@@ -86,7 +91,7 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
     class Meta:
         model = ContractRequest
         fields = '__all__'
-        read_only_fields = ['is_active', 'full_period_reading']
+        read_only_fields = ['is_active', 'full_period_reading', 'full_period_reading']
 
     
     @transaction.atomic
@@ -101,6 +106,7 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
         price_rates_ids = validated_data.pop('price_rates_ids', None)
         registration_price_rates_ids = validated_data.pop('registration_price_rates_ids', None)
         supply_point_ids = validated_data.pop('supply_point_ids', None)
+        categories = validated_data.pop('category_ids', None)
 
         last_reading = validated_data.pop('last_reading', None)
         last_leak_reading = validated_data.pop('last_leak_reading', None)
@@ -119,6 +125,10 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
 
         # Creem l'objecte ContractRequest sense el camp 'contacts'
         obj = ContractRequest.objects.create(**validated_data)
+
+        if categories is not None:
+            obj.set_categories(categories)
+            obj.save(update_fields=['category'])
         
         # Assignem els contacts utilitzant .set()
         if contacts_data:
@@ -232,6 +242,7 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
         order_types = validated_data.pop('order_types', None)
         bail_types = validated_data.pop('bail_types', None)
         cnaes = validated_data.pop('cnaes_ids', None)
+        categories = validated_data.pop('category_ids', None)
         sms_phones = validated_data.pop('sms_phones', None)
         person_contact_sms = validated_data.pop('person_contact_sms', None)
         contract_termination_requests = validated_data.pop('contract_termination_requests', None)
@@ -284,6 +295,10 @@ class ContractRequestSaveSerializer(serializers.ModelSerializer):
         # Actualitzar camps de ContractRequest
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+        if categories is not None:
+            instance.set_categories(categories)
+        elif validated_data.get('category'):
+            instance.additional_categories.remove(validated_data['category'])
         # Sense sol·licitant, el titular fa de sol·licitant
         if instance.person_id is None and instance.holder_id:
             instance.person = instance.holder

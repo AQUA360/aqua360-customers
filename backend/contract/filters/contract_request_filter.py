@@ -38,7 +38,7 @@ class ContractRequestFilter(filters.FilterSet):
     def filter_category(self, queryset, name, value):
         if value:
             value_ids = value.split(',')
-            return queryset.filter(category__id__in=value_ids)
+            return queryset.filter(ContractRequest.categories_q(value_ids))
         return queryset
     
     def filter_no_invoice(self, queryset, name, value):
@@ -74,6 +74,7 @@ class ContractRequestFilter(filters.FilterSet):
                 Q(supply_point_default__address__street_number__number_type__description__icontains=term) |
                 Q(supply_point_default__address__street_number__number_type__type__icontains=term) |
                 Q(category__name__icontains=term) |
+                Q(pk__in=ContractRequest.ids_with_additional_category(name__icontains=term)) |
                 Q(client_type__name__icontains=term) |
                 Q(use_type__name__icontains=term)
             )

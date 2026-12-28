@@ -29,7 +29,8 @@ const contract = ref(null)
 const bonifications = ref([]);
 const variables = ref([]);
 
-const selectedContractCategory = ref("");
+// Ids de les categories; la primera és la principal.
+const selectedContractCategories = ref([]);
 const selectedContractUseType = ref("");
 const selectedContractClientType = ref("");
 
@@ -270,7 +271,7 @@ const getData = async function () {
   allSupplyPoints.value = contract.value.supply_points
   selectedContractUseType.value = contract.value.use_type ? contract.value.use_type.id : "";
   selectedContractClientType.value = contract.value.client_type ? contract.value.client_type.id : "";
-  selectedContractCategory.value = contract.value.category ? contract.value.category.id : "";
+  selectedContractCategories.value = (contract.value.categories || []).map(c => c.id);
   priceRates.value = contract.value.price_rates ? contract.value.price_rates : [];
   singlePriceRate.value = contract.value.use_general_price_rates || false;
   usedSupplyPoints.value = contract.value.use_general_price_rates ? [contract.value.supply_point_default] : contract.value.supply_points;
@@ -527,7 +528,7 @@ const emitChange = async () => {
 
   let data = {
     id: id.value,
-    category_id: selectedContractCategory.value || null,
+    category_ids: selectedContractCategories.value,
     use_type: selectedContractUseType.value || null,
     contract_use_type: selectedContractUseType.value || null,
     client_type: selectedContractClientType.value || null,
@@ -571,7 +572,7 @@ watch(priceRateSelectedItems, async (newItems, oldItems) => {
   }
 });
 
-watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientType, selectedContractUseType, singlePriceRate], () => {
+watch([selectedContractCategories, priceRateSelectedItems, selectedContractClientType, selectedContractUseType, singlePriceRate], () => {
   //emitChange();
 });
 
@@ -665,20 +666,16 @@ watch([selectedContractCategory, priceRateSelectedItems, selectedContractClientT
       <!-- Selecció de Categoria de Contracte -->
       <div class="mb-4">
         <label for="contractCategory" class="flex text-sm font-medium text-gray-700 mb-3 gap-2">
-          <Icon v-show="selectedContractCategory" name="fa6-solid:circle-check" class="text-xl text-emerald-600" />
-          <Icon v-show="!selectedContractCategory" name="fa6-solid:asterisk" class="text-lg text-slate-400" />
-          <span>{{ $t('contract_block.category') }}:</span>
+          <Icon v-show="selectedContractCategories.length" name="fa6-solid:circle-check" class="text-xl text-emerald-600" />
+          <Icon v-show="!selectedContractCategories.length" name="fa6-solid:asterisk" class="text-lg text-slate-400" />
+          <span>{{ $t('contract_block.categories') }}:</span>
         </label>
 
         <div>
           <div class="flex items-center">
-            <select id="contractCategory" v-model="selectedContractCategory"
-              class="w-full text-base border border-gray-300 rounded p-2" :disabled="isLoadingContractCategories">
-              <option value="">{{ $t('contract_block.no_category') }}</option>
-              <option v-for="category in optionsContractCategories" :key="category.id" :value="category.id">
-                {{ category.name }}
-              </option>
-            </select>
+            <v-select id="contractCategory" multiple v-model="selectedContractCategories" :options="optionsContractCategories"
+              label="name" :reduce="category => category.id" :placeholder="$t('contract_block.no_category')"
+              :loading="isLoadingContractCategories" :disabled="isLoadingContractCategories" class="w-full custom-select" />
           </div>
 
           <!-- Indicador de Carrega -->

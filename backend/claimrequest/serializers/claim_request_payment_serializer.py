@@ -45,6 +45,7 @@ class ContractWithClaimPaymentsSerializer(serializers.ModelSerializer):
     use_type = ContractUseTypeSerializer(read_only=True)
     client_type = ContractClientTypeSerializer(read_only=True)
     category = ContractCategorySerializer(read_only=True)
+    categories = ContractCategorySerializer(source='all_categories', many=True, read_only=True)
     debt_management = ContractDebtManagementSerializer(read_only=True)
     status = ContractStatusSerializer(read_only=True)
     
@@ -53,7 +54,7 @@ class ContractWithClaimPaymentsSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'token', 'is_excluded',
             'holder_id', 'holder_name', 'holder_surname', 'holder_token',
-            'use_type', 'client_type', 'category', 'debt_management', 'status'
+            'use_type', 'client_type', 'category', 'categories', 'debt_management', 'status'
         ]
     
     def to_representation(self, instance):
