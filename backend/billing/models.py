@@ -751,6 +751,69 @@ class EstimatedBagMovement(models.Model):
 def invoice_request_upload_to(instance, filename):
     return f'uploads/billing/invoices/{instance.id}/{filename}'
 
+class InvoiceSettlement(models.Model):
+    """Liquidació de facturació: agrupa les factures que l'abonat rep i paga com un
+    sol document (ConfigProject `invoice_settlement_enabled`). Els documents fiscals
+    continuen sent les factures; línies, lectures i empresa només hi són a elles.
+    Els imports són la suma de les factures (billing/utils/invoice_settlement_service.py).
+    """
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
+    token = models.CharField(max_length=255, null=True, blank=True)
+    # Codi definitiu (AAAA/T/NNNNN), s'assigna en confirmar.
+    serie_final = models.CharField(max_length=100, null=True, blank=True, unique=True)
+
+    exploitation = models.ForeignKey(Exploitation, on_delete=models.SET_NULL, null=True, blank=True)
+    # Null a les factures que no surten d'una facturació (altes, baixes, canvis de nom...).
+    billing = models.ForeignKey(Billing, on_delete=models.SET_NULL, null=True, blank=True, related_name='settlements')
+    contract = models.ForeignKey(Contract, on_delete=models.SET_NULL, null=True, blank=True, related_name='settlements')
+    person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True, blank=True)
+    status = models.ForeignKey(InvoiceStatus, on_delete=models.SET_NULL, null=True, blank=True)
+
+    issue_date = models.DateField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    billing_period_year = models.IntegerField(null=True, blank=True)
+    billing_period_month = models.IntegerField(null=True, blank=True)
+    billing_period_days = models.IntegerField(null=True, blank=True)
+
+    customer_final = models.CharField(max_length=255, null=True, blank=True)
+    customer_token_final = models.CharField(max_length=255, null=True, blank=True)
+    payer_final = models.CharField(max_length=255, null=True, blank=True)
+    payer_token_final = models.CharField(max_length=255, null=True, blank=True)
+    address_final = models.CharField(max_length=255, null=True, blank=True)
+    postal_code_final = models.CharField(max_length=255, null=True, blank=True)
+    city_final = models.CharField(max_length=255, null=True, blank=True)
+    province_final = models.CharField(max_length=255, null=True, blank=True)
+    country_final = models.CharField(max_length=255, null=True, blank=True)
+
+    subtotal_final = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    total_final = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    left_to_pay = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=0)
+
+    # Un sol rebut per tota la liquidació.
+    payment_type = models.ForeignKey(PaymentType, on_delete=models.SET_NULL, null=True, blank=True)
+    payment_bank = models.ForeignKey(PersonBank, on_delete=models.SET_NULL, null=True, blank=True)
+    payment_company_bank = models.ForeignKey(CompanyBank, on_delete=models.SET_NULL, null=True, blank=True)
+    payment_type_final = models.CharField(max_length=255, null=True, blank=True)
+    payment_type_token_final = models.CharField(max_length=255, null=True, blank=True)
+    payment_bank_final = models.CharField(max_length=255, null=True, blank=True)
+    payment_swift_final = models.CharField(max_length=255, null=True, blank=True)
+    payment_iban_final = models.CharField(max_length=255, null=True, blank=True)
+
+    document = models.ForeignKey(Document, on_delete=models.SET_NULL, null=True, blank=True)
+    is_confirmed = models.BooleanField(default=False)
+    is_sent = models.BooleanField(default=False)
+    send_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "Invoice Settlement"
+        verbose_name_plural = "Invoice Settlements"
+
+    def __str__(self):
+        return f"InvoiceSettlement {self.serie_final or self.token}"
+
+
 class Invoice(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
@@ -762,6 +825,7 @@ class Invoice(models.Model):
     company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True)
     batch = models.ForeignKey(BillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
     billing = models.ForeignKey(Billing, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
+    settlement = models.ForeignKey(InvoiceSettlement, on_delete=models.SET_NULL, null=True, blank=True, related_name='invoices')
     template = models.ForeignKey(InvoiceTemplate, on_delete=models.SET_NULL, null=True, blank=True)
     invoice_file_template = models.FileField(upload_to=invoice_request_upload_to, null=True, blank=True)
     invoice_file = models.ForeignKey(Document, on_delete=models.CASCADE, null=True, blank=True)

@@ -16,6 +16,15 @@ class InvoiceAdmin(admin.ModelAdmin):
 
 admin.site.register(Invoice, InvoiceAdmin)
 
+
+class InvoiceSettlementAdmin(admin.ModelAdmin):
+    list_display = ('id', 'serie_final', 'contract', 'billing', 'total_final')
+    search_fields = ('serie_final', 'token', 'contract__token')
+    raw_id_fields = ('contract', 'person', 'billing', 'payment_bank', 'document')
+
+
+admin.site.register(InvoiceSettlement, InvoiceSettlementAdmin)
+
 class ReadingBatchAdmin(admin.ModelAdmin):
     list_display = ('id', 'token', 'created_at', 'updated_at')
     list_filter = ('created_at', 'updated_at')
