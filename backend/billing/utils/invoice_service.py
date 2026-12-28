@@ -2962,6 +2962,38 @@ def lock_budget(budget_id):
     return Invoice.objects.select_for_update(of=('self',)).select_related('type', 'status').filter(pk=budget_id).first()
 
 
+def link_budget_to_contract_or_supply_point(budget, contract=None, supply_point=None):
+    """Vincula un pressupost encara no confirmat a un contracte o a un punt de subministrament.
+
+    Amb contracte, el punt de subministrament és el del contracte (el per defecte o, si no
+    n'hi ha, el primer) i `supply_point` s'ignora. La connexió del pressupost és la del punt.
+    Llança ValueError si el document no és un pressupost, ja té contracte o ja s'ha convertit
+    en factura.
+
+    Bloqueja el pressupost abans de comprovar-lo (com la conversió a factura), de manera que
+    una petició simultània no pugui sobreescriure el vincle ni duplicar la factura. Cal
+    cridar-la dins d'una transacció.
+    """
+    if not lock_budget(budget.pk):
+        raise ValueError("Budget not found")
+    budget.refresh_from_db()
+    budget_type_token = ConfigProject.objects.get(token='invoice_type_budget_token').value
+    if not budget.type or budget.type.token != budget_type_token:
+        raise ValueError("Only budgets can be linked")
+    if budget.budget_token or Invoice.objects.filter(budget_token=budget.token).exists():
+        raise ValueError("The budget already has an invoice")
+    if budget.contract_id:
+        raise ValueError("The budget already has a contract")
+    if contract:
+        supply_point = contract.supply_point_default or contract.supply_points.first()
+        budget.contract = contract
+    if supply_point:
+        budget.supply_point = supply_point
+        budget.connection = supply_point.connection
+    budget.save(update_fields=['contract', 'supply_point', 'connection'])
+    return budget
+
+
 def pass_budget_to_invoice(invoice):
     """Passa el pressupost a factura amb el pressupost bloquejat i les dades rellegides."""
     with transaction.atomic():
@@ -2984,6 +3016,7 @@ def _pass_budget_to_invoice(invoice):
                 'token': token,
                 'number': invoice.number,
                 'contract': invoice.contract,
+                'supply_point': invoice.supply_point,
                 'used_aca': invoice.used_aca,
                 'contract_request': invoice.contract_request,
                 'contract_termination': invoice.contract_termination,

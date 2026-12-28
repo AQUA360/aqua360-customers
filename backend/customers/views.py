@@ -34,9 +34,9 @@ def _media_user(request):
     """
     auth_header = request.META.get('HTTP_AUTHORIZATION', '')
     if auth_header.startswith('Token '):
-        user = get_user_from_token_key(auth_header.split(' ', 1)[1].strip())
-        if user is not None:
-            return user
+        # Amb la petició, s'hi aplica també el control d'accés per adreça. Si hi ha un token i no
+        # val (o el control el rebutja), no es busca cap altra identitat.
+        return get_user_from_token_key(auth_header.split(' ', 1)[1].strip(), request)
     # El middleware deixa request.user a None si el token és invàlid o ha caducat.
     session_user = getattr(request, 'user', None)
     if session_user is not None and session_user.is_authenticated:

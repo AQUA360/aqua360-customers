@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import { useNuxtApp } from '#app';
@@ -26,13 +26,28 @@ const { $ClaimRequestApiService, $ConfigProjectApiService } = useNuxtApp();
 const PER_PAGE = 25;
 
 const loading = ref(false);
-const searchQuery = ref('');
 const searchInput = ref(null);
 const localContracts = ref([]);
 const expandedContracts = ref(new Set());
-const hideExcluded = ref(true);
-const showVulnerable = ref(false);
-const onlyWithPaidPayments = ref(false);
+// Per defecte es manté el comportament d'abans: sense exclosos ni vulnerables
+const filters = reactive({
+  search: '',
+  vulnerability: 'none', // all | only | none
+  exclusion: 'active', // all | active | excluded
+  payments: 'all', // all | with | without
+  status: '',
+  holder: '',
+  amountMin: '',
+  amountMax: '',
+  useType: '',
+  clientType: '',
+  category: ''
+});
+const clearedFilters = {
+  search: '', vulnerability: 'all', exclusion: 'all', payments: 'all',
+  status: '', holder: '', amountMin: '', amountMax: '', useType: '', clientType: '', category: ''
+};
+const clearFilters = () => Object.assign(filters, clearedFilters);
 const loadingContractId = ref(null);
 const page = ref(1);
 const paymentStatusPaidToken = ref(null);
@@ -88,53 +103,107 @@ const loadContracts = async () => {
   }
 };
 
-const filteredContracts = computed(() => {
-  let contracts = localContracts.value.results || [];
+const optionKey = (item) => item?.id ?? item?.name;
 
-  if (hideExcluded.value) {
-    contracts = contracts.filter(contract => !contract.is_excluded);
-  }
-
-  if (showVulnerable.value) {
-    contracts = contracts.filter(contract => contract.holder_vulnerability_level >= 0);
-  } else {
-    contracts = contracts.filter(contract => contract.holder_vulnerability_level == 0);
-  }
-
-  if (onlyWithPaidPayments.value) {
-    contracts = contracts.filter(contract => getContractPaidPayments(contract).length > 0);
-  }
-
-  if (!searchQuery.value) return contracts;
-
-  const query = searchQuery.value.toLowerCase();
-  return contracts.filter(contract => {
-    const fullName = `${contract.holder_name} ${contract.holder_surname}`.toLowerCase();
-    const holderToken = contract.holder_token?.toLowerCase() || '';
-    const contractToken = contract.token?.toLowerCase() || '';
-
-    return fullName.includes(query)
-      || holderToken.includes(query)
-      || contractToken.includes(query);
+// Opcions dels selectors: només els valors que tenen els contractes de la gestió
+const buildOptions = (field) => {
+  const options = new Map();
+  (localContracts.value.results || []).forEach(contract => {
+    const item = contract[field];
+    if (item && !options.has(optionKey(item))) options.set(optionKey(item), item.name);
   });
+  return [...options].map(([value, label]) => ({ value, label })).sort((a, b) => String(a.label).localeCompare(String(b.label)));
+};
+const statusOptions = computed(() => buildOptions('status'));
+const useTypeOptions = computed(() => buildOptions('use_type'));
+const clientTypeOptions = computed(() => buildOptions('client_type'));
+const categoryOptions = computed(() => buildOptions('category'));
+
+// Els imports es comparen en cèntims enters: la suma en coma flotant (10.10 + 20.20) no dóna exactament 30.30
+const toCents = (value) => Math.round(Number(value) * 100);
+const toNumber = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
+
+const matchesFilters = (contract) => {
+  const f = filters;
+
+  if (f.exclusion === 'active' && contract.is_excluded) return false;
+  if (f.exclusion === 'excluded' && !contract.is_excluded) return false;
+
+  if (f.vulnerability === 'only' && !contract.holder_vulnerability_level) return false;
+  if (f.vulnerability === 'none' && contract.holder_vulnerability_level) return false;
+
+  const paid = getContractPaidPayments(contract).length > 0;
+  if (f.payments === 'with' && !paid) return false;
+  if (f.payments === 'without' && paid) return false;
+
+  if (f.status !== '' && optionKey(contract.status) !== f.status) return false;
+  if (f.useType !== '' && optionKey(contract.use_type) !== f.useType) return false;
+  if (f.clientType !== '' && optionKey(contract.client_type) !== f.clientType) return false;
+  if (f.category !== '' && optionKey(contract.category) !== f.category) return false;
+
+  const min = toNumber(f.amountMin);
+  const max = toNumber(f.amountMax);
+  if (min !== null || max !== null) {
+    const amount = getContractAmount(contract);
+    if (min !== null && toCents(amount) < toCents(min)) return false;
+    if (max !== null && toCents(amount) > toCents(max)) return false;
+  }
+
+  if (f.holder) {
+    const holder = f.holder.toLowerCase();
+    const holderText = `${contract.holder_name} ${contract.holder_surname} ${contract.holder_token || ''}`.toLowerCase();
+    if (!holderText.includes(holder)) return false;
+  }
+
+  if (f.search) {
+    const query = f.search.toLowerCase();
+    const fullName = `${contract.holder_name} ${contract.holder_surname}`.toLowerCase();
+    if (!(fullName.includes(query)
+      || (contract.holder_token?.toLowerCase() || '').includes(query)
+      || (contract.token?.toLowerCase() || '').includes(query))) return false;
+  }
+
+  return true;
+};
+
+const filteredContracts = computed(() => (localContracts.value.results || []).filter(matchesFilters));
+
+// Resum dels filtres actius: cada un es pot treure amb la seva creu
+const optionLabel = (options, value) => options.find(option => option.value === value)?.label ?? value;
+const activeFilters = computed(() => {
+  const f = filters;
+  const list = [];
+  const add = (key, label, reset) => list.push({ key, label, reset });
+  if (f.search) add('search', `${t('dashboard.search')}: ${f.search}`, () => { f.search = ''; });
+  if (f.exclusion !== 'all') {
+    add('exclusion', `${t('claim_block.filter_exclusion')}: ${t(f.exclusion === 'active' ? 'claim_block.exclusion_active' : 'claim_block.exclusion_excluded')}`, () => { f.exclusion = 'all'; });
+  }
+  if (f.vulnerability !== 'all') {
+    add('vulnerability', `${t('claim_block.filter_vulnerability')}: ${t(f.vulnerability === 'only' ? 'claim_block.vulnerability_only' : 'claim_block.vulnerability_none')}`, () => { f.vulnerability = 'all'; });
+  }
+  if (f.payments !== 'all') {
+    add('payments', `${t('claim_block.filter_payments')}: ${t(f.payments === 'with' ? 'claim_block.payments_with_paid' : 'claim_block.payments_without_paid')}`, () => { f.payments = 'all'; });
+  }
+  if (f.status !== '') add('status', `${t('claim_block.filter_status')}: ${optionLabel(statusOptions.value, f.status)}`, () => { f.status = ''; });
+  if (f.useType !== '') add('useType', `${t('claim_block.filter_use_type')}: ${optionLabel(useTypeOptions.value, f.useType)}`, () => { f.useType = ''; });
+  if (f.clientType !== '') add('clientType', `${t('claim_block.filter_client_type')}: ${optionLabel(clientTypeOptions.value, f.clientType)}`, () => { f.clientType = ''; });
+  if (f.category !== '') add('category', `${t('claim_block.filter_category')}: ${optionLabel(categoryOptions.value, f.category)}`, () => { f.category = ''; });
+  if (f.holder) add('holder', `${t('claim_block.filter_holder')}: ${f.holder}`, () => { f.holder = ''; });
+  if (toNumber(f.amountMin) !== null) add('amountMin', t('claim_block.amount_from', { value: f.amountMin }), () => { f.amountMin = ''; });
+  if (toNumber(f.amountMax) !== null) add('amountMax', t('claim_block.amount_to', { value: f.amountMax }), () => { f.amountMax = ''; });
+  return list;
 });
 
 const pagination = computed(() => {
   const total = filteredContracts.value.length;
   const totalPages = Math.max(1, Math.ceil(total / PER_PAGE) || 1);
-  const isFiltered = Boolean(
-    searchQuery.value
-    || !hideExcluded.value
-    || showVulnerable.value
-    || onlyWithPaidPayments.value
-  );
 
   return {
     page: Math.min(page.value, totalPages),
     perPage: PER_PAGE,
     total,
     totalPages,
-    isFiltered
+    isFiltered: activeFilters.value.length > 0
   };
 });
 
@@ -143,10 +212,7 @@ const paginatedContracts = computed(() => {
   return filteredContracts.value.slice(start, start + PER_PAGE);
 });
 
-watch(
-  [searchQuery, hideExcluded, showVulnerable, onlyWithPaidPayments],
-  () => { page.value = 1; }
-);
+watch(filters, () => { page.value = 1; });
 
 const handlePageChange = (newPage) => {
   page.value = newPage;
@@ -265,34 +331,99 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="mb-4 space-y-4">
+      <div class="mb-4 p-3 space-y-3 border border-gray-200 rounded-md bg-slate-50">
         <div class="relative">
           <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <Icon name="fa6-solid:magnifying-glass" class="text-gray-400" />
           </div>
-          <input ref="searchInput" v-model="searchQuery" type="text"
+          <input ref="searchInput" v-model="filters.search" type="text"
             :placeholder="`${$t('dashboard.search')} ${$t('common.name')}, ${$t('common.identificator')}  ${$t('common.or')} ${$t('contract')}`"
             class="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500" />
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <label class="inline-flex items-center">
-            <input type="checkbox" v-model="hideExcluded"
-              class="form-checkbox h-4 w-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500" />
-            <span class="ml-2 text-sm text-gray-700">{{ $t('common.hide') }} {{ $t('contract_block.excluded_contracts')
-              }}</span>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_vulnerability') }}</span>
+            <select v-model="filters.vulnerability" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="all">{{ $t('common.all') }}</option>
+              <option value="only">{{ $t('claim_block.vulnerability_only') }}</option>
+              <option value="none">{{ $t('claim_block.vulnerability_none') }}</option>
+            </select>
           </label>
-          <label class="inline-flex items-center">
-            <input type="checkbox" v-model="showVulnerable"
-              class="form-checkbox h-4 w-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500" />
-            <span class="ml-2 text-sm text-gray-700">{{ $t('common.show') }} {{ $t('contract_block.vulnerables')
-              }}</span>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_exclusion') }}</span>
+            <select v-model="filters.exclusion" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="all">{{ $t('common.all') }}</option>
+              <option value="active">{{ $t('claim_block.exclusion_active') }}</option>
+              <option value="excluded">{{ $t('claim_block.exclusion_excluded') }}</option>
+            </select>
           </label>
-          <label class="inline-flex items-center">
-            <input type="checkbox" v-model="onlyWithPaidPayments"
-              class="form-checkbox h-4 w-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500" />
-            <span class="ml-2 text-sm text-gray-700">{{ $t('claim_block.with_paid_payments') }}</span>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_payments') }}</span>
+            <select v-model="filters.payments" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="all">{{ $t('common.all') }}</option>
+              <option value="with">{{ $t('claim_block.payments_with_paid') }}</option>
+              <option value="without">{{ $t('claim_block.payments_without_paid') }}</option>
+            </select>
           </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_status') }}</span>
+            <select v-model="filters.status" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="">{{ $t('common.all') }}</option>
+              <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_use_type') }}</span>
+            <select v-model="filters.useType" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="">{{ $t('common.all') }}</option>
+              <option v-for="option in useTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_client_type') }}</span>
+            <select v-model="filters.clientType" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="">{{ $t('common.all') }}</option>
+              <option v-for="option in clientTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_category') }}</span>
+            <select v-model="filters.category" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="">{{ $t('common.all') }}</option>
+              <option v-for="option in categoryOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_holder') }}</span>
+            <input v-model="filters.holder" type="text" class="w-full border border-gray-300 rounded-md py-1.5 px-2" />
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_amount_min') }}</span>
+            <input v-model.number="filters.amountMin" type="number" min="0" step="0.01"
+              class="w-full border border-gray-300 rounded-md py-1.5 px-2" />
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_amount_max') }}</span>
+            <input v-model.number="filters.amountMax" type="number" min="0" step="0.01"
+              class="w-full border border-gray-300 rounded-md py-1.5 px-2" />
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ $t('claim_block.active_filters') }}:</span>
+          <span v-if="!activeFilters.length" class="text-gray-500">{{ $t('claim_block.no_active_filters') }}</span>
+          <span v-for="filter in activeFilters" :key="filter.key"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+            {{ filter.label }}
+            <button type="button" class="hover:text-sky-950" @click="filter.reset()" :title="$t('common.clear')">
+              <Icon name="fa6-solid:xmark" class="text-xs" />
+            </button>
+          </span>
+          <button type="button" v-if="activeFilters.length" @click="clearFilters"
+            class="ml-auto text-sky-600 hover:text-sky-800 hover:underline">
+            {{ $t('claim_block.clear_filters') }}
+          </button>
         </div>
       </div>
 
@@ -306,26 +437,29 @@ onMounted(async () => {
         <div>
           {{ $t('billing_block.excluded_multiple') }}: {{ localContracts.count_excluded }}
         </div>
+        <div class="font-medium">
+          {{ $t('claim_block.filtered_results') }}: {{ filteredContracts.length }}
+        </div>
       </div>
 
       <div class="flex-1 overflow-y-auto">
         <div v-if="loading && !localContracts.results?.length" class="flex justify-center items-center h-full">
           <Icon name="fa6-solid:spinner" class="animate-spin text-2xl" />
         </div>
-        <div v-else class="flex flex-col h-[70vh]">
+        <div v-else class="flex flex-col max-h-[70vh] contracts-table">
           <div class="flex-1 overflow-y-auto divide-y divide-gray-200 border border-gray-200 rounded-md">
             <div
               class="sticky top-0 z-10 px-3 py-2 bg-slate-50 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
               <div
-                class="grid grid-cols-[28px_minmax(100px,1.1fr)_minmax(90px,0.9fr)_minmax(140px,1.6fr)_36px_88px_72px_100px_64px] gap-x-2 items-center">
+                class="ct-grid">
                 <span></span>
                 <span>{{ $t('contract') }}</span>
-                <span>{{ $t('common.identificator') }}</span>
+                <span class="ct-wide">{{ $t('common.identificator') }}</span>
                 <span>{{ $t('common.name') }}</span>
-                <span></span>
+                <span class="ct-wide"></span>
                 <span>{{ $t('common.amount') }}</span>
-                <span>{{ $t('billing_block.payments') }}</span>
-                <span>{{ $t('common.status') }}</span>
+                <span class="ct-wide">{{ $t('billing_block.payments') }}</span>
+                <span class="ct-wide">{{ $t('common.status') }}</span>
                 <span></span>
               </div>
             </div>
@@ -346,7 +480,7 @@ onMounted(async () => {
                 </div>
 
                 <div
-                  class="grid grid-cols-[28px_minmax(100px,1.1fr)_minmax(90px,0.9fr)_minmax(140px,1.6fr)_36px_88px_72px_100px_64px] gap-x-2 items-center">
+                  class="ct-grid">
                   <button @click="toggleContract(contract.id)" class="text-gray-500 hover:text-gray-700"
                     :disabled="loadingContractId === contract.id"
                     :title="`${$t('common.expand')}/${$t('common.collapse')} ${$t('contract')}`">
@@ -360,7 +494,7 @@ onMounted(async () => {
                       :title="`${$t('common.show')} ${$t('common.details')}`">
                       {{ contract.token }}
                     </button>
-                    <div class="text-xs text-gray-500 mt-0.5 truncate">
+                    <div class="text-xs text-gray-500 mt-0.5 ct-clip">
                       <abbr v-if="contract.use_type?.name" :title="$t('common.usage_type')" class="mr-1">{{
                         contract.use_type.name }}</abbr>
                       <abbr v-if="contract.client_type?.name" :title="$t('contract_block.client_type')" class="mr-1">{{
@@ -372,20 +506,32 @@ onMounted(async () => {
                     </div>
                   </div>
 
-                  <span class="truncate">{{ contract.holder_token }}</span>
+                  <span class="truncate ct-wide">{{ contract.holder_token }}</span>
 
-                  <span class="truncate" :title="`${contract.holder_name} ${contract.holder_surname}`">
-                    {{ contract.holder_name }} {{ contract.holder_surname }}
-                  </span>
+                  <div class="min-w-0">
+                    <span class="ct-clip block" :title="`${contract.holder_name} ${contract.holder_surname}`">
+                      {{ contract.holder_name }} {{ contract.holder_surname }}
+                    </span>
+                    <!-- Panell estret: les columnes amagades passen sota el nom -->
+                    <div class="ct-narrow flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-gray-600">
+                      <span>{{ contract.holder_token }}</span>
+                      <AtomsVulnerabilityCheck v-if="contract.holder_vulnerability_level"
+                        :vulnerability_level="contract.holder_vulnerability_level" :small="true" />
+                      <span>{{ contract.claim_payments.length }}<span v-if="getContractPaidPayments(contract).length"
+                          class="text-emerald-700">/{{ getContractPaidPayments(contract).length }}</span>
+                        {{ $t('billing_block.payments').toLowerCase() }}</span>
+                      <ColorBadge :color="contract.status?.color" :value="contract.status?.name" />
+                    </div>
+                  </div>
 
-                  <div class="flex justify-center">
+                  <div class="flex justify-center ct-wide">
                     <AtomsVulnerabilityCheck v-if="contract.holder_vulnerability_level"
                       :vulnerability_level="contract.holder_vulnerability_level" :small="true" />
                   </div>
 
                   <span class="tabular-nums whitespace-nowrap">{{ formatMoney(getContractAmount(contract)) }} €</span>
 
-                  <span class="text-sm text-gray-700 whitespace-nowrap" :title="getContractPaidPayments(contract).length
+                  <span class="text-sm text-gray-700 whitespace-nowrap ct-wide" :title="getContractPaidPayments(contract).length
                     ? `${getContractPaidPayments(contract).length} ${$t('reports_block.collected', getContractPaidPayments(contract).length).toLowerCase()}`
                     : undefined">
                     {{ contract.claim_payments.length }}
@@ -394,7 +540,7 @@ onMounted(async () => {
                     </span>
                   </span>
 
-                  <div class="min-w-0">
+                  <div class="min-w-0 ct-wide">
                     <ColorBadge :color="contract.status?.color" :value="contract.status?.name" />
                   </div>
 
@@ -497,3 +643,52 @@ onMounted(async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Taula sensible a l'amplada del panell (no de la finestra): s'obre també en un subpanell */
+.contracts-table {
+  container-type: inline-size;
+}
+
+.ct-grid {
+  display: grid;
+  align-items: center;
+  column-gap: 0.5rem;
+  /* estret: desplegar | contracte | titular (amb dades a sota) | import | accions */
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.4fr) 80px 64px;
+}
+
+.ct-wide {
+  display: none;
+}
+
+/* Estret: el text es parteix en línies en lloc de tallar-se amb punts suspensius */
+.ct-clip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 780px) {
+  .ct-grid {
+    grid-template-columns: 28px minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.6fr) 36px 88px 72px 100px 64px;
+  }
+
+  .ct-wide {
+    display: block;
+  }
+
+  .ct-wide.flex {
+    display: flex;
+  }
+
+  .ct-narrow {
+    display: none;
+  }
+
+  .ct-clip {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+</style>

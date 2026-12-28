@@ -1,12 +1,15 @@
 """Avisos de canvis de mètode de pagament que el sistema fa sol.
 
-Hi ha dos casos, que queden marcats a l'historial de la factura (`LogInvoiceDataChange.auto_reason`):
+Hi ha tres casos, que queden marcats a l'historial de la factura (`LogInvoiceDataChange.auto_reason`):
 
 - Retorn SEPA per compte invàlid (`sepa_invalid_account_service`): les factures obertes que es
   domiciliaven al compte retornat passen a «Pagament bancari».
 - Paràmetre `block_remittance_if_unpaid` (`remittance_block_service`): el procés de facturació no
   domicilia les factures noves d'un contracte que ja té factures pendents de cobrar. El contracte
-  continua domiciliat, així que l'avís ha de sortir també a la fitxa del contracte.
+  continua domiciliat, així que l'avís ha de sortir també a la fitxa del contracte (sense comptar-hi
+  pre-factures ni pressupostos).
+- Retorns SEPA acumulats (`sepa_accumulated_returns_service`): les factures obertes que es
+  domiciliaven al compte amb massa retorns passen a la forma de pagament configurada.
 
 L'avís d'una factura només surt mentre la factura conserva el mètode de pagament que hi va posar el
 sistema (qualsevol canvi posterior, a mà o automàtic, el treu) i no està cobrada, anul·lada ni abonada.
@@ -53,6 +56,7 @@ def invoice_payment_method_alert(invoice, closed_status_tokens=None):
         'reason': change.auto_reason,
         'date': change.timestamp,
         'previous_payment_type': change.previous_payment_type,
+        'current_payment_type': change.current_payment_type,
         'previous_iban': change.previous_iban,
         'motive_token': motive.token if motive else None,
         'motive_name': motive.name if motive else None,
@@ -61,6 +65,9 @@ def invoice_payment_method_alert(invoice, closed_status_tokens=None):
 
 def contract_remittance_blocked_alert(contract):
     """Avís per a la fitxa del contracte: factures pendents que el procés de facturació no ha domiciliat.
+
+    Les pre-factures i els pressupostos no hi compten: encara no són factures a cobrar. La
+    pre-factura hi surt quan es confirma.
 
     Retorna None si no n'hi ha cap. Només s'ha de fer servir en serialitzadors d'un sol contracte.
     """
@@ -78,9 +85,20 @@ def contract_remittance_blocked_alert(contract):
         .distinct()
     )
     closed_status_tokens = _closed_status_tokens()
+    config = dict(ConfigProject.objects.filter(
+        token__in=['invoice_status_pending_token', 'invoice_type_budget_token'],
+    ).values_list('token', 'value'))
+    prefactura_token = config.get('invoice_status_pending_token')
+    budget_token = config.get('invoice_type_budget_token')
     invoices = []
     last_date = None
-    for invoice in Invoice.objects.filter(id__in=invoice_ids).select_related('status').order_by('-issue_date', '-id'):
+    queryset = Invoice.objects.filter(id__in=invoice_ids).select_related('status', 'type')
+    for invoice in queryset.order_by('-issue_date', '-id'):
+        if prefactura_token and invoice.status_id and invoice.status.token == prefactura_token:
+            continue
+        if budget_token and (invoice.type_final == budget_token
+                             or (invoice.type_id and invoice.type.token == budget_token)):
+            continue
         alert = invoice_payment_method_alert(invoice, closed_status_tokens)
         if not alert or alert['reason'] != LogInvoiceDataChange.AUTO_REASON_REMITTANCE_BLOCKED:
             continue

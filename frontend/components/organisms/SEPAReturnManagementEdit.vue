@@ -32,6 +32,7 @@ const fileToReturn = ref(null);
 
 const saveResponse = ref(false);
 const returnedData = ref(null);
+const accumulatedChanges = ref([]);
 const isSaving = ref(false);
 
 const toggleRegion = (force) => {
@@ -65,8 +66,24 @@ const clickFinalize = async () => {
   }
 }
 
+// Desar més d'un cop el mateix fitxer pot afegir canvis (retorns que abans no s'havien aplicat):
+// es fusionen per contracte amb el resum que ja hi ha
+const mergeAccumulatedChanges = (previous, changes) => {
+  const byContract = new Map(previous.map((change) => [change.contract_id, change]));
+  for (const change of changes) {
+    const old = byContract.get(change.contract_id);
+    byContract.set(change.contract_id, old ? {
+      ...change,
+      contract_changed: old.contract_changed || change.contract_changed,
+      invoices: [...new Set([...old.invoices, ...change.invoices])],
+    } : change);
+  }
+  return [...byContract.values()];
+}
+
 const updateFile = (file) => {
   fileToReturn.value = file;
+  accumulatedChanges.value = [];
 }
 
 const showDetail = async (region, id) => {
@@ -116,6 +133,9 @@ const save = async () => {
     if (response){
       saveResponse.value = !saveResponse.value;
       returnedData.value = response.rejections;
+      // El resum només s'esborra en carregar un altre fitxer
+      accumulatedChanges.value = mergeAccumulatedChanges(
+        accumulatedChanges.value, response.accumulated_returns_changes || []);
     }
   } catch (error) {
     console.error(error);
@@ -137,7 +157,8 @@ const save = async () => {
 
       <div class="mb-6">
         <SEPAReturnSetup @show-detail="showDetail" @changed="handleChanged" 
-        @update-file="updateFile" :save_response="saveResponse" :returned_data="returnedData" />
+        @update-file="updateFile" :save_response="saveResponse" :returned_data="returnedData"
+        :accumulated_changes="accumulatedChanges" />
       </div>
 
       <hr v-if="selectedReturnPayments.length > 0 || selectedClaimPayments.length > 0 || paymentsToReturn.length > 0" />

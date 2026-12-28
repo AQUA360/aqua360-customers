@@ -19,7 +19,7 @@ def is_customers_account(user):
 
 
 def can_be_superuser(username):
-    """`customers` i els comptes de EXTRA_SUPERUSER_USERNAMES (configuració de la instal·lació).
+    """Els comptes que comencen per `customers` i els de EXTRA_SUPERUSER_USERNAMES (configuració de la instal·lació).
 
     La llista fa de segona clau: els is_superuser residuals d'abans de separar
     admin i superuser continuen sent admin si no hi són.
@@ -27,11 +27,11 @@ def can_be_superuser(username):
     if not username:
         return False
     extra = getattr(settings, 'EXTRA_SUPERUSER_USERNAMES', ())
-    return username == CANONICAL_SUPERUSER_USERNAME or username in extra
+    return username.startswith(CANONICAL_SUPERUSER_USERNAME) or username in extra
 
 
 def is_canonical_superuser(user):
-    """True per a `customers` i els superusuaris addicionals configurats, amb is_superuser."""
+    """True per als comptes `customers*` i els superusuaris addicionals configurats, amb is_superuser."""
     return bool(
         getattr(user, 'is_superuser', False)
         and can_be_superuser(getattr(user, 'username', None))

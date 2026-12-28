@@ -252,6 +252,13 @@ class ConnectionModelPermission(ServiceModelPermission):
 class SupplyCutModelPermission(ServiceModelPermission):
     change_actions = ('resolve_review', 'remove_supply_point', 'start_cut', 'finish_cut', 'reopen')
 
+    def has_permission(self, request, view):
+        # L'informe porta dades personals: no s'hi apliquen els permisos de lectura d'altres mòduls.
+        if getattr(view, 'action', None) == 'export_report_xlsx':
+            user = request.user
+            return bool(user and user.is_authenticated and user.has_perm('service.view_supplycut'))
+        return super().has_permission(request, view)
+
 
 class RouteModelPermission(ServiceModelPermission):
     read_only_actions = ('export_positions', 'export_supply_points')

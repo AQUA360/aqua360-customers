@@ -196,7 +196,14 @@ const generateReturnInvoice = async () => {
         return_reason: selected_return_reason?.value?.value,
         return_date: return_date.value,
       };
-      await $InvoiceApiService.passToPending(save_data);
+      const response = await $InvoiceApiService.passToPending(save_data);
+      for (const change of response?.accumulated_returns_changes || []) {
+        // El contracte pot haver canviat abans i que ara només canviïn factures
+        const key = change.contract_changed ? 'accumulated_returns_toast' : 'accumulated_returns_toast_invoices';
+        toast.warning(t(`billing_block.${key}`, {
+          contract: change.contract, count: change.returns, type: change.payment_type,
+        }, change.returns), { timeout: 10000 });
+      }
     }
   } catch (err) {
     console.error(err);

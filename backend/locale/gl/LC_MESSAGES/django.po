@@ -5783,6 +5783,11 @@ msgid "The payment cannot be returned: the status configuration is incomplete."
 msgstr "Non se pode devolver o pagamento: a configuración dos estados está incompleta."
 
 #: billing/utils/commitment_return_service.py
+#, python-format
+msgid "The collection of receipt %(token)s cannot be identified."
+msgstr "Non se pode identificar o cobramento do recibo %(token)s."
+
+#: billing/utils/commitment_return_service.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "Non se pode devolver o pagamento porque non está ligado a ningún depósito de compromiso."
 
@@ -5885,6 +5890,34 @@ msgstr "O ficheiro non ten a columna «%(column)s»."
 msgid "A billing with code '%(token)s' already exists."
 msgstr "Xa existe unha facturación co código '%(token)s'."
 
+msgid "This device or IP address is pending approval by an administrator."
+msgstr "Este dispositivo ou enderezo IP está pendente de aprobación por un administrador."
+
+msgid "This device or IP address has been blocked."
+msgstr "Este dispositivo ou enderezo IP foi bloqueado."
+
+msgid "Access is not allowed from this network."
+msgstr "Non se permite o acceso desde esta rede."
+
+msgid "This device is not recognised and the access must be approved. If you haven't been told, contact an administrator and try again once it has been approved."
+msgstr "Non se recoñece este dispositivo e o acceso debe ser aprobado. Se non che avisaron, contacta cun administrador e volve tentalo cando o aprobe."
+
+msgid "Access from this device or IP address has been blocked."
+msgstr "Bloqueouse o acceso desde este dispositivo ou enderezo IP."
+
+#, python-format
+msgid "User %(username)s is trying to log in from a new device (IP %(ip)s)."
+msgstr "O usuario %(username)s tenta entrar desde un dispositivo novo (IP %(ip)s)."
+
+#, python-format
+msgid "Integration user %(username)s is connecting from a new IP address (%(ip)s)."
+msgstr "O usuario de integración %(username)s conéctase desde un enderezo IP novo (%(ip)s)."
+
+msgid "Access pending approval"
+msgstr "Acceso pendente de aprobación"
+
+msgid "Review it in Settings > Users > Access by device and IP to approve or block it."
+msgstr "Revísao en Configuración > Usuarios > Accesos por dispositivo e IP para aprobalo ou bloquealo."
 msgid "The previous contract has no reading on this supply point."
 msgstr "O contrato anterior non ten ningunha lectura neste punto de subministración."
 
@@ -5956,3 +5989,65 @@ msgstr "Non ten permiso para modificar a solicitude de alta."
 
 msgid "There is nothing to bill to the previous holder: the previous period goes to the new one. Finalize the termination without an invoice."
 msgstr "Non hai nada que facturarlle ao titular anterior: o período anterior pasa ao novo. Finalice a baixa sen factura."
+
+#: service/utils/supply_cut_report_service.py
+msgid "Supply cuts carried out"
+msgstr "Relación de cortes efectuados"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Current holder"
+msgstr "Titular actual"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Tax ID"
+msgstr "NIF"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Address"
+msgstr "Enderezo"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Contract number"
+msgstr "Número de contrato"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Cut date"
+msgstr "Data do corte"
+
+#: service/utils/supply_cut_report_service.py
+msgid "Cut today"
+msgstr "Cortado hoxe"
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "Payment commitment %(token)s has not been settled automatically."
+msgstr "O compromiso de pagamento %(token)s non se liquidou automaticamente."
+
+#: billing/utils/commitment_close_service.py
+msgid "Not all the installments are paid."
+msgstr "Non todas as cotas están pagadas."
+
+#: billing/utils/commitment_close_service.py
+msgid "There are installment receipts returned or pending collection."
+msgstr "Hai recibos de cota devoltos ou pendentes de cobro."
+
+#: billing/utils/commitment_close_service.py
+msgid "The commitment has been collected in excess."
+msgstr "Cobrouse de máis no compromiso."
+
+#: billing/utils/commitment_close_service.py
+msgid "The collected installment receipts do not add up to the commitment total."
+msgstr "A suma dos recibos de cota cobrados non cadra co total do compromiso."
+
+#: billing/utils/commitment_close_service.py
+msgid "The pending invoices exceed the balance available to share."
+msgstr "As facturas pendentes superan o saldo dispoñible para repartir."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "Installment receipts %(tokens)s are collected by direct debit (SEPA) and can still be returned: watch for a return before settling the invoices."
+msgstr "Os recibos de cota %(tokens)s cobráronse por domiciliación (SEPA) e aínda se poden devolver: cómpre vixialo antes de liquidar as facturas."
+
+#: billing/utils/commitment_close_service.py
+#, python-format
+msgid "The payment method of installment receipts %(tokens)s is unknown: check that they cannot be returned before settling the invoices."
+msgstr "Non se coñece o método de pagamento dos recibos de cota %(tokens)s: cómpre comprobar que non se poidan devolver antes de liquidar as facturas."

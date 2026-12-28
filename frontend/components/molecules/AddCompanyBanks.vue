@@ -30,6 +30,7 @@ const is_sepa = ref(false);
 const sepa_cred_identifier = ref('CCZZXXXAAAAAAAAA');
 const barcode_cif = ref(null);
 const barcode_suffix = ref(null);
+const accounting_journal = ref(null);
 // Sufix que fa servir el compte si el camp es deixa buit (el general de la configuració)
 const effective_barcode_suffix = ref('501');
 const selectedCountry = ref(null);
@@ -68,7 +69,8 @@ const save = async () => {
 
       const data = {
         id: bank_instance.value ? bank_instance.value.id : null,
-        token: (company_vat.value ?? '') + '-' + _.random(1000, 9999),
+        // L'identificador no canvia en editar: la comptabilitat (Odoo) reconeix el compte per ell
+        token: bank_instance.value?.token || (company_vat.value ?? '') + '-' + _.random(1000, 9999),
         company_id: props.company_id ?? null,
         country_id: selectedCountry.value?.code ?? null,
         bank_id: selectedBank.value?.code ?? null,
@@ -78,7 +80,8 @@ const save = async () => {
         is_sepa: is_sepa.value,
         sepa_cred_identifier: sepa_cred_identifier.value,
         barcode_cif: barcode_cif.value,
-        barcode_suffix: barcode_suffix.value
+        barcode_suffix: barcode_suffix.value,
+        accounting_journal: accounting_journal.value
       };
 
       const new_bank = await $ExploitationApiService.saveCompanyBank(data);
@@ -126,6 +129,7 @@ const getData = async () => {
   is_sepa.value = props.bank?.is_sepa ?? false;
   barcode_cif.value = props.bank?.barcode_cif ?? null;
   barcode_suffix.value = props.bank?.barcode_suffix ?? null;
+  accounting_journal.value = props.bank?.accounting_journal ?? null;
   try {
     const configs = await $ConfigProjectApiService.getAll('reference_suffix_barcode_token');
     const suffix = String(configs.find(config => config.token === 'reference_suffix_barcode_token')?.value ?? '');
@@ -354,6 +358,16 @@ watch(() => props.company_id, () => {
               <span v-if="isSwiftAutomatic && bank_data?.swift" class="ml-1 text-[10px] text-slate-400 italic">({{ $t('common.swift_from_iban') }})</span>
             </label>
             <InputSwift class="mt-1" :value="bank_data" @change="onSwiftChanged" />
+          </div>
+          <div class="col-span-2">
+            <label for="accounting_journal" class="text-slate-500">{{ $t('common.accounting_journal') }}</label>
+            <input
+              type="text"
+              id="accounting_journal"
+              v-model="accounting_journal"
+              maxlength="255"
+              class="block w-full mt-1 p-2 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+            />
           </div>
         </div>
 

@@ -11,7 +11,7 @@ from billing.utils.invoice_list_queryset import (
     invoice_list_config_tokens, invoice_list_queryset, invoice_paid_date_subquery,
 )
 from billing.utils.invoice_period import (
-    EXPIRED, NO_PERIOD, PAID, PENDING, SETTLED, invoice_billing_cycles, invoice_payment_states,
+    DRAFT, EXPIRED, NO_PERIOD, PAID, PENDING, SETTLED, invoice_billing_cycles, invoice_payment_states,
     invoice_payment_summaries, invoice_relations_map, period_year_counts,
 )
 from contract.models import Contract, ContractRequest
@@ -267,6 +267,20 @@ class InvoicePaymentStateTests(ContractInvoicePeriodsBase):
             'paid': PAID, 'expired': EXPIRED, 'cancelled': SETTLED, 'dropped': SETTLED,
             'pending': PENDING, 'overdue': EXPIRED,
         })
+
+    def test_prefactura_is_neither_pending_nor_expired(self):
+        ConfigProject.objects.update_or_create(token='invoice_status_pending_token', defaults={'value': 'PREF'})
+        prefactura = InvoiceStatus.objects.create(token='PREF', name='Pre-factura')
+        invoices = {
+            'future': self.invoice('PREF-FUTURE', due_date=date(2026, 6, 30)),
+            'past': self.invoice('PREF-PAST', due_date=date(2026, 5, 1)),
+        }
+        Invoice.objects.filter(id__in=[invoice.id for invoice in invoices.values()]).update(status=prefactura)
+
+        states = invoice_payment_states(list(Invoice.objects.select_related('status')), date(2026, 6, 1))
+
+        self.assertEqual({key: states[invoice.id] for key, invoice in invoices.items()},
+                         {'future': DRAFT, 'past': DRAFT})
 
 
 class InvoicePaymentSummaryTests(ContractInvoicePeriodsBase):

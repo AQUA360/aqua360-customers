@@ -217,6 +217,20 @@ class TestManageInvalidAccountReturn(InvalidAccountReturnBase):
 
         self.assert_invoice_is_bank_payment(invoice, payment)
 
+    def test_unsent_remittance_condition_applies_to_the_same_remittance(self):
+        # Un rebut en una remesa ja enviada i un altre en cap: la factura no és a cap remesa pendent
+        invoice, payment = self.create_invoice('MIX', 'CONFIRMED', '1')
+        other = Payment.objects.create(
+            token='PMIX2', amount=Decimal('5.00'), invoice=invoice, status=self.payment_status['1'],
+            payment_type='Domiciliació', payment_type_token='DIRECT_DEBIT', payment_bank=INVALID_IBAN)
+        PaymentRemittance.objects.create(token='REM-MIX', sent_at=date(2026, 9, 1)).payments.add(payment)
+
+        self.post_return(self.invalid_motive)
+
+        self.assert_invoice_is_bank_payment(invoice, payment)
+        other.refresh_from_db()
+        self.assertEqual(other.payment_type_token, 'BANK_PAYMENT')
+
     def test_paid_invoice_is_not_changed(self):
         invoice, payment = self.create_invoice('PAID', 'PAID', '0')
 

@@ -49,6 +49,7 @@ El ViewSet resol el client via `integrations.utils.send_batch_providers` (token 
 |------|----------|
 | `tax_ids` | `pricing.Tax.token` |
 | `journal_id` (factura) | `billing.InvoiceSerie.token` |
+| `journal_id` (cobrament) | `aqua_id`: `service.CompanyBank.token`; `name`: `CompanyBank.accounting_journal` o, si és buit, el nom del banc |
 | `payment_mode_id` | `contract.PaymentType.token` |
 | `partner_id.aqua_id` | Token del contracte, o `Invoice.customer_token_final` |
 | `partner_id.vat` | `Invoice.customer_token_final` |

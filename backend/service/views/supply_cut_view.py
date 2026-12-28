@@ -790,6 +790,52 @@ class SupplyCutViewSet(viewsets.ModelViewSet):
         response['Content-Disposition'] = 'attachment; filename="public_supply_cuts.xlsx"'
         return response
 
+    @action(detail=False, methods=['get'], url_path='export-report-xlsx')
+    def export_report_xlsx(self, request):
+        """Excel «Relació de talls efectuats»: titular, NIF i adreça dels punts tallats.
+
+        Filtre opcional per explotació (`exploitation`). Només lectura: el permís és el de
+        lectura del viewset (`view_supplycut`).
+        """
+        from io import BytesIO
+
+        from django.http import HttpResponse
+        from django.utils.translation import gettext
+        from openpyxl import Workbook
+        from openpyxl.styles import Font
+
+        from documentmanager.utils.csv_safety import csv_safe_value
+        from service.utils.supply_cut_public_service import InvalidExploitation, parse_exploitation_id
+        from service.utils.supply_cut_report_service import (
+            REPORT_COLUMN_LABELS, build_report_rows, report_values,
+        )
+
+        try:
+            exploitation_id = parse_exploitation_id(request.query_params.get('exploitation'))
+        except InvalidExploitation:
+            return Response({'error': 'Invalid exploitation'}, status=status.HTTP_400_BAD_REQUEST)
+
+        title = str(gettext('Supply cuts carried out'))
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = title[:31]
+        sheet.append([f"{title} - {timezone.localdate().strftime('%d/%m/%Y')}"])
+        sheet.append([str(label) for label in REPORT_COLUMN_LABELS])
+        for cell in (sheet['A1'], *sheet[2]):
+            cell.font = Font(bold=True)
+        for row in build_report_rows(exploitation_id):
+            sheet.append([csv_safe_value(value) for value in report_values(row)])
+        for column, width in zip('ABCDEFG', (40, 14, 60, 18, 14, 30, 12)):
+            sheet.column_dimensions[column].width = width
+        buffer = BytesIO()
+        workbook.save(buffer)
+        response = HttpResponse(
+            buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = 'attachment; filename="supply_cuts_report.xlsx"'
+        return response
+
     @action(detail=False, methods=['get'], url_path='permissions')
     def permissions(self, request):
         pk = request.query_params.get('id')

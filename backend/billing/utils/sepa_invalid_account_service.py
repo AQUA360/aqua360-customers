@@ -31,7 +31,7 @@ from django.db.models import Exists, OuterRef, Q, Value
 from django.db.models.functions import Replace, Upper
 from django.utils import timezone
 
-from billing.models import GeneralPayment, Invoice, Payment
+from billing.models import GeneralPayment, Invoice, Payment, PaymentRemittance
 from billing.utils.invoice_service import apply_invoice_payment_method
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
 from contract.models import Contract, ContractDataChange, PaymentType
@@ -174,6 +174,9 @@ def _eligible_invoices(contracts, extra_invoice_ids, iban):
         .filter(normalized_payment_bank=iban)
     )
 
+    # La mateixa remesa ha de ser d'un rebut de la factura i estar pendent d'enviar
+    pending_remittance = PaymentRemittance.objects.filter(payments__invoice=OuterRef('pk'), sent_at__isnull=True)
+
     scope = Q(id__in=extra_invoice_ids)
     if contracts:
         scope |= (
@@ -196,7 +199,7 @@ def _eligible_invoices(contracts, extra_invoice_ids, iban):
             | ((Q(payment_bank_final__isnull=True) | Q(payment_bank_final='')) & Q(has_payment_on_iban=True))
         )
         # Un rebut que ja és en una remesa pendent d'enviar es deixa com està: la remesa el cobrarà
-        .exclude(payments__remittances__id__isnull=False, payments__remittances__sent_at__isnull=True)
+        .exclude(Exists(pending_remittance))
         .distinct()
     )
 
@@ -288,6 +291,8 @@ def invalid_account_payment_alert(contract):
     data_change = (
         ContractDataChange.objects.filter(
             contract_id=contract.id, new_general_payment_id=payment.id, reject_motive__isnull=False)
+        # Els canvis per retorns acumulats tenen el seu propi avís
+        .exclude(origin=ContractDataChange.ORIGIN_ACCUMULATED_RETURNS)
         .select_related('reject_motive', 'previous_payment')
         .order_by('-created_at')
         .first()

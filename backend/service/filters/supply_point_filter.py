@@ -2,6 +2,7 @@ from django_filters import rest_framework as filters
 from coredata.models import ConfigProject
 from fraud.models import FraudStatus
 from service.models import SupplyPoint
+from service.utils.route_scope import routes_supply_points_q
 from django.db.models import Q
 from functools import reduce
 from operator import and_
@@ -18,6 +19,7 @@ class SupplyPointFilter(filters.FilterSet):
     type = filters.CharFilter(method='filter_type')
     supply_type = filters.CharFilter(method='filter_supply_type')
     placement_id = filters.CharFilter(method='filter_placement_id')
+    route_id = filters.CharFilter(method='filter_route_id')
     cluster_nozzle_type = filters.CharFilter(method='filter_cluster_nozzle_type')
     cluster = filters.NumberFilter(field_name='cluster_nozzle__cluster_id', lookup_expr='exact')
     is_potable = filters.BooleanFilter(field_name="is_potable", label="Is Potable")
@@ -30,7 +32,7 @@ class SupplyPointFilter(filters.FilterSet):
         fields = [
             'search', 'status', 'token', 'cluster_nozzle_type', 
             'street', 'street_number', 'is_potable', 'contract', 
-            'type', 'has_fraud', 'supply_type', 'placement_id'
+            'type', 'has_fraud', 'supply_type', 'placement_id', 'route_id'
             ]
 
     def filter_search(self, queryset, name, value):
@@ -109,6 +111,15 @@ class SupplyPointFilter(filters.FilterSet):
         if value:
             value_ids = value.split(',')
             return queryset.filter(placement__id__in=value_ids)
+        return queryset
+
+    def filter_route_id(self, queryset, name, value):
+        # Per ruta (no per posició): punts amb qualsevol posició de les rutes triades
+        if value:
+            route_ids = [int(v) for v in value.split(',') if v.strip().isdigit()]
+            if not route_ids:
+                return queryset.none()
+            return queryset.filter(routes_supply_points_q(route_ids))
         return queryset
 
     def filter_street(self, queryset, name, value):

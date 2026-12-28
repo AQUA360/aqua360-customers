@@ -246,14 +246,13 @@ class Command(BaseCommand):
             self.stdout.write(
                 f"  EMAIL_HOST_PASSWORD: {'[set]' if bool(email_password) else '[missing]'}"
             )
+            # Django només s'autentica si hi ha usuari i contrasenya (com a communication_service).
+            if not (email_user and email_password):
+                self.stdout.write("  Autenticació: NO (s'envia sense SMTP AUTH)")
             if email_use_ssl is not None:
                 self.stdout.write(f"  EMAIL_USE_SSL: {email_use_ssl}")
             if not email_host:
                 raise CommandError("Falta EMAIL_HOST (o mail_send_smtp_server a CompanyConfig).")
-            if not email_user:
-                raise CommandError("Falta EMAIL_HOST_USER (o mail_send_mail a CompanyConfig).")
-            if not email_password:
-                raise CommandError("Falta EMAIL_HOST_PASSWORD a l'entorn (.env).")
             if not email_port:
                 raise CommandError("Falta EMAIL_PORT (o mail_send_smtp_port a CompanyConfig).")
 

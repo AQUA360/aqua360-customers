@@ -311,6 +311,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Rangs del control d'accés també per a la sessió de Django (admin)
+    "coredata.middleware.LoginAccessSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "axes.middleware.AxesMiddleware",  # Resposta de bloqueig (429) d'axes
@@ -557,6 +559,20 @@ elif OV_SECURITY_MODE not in ("false", "debug", "true"):
         "OV_SECURITY_MODE desconegut; s'usa «false»."
     )
     OV_SECURITY_MODE = "false"
+# Segona validació de les consultes de contracte de l'OV (capçalera X-OV-Document, HMAC del DNI
+# amb OV_SHARED_SECRET). Independent d'OV_SECURITY_MODE. OV_DOCUMENT_CHECK_MODE: «false» (per
+# defecte, no es mira res), «debug» (valida i registra però mai bloqueja) o «true» (sense
+# coincidència es respon com si el token no existís).
+OV_DOCUMENT_CHECK_MODE = config("OV_DOCUMENT_CHECK_MODE", default="false").strip().lower()
+if OV_DOCUMENT_CHECK_MODE == "":
+    OV_DOCUMENT_CHECK_MODE = "false"
+elif OV_DOCUMENT_CHECK_MODE not in ("false", "debug", "true"):
+    import logging as _logging
+
+    _logging.getLogger("ov.document").warning(
+        "OV_DOCUMENT_CHECK_MODE desconegut; s'usa «false»."
+    )
+    OV_DOCUMENT_CHECK_MODE = "false"
 # Secret compartit amb l'OV i el seu valor anterior (per rotar-lo sense tallar el servei)
 OV_SHARED_SECRET = config("OV_SHARED_SECRET", default="")
 OV_SHARED_SECRET_PREVIOUS = config("OV_SHARED_SECRET_PREVIOUS", default="")
@@ -637,6 +653,17 @@ AUTH_TOKEN_NON_EXPIRING_USERS = sorted({
     if username
 })
 AUTH_TOKEN_NON_EXPIRING_GROUPS = ("ov", "gmao", "giswater", "smartmetering")
+
+# Control d'accés per dispositiu i adreça IP (coredata.LoginAccess). Va al .env i no a
+# ConfigProject: ConfigProject es pot editar des de l'API, i un compte robat no s'ha de poder
+# desactivar el control. Les files no usades s'esborren passats LOGIN_ACCESS_RETENTION_DAYS.
+LOGIN_ACCESS_CONTROL = config("LOGIN_ACCESS_CONTROL", default=True, cast=bool)
+LOGIN_ACCESS_RETENTION_DAYS = config("LOGIN_ACCESS_RETENTION_DAYS", default=90, cast=int)
+# Aprovació de dispositius i adreces noves. Desactivada = mode d'aprenentatge: es registren com a
+# de confiança sense avisos; els rangs dels comptes `customers*` i els bloquejos fets a mà s'apliquen igual
+LOGIN_ACCESS_APPROVAL = config("LOGIN_ACCESS_APPROVAL", default=False, cast=bool)
+# Registre de logins, intents i logouts (coredata.LoginEvent): un any per defecte
+LOGIN_EVENT_RETENTION_DAYS = config("LOGIN_EVENT_RETENTION_DAYS", default=365, cast=int)
 
 # django-axes: bloqueig per nom d'usuari després de N intents fallits (login API i /admin/).
 # Els intents es guarden a la base de dades, així que es comparteixen entre workers.

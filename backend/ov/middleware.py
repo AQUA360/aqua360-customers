@@ -24,7 +24,6 @@ class RestrictOVUserMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
-        self.auth = ExpiringTokenAuthentication()
         # Paths that use their own custom authentication (don't require Django auth)
         self.exempt_paths = ["/got/", "/lecturapp/"]
 
@@ -34,7 +33,8 @@ class RestrictOVUserMiddleware:
                 return self.get_response(request)
 
         try:
-            user_auth_tuple = self.auth.authenticate(request)
+            # Una instància per petició: l'autenticació guarda la petició (control d'accés per adreça)
+            user_auth_tuple = ExpiringTokenAuthentication().authenticate(request)
             if user_auth_tuple is not None:
                 request.user, _ = user_auth_tuple
         except Exception:

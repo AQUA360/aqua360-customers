@@ -1607,7 +1607,7 @@ watch(() => props.object_id, () => {
           :selected_items="[selectedContract]" @item-clicked="onContractSelected" />
         <PersonSearch v-if="showRegionComponent == 'PersonSearch'" :key="personSearchContext"
           :personLabel="personSearchContext === 'holder' ? 'contract_block.new_holder' : 'common.requester'"
-          :allowCreate="personSearchContext === 'holder'" @saved="onPersonSaved" />
+          @saved="onPersonSaved" />
       </div>
     </div>
   </div>

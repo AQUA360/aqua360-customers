@@ -27,6 +27,7 @@ import IncidentList from '../molecules/IncidentList.vue';
 import IncidentRegion from './IncidentRegion.vue';
 import InvoiceViewEdit from '../organisms/InvoiceViewEdit.vue';
 import AddInvoiceBudget from '../molecules/AddInvoiceBudget.vue';
+import BudgetAccept from '../molecules/BudgetAccept.vue';
 import InvoiceConsumptionDetail from '../molecules/InvoiceConsumptionDetail.vue';
 import { usePermissions } from '~/middleware/permission';
 import PersonBankSelect from '../molecules/PersonBankSelect.vue';
@@ -374,6 +375,15 @@ const confirmInvoice = async () => {
     } catch (e) {
       console.error(e)
     }
+  }
+}
+
+// Acceptar el pressupost: si encara no té contracte, primer es pot vincular a un contracte o punt de subministrament.
+const acceptBudget = () => {
+  if (data.value?.contract) {
+    budgetToInvoice()
+  } else {
+    showDetail('BudgetAccept', data.value.id)
   }
 }
 
@@ -854,7 +864,7 @@ const handleRefactor = async () => {
           </div>
           <div v-else-if="data.type.token != invoice_token && data.status?.token != status_canceled_token">
             <DropdownOption v-if="!data.invoice_budget" :name="`${$t('billing_block.to_invoice')}`"
-              @click="budgetToInvoice">
+              @click="acceptBudget">
               <Icon name="fa6-solid:file-invoice" class="display-inline mr-2" /> {{ $t('billing_block.to_invoice') }}
             </DropdownOption>
             <!-- <DropdownOption v-if="!data.invoice_budget"
@@ -1108,6 +1118,8 @@ const handleRefactor = async () => {
           <AddInvoiceBudget v-if="showRegionDetailComponent == 'AddNewInvoiceBudget'" :object_id="object_id"
             :in_invoice="data" :service="service" :entity="entity" :persons="persons" @change="updateSubRegion"
             :isSubRegion="true" :isSubSubRegion="true" :reset="true" @close="closeSubRegion" />
+          <BudgetAccept v-if="showRegionDetailComponent === 'BudgetAccept'" :invoice-id="regionDetailId"
+            :person-id="data.person?.id ?? data.person" @accepted="updateSubRegion()" />
           <InvoiceViewEdit v-if="showRegionDetailComponent === 'AddInvoiceBudget'" :id="data.id"
             @changed="updateSubRegion(false)" :allowLineItemTypeManual="true" :isSubRegion="true" />
           <ModelLogs v-if="showRegionDetailComponent === 'InvoiceLogs'" :object_id="regionDetailId"

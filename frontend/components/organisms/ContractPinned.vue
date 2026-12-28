@@ -1,5 +1,6 @@
 <script setup>
 import ContractInvalidAccountAlert from '~/components/molecules/ContractInvalidAccountAlert.vue';
+import ContractAccumulatedReturnsAlert from '~/components/molecules/ContractAccumulatedReturnsAlert.vue';
 import ContractRemittanceBlockedAlert from '~/components/molecules/ContractRemittanceBlockedAlert.vue';
 import { useFixedObjectsStore } from '~/stores/useFixedObjects';
 import { useToast } from 'vue-toastification';
@@ -666,6 +667,7 @@ const setActiveTab = (tab) => {
             </div>
 
             <ContractInvalidAccountAlert :alert="contract?.invalid_account_payment_alert" />
+            <ContractAccumulatedReturnsAlert :alert="contract?.accumulated_returns_payment_alert" />
             <ContractRemittanceBlockedAlert :alert="contract?.remittance_blocked_alert" />
 
             <ContractDetail :data="contract" :isSubRegion="isSubRegion" :isSubRegionOpen="isSubRegionOpen"

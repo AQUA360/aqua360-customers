@@ -12,6 +12,7 @@ from django.core.files.storage import default_storage
 from rest_framework import status
 from django.utils.translation import gettext as _
 
+from billing.utils.commitment_close_service import settled_by_commitment
 from billing.models import Biller, Invoice, InvoiceLineItem, Payment, PaymentRemittance, Reading
 from billing.utils.invoice_service import get_invoice_status, get_totals
 from billing.utils.payment_service import get_status_map
@@ -649,7 +650,10 @@ def generate_wallet_bank_detailed_summary(request, black_fill=None, white_bold_f
                 payments = payment_invoices | payment_commitment_deposits | payments_none
             multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
             if multi_q:
+                # Aquests filtres van per la factura i deixen fora les quotes: l'original liquidat s'hi queda
                 payments = payments.filter(multi_q).distinct()
+            else:
+                payments = payments.exclude(id__in=settled_by_commitment().values('id'))
             payments = payments.select_related(*_PAYMENT_CONTRACT_SELECT_RELATED).prefetch_related(*_PAYMENT_CONTRACT_PREFETCH_RELATED)
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
             payment_invoices = {payment.id: _get_payment_invoice(payment) for payment in payments}
@@ -825,7 +829,10 @@ def generate_wallet_cash_detailed_summary(request, black_fill=None, white_bold_f
                 payments = payments.filter(Q(invoice__exploitation=exploitation) | Q(commitment_deposit__invoices__exploitation=exploitation) | Q(invoice__isnull=True, commitment_deposit__isnull=True))
             multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
             if multi_q:
+                # Aquests filtres van per la factura i deixen fora les quotes: l'original liquidat s'hi queda
                 payments = payments.filter(multi_q).distinct()
+            else:
+                payments = payments.exclude(id__in=settled_by_commitment().values('id'))
             payments = payments.select_related(*_PAYMENT_CONTRACT_SELECT_RELATED).prefetch_related(*_PAYMENT_CONTRACT_PREFETCH_RELATED)
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
             payment_invoices = {payment.id: _get_payment_invoice(payment) for payment in payments}

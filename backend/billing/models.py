@@ -768,6 +768,7 @@ class Invoice(models.Model):
 
     person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True, blank=True)
     contract = models.ForeignKey(Contract, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
+    supply_point = models.ForeignKey(SupplyPoint, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
     contract_request = models.ForeignKey(ContractRequest, on_delete=models.SET_NULL, null=True, blank=True)
     contract_termination = models.ForeignKey(ContractTerminationRequest, on_delete=models.SET_NULL, null=True, blank=True)
     piggy_bank = models.ForeignKey(PiggyBank, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
@@ -815,6 +816,11 @@ class Invoice(models.Model):
     total_final = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     
     left_to_pay = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=0)
+
+    # Pagament fora del període voluntari (recàrrec). Es fixen en confirmar la factura i
+    # no es recalculen: queda constància del % aplicat i de l'import del segon pagament.
+    late_payment_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    late_payment_due_date = models.DateField(null=True, blank=True)
 
     payment_type_final = models.CharField(max_length=255, null=True, blank=True)
     payment_type_token_final = models.CharField(max_length=255, null=True, blank=True)
@@ -892,7 +898,7 @@ class Invoice(models.Model):
         
     def __str__(self):
         return f"Invoice {self.token} - {self.title_final if self.title_final else 'Unnamed'}"
-    
+
 
 class InvoiceLog(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)

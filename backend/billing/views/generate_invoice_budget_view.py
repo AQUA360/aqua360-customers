@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
 from contract.models import Contract, ContractTerminationRequest, ContractRequest, PiggyBank
-from service.models import ConnectionRequest, CompanyBank, Exploitation
+from service.models import ConnectionRequest, CompanyBank, Exploitation, SupplyPoint
 from service.utils.route_scope import effective_route
 from coredata.models import ConfigProject, Person, PersonBank
 from contract.models import PaymentType
@@ -24,6 +24,7 @@ from billing.utils.request_initial_reading_service import termination_missing_op
 from billing.utils.invoice_service import (
     generate_consumption_invoice_multiple,
     pass_budget_to_invoice,
+    link_budget_to_contract_or_supply_point,
     apply_holder_to_budget,
     invoice_contract_termination_generate,
     invoice_contract_generate,
@@ -256,6 +257,23 @@ class GenerateInvoiceBudgetView(APIView):
             if is_budget:
                 return Response({'error': 'No es pot generar un pressupost d\'una factura ja existent.'}, status=status.HTTP_400_BAD_REQUEST)
             budget = Invoice.objects.get(id=object_id)
+            # Vincle opcional en acceptar: contracte (i el seu punt) o només un punt de subministrament.
+            link_contract_id = request.data.get('link_contract_id') or None
+            link_supply_point_id = request.data.get('link_supply_point_id') or None
+            if link_contract_id or link_supply_point_id:
+                try:
+                    link_contract_id = int(link_contract_id) if link_contract_id else None
+                    link_supply_point_id = int(link_supply_point_id) if link_supply_point_id else None
+                except (TypeError, ValueError):
+                    return Response({'error': 'El contracte o el punt de subministrament seleccionat no és vàlid.'}, status=status.HTTP_400_BAD_REQUEST)
+                link_contract = Contract.objects.filter(id=link_contract_id).first() if link_contract_id else None
+                link_supply_point = SupplyPoint.objects.filter(id=link_supply_point_id).first() if link_supply_point_id else None
+                if (link_contract_id and not link_contract) or (link_supply_point_id and not link_supply_point):
+                    return Response({'error': 'El contracte o el punt de subministrament seleccionat no existeix.'}, status=status.HTTP_400_BAD_REQUEST)
+                try:
+                    link_budget_to_contract_or_supply_point(budget, link_contract, link_supply_point)
+                except ValueError:
+                    return Response({'error': 'El pressupost no es pot vincular: ja és confirmat, ja té factura o ja té contracte.'}, status=status.HTTP_400_BAD_REQUEST)
             invoice = pass_budget_to_invoice(budget)
         
         elif entity == "contract_request":

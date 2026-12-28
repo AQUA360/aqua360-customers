@@ -222,7 +222,7 @@ const handleSubRegionEvent = (event) => {
       <span class="flex gap-3" v-if="filter_status.length">
         <label v-for="status in filter_status" :key="status.id"
           class="text-slate-800 text-base flex items-center gap-1">
-          <input type="checkbox" v-model="selectedFilters" :value="status.id" @change="handleFilterChange" /> {{
+          <input type="checkbox" class="shrink-0" v-model="selectedFilters" :value="status.id" @change="handleFilterChange" /> {{
             status.name }}
         </label>
       </span>

@@ -9,7 +9,7 @@ from django.contrib.auth.models import Group
 
 from auth.permissions import PermissionManager
 from billing.filter.commitment_deposit_filter import CommitmentDepositFilter
-from billing.models import CommitmentDeposit, PaymentStatus, Payment
+from billing.models import CommitmentDeposit
 from coredata.models import ConfigProject
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositSerializer, CommitmentDepositListSerializer, CommitmentDepositSaveSerializer
 from billing.permissions import CommitmentDepositPermission
@@ -18,7 +18,8 @@ from coredata.utils.name_utils import generate_token
 from django.db import transaction
 from django.utils import timezone
 from billing.utils.commitment_piggy_service import credit_deposit_balance, get_deposit_piggy_bank
-from billing.utils.commitment_deposit_service import get_configured_status, get_requested_payments, get_unrequested_amount
+from billing.utils.commitment_close_service import liquidate_original_payments
+from billing.utils.commitment_deposit_service import get_requested_payments, get_unrequested_amount
 
 class CommitmentDepositViewSet(viewsets.ModelViewSet):
   queryset = CommitmentDeposit.objects.all().order_by('-created_at')
@@ -48,12 +49,8 @@ class CommitmentDepositViewSet(viewsets.ModelViewSet):
   @action(detail=True, methods=['put'], url_path='liquidate-all')
   def liquidate_all(self, request, pk=None):
     commitment_deposit = self.get_object()
-    status_paid = get_configured_status(PaymentStatus, 'payment_status_paid_token')
-    invoices = commitment_deposit.invoices.all()
-    payments = Payment.objects.filter(invoice__in=invoices).exclude(status=status_paid)
-    for payment in payments:
-        payment.status = status_paid
-        payment.save()
+    # Liquidació manual: decisió de la persona usuària, també si hi ha cobraments per domiciliació
+    liquidate_original_payments(commitment_deposit)
     return Response(status=status.HTTP_200_OK)
   
   @action(detail=True, methods=['put'], url_path='save-balance')

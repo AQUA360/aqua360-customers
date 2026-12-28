@@ -11,6 +11,8 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from coredata.models import ConfigProject
+from billing.utils.commitment_return_service import (
+    CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return)
 from billing.filter.joined_payment_filter import JoinedPaymentFilter, JoinedPaymentOrderingFilter
 from billing.models import JoinedPayment, JoinedPaymentStatus, PaymentStatus
 from billing.permissions import PaymentPermission, PaymentViewPermission
@@ -90,10 +92,24 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
           token=ConfigProject.objects.get(token='joined_payment_status_pending_token').value)
       joined_payment = self.get_object()
       with transaction.atomic():
-          for payment in joined_payment.payments.all():
+          paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
+          for payment in joined_payment.payments.select_related('status'):
             #   log_payment_status(payment, payment_status_returned, user)
+              commitment_deposit = None
+              # Rebut de quota cobrat: el retorn també ha de reobrir el compromís
+              if (payment.commitment_deposit_id and not payment.invoice_id
+                      and payment.status and payment.status.token == paid_token):
+                  try:
+                      commitment_deposit, statuses = lock_payment_for_return(payment)
+                  except CommitmentCancelledError:
+                      # Compromís cancel·lat: el rebut es retorna igualment i el compromís no es toca
+                      pass
+                  except PaymentAlreadyReturnedError:
+                      continue
               payment.status = payment_status_returned
               payment.save()
+              if commitment_deposit:
+                  apply_commitment_return(payment, commitment_deposit, statuses, user=user)
           previous_status = joined_payment.status
           joined_payment.status = joined_payment_status_pending
           joined_payment.payment_date = None

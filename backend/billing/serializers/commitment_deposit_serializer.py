@@ -9,6 +9,7 @@ from auth.serializers import UserMinimalSerializer
 from billing.serializers.value_objects_serializer import CommitmentDepositStatusSerializer
 from billing.utils.payment_service import log_payment_status
 from billing.utils.commitment_piggy_service import get_deposit_piggy_bank
+from billing.utils.commitment_close_service import has_liquidable_payments
 from billing.utils.commitment_return_service import CommitmentReturnConflict
 from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token, get_status_by_token
 from coredata.models import ConfigProject
@@ -95,17 +96,8 @@ class CommitmentDepositSerializer(serializers.ModelSerializer):
         return piggy_bank.amount if piggy_bank else 0
     
     def get_usable_remaining(self, obj):
-        payment_status_paid = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_paid_token').value)
-        payments_invoices = Payment.objects.filter(invoice__in=obj.invoices.all()).exclude(status=payment_status_paid)
-        usable_remaining = False
-        counter = 0
-        while not usable_remaining and counter < len(payments_invoices):
-            payment = payments_invoices[counter]
-            if payment.amount <= obj.remaining_to_share and payment.amount > 0:
-                usable_remaining = True
-            counter += 1
-            
-        return usable_remaining
+        # Els mateixos rebuts que liquida «Liquidar tot»
+        return has_liquidable_payments(obj)
         
     def get_contract(self, obj):
         if not obj.contract:

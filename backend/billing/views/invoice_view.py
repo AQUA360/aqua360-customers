@@ -17,6 +17,7 @@ import time
 import io
 from billing.utils.payment_service import log_invoice_status
 from billing.utils.invoice_service import generate_payment_id
+from billing.utils.barcode_service import refresh_late_payment_due_date, refresh_late_payment_amount
 from django.utils.translation import gettext as _
 from auth.permissions import PermissionManager
 from billing.filter.invoice_filter import InvoiceFilter
@@ -24,6 +25,7 @@ from billing.models import Invoice, InvoiceLog, InvoiceStatus, InvoiceSuppressio
 from billing.serializers.invoice_serializer import InvoiceFullSerializer, InvoiceLogSerializer, InvoiceMinimalSerializer
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals, log_payment_status, generate_payment_movement, save_negative_invoice_to_piggy_bank
 from billing.utils.invoice_service import apply_invoice_payment_method, get_electronic_invoices_data, return_invoice, log_invoice_data_change, change_status_logger
+from billing.utils.sepa_accumulated_returns_service import add_return_candidate, apply_accumulated_returns
 from billing.utils.invoice_list_queryset import invoice_list_queryset
 from billing.utils.invoice_period import period_year_counts
 from billing.utils.invoice_suppression_service import suppress_invoice
@@ -245,6 +247,10 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     invoice.due_date = due_date
     invoice.send_at = send_date
     invoice.save()
+    # El termini tardà (recàrrec) segueix el nou venciment, amb el percentatge i l'import ja fixats
+    invoice.refresh_from_db(fields=['due_date'])
+    refresh_late_payment_due_date(invoice)
+    invoice.save(update_fields=['late_payment_due_date'])
     payments = invoice.payments.all()
     payments.update(
         due_date=due_date,
@@ -319,6 +325,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 print(e)
         invoice.reject = rejc_reason
         user = request.user if request else None
+        accumulated_candidates = {}
         # Devolució manual: mateix criteri que SEPA (pagament Retornat; factura Confirmada/Vençuda).
         if has_return:
             disconnect_payment_signals()
@@ -345,11 +352,16 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 payment.reject = rejc_reason
                 payment.reject_date = return_date
                 log_payment_status(payment, payment_return, user)
-                generate_payment_movement(
+                movement = generate_payment_movement(
                     payment, payment_return, return_date,
                     payment.payment_type_token, payment.payment_bank, user,
                     rejc_reason,
                     payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first())
+                if movement and movement.payment_type and movement.payment_type.token == sepa_type.token:
+                    try:
+                        add_return_candidate(accumulated_candidates, payment, payment.payment_bank, rejc_reason)
+                    except Exception:
+                        logger.exception("Error en recollir un retorn per als retorns acumulats")
                 if is_balance:
                     payment.payment_type = invoice.payment_type_final
                     payment.payment_bank = invoice.payment_bank_final
@@ -366,6 +378,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 )
                 invoice.left_to_pay = float(invoice.total_final or 0) - total_still_paid
             invoice.status = invoice_new_status
+            refresh_late_payment_amount(invoice)
             invoice.save()
         elif invoice.due_date < today:
             invoice_expired_token = ConfigProject.objects.get(token='invoice_status_expired_token').value
@@ -413,6 +426,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 payment.save()
             disconnect_payment_signals()
             invoice.left_to_pay = invoice.total_final
+            refresh_late_payment_amount(invoice)
             invoice.save()
         else:
             disconnect_payment_signals()
@@ -464,6 +478,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 payment.save()
             invoice.left_to_pay = invoice.total_final
             invoice.status = invoice_confirmed
+            refresh_late_payment_amount(invoice)
             invoice.save()
         
         if invoice.payment_type_token_final == balance_token:
@@ -504,7 +519,12 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                         
         
         reconnect_payment_signals()
-        return Response({'message': 'Invoice passed to pending successfully'}, status=status.HTTP_200_OK)
+        # Després de l'últim desat de pagaments i factura
+        accumulated_returns_changes = apply_accumulated_returns(accumulated_candidates, user)
+        return Response({
+            'message': 'Invoice passed to pending successfully',
+            'accumulated_returns_changes': accumulated_returns_changes,
+        }, status=status.HTTP_200_OK)
 
   @action(detail=True, methods=['get'], url_path='logs')
   def logs(self, request, pk=None):

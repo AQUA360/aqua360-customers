@@ -32,7 +32,7 @@ export default defineNuxtPlugin(nuxtApp => {
     sort = null, desc = false, noMeter = false, 
     no_property = false, is_potable = null, cluster_nozzle_type = null,
     type = [], has_fraud= null, supply_type = [], search_by_address = '',
-    placement_id = []) => {
+    placement_id = [], route_id = []) => {
     let apiUrl = `${apiHost}${entity}list/?search=${encodeURIComponent(searchQuery)}&page=${page}`;
 
     if (noMeter) {
@@ -87,6 +87,10 @@ export default defineNuxtPlugin(nuxtApp => {
       apiUrl += `&placement_id=${placement_id.join(',')}`;
     }
 
+    if (route_id.length > 0) {
+      apiUrl += `&route_id=${route_id.join(',')}`;
+    }
+
     if (search_by_address) {
       apiUrl += `&search_by_address=${encodeURIComponent(search_by_address)}`;
     }
@@ -110,7 +114,7 @@ export default defineNuxtPlugin(nuxtApp => {
     searchQuery = '', filters = [], sort = null, desc = false,
     noMeter = false, no_property = false, is_potable = null,
     cluster_nozzle_type = null, type = [], has_fraud = null,
-    supply_type = [], search_by_address = '', placement_id = [],
+    supply_type = [], search_by_address = '', placement_id = [], route_id = [],
     columns = []) => {
     let exploitation_id = localStorage.getItem('exploitation');
 
@@ -127,6 +131,7 @@ export default defineNuxtPlugin(nuxtApp => {
         type,
         supply_type,
         placement_id,
+        route_id,
         search_by_address: search_by_address || null,
       }
     });

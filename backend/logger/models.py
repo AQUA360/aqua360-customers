@@ -317,9 +317,11 @@ class LogInvoiceDataChange(models.Model):
     # perquè la factura i el contracte en puguin mostrar l'avís
     AUTO_REASON_INVALID_ACCOUNT_RETURN = 'invalid_account_return'
     AUTO_REASON_REMITTANCE_BLOCKED = 'remittance_blocked_unpaid'
+    AUTO_REASON_ACCUMULATED_RETURNS = 'accumulated_returns'
     AUTO_REASON_CHOICES = (
         (AUTO_REASON_INVALID_ACCOUNT_RETURN, 'Retorn SEPA per compte invàlid'),
         (AUTO_REASON_REMITTANCE_BLOCKED, 'No es domicilia: factures pendents de cobrar'),
+        (AUTO_REASON_ACCUMULATED_RETURNS, 'Retorns SEPA acumulats'),
     )
 
     timestamp = models.DateTimeField(auto_now_add=True)
@@ -332,7 +334,7 @@ class LogInvoiceDataChange(models.Model):
     current_iban = models.CharField(max_length=255, null=True, blank=True)
     observation = models.TextField(null=True, blank=True)
     auto_reason = models.CharField(max_length=50, choices=AUTO_REASON_CHOICES, null=True, blank=True)
-    # Motiu del retorn SEPA que ha provocat el canvi (només amb AUTO_REASON_INVALID_ACCOUNT_RETURN)
+    # Motiu del retorn SEPA que ha provocat el canvi (compte invàlid o retorns acumulats)
     reject_motive = models.ForeignKey('billing.RejectMotive', on_delete=models.SET_NULL, null=True, blank=True,
                                       related_name='invoice_data_changes')
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)

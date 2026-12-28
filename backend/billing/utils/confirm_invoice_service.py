@@ -4,6 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from billing.models import Invoice, InvoiceSerie, InvoiceStatus, Payment, PaymentStatus
+from billing.utils.barcode_service import set_late_payment_fields
 from billing.utils.invoice_serie_rules import get_serie_for_invoice
 from contract.models import PaymentType
 from coredata.models import ConfigProject
@@ -276,6 +277,9 @@ def confirm_invoice(instance, generate_verifactu = False, skip_gen_pdf = False, 
 
             if instance.status == status_payoff:
                 instance.due_date = datetime.datetime.now().date()
+
+            # Recàrrec per pagar fora del període voluntari: es fixa ara i no es recalcula
+            set_late_payment_fields(instance)
 
             # Determine invoice serie
             if instance.is_suppressed:
