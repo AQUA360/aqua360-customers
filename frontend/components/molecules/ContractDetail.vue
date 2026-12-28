@@ -560,7 +560,7 @@ watch(() => props.data, (newValue) => {
           <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="$t('common.usage_type')"
             :value="localData.use_type ? localData.use_type?.name : t('common.no_usage_type')"></FieldDetail>
           <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="$t('contract_block.category')"
-            :value="localData.category ? localData.category?.name : t('contract_block.no_category')"></FieldDetail>
+            :value="localData.categories?.map(c => c.name).join(', ') || t('contract_block.no_category')"></FieldDetail>
         </div>
         <div v-if="hasHousingUnits" role="row" class="cd-row-3 grid gap-x-3">
           <FieldDetail :label-width="LABEL_WIDTH" wrap-label :label="$t('contract_block.housing_units')"

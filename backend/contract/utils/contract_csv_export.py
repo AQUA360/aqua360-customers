@@ -190,7 +190,7 @@ def prepare_contract_export_queryset(filtered_contract_qs):
         'category',
         'client_type',
         'debt_management',
-    )
+    ).prefetch_related('additional_categories')
 
 
 def variables_value_map_by_contract(contract_ids, variable_names):
@@ -282,7 +282,7 @@ def contract_row_values(contract, variable_names, debt_map, variables_by_contrac
         contract.tenant.token if contract.tenant else '',
         contract.status.name if contract.status else '',
         contract.use_type.name if contract.use_type else '',
-        contract.category.name if contract.category else '',
+        contract.category_names,
         contract.client_type.name if contract.client_type else '',
         contract.debt_management.name if contract.debt_management else '',
         expl_id,

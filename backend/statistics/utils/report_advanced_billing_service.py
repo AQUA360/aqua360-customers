@@ -1599,6 +1599,8 @@ def generate_complex_route_report(request, black_fill, white_bold_font):
             'contract__use_type', 'contract__category',
             'origin'
         ).prefetch_related(
+            'contract__additional_categories',
+            'contract_termination__contract__additional_categories',
             'line_items__product__origin'
         )
 
@@ -1661,7 +1663,7 @@ def generate_complex_route_report(request, black_fill, white_bold_font):
                 # Check contract fields if available
                 if contract:
                     u_type = str(contract.use_type.name or "").lower() if contract.use_type else ""
-                    c_cat = str(contract.category.name or "").lower() if contract.category else ""
+                    c_cat = contract.category_names.lower()
                     combined_cat = f"{u_type} {c_cat}"
                     if any(k in combined_cat for k in ['escomesa', 'acometida']):
                         inv_category = 'escomeses'

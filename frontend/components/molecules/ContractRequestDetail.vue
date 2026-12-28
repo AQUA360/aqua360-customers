@@ -345,7 +345,7 @@ const generateSignedContract = async () => {
         <div>
           <div class="grid grid-cols-2 mb-2">
             <FieldDetail v-if="data.price_rate" :label="$t('price_rate')" :value="data.price_rate.name" />
-            <FieldDetail v-if="data.category" :label="$t('contract_block.category')" :value="data.category.name" />
+            <FieldDetail v-if="data.categories?.length" :label="$t('contract_block.category')" :value="data.categories?.map(c => c.name).join(', ')" />
             <FieldDetail v-if="data.use_type" :label="$t('common.usage_type')" :value="data.use_type.name" />
             <FieldDetail v-if="data.client_type" :label="$t('contract_block.client_type')"
               :value="data.client_type.name" />
