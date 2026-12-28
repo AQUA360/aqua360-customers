@@ -2732,9 +2732,6 @@ def generate_billing_taxes_detailed_summary(request, black_fill=None, white_bold
         payments_received_qs = Payment.objects.filter(
             is_active=True,
             status__token='0',
-        ).exclude(
-            # Liquidats des d'un compromís: els diners són els dels rebuts de quota
-            id__in=settled_by_commitment().values('id'),
         ).filter(
             Q(invoice__isnull=True) |
             Q(invoice__type_final=invoice_type, invoice__is_excluded=False)
@@ -2750,7 +2747,9 @@ def generate_billing_taxes_detailed_summary(request, black_fill=None, white_bold
         if date_range:
             payments_received_qs = payments_received_qs.filter(
                 payment_date__range=(start_date.date(), end_date.date())
-            )
+            # Liquidats des d'un compromís: els diners són els dels rebuts de quota. Filtrant per facturació
+            # les quotes no hi surten (no tenen factura) i l'original s'hi ha de quedar.
+            ).exclude(id__in=settled_by_commitment().values('id'))
         elif billing:
             payments_received_qs = payments_received_qs.filter(invoice__billing=billing)
 

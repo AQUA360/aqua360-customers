@@ -186,15 +186,14 @@ def generate_accounting_values_report(request, black_fill=None, white_bold_font=
                 ).filter(
                     Q(current_status__token__in=[paid_status_token, piggy_status_token]) | Q(previous_status__token__in=[paid_status_token])
                 ).order_by('timestamp').distinct()
-            log_payments_inv = exclude_commitment_settlement_logs(log_payments_inv)
+            # Per facturació les quotes no hi surten (no tenen factura): l'original liquidat s'hi queda
             log_payments_comm = LogCommitmentDepositMovement.objects.filter(
                 object__in=commitments,
                 new_wallet__in=Payment.objects.filter(commitment_deposit__in=commitments),
             ).exclude(previous_remaining=F('current_remaining')).order_by('timestamp').distinct()
             payments_without_log = payments_inv.filter(
                 status__token__in=[paid_status_token, piggy_status_token],
-                ).exclude(id__in=log_payments_inv.values_list('object__id', flat=True)
-                ).exclude(id__in=settled_by_commitment().values('id')).order_by('payment_date').distinct()
+                ).exclude(id__in=log_payments_inv.values_list('object__id', flat=True)).order_by('payment_date').distinct()
             returned_invoices = invoices.filter(status__token=invoice_status_payoff_token)
         elif date_range:
             start_date_date = start_date.date() if hasattr(start_date, 'date') else start_date

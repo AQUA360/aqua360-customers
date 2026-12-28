@@ -109,7 +109,8 @@ const getData = async () => {
   try {
     const result = await $CommitmentDepositApiService.getDetail(props.id);
     data.value = result;
-    allowChanges.value = !(data.value.joined_payments && data.value.joined_payments.some(joined_payment => !joined_payment.allow_change)) && !(data.value.remittances && data.value.remittances.some(remittance => !remittance.sent_at));
+    // Sense els estats no se sap si està liquidat o cancel·lat: no es deixa canviar res
+    allowChanges.value = !!(cancelStatusDepositToken.value && paidStatusDepositToken.value) && !(data.value.joined_payments && data.value.joined_payments.some(joined_payment => !joined_payment.allow_change)) && !(data.value.remittances && data.value.remittances.some(remittance => !remittance.sent_at));
   } catch (err) {
     error.value = err;
   } finally {
@@ -267,6 +268,7 @@ onMounted(async () => {
     cancelStatusDepositToken.value = await getConfig('commitment_deposit_status_cancelled_token')
     paidStatusDepositToken.value = await getConfig('commitment_deposit_status_paid_token')
     useDocumentToken.value = await getConfig('commitment_deposit_document')
+    if (!cancelStatusDepositToken.value || !paidStatusDepositToken.value) toast.error(t('common.error'))
     getData();
   } else {
     toast.error(t('common.no_permissions'));
@@ -344,7 +346,7 @@ onMounted(async () => {
       <div class="flex justify-between relative mb-3">
         <H1Region class="">{{ $t('commitment_deposit') }}</H1Region>
         <OptionsDropdown v-if="objectPermissions?.can_change" id="CommitmentDepositRegionOptions">
-          <DropdownOption :disabled="data.status.token == paidStatusDepositToken" name="Afegir factures"
+          <DropdownOption :disabled="!paidStatusDepositToken || data.status.token == paidStatusDepositToken" name="Afegir factures"
             @click="manageInvoices">
             <Icon name="fa6-solid:file-invoice" class="display-inline mr-2" /> {{ t('common.add') }} {{ t('invoices') }}
           </DropdownOption>

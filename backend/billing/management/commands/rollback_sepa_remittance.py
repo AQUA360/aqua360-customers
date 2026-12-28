@@ -41,7 +41,8 @@ class Command(BaseCommand):
             PaymentRemittance, PaymentRemittanceStatus, PaymentStatus,
         )
         from billing.utils.commitment_return_service import (
-            remittance_rollback_blockers, revert_commitment_collection,
+            CommitmentReturnConflict, find_commitment_collections, remittance_rollback_blockers,
+            revert_commitment_collection,
         )
         from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
         from coredata.models import ConfigProject
@@ -125,8 +126,12 @@ class Command(BaseCommand):
                 id__in=payment_ids, invoice__isnull=True, commitment_deposit__isnull=False,
                 status__token=paid_token,
             ).order_by("-id"))
-            for payment in quota_payments:
-                revert_commitment_collection(payment)
+            try:
+                collections = find_commitment_collections(quota_payments)
+                for payment in quota_payments:
+                    revert_commitment_collection(payment, collections[payment.id])
+            except CommitmentReturnConflict as exc:
+                raise CommandError(f"No es pot revertir la remesa; no s'ha canviat res. {exc.detail['detail']}")
             if quota_payments:
                 self.stdout.write(f"  ✓ {len(quota_payments)} cobraments de compromís desfets")
 

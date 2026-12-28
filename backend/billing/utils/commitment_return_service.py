@@ -152,12 +152,13 @@ def reopen_quotas(payment, deposit, statuses):
             quota = PaymentCommitment.objects.select_for_update().get(pk=allocation.payment_commitment_id)
             _release_quota(quota, allocation.amount, statuses, cancelled_token)
         PaymentCommitmentAllocation.objects.filter(pk__in=[a.pk for a in allocations]).delete()
-        return
+        return [allocation.payment_commitment_id for allocation in allocations]
 
     to_release = Decimal(payment.amount or 0)
     quotas = PaymentCommitment.objects.select_for_update().filter(
         commitment_deposit=deposit, is_guide=True, currently_paid__gt=0,
     ).order_by(F('due_date').desc(nulls_last=True), '-id')
+    released = []
     for quota in quotas:
         if to_release <= 0:
             break
@@ -169,7 +170,9 @@ def reopen_quotas(payment, deposit, statuses):
             continue
         take = min(available, to_release)
         _release_quota(quota, take, statuses, cancelled_token)
+        released.append(quota.id)
         to_release -= take
+    return released
 
 
 def apply_commitment_return(payment, deposit, statuses, now=None, user=None):
@@ -234,7 +237,35 @@ def remittance_rollback_blockers(remittance):
     return blockers
 
 
-def revert_commitment_collection(payment, user=None):
+def find_commitment_collections(payments):
+    """Apunt de cobrament de cada rebut de quota que es vol desfer: `{id del rebut: PaymentCommitment}`.
+
+    L'apunt no guarda de quin rebut ve: només es pot identificar per import i data. Si no n'hi ha exactament
+    un per cada rebut cobrat amb aquest import i data, i tots dins del que es desfà, no es desfà res.
+    """
+    paid_token = ConfigProject.objects.filter(
+        token='payment_status_paid_token').values_list('value', flat=True).first()
+    ids = {payment.id for payment in payments}
+    collections = {}
+    for payment in payments:
+        if payment.id in collections:
+            continue
+        twins = list(Payment.objects.filter(
+            commitment_deposit_id=payment.commitment_deposit_id, invoice__isnull=True, is_active=True,
+            status__token=paid_token, amount=payment.amount, payment_date=payment.payment_date,
+        ).values_list('id', flat=True))
+        records = list(PaymentCommitment.objects.filter(
+            commitment_deposit_id=payment.commitment_deposit_id, is_guide=False,
+            currently_paid=payment.amount, payment_date=payment.payment_date,
+        ).order_by('id'))
+        if len(records) != len(twins) or not set(twins) <= ids:
+            raise CommitmentReturnConflict(
+                _("The collection of receipt %(token)s cannot be identified.") % {'token': payment.token})
+        collections.update(zip(sorted(twins), records))
+    return collections
+
+
+def revert_commitment_collection(payment, collection, user=None):
     """Desfà el cobrament d'una quota com si no s'hagués fet: sense retorn ni apunt negatiu.
 
     Cal cridar-lo dins `transaction.atomic`, amb el pagament encara pagat (abans de tornar-lo a pendent).
@@ -244,6 +275,11 @@ def revert_commitment_collection(payment, user=None):
         raise CommitmentReturnConflict(
             _("The payment cannot be returned: the status configuration is incomplete."))
     deposit = CommitmentDeposit.objects.select_for_update().get(pk=payment.commitment_deposit_id)
+    # Amb el compromís bloquejat: s'ha pogut cancel·lar des de la comprovació de la remesa
+    cancelled_token = ConfigProject.objects.filter(
+        token='commitment_deposit_status_cancelled_token').values_list('value', flat=True).first()
+    if cancelled_token and deposit.status and deposit.status.token == cancelled_token:
+        raise CommitmentCancelledError()
     amount = Decimal(payment.amount or 0)
 
     reopened = reopen_settled_originals(deposit, user)
@@ -251,9 +287,7 @@ def revert_commitment_collection(payment, user=None):
     deposit.remaining_to_share = max(
         Decimal(deposit.remaining_to_share or 0) + reopened - amount, Decimal('0'))
 
-    quota_ids = list(PaymentCommitmentAllocation.objects.filter(payment=payment).values_list(
-        'payment_commitment_id', flat=True))
-    reopen_quotas(payment, deposit, statuses)
+    quota_ids = reopen_quotas(payment, deposit, statuses)
     # El rebut torna a estar sol·licitat: la seva quota torna a «confirmada»
     confirmed = _configured_status(PaymentCommitmentStatus, 'payment_commitment_status_confirmed_token')
     if confirmed is not None:
@@ -261,13 +295,8 @@ def revert_commitment_collection(payment, user=None):
             id__in=quota_ids, currently_paid=0, amount=payment.amount, due_date=payment.due_date,
         ).update(status=confirmed)
 
-    collection = PaymentCommitment.objects.filter(
-        commitment_deposit=deposit, is_guide=False, currently_paid=amount,
-        payment_date=payment.payment_date,
-    ).order_by('-id').first()
-    if collection:
-        LogCommitmentDepositMovement.objects.filter(new_payment=collection).delete()
-        collection.delete()
+    LogCommitmentDepositMovement.objects.filter(new_payment=collection).delete()
+    collection.delete()
 
     if deposit.remaining >= Decimal(deposit.total or 0):
         deposit.status = CommitmentDepositStatus.objects.filter(is_default=True).first() or deposit.status

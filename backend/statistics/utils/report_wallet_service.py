@@ -642,8 +642,7 @@ def generate_wallet_bank_detailed_summary(request, black_fill=None, white_bold_f
             end_date = datetime.datetime.strptime(date_range[1], '%Y-%m-%dT%H:%M:%S.%fZ')
             payments = Payment.objects.filter(payment_date__range=(start_date.date(), end_date.date()), 
                                             #status__token=paid_status_token, 
-                                            payment_type_token=payment_type_debit
-                                            ).exclude(id__in=settled_by_commitment().values('id'))
+                                            payment_type_token=payment_type_debit)
             if exploitation:
                 payment_invoices = payments.filter(invoice__exploitation=exploitation)
                 payment_commitment_deposits = payments.filter(commitment_deposit__invoices__exploitation=exploitation)
@@ -651,7 +650,10 @@ def generate_wallet_bank_detailed_summary(request, black_fill=None, white_bold_f
                 payments = payment_invoices | payment_commitment_deposits | payments_none
             multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
             if multi_q:
+                # Aquests filtres van per la factura i deixen fora les quotes: l'original liquidat s'hi queda
                 payments = payments.filter(multi_q).distinct()
+            else:
+                payments = payments.exclude(id__in=settled_by_commitment().values('id'))
             payments = payments.select_related(*_PAYMENT_CONTRACT_SELECT_RELATED).prefetch_related(*_PAYMENT_CONTRACT_PREFETCH_RELATED)
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
             payment_invoices = {payment.id: _get_payment_invoice(payment) for payment in payments}
@@ -820,14 +822,17 @@ def generate_wallet_cash_detailed_summary(request, black_fill=None, white_bold_f
                                                 payment_type_token=payment_type_debit
                                             ).filter(
                                                 Q(payment_date__range=(start_date.date(), end_date.date()))
-                                            ).exclude(id__in=settled_by_commitment().values('id'))
+                                            )
 
 
             if exploitation:
                 payments = payments.filter(Q(invoice__exploitation=exploitation) | Q(commitment_deposit__invoices__exploitation=exploitation) | Q(invoice__isnull=True, commitment_deposit__isnull=True))
             multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
             if multi_q:
+                # Aquests filtres van per la factura i deixen fora les quotes: l'original liquidat s'hi queda
                 payments = payments.filter(multi_q).distinct()
+            else:
+                payments = payments.exclude(id__in=settled_by_commitment().values('id'))
             payments = payments.select_related(*_PAYMENT_CONTRACT_SELECT_RELATED).prefetch_related(*_PAYMENT_CONTRACT_PREFETCH_RELATED)
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
             payment_invoices = {payment.id: _get_payment_invoice(payment) for payment in payments}

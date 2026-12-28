@@ -7,7 +7,7 @@ from unittest import mock
 from django.test import TestCase
 from django.utils import timezone
 
-from billing.models import Invoice, InvoiceLineItem, Payment, PaymentMovement
+from billing.models import Billing, Invoice, InvoiceLineItem, Payment, PaymentMovement
 from billing.tests.test_commitment_auto_close import Fixtures
 from billing.utils.commitment_close_service import settled_by_commitment
 from coredata.models import ConfigProject
@@ -27,7 +27,8 @@ class CommitmentCloseReportTests(Fixtures, TestCase):
     def setUp(self):
         self.create_deposit()
         self.today = timezone.localdate()
-        Invoice.objects.filter(id=self.invoice.id).update(type_final='FACT', issue_date=self.today)
+        Invoice.objects.filter(id=self.invoice.id).update(
+            type_final='FACT', issue_date=self.today, serie_final='F-1')
         InvoiceLineItem.objects.bulk_create([InvoiceLineItem(
             invoice=self.invoice, product_name='AIGUA', price=Decimal('300.00'), tax_price=Decimal('0'),
             total=Decimal('300.00'))])
@@ -100,13 +101,44 @@ class CommitmentCloseReportTests(Fixtures, TestCase):
         self.assertIn('300.0 €', cells)
         self.assertNotIn('600.0 €', cells)
 
-    def test_accounting_values_report_counts_the_money_once(self):
-        company = Company.objects.create(name='Main', vat='MAIN')
+    def accounting_values_total(self, **data):
+        company, _created = Company.objects.get_or_create(vat='MAIN', defaults={'name': 'Main'})
         ConfigProject.objects.update_or_create(token='main_company_token', defaults={'value': company.vat})
-
         book = self.saved_book(
-            report_service, report_service.generate_accounting_values_report, accounting_type='PAYMENT')
-
+            report_service, report_service.generate_accounting_values_report, accounting_type='PAYMENT', **data)
         header, *rows = [list(row) for row in book.worksheets[0].iter_rows(values_only=True)]
         index = header.index('Import')
-        self.assertEqual(sum(float(row[index]) for row in rows if row[index] not in (None, '')), 300)
+        return sum(float(row[index]) for row in rows if row[index] not in (None, ''))
+
+    def test_accounting_values_report_counts_the_money_once(self):
+        self.assertEqual(self.accounting_values_total(), 300)
+
+    def test_accounting_values_report_by_billing_keeps_the_settled_original(self):
+        billing = Billing.objects.create(token='LOT', name='LOT')
+        Invoice.objects.filter(id=self.invoice.id).update(billing=billing)
+
+        self.assertEqual(self.accounting_values_total(billing_ids=[billing.id], date_range=None), 300)
+
+    def test_reopened_original_with_a_previous_direct_debit_is_not_counted(self):
+        # Cobrat per domiciliació i retornat abans d'entrar al compromís: el moviment antic no és de la liquidació
+        sent, paid, returned = (self.payment_status[token] for token in ('1', '0', '-2'))
+        for previous, current in ((sent, paid), (paid, returned)):
+            PaymentMovement.objects.create(
+                payment=self.original, previous_status=previous, current_status=current,
+                movement_date=self.today - timedelta(days=90))
+        logs = LogPaymentStatusChange.objects.filter(object=self.original)
+
+        self.client.post(f'/billing/payment-commitment/return/?payment_id={self.quotas[2].id}')
+
+        self.assertEqual(self.status_of(self.original), '4')
+        self.assertFalse(_exclude_movement_twins(logs).exists())
+
+
+    def test_cash_summary_filtered_by_contract_keeps_the_settled_original(self):
+        Invoice.objects.filter(id=self.invoice.id).update(contract=self.contract)
+
+        book = self.saved_book(report_wallet_service, report_wallet_service.generate_wallet_cash_detailed_summary,
+                               contract_ids=[self.contract.id])
+
+        cells = [cell for row in book.worksheets[0].iter_rows(values_only=True) for cell in row]
+        self.assertIn('300.0 €', cells)

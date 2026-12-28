@@ -12,9 +12,10 @@ from django.utils import timezone
 
 from billing.models import (
     CommitmentDeposit, CommitmentDepositStatus, Invoice, JoinedPayment, JoinedPaymentStatus, Payment, PaymentCommitment,
-    PaymentCommitmentAllocation, PaymentRemittance, PaymentRemittanceStatus,
+    PaymentCommitmentAllocation, PaymentCommitmentStatus, PaymentRemittance, PaymentRemittanceStatus,
 )
 from billing.tests.test_commitment_auto_close import Fixtures
+from coredata.models import ConfigProject
 
 
 class CommitmentReturnAndRollbackTests(Fixtures, TestCase):
@@ -149,3 +150,51 @@ class CommitmentReturnAndRollbackTests(Fixtures, TestCase):
 
         self.assertEqual(self.state(), before)
         self.assertEqual(self.status_of(self.quotas[0]), '0')
+
+    def test_rollback_without_the_collection_entry_changes_nothing(self):
+        remittance = self.send_remittance(0)
+        PaymentCommitment.objects.filter(commitment_deposit=self.deposit, is_guide=False).delete()
+        before = self.state()
+
+        with self.assertRaises(CommandError):
+            self.rollback(remittance)
+
+        self.assertEqual(self.state(), before)
+        self.assertEqual(self.status_of(self.quotas[0]), '0')
+
+
+    def test_rollback_with_an_ambiguous_collection_changes_nothing(self):
+        remittance = self.send_remittance(0)
+        self.collect(1, 'CASH', day=11)
+        before = self.state()
+
+        with self.assertRaises(CommandError):
+            self.rollback(remittance)
+
+        self.assertEqual(self.state(), before)
+
+    def test_rollback_of_two_identical_collections(self):
+        before = self.state()
+        remittance = PaymentRemittance.objects.create(
+            token='R2', sent_at=timezone.now(), status=PaymentRemittanceStatus.objects.get(token='1'))
+        remittance.payments.set(self.quotas[:2])
+        for index in (0, 1):
+            self.collect(index, 'DIRECT_DEBIT', day=11)
+
+        self.rollback(remittance)
+
+        self.assertEqual(self.state(), before)
+
+    def test_rollback_without_allocations_keeps_the_quota_requested(self):
+        quota = PaymentCommitment.objects.filter(commitment_deposit=self.deposit, is_guide=True).order_by('id').first()
+        confirmed = ConfigProject.objects.get(token='payment_commitment_status_confirmed_token').value
+        PaymentCommitment.objects.filter(pk=quota.pk).update(
+            status=PaymentCommitmentStatus.objects.get(token=confirmed), amount=Decimal('100.00'),
+            due_date=self.quotas[0].due_date)
+        Payment.objects.filter(pk=self.quotas[0].pk).update(due_date=self.quotas[0].due_date)
+        remittance = self.send_remittance(0)
+        PaymentCommitmentAllocation.objects.filter(payment=self.quotas[0]).delete()
+
+        self.rollback(remittance)
+
+        self.assertEqual(PaymentCommitment.objects.get(pk=quota.pk).status.token, confirmed)

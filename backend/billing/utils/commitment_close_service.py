@@ -22,6 +22,7 @@ from billing.utils.payment_service import (
 )
 from contract.models import PaymentType
 from coredata.models import ConfigProject
+from logger.models import LogPaymentStatusChange
 from notification.models import Notification
 
 logger = logging.getLogger(__name__)
@@ -81,12 +82,20 @@ def exclude_commitment_settlement_logs(queryset):
     commitment_token = tokens.get('payment_status_commitment_token')
     if not paid_token or not commitment_token:
         return queryset
-    paid_movements = PaymentMovement.objects.filter(
-        payment=OuterRef('object_id'), current_status__token=paid_token, is_active=True)
+    # Un cobrament amb diners d'un rebut en compromís deixa aquest moviment; liquidar-lo, no
+    collected = PaymentMovement.objects.filter(
+        payment=OuterRef('object_id'), previous_status__token=commitment_token,
+        current_status__token=paid_token, is_active=True)
+    reopened_later = LogPaymentStatusChange.objects.filter(
+        object_id=OuterRef('object_id'), id__gt=OuterRef('id'),
+        previous_status__token=paid_token, current_status__token=commitment_token)
     liquidation = Q(previous_status__token=commitment_token, current_status__token=paid_token) & (
-        Q(object_id__in=settled_by_commitment().values('id')) | Q(has_paid_movement=False))
+        Q(object_id__in=settled_by_commitment().values('id'))
+        | Q(has_collection=False) | Q(was_reopened=True))
     reopening = Q(previous_status__token=paid_token, current_status__token=commitment_token)
-    return queryset.annotate(has_paid_movement=Exists(paid_movements)).exclude(liquidation | reopening)
+    return queryset.annotate(
+        has_collection=Exists(collected), was_reopened=Exists(reopened_later),
+    ).exclude(liquidation | reopening)
 
 
 def reopen_settled_originals(deposit, user=None):
