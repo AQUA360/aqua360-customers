@@ -144,7 +144,8 @@ def find_guide_commitment(payment):
     de forma de pagament.
     """
     if payment.payment_commitment_id:
-        return PaymentCommitment.objects.select_for_update().filter(id=payment.payment_commitment_id).first()
+        return PaymentCommitment.objects.select_for_update().filter(
+            id=payment.payment_commitment_id, commitment_deposit_id=payment.commitment_deposit_id).first()
     if not payment.due_date:
         return None
     candidates = PaymentCommitment.objects.select_for_update().filter(

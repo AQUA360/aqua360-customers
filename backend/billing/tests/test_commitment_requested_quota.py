@@ -229,6 +229,15 @@ class RequestedQuotaTests(auto_close.Fixtures, TestCase):
         self.assert_quota(1, 'PC_PAID', '100')
         self.assert_consistent()
 
+    def test_payment_method_change_ignores_a_quota_moved_to_another_commitment(self):
+        self.new_deposit('100')
+        receipt = self.request(0)
+        other = CommitmentDeposit.objects.create(
+            token='ALT', status=self.deposit_status['CD_PENDING'], total=100, remaining=100, remaining_to_share=0)
+        PaymentCommitment.objects.filter(pk=self.quotas[0].pk).update(commitment_deposit=other)
+
+        self.assertIsNone(find_guide_commitment(Payment.objects.get(pk=receipt.pk)))
+
     # ---------- excés
 
     def test_excess_goes_to_a_free_quota(self):
