@@ -418,3 +418,13 @@ class TestBillingPeriodAfterMeterChange(OverlapBase):
         # Sense tancament previ, la mateixa lectura massa propera continua bloquejada.
         self.assertFalse(check_billing_period(
             self.today - timedelta(days=70), self.supply_point, self.new_meter, self.contract, regular))
+
+    @patch('billing.utils.reading_service.effective_route', return_value=None)
+    def test_close_exception_keeps_next_reading_limit(self, _route):
+        """L'excepció només afecta l'anterior: una lectura massa propera a la següent continua bloquejada."""
+        close = self._reading(120, 90, meter=self.old_meter, is_close=True)
+        first_new = self._reading(120, 0, previous_reading=close)
+        self._reading(30, 20, previous_reading=first_new)
+        too_close_to_next = self.today - timedelta(days=31)
+        self.assertFalse(check_billing_period(
+            too_close_to_next, self.supply_point, self.new_meter, self.contract, first_new))
