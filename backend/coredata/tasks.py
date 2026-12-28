@@ -39,6 +39,13 @@ def purge_stale_login_accesses():
     return {"deleted": purge_stale(), "events_deleted": purge_old()}
 
 
+@shared_task
+def cleanup_task_owners():
+    """Esborra els propietaris de tasques antigues (vegeu task_owner_service.purge_task_owners)."""
+    from coredata.utils.task_owner_service import purge_task_owners
+    return {"deleted": purge_task_owners()}
+
+
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
 def send_login_access_pending_email(self, login_access_id):
     """Correu als superusuaris d'un accés pendent d'aprovació (dispositiu o adreça nova).

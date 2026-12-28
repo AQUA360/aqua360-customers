@@ -67,7 +67,7 @@ EXEMPT_VIEWS = {
     'service.views.supply_point_placement_view.SupplyPointPlacementAppViewSet': "autenticació pròpia de l'app de lectures",
     'coredata.views.deploy_info_view.DeployInfoView': 'versió del desplegament, sense dades de clients',
     'documentmanager.views_export.export_job_view.ExportJobViewSet': "cua de descàrregues de l'usuari: el queryset és sempre el de request.user",
-    'billing.views.reading_batch_generate_view.TaskProgressView': "progrés d'una tasca de Celery: l'id és un UUID4 no endevinable i no hi ha propietari registrat (pendent, SEC-0367)",
+    'billing.views.reading_batch_generate_view.TaskProgressView': "progrés d'una tasca de Celery: el resultat, només a qui l'ha llançada o pot veure el registre que la porta (can_read_task_result)",
     'rest_framework.routers.APIRootView': "índex d'URLs de l'API, sense dades",
     # Pàgina d'inici, menú i preferències de l'usuari mateix (#3116)
     'dashboard.views.DashboardLayoutView': "disposició de la pàgina d'inici de l'usuari mateix",

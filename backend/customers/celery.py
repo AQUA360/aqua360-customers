@@ -1,6 +1,6 @@
 from __future__ import absolute_import, unicode_literals
 import os
-from celery import Celery
+from celery import Celery, current_task
 from celery.schedules import crontab
 from celery.signals import before_task_publish, task_postrun, task_prerun, worker_ready
 from django.conf import settings
@@ -23,6 +23,19 @@ def attach_current_user(headers=None, **kwargs):
     from contract.middleware import get_current_user
     user = get_current_user()
     headers[CURRENT_USER_HEADER] = user.pk if user else None
+
+
+@before_task_publish.connect
+def save_task_owner(headers=None, **kwargs):
+    """Desa qui llança la tasca, per saber qui en pot llegir el resultat.
+
+    Només les que surten d'una petició: les que encua una altra tasca (subtasques, el
+    següent element d'una cua) no són de qui ha llançat la primera."""
+    if not headers or current_task:
+        return
+    from contract.middleware import get_current_user
+    from coredata.utils.task_owner_service import register_task_owner
+    register_task_owner(headers.get('id'), get_current_user())
 
 
 @task_prerun.connect
@@ -137,6 +150,11 @@ beat_schedule = {
     'purge-stale-login-accesses': {
         'task': 'coredata.tasks.purge_stale_login_accesses',
         'schedule': crontab(minute=50, hour=0),
+    },
+    # Propietaris de tasques antigues, que ja no tenen resultat (TASK_OWNER_RETENTION_DAYS)
+    'cleanup-task-owners': {
+        'task': 'coredata.tasks.cleanup_task_owners',
+        'schedule': crontab(minute=52, hour=0),
     },
     'backfill-billing-consumption-monthly': {
         'task': 'statistics.tasks.backfill_billing_consumption',
