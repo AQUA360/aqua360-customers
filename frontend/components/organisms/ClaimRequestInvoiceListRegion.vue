@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import { useNuxtApp } from '#app';
@@ -24,12 +24,24 @@ const { $ClaimRequestApiService, $ConfigProjectApiService } = useNuxtApp();
 const PER_PAGE = 25;
 
 const loading = ref(false);
-const searchQuery = ref('');
 const searchInput = ref(null);
 const contracts = ref([]);
-const hideExcluded = ref(true);
-const showVulnerable = ref(false);
-const onlyPaid = ref(false);
+// Per defecte es manté el comportament d'abans: sense exclosos ni vulnerables
+const filters = reactive({
+  search: '',
+  vulnerability: 'none', // all | only | none
+  exclusion: 'active', // all | active | excluded
+  payments: 'all', // all | with | without (cobrada)
+  status: '',
+  holder: '',
+  amountMin: '',
+  amountMax: ''
+});
+const clearedFilters = {
+  search: '', vulnerability: 'all', exclusion: 'all', payments: 'all',
+  status: '', holder: '', amountMin: '', amountMax: ''
+};
+const clearFilters = () => Object.assign(filters, clearedFilters);
 const page = ref(1);
 const paymentStatusPaidToken = ref(null);
 
@@ -68,52 +80,93 @@ const countDistinctInvoices = (rows) => new Set(rows.filter(row => row.invoice_i
 const affectedInvoicesCount = computed(() => countDistinctInvoices(invoices.value.filter(invoice => !invoice.is_excluded)));
 const excludedInvoicesCount = computed(() => countDistinctInvoices(invoices.value.filter(invoice => invoice.is_excluded)));
 
-const filteredInvoices = computed(() => {
-  let result = invoices.value;
+const optionKey = (item) => item?.id ?? item?.name;
 
-  if (hideExcluded.value) {
-    result = result.filter(invoice => !invoice.is_excluded);
+// Opcions de l'estat de la factura: només els valors que surten a la gestió
+const statusOptions = computed(() => {
+  const options = new Map();
+  invoices.value.forEach(invoice => {
+    if (invoice.status && !options.has(optionKey(invoice.status))) options.set(optionKey(invoice.status), invoice.status.name);
+  });
+  return [...options].map(([value, label]) => ({ value, label })).sort((a, b) => String(a.label).localeCompare(String(b.label)));
+});
+
+const toNumber = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
+
+const matchesFilters = (invoice) => {
+  const f = filters;
+  const contract = invoice.contract;
+
+  if (f.exclusion === 'active' && invoice.is_excluded) return false;
+  if (f.exclusion === 'excluded' && !invoice.is_excluded) return false;
+
+  if (f.vulnerability === 'only' && !contract.holder_vulnerability_level) return false;
+  if (f.vulnerability === 'none' && contract.holder_vulnerability_level) return false;
+
+  if (f.payments === 'with' && !invoice.is_paid) return false;
+  if (f.payments === 'without' && invoice.is_paid) return false;
+
+  if (f.status !== '' && optionKey(invoice.status) !== f.status) return false;
+
+  const min = toNumber(f.amountMin);
+  const max = toNumber(f.amountMax);
+  if (min !== null && invoice.amount < min) return false;
+  if (max !== null && invoice.amount > max) return false;
+
+  if (f.holder) {
+    const holderText = `${contract.holder_name} ${contract.holder_surname} ${contract.holder_token || ''}`.toLowerCase();
+    if (!holderText.includes(f.holder.toLowerCase())) return false;
   }
 
-  if (showVulnerable.value) {
-    result = result.filter(invoice => invoice.contract.holder_vulnerability_level >= 0);
-  } else {
-    result = result.filter(invoice => invoice.contract.holder_vulnerability_level == 0);
-  }
-
-  if (onlyPaid.value) {
-    result = result.filter(invoice => invoice.is_paid);
-  }
-
-  if (!searchQuery.value) return result;
-
-  const query = searchQuery.value.toLowerCase();
-  return result.filter(invoice => {
-    const contract = invoice.contract;
+  if (f.search) {
+    const query = f.search.toLowerCase();
     const fullName = `${contract.holder_name} ${contract.holder_surname}`.toLowerCase();
-    return fullName.includes(query)
+    if (!(fullName.includes(query)
       || (invoice.serie_final?.toLowerCase() || '').includes(query)
       || (contract.holder_token?.toLowerCase() || '').includes(query)
-      || (contract.token?.toLowerCase() || '').includes(query);
-  });
+      || (contract.token?.toLowerCase() || '').includes(query))) return false;
+  }
+
+  return true;
+};
+
+const filteredInvoices = computed(() => invoices.value.filter(matchesFilters));
+
+// Resum dels filtres actius: cada un es pot treure amb la seva creu
+const activeFilters = computed(() => {
+  const f = filters;
+  const list = [];
+  const add = (key, label, reset) => list.push({ key, label, reset });
+  if (f.search) add('search', `${t('dashboard.search')}: ${f.search}`, () => { f.search = ''; });
+  if (f.exclusion !== 'all') {
+    add('exclusion', `${t('claim_block.filter_exclusion')}: ${t(f.exclusion === 'active' ? 'claim_block.exclusion_active' : 'claim_block.exclusion_excluded')}`, () => { f.exclusion = 'all'; });
+  }
+  if (f.vulnerability !== 'all') {
+    add('vulnerability', `${t('claim_block.filter_vulnerability')}: ${t(f.vulnerability === 'only' ? 'claim_block.vulnerability_only' : 'claim_block.vulnerability_none')}`, () => { f.vulnerability = 'all'; });
+  }
+  if (f.payments !== 'all') {
+    add('payments', `${t('claim_block.filter_payments')}: ${t(f.payments === 'with' ? 'claim_block.payments_with_paid' : 'claim_block.payments_without_paid')}`, () => { f.payments = 'all'; });
+  }
+  if (f.status !== '') {
+    const label = statusOptions.value.find(option => option.value === f.status)?.label ?? f.status;
+    add('status', `${t('claim_block.filter_invoice_status')}: ${label}`, () => { f.status = ''; });
+  }
+  if (f.holder) add('holder', `${t('claim_block.filter_holder')}: ${f.holder}`, () => { f.holder = ''; });
+  if (toNumber(f.amountMin) !== null) add('amountMin', t('claim_block.amount_from', { value: f.amountMin }), () => { f.amountMin = ''; });
+  if (toNumber(f.amountMax) !== null) add('amountMax', t('claim_block.amount_to', { value: f.amountMax }), () => { f.amountMax = ''; });
+  return list;
 });
 
 const pagination = computed(() => {
   const total = filteredInvoices.value.length;
   const totalPages = Math.max(1, Math.ceil(total / PER_PAGE) || 1);
-  const isFiltered = Boolean(
-    searchQuery.value
-    || !hideExcluded.value
-    || showVulnerable.value
-    || onlyPaid.value
-  );
 
   return {
     page: Math.min(page.value, totalPages),
     perPage: PER_PAGE,
     total,
     totalPages,
-    isFiltered
+    isFiltered: activeFilters.value.length > 0
   };
 });
 
@@ -122,10 +175,7 @@ const paginatedInvoices = computed(() => {
   return filteredInvoices.value.slice(start, start + PER_PAGE);
 });
 
-watch(
-  [searchQuery, hideExcluded, showVulnerable, onlyPaid],
-  () => { page.value = 1; }
-);
+watch(filters, () => { page.value = 1; });
 
 const handlePageChange = (newPage) => {
   page.value = newPage;
@@ -188,34 +238,78 @@ onMounted(async () => {
           :file-name="[$t('billing_block.affected_invoices_title'), request?.token].filter(Boolean).join(' - ')" />
       </div>
 
-      <div class="mb-4 space-y-4">
+      <div class="mb-4 p-3 space-y-3 border border-gray-200 rounded-md bg-slate-50">
         <div class="relative">
           <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <Icon name="fa6-solid:magnifying-glass" class="text-gray-400" />
           </div>
-          <input ref="searchInput" v-model="searchQuery" type="text"
+          <input ref="searchInput" v-model="filters.search" type="text"
             :placeholder="`${$t('dashboard.search')} ${$t('invoice')}, ${$t('common.name')}, ${$t('common.identificator')} ${$t('common.or')} ${$t('contract')}`"
             class="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500" />
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <label class="inline-flex items-center">
-            <input type="checkbox" v-model="hideExcluded"
-              class="form-checkbox h-4 w-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500" />
-            <span class="ml-2 text-sm text-gray-700">{{ $t('common.hide') }} {{ $t('billing_block.excluded_invoices')
-              }}</span>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_vulnerability') }}</span>
+            <select v-model="filters.vulnerability" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="all">{{ $t('common.all') }}</option>
+              <option value="only">{{ $t('claim_block.vulnerability_only') }}</option>
+              <option value="none">{{ $t('claim_block.vulnerability_none') }}</option>
+            </select>
           </label>
-          <label class="inline-flex items-center">
-            <input type="checkbox" v-model="showVulnerable"
-              class="form-checkbox h-4 w-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500" />
-            <span class="ml-2 text-sm text-gray-700">{{ $t('common.show') }} {{ $t('contract_block.vulnerables')
-              }}</span>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_exclusion') }}</span>
+            <select v-model="filters.exclusion" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="all">{{ $t('common.all') }}</option>
+              <option value="active">{{ $t('claim_block.exclusion_active') }}</option>
+              <option value="excluded">{{ $t('claim_block.exclusion_excluded') }}</option>
+            </select>
           </label>
-          <label class="inline-flex items-center">
-            <input type="checkbox" v-model="onlyPaid"
-              class="form-checkbox h-4 w-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500" />
-            <span class="ml-2 text-sm text-gray-700">{{ $t('billing_block.only_paid_invoices') }}</span>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_payments') }}</span>
+            <select v-model="filters.payments" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="all">{{ $t('common.all') }}</option>
+              <option value="with">{{ $t('claim_block.payments_with_paid') }}</option>
+              <option value="without">{{ $t('claim_block.payments_without_paid') }}</option>
+            </select>
           </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_invoice_status') }}</span>
+            <select v-model="filters.status" class="w-full border border-gray-300 rounded-md py-1.5 px-2 bg-white">
+              <option value="">{{ $t('common.all') }}</option>
+              <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_holder') }}</span>
+            <input v-model="filters.holder" type="text" class="w-full border border-gray-300 rounded-md py-1.5 px-2" />
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_amount_min') }}</span>
+            <input v-model.number="filters.amountMin" type="number" min="0" step="0.01"
+              class="w-full border border-gray-300 rounded-md py-1.5 px-2" />
+          </label>
+          <label class="block">
+            <span class="block mb-1 text-xs text-gray-500">{{ $t('claim_block.filter_amount_max') }}</span>
+            <input v-model.number="filters.amountMax" type="number" min="0" step="0.01"
+              class="w-full border border-gray-300 rounded-md py-1.5 px-2" />
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ $t('claim_block.active_filters') }}:</span>
+          <span v-if="!activeFilters.length" class="text-gray-500">{{ $t('claim_block.no_active_filters') }}</span>
+          <span v-for="filter in activeFilters" :key="filter.key"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+            {{ filter.label }}
+            <button type="button" class="hover:text-sky-950" @click="filter.reset()" :title="$t('common.clear')">
+              <Icon name="fa6-solid:xmark" class="text-xs" />
+            </button>
+          </span>
+          <button type="button" v-if="activeFilters.length" @click="clearFilters"
+            class="ml-auto text-sky-600 hover:text-sky-800 hover:underline">
+            {{ $t('claim_block.clear_filters') }}
+          </button>
         </div>
       </div>
 
@@ -226,25 +320,28 @@ onMounted(async () => {
         <div>
           {{ $t('billing_block.excluded_invoices') }}: {{ excludedInvoicesCount }}
         </div>
+        <div class="font-medium">
+          {{ $t('claim_block.filtered_results') }}: {{ filteredInvoices.length }}
+        </div>
       </div>
 
       <div class="flex-1 overflow-y-auto">
         <div v-if="loading && !contracts.length" class="flex justify-center items-center h-full">
           <Icon name="fa6-solid:spinner" class="animate-spin text-2xl" />
         </div>
-        <div v-else class="flex flex-col h-[70vh]">
+        <div v-else class="flex flex-col max-h-[70vh] contracts-table">
           <div class="flex-1 overflow-y-auto divide-y divide-gray-200 border border-gray-200 rounded-md">
             <div
               class="sticky top-0 z-10 px-3 py-2 bg-slate-50 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
               <div
-                class="grid grid-cols-[minmax(110px,1fr)_minmax(100px,1fr)_minmax(140px,1.6fr)_36px_90px_88px_100px] gap-x-2 items-center">
+                class="ct-grid">
                 <span>{{ $t('invoice') }}</span>
                 <span>{{ $t('contract') }}</span>
-                <span>{{ $t('common.name') }}</span>
-                <span></span>
-                <span>{{ $t('common.due_date') }}</span>
+                <span class="ct-wide">{{ $t('common.name') }}</span>
+                <span class="ct-wide"></span>
+                <span class="ct-wide">{{ $t('common.due_date') }}</span>
                 <span>{{ $t('common.amount') }}</span>
-                <span>{{ $t('common.status') }}</span>
+                <span class="ct-wide">{{ $t('common.status') }}</span>
               </div>
             </div>
 
@@ -260,7 +357,7 @@ onMounted(async () => {
                 'bg-red-50': invoice.is_excluded
               }">
               <div
-                class="grid grid-cols-[minmax(110px,1fr)_minmax(100px,1fr)_minmax(140px,1.6fr)_36px_90px_88px_100px] gap-x-2 items-center">
+                class="ct-grid">
                 <div class="min-w-0 flex items-center gap-1">
                   <button v-if="invoice.invoice_id" @click="showDetail('InvoiceRegion', invoice.invoice_id)"
                     class="text-sky-500 hover:text-sky-700 underline text-left truncate"
@@ -281,21 +378,33 @@ onMounted(async () => {
                   <div class="text-xs text-gray-500 mt-0.5 truncate">{{ invoice.contract.holder_token }}</div>
                 </div>
 
-                <span class="truncate"
+                <span class="ct-clip ct-wide"
                   :title="`${invoice.contract.holder_name} ${invoice.contract.holder_surname}`">
                   {{ invoice.contract.holder_name }} {{ invoice.contract.holder_surname }}
                 </span>
 
-                <div class="flex justify-center">
+                <div class="flex justify-center ct-wide">
                   <AtomsVulnerabilityCheck v-if="invoice.contract.holder_vulnerability_level"
                     :vulnerability_level="invoice.contract.holder_vulnerability_level" :small="true" />
                 </div>
 
-                <Date :date="invoice.due_date" />
-
-                <span class="tabular-nums whitespace-nowrap">{{ formatMoney(invoice.amount) }} €</span>
+                <span class="ct-wide"><Date :date="invoice.due_date" /></span>
 
                 <div class="min-w-0">
+                  <span class="tabular-nums whitespace-nowrap">{{ formatMoney(invoice.amount) }} €</span>
+                  <!-- Panell estret: les columnes amagades passen sota l'import -->
+                  <div class="ct-narrow mt-1 space-y-1 text-xs text-gray-600">
+                    <div class="ct-clip">{{ invoice.contract.holder_name }} {{ invoice.contract.holder_surname }}</div>
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Date :date="invoice.due_date" />
+                      <AtomsVulnerabilityCheck v-if="invoice.contract.holder_vulnerability_level"
+                        :vulnerability_level="invoice.contract.holder_vulnerability_level" :small="true" />
+                    </div>
+                    <ColorBadge :color="invoice.status?.color || 'gray'" :value="invoice.status?.name || '-'" />
+                  </div>
+                </div>
+
+                <div class="min-w-0 ct-wide">
                   <ColorBadge :color="invoice.status?.color || 'gray'" :value="invoice.status?.name || '-'" />
                 </div>
               </div>
@@ -324,3 +433,52 @@ onMounted(async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Taula sensible a l'amplada del panell (no de la finestra): s'obre també en un subpanell */
+.contracts-table {
+  container-type: inline-size;
+}
+
+.ct-grid {
+  display: grid;
+  align-items: start;
+  column-gap: 0.5rem;
+  /* estret: factura | contracte | import (amb nom, venciment i estat a sota) */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.ct-wide {
+  display: none;
+}
+
+.ct-clip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 780px) {
+  .ct-grid {
+    align-items: center;
+    grid-template-columns: minmax(110px, 1fr) minmax(100px, 1fr) minmax(140px, 1.6fr) 36px 90px 88px 100px;
+  }
+
+  .ct-wide {
+    display: block;
+  }
+
+  .ct-wide.flex {
+    display: flex;
+  }
+
+  .ct-narrow {
+    display: none;
+  }
+
+  .ct-clip {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+</style>
