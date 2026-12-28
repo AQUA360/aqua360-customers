@@ -1672,6 +1672,8 @@ export default {
     add_new_value: 'Add new value',
     network_provider: 'Network provider',
     is_provider: 'Is water provider',
+    separate_invoicing: 'Separate invoicing',
+    separate_invoicing_help: 'The products of this company are billed on a separate invoice.',
     provider: 'Provider',
     nozzle: 'Nozzle',
     nozzles: 'Nozzles',

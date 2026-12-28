@@ -385,6 +385,9 @@ class Company(models.Model):
     data_protection_law_text = models.TextField(null=True, blank=True)
     
     is_provider = models.BooleanField(default=False)
+    # Els productes d'aquesta empresa es facturen en una factura a part. Només té
+    # efecte amb el ConfigProject `invoice_settlement_enabled`.
+    separate_invoicing = models.BooleanField(default=False)
 
     is_default = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)

@@ -65,6 +65,9 @@ const selectedCompanyType = ref(null)
 const banks = ref([])
 const companyTypes = ref([])
 const is_provider = ref(false)
+const separate_invoicing = ref(false)
+// La casella només té sentit amb la liquidació de facturació activada.
+const invoiceSettlementEnabled = ref(false)
 
 const config_data = ref(null);
 
@@ -101,6 +104,17 @@ const loadConfigInvoiceDefaults = async () => {
 }
 
 
+const loadInvoiceSettlementEnabled = async () => {
+  try {
+    // `getAll` i no `get`: aquest últim serviria el valor desat al navegador.
+    const response = await $ConfigProjectApiService.getAll('invoice_settlement_enabled');
+    const value = Array.isArray(response) && response.length ? response[0]?.value : '';
+    invoiceSettlementEnabled.value = String(value ?? '').trim().toLowerCase() === 'true';
+  } catch (e) {
+    invoiceSettlementEnabled.value = false;
+  }
+}
+
 const save = async () => {
   if (isValid()) {
     saving.value = true;
@@ -136,7 +150,8 @@ const save = async () => {
       data_protection_law_text_translations: Object.fromEntries(data_protection_law_text_translations.value.filter((row) => row.name).map((row) => [row.language, row.name])),
       type_id: selectedCompanyType.value ? selectedCompanyType.value.value : null,
       company_banks_ids: banks.value.map(b => parseInt(b.id)),
-      is_provider: is_provider.value || false
+      is_provider: is_provider.value || false,
+      separate_invoicing: separate_invoicing.value || false
     };
 
     if (logo.value) {
@@ -224,6 +239,7 @@ const getData = () => {
       data_protection_law_text_translations.value = Object.entries(company.data_protection_law_text_translations || {}).map(([language, name]) => ({ language, name }));
       selectedCompanyType.value = company.type ? { value: company.type.id, label: company.type.name } : null;
       is_provider.value = company.is_provider ?? false;
+      separate_invoicing.value = company.separate_invoicing ?? false;
       logoUrl.value = company.logo;
 
       if (company.address != null) {
@@ -270,6 +286,7 @@ const getData = () => {
     invoice_footer_text_translations.value = [];
     data_protection_law_text_translations.value = [];
     is_provider.value = false;
+    separate_invoicing.value = false;
   }
 }
 
@@ -441,6 +458,7 @@ onMounted(async () => {
     emit('close');
   }
   await loadConfigInvoiceDefaults();
+  loadInvoiceSettlementEnabled();
   getData();
   getBanks();
   getCompanyTypes();
@@ -513,6 +531,14 @@ watch(() => props.company_id, (newValue) => {
               class="checkbox size-4 shrink-0" />
             <span class="text-sm font-medium leading-normal text-slate-500">{{ t('service_block.is_provider') }}</span>
           </label>
+        </div>
+        <div v-if="invoiceSettlementEnabled" class="mb-2 self-start">
+          <label for="separate_invoicing" class="flex cursor-pointer select-none items-center gap-2.5">
+            <input v-model="separate_invoicing" type="checkbox" id="separate_invoicing" name="separate_invoicing"
+              class="checkbox size-4 shrink-0" />
+            <span class="text-sm font-medium leading-normal text-slate-500">{{ t('service_block.separate_invoicing') }}</span>
+          </label>
+          <p class="mt-1 text-xs text-slate-400">{{ t('service_block.separate_invoicing_help') }}</p>
         </div>
         <hr class="mb-2 col-span-2" />
         <div class="mb-2 col-span-2">

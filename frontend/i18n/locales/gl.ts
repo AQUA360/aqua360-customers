@@ -1666,6 +1666,8 @@ export default {
     add_new_value: 'Engadir novo valor',
     network_provider: 'Provedor de rede',
     is_provider: 'É provedor de auga',
+    separate_invoicing: 'Facturación separada',
+    separate_invoicing_help: 'Os produtos desta empresa factúranse nunha factura á parte.',
     provider: 'Provedor',
     nozzle: 'Boquilla',
     nozzles: 'Boquillas',
