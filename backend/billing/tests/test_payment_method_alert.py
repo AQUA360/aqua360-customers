@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.apps import apps
 from django.utils import timezone
 
-from billing.models import Invoice, InvoiceStatus
+from billing.models import Invoice, InvoiceStatus, InvoiceType
 from billing.serializers.invoice_serializer import InvoiceFullSerializer
 from billing.tests.test_return_invalid_account import InvalidAccountReturnBase
 from billing.utils.invoice_service import apply_invoice_payment_method
@@ -160,6 +160,67 @@ class TestRemittanceBlockedAlert(PaymentMethodAlertBase):
     def test_no_alert_without_changes(self):
         self.assertIsNone(contract_remittance_blocked_alert(self.contract))
         self.assertIsNone(invoice_payment_method_alert(self.invoice))
+
+
+class TestRemittanceBlockedNotYetPayable(PaymentMethodAlertBase):
+    """Les pre-factures i els pressupostos no surten a l'avís del contracte."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        ConfigProject.objects.update_or_create(token='invoice_status_pending_token', defaults={'value': 'PREF'})
+        ConfigProject.objects.update_or_create(token='invoice_type_budget_token', defaults={'value': 'BUDGET'})
+        cls.invoice_status['PREF'] = InvoiceStatus.objects.create(token='PREF', name='Pre-factura')
+        cls.budget_type = InvoiceType.objects.create(token='BUDGET', name='Pressupost')
+
+    def test_prefactura_is_not_counted_but_keeps_its_own_alert(self):
+        invoice = self.create_blocked_invoice('PRE1', status='PREF')
+
+        self.assertIsNone(contract_remittance_blocked_alert(self.contract))
+        self.assertEqual(invoice_payment_method_alert(invoice)['reason'], BLOCKED)
+
+    def test_confirmed_prefactura_is_counted(self):
+        invoice = self.create_blocked_invoice('PRE1', status='PREF')
+        self.assertIsNone(contract_remittance_blocked_alert(self.contract))
+
+        Invoice.objects.filter(id=invoice.id).update(status=self.invoice_status['CONFIRMED'])
+
+        self.assertEqual(contract_remittance_blocked_alert(self.contract)['count'], 1)
+
+    def test_budget_is_not_counted(self):
+        by_type = self.create_blocked_invoice('BUD1')
+        by_type_final = self.create_blocked_invoice('BUD2')
+        Invoice.objects.filter(id=by_type.id).update(type=self.budget_type)
+        Invoice.objects.filter(id=by_type_final.id).update(type_final='BUDGET')
+
+        self.assertIsNone(contract_remittance_blocked_alert(self.contract))
+
+    def test_only_the_confirmed_invoice_is_counted(self):
+        confirmed = self.create_blocked_invoice('BLK1')
+        self.create_blocked_invoice('PRE1', status='PREF')
+
+        alert = contract_remittance_blocked_alert(self.contract)
+
+        self.assertEqual(alert['count'], 1)
+        self.assertEqual(alert['invoices'], [{'id': confirmed.id, 'number': 'FC/BLK1'}])
+
+    def test_invoice_without_status_or_type_is_counted(self):
+        invoice = self.create_blocked_invoice('BLK1')
+        Invoice.objects.filter(id=invoice.id).update(status=None, type=None, type_final=None)
+
+        self.assertEqual(contract_remittance_blocked_alert(self.contract)['count'], 1)
+
+    def test_missing_or_empty_config_excludes_nothing(self):
+        budget = self.create_blocked_invoice('BUD1')
+        Invoice.objects.filter(id=budget.id).update(type=self.budget_type, type_final='')
+        self.create_blocked_invoice('PRE1', status='PREF')
+        config = ConfigProject.objects.filter(
+            token__in=['invoice_status_pending_token', 'invoice_type_budget_token'])
+
+        config.update(value='')
+        self.assertEqual(contract_remittance_blocked_alert(self.contract)['count'], 2)
+        config.delete()
+        self.assertEqual(contract_remittance_blocked_alert(self.contract)['count'], 2)
 
 
 class TestRemittanceBlockedBackfill(PaymentMethodAlertBase):
