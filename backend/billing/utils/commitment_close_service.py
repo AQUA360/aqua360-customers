@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
@@ -69,6 +69,24 @@ def settled_by_commitment():
         invoice_id__in=CommitmentDeposit.invoices.through.objects.values('invoice_id'),
     ).annotate(last_movement_status=Subquery(last_status)).filter(
         Q(last_movement_status__isnull=True) | ~Q(last_movement_status=paid_token))
+
+
+def exclude_commitment_settlement_logs(queryset):
+    """Treu dels canvis d'estat de rebut els de liquidar i reobrir des d'un compromís: no són diners que
+    entrin ni surtin (els cobraments són els dels rebuts de quota)."""
+    tokens = dict(ConfigProject.objects.filter(
+        token__in=['payment_status_paid_token', 'payment_status_commitment_token'],
+    ).values_list('token', 'value'))
+    paid_token = tokens.get('payment_status_paid_token')
+    commitment_token = tokens.get('payment_status_commitment_token')
+    if not paid_token or not commitment_token:
+        return queryset
+    paid_movements = PaymentMovement.objects.filter(
+        payment=OuterRef('object_id'), current_status__token=paid_token, is_active=True)
+    liquidation = Q(previous_status__token=commitment_token, current_status__token=paid_token) & (
+        Q(object_id__in=settled_by_commitment().values('id')) | Q(has_paid_movement=False))
+    reopening = Q(previous_status__token=paid_token, current_status__token=commitment_token)
+    return queryset.annotate(has_paid_movement=Exists(paid_movements)).exclude(liquidation | reopening)
 
 
 def reopen_settled_originals(deposit, user=None):

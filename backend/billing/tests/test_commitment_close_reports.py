@@ -9,8 +9,12 @@ from django.utils import timezone
 
 from billing.models import Invoice, InvoiceLineItem, Payment, PaymentMovement
 from billing.tests.test_commitment_auto_close import Fixtures
+from billing.utils.commitment_close_service import settled_by_commitment
 from coredata.models import ConfigProject
-from statistics.utils import report_billing_service
+from logger.models import LogPaymentStatusChange
+from service.models import Company
+from statistics.utils import report_billing_service, report_service, report_wallet_service
+from statistics.utils.daily_activity_service import _exclude_movement_twins
 
 
 class CommitmentCloseReportTests(Fixtures, TestCase):
@@ -59,3 +63,50 @@ class CommitmentCloseReportTests(Fixtures, TestCase):
     def test_collections_by_concept_report(self):
         self.assertEqual(self.report_total(
             report_billing_service.generate_recaptacio_conceptes_excel, 'Total Recaptat (€)', 1), 300)
+
+    def test_the_settled_original_is_not_counted_as_a_payment_of_its_own(self):
+        paid = Payment.objects.filter(status__token='0', is_active=True)
+        self.assertEqual(
+            sum(p.amount for p in paid.exclude(id__in=settled_by_commitment().values('id'))), Decimal('300.00'))
+        self.assertEqual(list(settled_by_commitment()), [self.original])
+
+    def test_settling_and_reopening_are_not_collection_status_changes(self):
+        logs = LogPaymentStatusChange.objects.filter(object=self.original)
+        self.assertTrue(logs.exists())
+        self.assertFalse(_exclude_movement_twins(logs).exists())
+
+        self.client.post(f'/billing/payment-commitment/return/?payment_id={self.quotas[2].id}')
+
+        self.assertEqual(logs.count(), 2)
+        self.assertFalse(_exclude_movement_twins(logs).exists())
+
+
+    def request(self, **extra):
+        return mock.Mock(data={'date_range': [
+            f'{(self.today - timedelta(days=30)).isoformat()}T00:00:00.000Z',
+            f'{(self.today + timedelta(days=30)).isoformat()}T00:00:00.000Z'], **extra}, query_params={})
+
+    def saved_book(self, module, generator, **data):
+        captured = {}
+        with mock.patch.object(module, 'save_report',
+                               side_effect=lambda content, **kwargs: captured.update(book=content)):
+            generator(self.request(**data), None, None)
+        return captured['book']
+
+    def test_cash_summary_counts_the_money_once(self):
+        book = self.saved_book(report_wallet_service, report_wallet_service.generate_wallet_cash_detailed_summary)
+
+        cells = [cell for row in book.worksheets[0].iter_rows(values_only=True) for cell in row]
+        self.assertIn('300.0 €', cells)
+        self.assertNotIn('600.0 €', cells)
+
+    def test_accounting_values_report_counts_the_money_once(self):
+        company = Company.objects.create(name='Main', vat='MAIN')
+        ConfigProject.objects.update_or_create(token='main_company_token', defaults={'value': company.vat})
+
+        book = self.saved_book(
+            report_service, report_service.generate_accounting_values_report, accounting_type='PAYMENT')
+
+        header, *rows = [list(row) for row in book.worksheets[0].iter_rows(values_only=True)]
+        index = header.index('Import')
+        self.assertEqual(sum(float(row[index]) for row in rows if row[index] not in (None, '')), 300)

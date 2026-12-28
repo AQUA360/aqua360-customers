@@ -24,6 +24,7 @@ from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
 from django.utils.translation import gettext as _, ngettext
 
+from billing.utils.commitment_close_service import exclude_commitment_settlement_logs
 from billing.models import PaymentMovement
 
 import openpyxl
@@ -323,7 +324,8 @@ def _exclude_movement_twins(queryset):
         payment_id=OuterRef('object_id'),
         current_status_id=OuterRef('current_status_id'),
     )
-    return queryset.annotate(has_movement=Exists(movements)).filter(has_movement=False)
+    queryset = queryset.annotate(has_movement=Exists(movements)).filter(has_movement=False)
+    return exclude_commitment_settlement_logs(queryset)
 
 
 def _simple_amount_aggregator(field, sign=1):

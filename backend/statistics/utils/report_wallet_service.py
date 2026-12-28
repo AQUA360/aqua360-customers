@@ -12,6 +12,7 @@ from django.core.files.storage import default_storage
 from rest_framework import status
 from django.utils.translation import gettext as _
 
+from billing.utils.commitment_close_service import settled_by_commitment
 from billing.models import Biller, Invoice, InvoiceLineItem, Payment, PaymentRemittance, Reading
 from billing.utils.invoice_service import get_invoice_status, get_totals
 from billing.utils.payment_service import get_status_map
@@ -641,7 +642,8 @@ def generate_wallet_bank_detailed_summary(request, black_fill=None, white_bold_f
             end_date = datetime.datetime.strptime(date_range[1], '%Y-%m-%dT%H:%M:%S.%fZ')
             payments = Payment.objects.filter(payment_date__range=(start_date.date(), end_date.date()), 
                                             #status__token=paid_status_token, 
-                                            payment_type_token=payment_type_debit)
+                                            payment_type_token=payment_type_debit
+                                            ).exclude(id__in=settled_by_commitment().values('id'))
             if exploitation:
                 payment_invoices = payments.filter(invoice__exploitation=exploitation)
                 payment_commitment_deposits = payments.filter(commitment_deposit__invoices__exploitation=exploitation)
@@ -818,7 +820,7 @@ def generate_wallet_cash_detailed_summary(request, black_fill=None, white_bold_f
                                                 payment_type_token=payment_type_debit
                                             ).filter(
                                                 Q(payment_date__range=(start_date.date(), end_date.date()))
-                                            )
+                                            ).exclude(id__in=settled_by_commitment().values('id'))
 
 
             if exploitation:

@@ -23,6 +23,7 @@ from rest_framework.response import Response
 from django.core.files.storage import default_storage
 from rest_framework import status
 
+from billing.utils.commitment_close_service import exclude_commitment_settlement_logs, settled_by_commitment
 from billing.models import Biller, CommitmentDeposit, Invoice, InvoiceLineItem, Payment, PaymentRemittance, Reading
 from billing.utils.invoice_service import get_invoice_status, get_totals
 from billing.utils.payment_service import get_status_map
@@ -185,13 +186,15 @@ def generate_accounting_values_report(request, black_fill=None, white_bold_font=
                 ).filter(
                     Q(current_status__token__in=[paid_status_token, piggy_status_token]) | Q(previous_status__token__in=[paid_status_token])
                 ).order_by('timestamp').distinct()
+            log_payments_inv = exclude_commitment_settlement_logs(log_payments_inv)
             log_payments_comm = LogCommitmentDepositMovement.objects.filter(
                 object__in=commitments,
                 new_wallet__in=Payment.objects.filter(commitment_deposit__in=commitments),
             ).exclude(previous_remaining=F('current_remaining')).order_by('timestamp').distinct()
             payments_without_log = payments_inv.filter(
                 status__token__in=[paid_status_token, piggy_status_token],
-                ).exclude(id__in=log_payments_inv.values_list('object__id', flat=True)).order_by('payment_date').distinct()
+                ).exclude(id__in=log_payments_inv.values_list('object__id', flat=True)
+                ).exclude(id__in=settled_by_commitment().values('id')).order_by('payment_date').distinct()
             returned_invoices = invoices.filter(status__token=invoice_status_payoff_token)
         elif date_range:
             start_date_date = start_date.date() if hasattr(start_date, 'date') else start_date
@@ -211,7 +214,8 @@ def generate_accounting_values_report(request, black_fill=None, white_bold_font=
             ).filter(
                 Q(current_status__token__in=[paid_status_token, piggy_status_token]) | Q(previous_status__token__in=[paid_status_token])
             )
-            log_payments_inv = (log_payments_by_timestamp | log_payments_by_sent_at).order_by('timestamp').distinct()
+            log_payments_inv = exclude_commitment_settlement_logs(
+                (log_payments_by_timestamp | log_payments_by_sent_at).order_by('timestamp').distinct())
             log_payments_comm = LogCommitmentDepositMovement.objects.filter(
                 timestamp__range=(start_date, end_date),
                 new_wallet__isnull=False,
@@ -219,7 +223,8 @@ def generate_accounting_values_report(request, black_fill=None, white_bold_font=
                       ).exclude(object__status__token=commitment_cancelled_token).order_by('timestamp').distinct()
             inv_comm_payment_ids = list(log_payments_inv.values_list('object__id', flat=True)) + list(log_payments_comm.values_list('object__id', flat=True))
             payments_without_log = Payment.objects.exclude(
-                id__in=inv_comm_payment_ids).filter(
+                id__in=inv_comm_payment_ids).exclude(
+                id__in=settled_by_commitment().values('id')).filter(
                 payment_date__range=(start_date, end_date),
                 status__token__in=[paid_status_token, piggy_status_token],
                 is_active=True,
