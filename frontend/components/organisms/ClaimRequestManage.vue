@@ -568,7 +568,7 @@ const terminationsCount = computed(() => requestData.value?.contract_termination
 const handleShowTerminations = () => {
   showRegion.value = true;
   showRegionDetailComponent.value = 'TerminationsRegion';
-  isSubRegionOpen.value = true;
+  isSubRegionOpen.value = false;
   showContractSelection.value = false;
   showContractList.value = false;
   showInvoiceList.value = false;

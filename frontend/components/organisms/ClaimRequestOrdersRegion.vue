@@ -77,37 +77,51 @@ onMounted(async () => {
           <div v-if="orders.length === 0" class="text-gray-500 text-center py-4">
             {{ $t('common.no_data_found') }}
           </div>
-          <div v-else class="ml-4 mt-4">
-            <div class="grid grid-cols-6 gap-3 border-b text-slate-500 py-1">
-              <div>{{ $t('common.identification') }}</div>
-              <div>{{ $t('common.type') }}</div>
-              <div>{{ $t('common.date') }}</div>
-              <div>{{ $t('common.status') }}</div>
-              <div>{{ $t('contract') }}</div>
-              <div>{{ $t('contract_block.holder') }}</div>
-            </div>
-            <div v-for="order in orders" :key="order.id" class="grid grid-cols-6 gap-3 py-1">
-              <div>
-                <button class="text-sky-500 hover:text-sky-700 w-full" @click="showDetail('OrderRegion', order.id)">
-                  <span class="truncate block">
-                    {{ order.token }}
-                  </span>
-                </button>
-                <AtomsOrderExternalLink :url="order.external_url" />
+          <div v-else class="flex flex-col max-h-[70vh] resp-table">
+            <div class="flex-1 overflow-y-auto divide-y divide-gray-200 border border-gray-200 rounded-md">
+              <div
+                class="sticky top-0 z-10 px-3 py-2 bg-slate-50 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
+                <div class="resp-grid">
+                  <span>{{ $t('common.identification') }}</span>
+                  <span class="rt-wide">{{ $t('common.type') }}</span>
+                  <span class="rt-wide">{{ $t('common.date') }}</span>
+                  <span class="rt-wide">{{ $t('common.status') }}</span>
+                  <span>{{ $t('contract') }}</span>
+                  <span class="rt-wide">{{ $t('contract_block.holder') }}</span>
+                  <span class="rt-narrow">{{ $t('common.status') }}</span>
+                </div>
               </div>
-              <div>{{ order.type.name }}</div>
-              <div>{{ formatDate(order.created_at) }}</div>
-              <div>
-                <AtomsColorBadge :value="order.status?.name || order.status?.token" :color="order.status?.color" />
+              <div v-for="(order, index) in orders" :key="order.id" class="px-3 py-3 hover:bg-gray-50"
+                :class="index % 2 === 0 ? 'bg-sky-50' : 'bg-white'">
+                <div class="resp-grid">
+                  <div class="min-w-0">
+                    <button class="text-sky-500 hover:text-sky-700 underline text-left rt-clip block max-w-full"
+                      @click="showDetail('OrderRegion', order.id)">
+                      {{ order.token }}
+                    </button>
+                    <AtomsOrderExternalLink :url="order.external_url" />
+                    <!-- Panell estret: les columnes amagades passen sota l'identificador -->
+                    <div class="rt-narrow text-xs text-gray-600 mt-0.5 rt-clip">{{ order.type?.name }}</div>
+                  </div>
+                  <div class="rt-wide rt-clip">{{ order.type?.name }}</div>
+                  <div class="rt-wide">{{ formatDate(order.created_at) }}</div>
+                  <div class="rt-wide">
+                    <AtomsColorBadge :value="order.status?.name || order.status?.token" :color="order.status?.color" />
+                  </div>
+                  <div class="min-w-0">
+                    <button class="text-sky-500 hover:text-sky-700 underline text-left rt-clip block max-w-full"
+                      @click="showDetail('ContractRegion', order.contract?.id)">
+                      {{ order.contract?.token || '-' }}
+                    </button>
+                    <div class="rt-narrow text-xs text-gray-600 mt-0.5 rt-clip">{{ order.contract?.holder_token || '-' }}</div>
+                  </div>
+                  <div class="rt-wide rt-clip">{{ order.contract?.holder_token || '-' }}</div>
+                  <div class="rt-narrow min-w-0 space-y-1">
+                    <AtomsColorBadge :value="order.status?.name || order.status?.token" :color="order.status?.color" />
+                    <div class="text-xs text-gray-600">{{ formatDate(order.created_at) }}</div>
+                  </div>
+                </div>
               </div>
-              <div>
-                <button class="text-sky-500 hover:text-sky-700" @click="showDetail('ContractRegion', order.contract?.id)">
-                  <span class="truncate">
-                    {{ order.contract?.token || '-' }}
-                  </span>
-                </button>
-              </div>
-              <div>{{ order.contract?.holder_token || '-' }}</div>
             </div>
           </div>
         </div>
@@ -130,3 +144,47 @@ onMounted(async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Taula sensible a l'amplada del panell (no de la finestra): s'obre també en un subpanell */
+.resp-table {
+  container-type: inline-size;
+}
+
+.resp-grid {
+  display: grid;
+  align-items: start;
+  column-gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.rt-wide {
+  display: none;
+}
+
+.rt-clip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 680px) {
+  .resp-grid {
+    align-items: center;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 100px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .rt-wide {
+    display: block;
+  }
+
+  .rt-narrow {
+    display: none;
+  }
+
+  .rt-clip {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+</style>
