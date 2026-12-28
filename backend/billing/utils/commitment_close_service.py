@@ -9,12 +9,17 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
-from billing.models import CommitmentDeposit, Invoice, Payment, PaymentCommitment
+from billing.models import (
+    CommitmentDeposit, Invoice, InvoiceStatus, Payment, PaymentCommitment, PaymentMovement, PaymentStatus,
+)
 from billing.utils.invoice_service import log_invoice_data_change
-from billing.utils.payment_service import get_unreturned_direct_debit_movement
+from billing.utils.payment_service import (
+    get_unreturned_direct_debit_movement, log_invoice_status, log_payment_status,
+)
 from contract.models import PaymentType
 from coredata.models import ConfigProject
 from notification.models import Notification
@@ -48,6 +53,51 @@ def _original_payments(deposit):
     if not payments.exists():
         return payments
     return payments.filter(status__token=_config('payment_status_commitment_token')).order_by('id')
+
+
+def settled_by_commitment():
+    """Rebuts originals liquidats des d'un compromís: pagats sense cap moviment de cobrament propi.
+
+    Els diners d'aquests rebuts són els dels rebuts de quota. Si el darrer moviment d'un original és un
+    cobrament, s'ha cobrat pel seu compte i no compta com a liquidat."""
+    paid_token = ConfigProject.objects.filter(
+        token='payment_status_paid_token').values_list('value', flat=True).first()
+    last_status = PaymentMovement.objects.filter(payment=OuterRef('pk'), is_active=True).order_by(
+        '-timestamp', '-id').values('current_status__token')[:1]
+    return Payment.objects.filter(
+        status__token=paid_token, is_active=True,
+        invoice_id__in=CommitmentDeposit.invoices.through.objects.values('invoice_id'),
+    ).annotate(last_movement_status=Subquery(last_status)).filter(
+        Q(last_movement_status__isnull=True) | ~Q(last_movement_status=paid_token))
+
+
+def reopen_settled_originals(deposit, user=None):
+    """Torna a «compromís» els rebuts originals liquidats i les seves factures. Retorna l'import reobert.
+
+    Es crida quan deixa de ser cobrat un diner que els havia liquidat (retorn d'una quota). No passa pels
+    signals: en liquidar tampoc es va crear cap moviment.
+    """
+    from billing.utils.commitment_deposit_service import get_configured_status
+
+    payments = list(Payment.objects.filter(
+        id__in=settled_by_commitment().filter(invoice__in=deposit.invoices.all()).values('id'),
+    ).select_related('status'))
+    if not payments:
+        return Decimal('0')
+
+    payment_status = get_configured_status(PaymentStatus, 'payment_status_commitment_token')
+    invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_commitment_token')
+    paid_invoice_token = _config('invoice_status_paid_token')
+    total = Decimal('0')
+    for payment in payments:
+        log_payment_status(payment, payment_status, user)
+        Payment.objects.filter(pk=payment.pk).update(status=payment_status, payment_date=None, paid_at=None)
+        invoice = Invoice.objects.select_related('status').get(pk=payment.invoice_id)
+        if invoice.status and invoice.status.token == paid_invoice_token:
+            log_invoice_status(invoice, invoice_status, user)
+            Invoice.objects.filter(pk=invoice.pk).update(status=invoice_status)
+        total += Decimal(payment.amount or 0)
+    return total
 
 
 def has_liquidable_payments(deposit):

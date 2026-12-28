@@ -251,12 +251,22 @@ watch(() => props.id, () => {
   getData();
 });
 
+// Un ajust que falta no ha de deixar la fitxa carregant
+const getConfig = async (token) => {
+  try {
+    return await $ConfigProjectApiService.get(token)
+  } catch (err) {
+    console.warn(token, err)
+    return null
+  }
+}
+
 onMounted(async () => {
   await getPermissions();
   if (objectPermissions.value?.can_view) {
-    cancelStatusDepositToken.value = await $ConfigProjectApiService.get('commitment_deposit_status_cancelled_token')
-    paidStatusDepositToken.value = await $ConfigProjectApiService.get('commitment_deposit_status_paid_token')
-    useDocumentToken.value = await $ConfigProjectApiService.get('commitment_deposit_document')
+    cancelStatusDepositToken.value = await getConfig('commitment_deposit_status_cancelled_token')
+    paidStatusDepositToken.value = await getConfig('commitment_deposit_status_paid_token')
+    useDocumentToken.value = await getConfig('commitment_deposit_document')
     getData();
   } else {
     toast.error(t('common.no_permissions'));

@@ -17,11 +17,15 @@ from rest_framework.exceptions import APIException
 
 from billing.models import (
     CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentAllocation,
-    PaymentCommitmentStatus, PaymentStatus,
+    PaymentCommitmentStatus, PaymentMovement, PaymentStatus,
+)
+from billing.utils.commitment_close_service import (
+    LIQUIDABLE_NOTIFICATION_NAME, REVIEW_NOTIFICATION_NAME, reopen_settled_originals,
 )
 from contract.models import PaymentType
 from coredata.models import ConfigProject
 from logger.models import LogCommitmentDepositMovement
+from notification.models import Notification
 
 import logging
 
@@ -168,7 +172,7 @@ def reopen_quotas(payment, deposit, statuses):
         to_release -= take
 
 
-def apply_commitment_return(payment, deposit, statuses, now=None):
+def apply_commitment_return(payment, deposit, statuses, now=None, user=None):
     """Efectes del retorn sobre el compromís: saldo, estat, quotes i registre del moviment.
 
     `deposit` ha de ser el compromís bloquejat de `lock_payment_for_return`."""
@@ -184,7 +188,10 @@ def apply_commitment_return(payment, deposit, statuses, now=None):
     if deposit.status == statuses['commitment_deposit_status_paid_token']:
         deposit.status = statuses['commitment_deposit_status_partially_paid_token']
     deposit.remaining = previous_remaining + amount
-    deposit.remaining_to_share = max(Decimal(deposit.remaining_to_share or 0) - amount, Decimal('0'))
+    # Les factures liquidades amb aquests diners tornen a quedar pendents, i el seu import al saldo per repartir
+    reopened = reopen_settled_originals(deposit, user)
+    deposit.remaining_to_share = max(
+        Decimal(deposit.remaining_to_share or 0) + reopened - amount, Decimal('0'))
 
     reopen_quotas(payment, deposit, statuses)
 
@@ -200,3 +207,73 @@ def apply_commitment_return(payment, deposit, statuses, now=None):
         payment_date=payment.payment_date,
     )
     deposit.save()
+
+
+def remittance_rollback_blockers(remittance):
+    """Rebuts d'una remesa que no es poden tornar a pendent, amb el motiu. Si n'hi ha cap, no es desfà res."""
+    tokens = dict(ConfigProject.objects.filter(token__in=[
+        'payment_status_returned_token', 'payment_status_cancelled_token',
+        'commitment_deposit_status_cancelled_token',
+    ]).values_list('token', 'value'))
+    returned_token = tokens.get('payment_status_returned_token')
+    blockers = []
+    payments = remittance.payments.select_related('status', 'commitment_deposit__status').order_by('token')
+    for payment in payments:
+        status_token = payment.status.token if payment.status else None
+        returned_after_sending = PaymentMovement.objects.filter(
+            payment=payment, current_status__token=returned_token, is_active=True,
+            timestamp__gte=remittance.sent_at).exists()
+        deposit = payment.commitment_deposit
+        if status_token == returned_token or returned_after_sending:
+            blockers.append((payment, 'retornat'))
+        elif status_token == tokens.get('payment_status_cancelled_token'):
+            blockers.append((payment, 'anul·lat'))
+        elif (deposit and not payment.invoice_id and deposit.status
+              and deposit.status.token == tokens.get('commitment_deposit_status_cancelled_token')):
+            blockers.append((payment, 'compromís cancel·lat'))
+    return blockers
+
+
+def revert_commitment_collection(payment, user=None):
+    """Desfà el cobrament d'una quota com si no s'hagués fet: sense retorn ni apunt negatiu.
+
+    Cal cridar-lo dins `transaction.atomic`, amb el pagament encara pagat (abans de tornar-lo a pendent).
+    """
+    statuses, missing = resolve_return_statuses()
+    if missing:
+        raise CommitmentReturnConflict(
+            _("The payment cannot be returned: the status configuration is incomplete."))
+    deposit = CommitmentDeposit.objects.select_for_update().get(pk=payment.commitment_deposit_id)
+    amount = Decimal(payment.amount or 0)
+
+    reopened = reopen_settled_originals(deposit, user)
+    deposit.remaining = Decimal(deposit.remaining or 0) + amount
+    deposit.remaining_to_share = max(
+        Decimal(deposit.remaining_to_share or 0) + reopened - amount, Decimal('0'))
+
+    quota_ids = list(PaymentCommitmentAllocation.objects.filter(payment=payment).values_list(
+        'payment_commitment_id', flat=True))
+    reopen_quotas(payment, deposit, statuses)
+    # El rebut torna a estar sol·licitat: la seva quota torna a «confirmada»
+    confirmed = _configured_status(PaymentCommitmentStatus, 'payment_commitment_status_confirmed_token')
+    if confirmed is not None:
+        PaymentCommitment.objects.filter(
+            id__in=quota_ids, currently_paid=0, amount=payment.amount, due_date=payment.due_date,
+        ).update(status=confirmed)
+
+    collection = PaymentCommitment.objects.filter(
+        commitment_deposit=deposit, is_guide=False, currently_paid=amount,
+        payment_date=payment.payment_date,
+    ).order_by('-id').first()
+    if collection:
+        LogCommitmentDepositMovement.objects.filter(new_payment=collection).delete()
+        collection.delete()
+
+    if deposit.remaining >= Decimal(deposit.total or 0):
+        deposit.status = CommitmentDepositStatus.objects.filter(is_default=True).first() or deposit.status
+    elif deposit.status == statuses['commitment_deposit_status_paid_token']:
+        deposit.status = statuses['commitment_deposit_status_partially_paid_token']
+    deposit.save()
+    Notification.objects.filter(
+        module='billing', entity='commitment-deposits', object_id=str(deposit.id),
+        name__in=[LIQUIDABLE_NOTIFICATION_NAME, REVIEW_NOTIFICATION_NAME]).delete()
