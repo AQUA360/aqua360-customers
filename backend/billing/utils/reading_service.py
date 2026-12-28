@@ -3002,6 +3002,12 @@ def check_billing_period(reading_date, supply_point, meter, contract, previous_r
   
   if is_termination:
     return True
+
+  # Si la lectura anterior és la primera d'un comptador nou (la seva anterior és un
+  # tancament per canvi de comptador, no cal que sigui is_initial), no hi ha període
+  # facturat que trepitgem: es deixa afegir o estimar igualment.
+  if previous_reading and previous_reading.previous_reading_id and previous_reading.previous_reading.is_close:
+    return True
   
   previous_readings = Reading.objects.filter(
     supply_point=supply_point,

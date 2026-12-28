@@ -403,3 +403,18 @@ class TestBillingPeriodWithoutRoute(OverlapBase):
             )
         self.assertFalse(too_close)
         self.assertTrue(far)
+
+
+class TestBillingPeriodAfterMeterChange(OverlapBase):
+    @patch('billing.utils.reading_service.effective_route', return_value=None)
+    def test_previous_reading_after_close_allows_close_reading(self, _route):
+        """Si l'anterior és la primera del comptador nou (la seva anterior és un tancament), es deixa afegir."""
+        self._reading(200, 50)
+        close = self._reading(10, 90, meter=self.old_meter, is_close=True)
+        first_new = self._reading(10, 0, previous_reading=close)
+        regular = self._reading(100, 80, previous_reading=None)
+        date = self.today - timedelta(days=5)
+        self.assertTrue(check_billing_period(date, self.supply_point, self.new_meter, self.contract, first_new))
+        # Sense tancament previ, la mateixa lectura massa propera continua bloquejada.
+        self.assertFalse(check_billing_period(
+            self.today - timedelta(days=70), self.supply_point, self.new_meter, self.contract, regular))
