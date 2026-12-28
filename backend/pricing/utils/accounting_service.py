@@ -3910,7 +3910,7 @@ def accounting_period_querysets(start_date, end_date):
     """Pricings, invoices and movements that feed the accounting export."""
     invoice_type_invoice_token = ConfigProject.objects.get(token='invoice_type_invoice_token').value
     invoice_status_pending_token = ConfigProject.objects.get(token='invoice_status_pending_token').value
-    commitment_status_token = ConfigProject.objects.get(token='invoice_status_commitment_token').value
+    commitment_status_token = ConfigProject.objects.get(token='payment_status_commitment_token').value
     accounting_pricings = AccountingPricing.objects.filter(is_active=True).order_by(
         'accounting_concept__category',
         'accounting_concept__name',

@@ -40,6 +40,10 @@ class Command(BaseCommand):
             InvoiceStatus, Payment, PaymentMovement,
             PaymentRemittance, PaymentRemittanceStatus, PaymentStatus,
         )
+        from billing.utils.commitment_return_service import (
+            CommitmentReturnConflict, find_commitment_collections, remittance_rollback_blockers,
+            revert_commitment_collection,
+        )
         from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
         from coredata.models import ConfigProject
 
@@ -62,6 +66,14 @@ class Command(BaseCommand):
 
         if remittance.sent_at is None:
             raise CommandError("La remesa no ha estat enviada (sent_at és NULL). No cal revertir.")
+
+        def check_blockers():
+            blockers = remittance_rollback_blockers(remittance)
+            if blockers:
+                detail = ", ".join(f"{payment.token} ({reason})" for payment, reason in blockers)
+                raise CommandError(f"No es pot revertir la remesa; no s'ha canviat res. Rebuts: {detail}")
+
+        check_blockers()
 
         # --- Obtenir estats necessaris ---
         payment_status_pending_token = ConfigProject.objects.get(token="payment_status_pending_token").value
@@ -104,6 +116,25 @@ class Command(BaseCommand):
 
         # --- Aplicar canvis dins una transacció ---
         with transaction.atomic():
+            # Es torna a comprovar amb els rebuts bloquejats: un retorn pot haver entrat mentre es confirmava
+            list(Payment.objects.select_for_update().filter(id__in=payment_ids))
+            check_blockers()
+
+            # 0. Desfer el cobrament de les quotes de compromís (abans de tornar els rebuts a pendent)
+            paid_token = ConfigProject.objects.get(token="payment_status_paid_token").value
+            quota_payments = list(Payment.objects.filter(
+                id__in=payment_ids, invoice__isnull=True, commitment_deposit__isnull=False,
+                status__token=paid_token,
+            ).order_by("-id"))
+            try:
+                collections = find_commitment_collections(quota_payments)
+                for payment in quota_payments:
+                    revert_commitment_collection(payment, collections[payment.id])
+            except CommitmentReturnConflict as exc:
+                raise CommandError(f"No es pot revertir la remesa; no s'ha canviat res. {exc.detail['detail']}")
+            if quota_payments:
+                self.stdout.write(f"  ✓ {len(quota_payments)} cobraments de compromís desfets")
+
             disconnect_payment_signals()
 
             # 1. Revertir pagaments

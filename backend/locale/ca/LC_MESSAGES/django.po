@@ -7179,6 +7179,11 @@ msgid "The payment cannot be returned: the status configuration is incomplete."
 msgstr "No es pot retornar el pagament: la configuració dels estats està incompleta."
 
 #: billing/utils/commitment_return_service.py
+#, python-format
+msgid "The collection of receipt %(token)s cannot be identified."
+msgstr "No es pot identificar el cobrament del rebut %(token)s."
+
+#: billing/utils/commitment_return_service.py
 msgid "The payment cannot be returned because it is not linked to a commitment deposit."
 msgstr "No es pot retornar el pagament perquè no està lligat a cap dipòsit de compromís."
 

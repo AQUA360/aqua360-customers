@@ -21,6 +21,7 @@ from django.core.files.storage import default_storage
 from rest_framework import status
 from rest_framework.response import Response
 
+from billing.utils.commitment_close_service import settled_by_commitment
 from billing.utils.aca_company_service import ACACompanyError, get_records_company, resolve_aca_company, use_multiple_companies
 from billing.utils.generate_factdeta_service import (
     AGRICULTURAL_USE_ACA, ALTA_USE_ACA, DECLARATION_ALTA_USE_ACA, factdeta_invoice_volumes, use_aca_invoices_q,
@@ -2746,7 +2747,9 @@ def generate_billing_taxes_detailed_summary(request, black_fill=None, white_bold
         if date_range:
             payments_received_qs = payments_received_qs.filter(
                 payment_date__range=(start_date.date(), end_date.date())
-            )
+            # Liquidats des d'un compromís: els diners són els dels rebuts de quota. Filtrant per facturació
+            # les quotes no hi surten (no tenen factura) i l'original s'hi ha de quedar.
+            ).exclude(id__in=settled_by_commitment().values('id'))
         elif billing:
             payments_received_qs = payments_received_qs.filter(invoice__billing=billing)
 

@@ -10,7 +10,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from billing.models import (
-    Invoice, InvoiceStatus, JoinedPayment, JoinedPaymentStatus, Payment, PaymentMovement, PaymentRemittance,
+    CommitmentDeposit, Invoice, InvoiceStatus, JoinedPayment, JoinedPaymentStatus, Payment, PaymentMovement, PaymentRemittance,
 )
 from billing.serializers.payment_commitment_serializer import PaymentCommitmentSaveSerializer
 # S'importa el mòdul i no la classe: importada, el carregador de tests la tornaria a executar aquí
@@ -341,7 +341,7 @@ class CommitmentAutoCloseTests(Fixtures, TestCase):
         self.assertEqual(self.review_text().count('SEPA'), 1)
         self.assertGreater(len(self.review_text().split('.')), 3)
 
-    def test_returned_joined_payment_collected_again_is_not_settled(self):
+    def test_returned_joined_payment_collected_again_is_settled_once(self):
         joined = JoinedPayment.objects.create(
             token='J1', status=JoinedPaymentStatus.objects.get(token='JP_pending'),
             payment_type=PaymentType.objects.get(token='CASH'), payment_date=date(2026, 11, 11))
@@ -365,7 +365,9 @@ class CommitmentAutoCloseTests(Fixtures, TestCase):
 
         pay()
 
-        self.assert_not_closed()
+        self.assert_closed()
+        deposit = CommitmentDeposit.objects.get(pk=self.deposit.pk)
+        self.assertEqual((deposit.remaining, deposit.remaining_to_share), (Decimal('0'), Decimal('0')))
 
     def test_manual_liquidation_settles_with_direct_debit_and_only_commitment_receipts(self):
         cancelled = self.add_original('ORIGX', '-6')
