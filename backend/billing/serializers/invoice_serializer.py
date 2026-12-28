@@ -11,6 +11,7 @@ from billing.serializers.value_objects_serializer import (
 )
 from billing.utils.confirm_invoice_service import confirm_invoice
 from billing.utils.payment_service import log_payment_status
+from billing.utils.barcode_service import refresh_late_payment_due_date
 from contract.serializers.contract_request_serializer import ContractRequestMinimalSerializer
 from contract.serializers.contract_serializer import ContractMinimalSerializer, ContractSerializer
 from statistics.serializers import BillingConsumptionSerializer
@@ -696,6 +697,9 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
         
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+        if 'due_date' in validated_data:
+            # El termini tardà (recàrrec) segueix el nou venciment
+            refresh_late_payment_due_date(instance)
         
         instance.save()
         if cancels_invoice and exclude_from_claims:

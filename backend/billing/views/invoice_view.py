@@ -17,6 +17,7 @@ import time
 import io
 from billing.utils.payment_service import log_invoice_status
 from billing.utils.invoice_service import generate_payment_id
+from billing.utils.barcode_service import refresh_late_payment_due_date, refresh_late_payment_amount
 from django.utils.translation import gettext as _
 from auth.permissions import PermissionManager
 from billing.filter.invoice_filter import InvoiceFilter
@@ -246,6 +247,10 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     invoice.due_date = due_date
     invoice.send_at = send_date
     invoice.save()
+    # El termini tardà (recàrrec) segueix el nou venciment, amb el percentatge i l'import ja fixats
+    invoice.refresh_from_db(fields=['due_date'])
+    refresh_late_payment_due_date(invoice)
+    invoice.save(update_fields=['late_payment_due_date'])
     payments = invoice.payments.all()
     payments.update(
         due_date=due_date,
@@ -373,6 +378,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 )
                 invoice.left_to_pay = float(invoice.total_final or 0) - total_still_paid
             invoice.status = invoice_new_status
+            refresh_late_payment_amount(invoice)
             invoice.save()
         elif invoice.due_date < today:
             invoice_expired_token = ConfigProject.objects.get(token='invoice_status_expired_token').value
@@ -420,6 +426,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 payment.save()
             disconnect_payment_signals()
             invoice.left_to_pay = invoice.total_final
+            refresh_late_payment_amount(invoice)
             invoice.save()
         else:
             disconnect_payment_signals()
@@ -471,6 +478,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 payment.save()
             invoice.left_to_pay = invoice.total_final
             invoice.status = invoice_confirmed
+            refresh_late_payment_amount(invoice)
             invoice.save()
         
         if invoice.payment_type_token_final == balance_token:
