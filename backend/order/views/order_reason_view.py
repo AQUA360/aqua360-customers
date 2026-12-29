@@ -7,7 +7,7 @@ from ..models import OrderReason
 from ..serializers.value_objects_serializer import OrderReasonSerializer
 from order.permissions import OrderPermission
 class OrderReasonViewSet(viewsets.ModelViewSet):
-    queryset = OrderReason.objects.prefetch_related('type').order_by('position')
+    queryset = OrderReason.objects.prefetch_related('type').order_by('position', 'id')
     serializer_class = OrderReasonSerializer
     permission_classes = [IsAuthenticated, OrderPermission]
     search_fields = ['token', 'name']

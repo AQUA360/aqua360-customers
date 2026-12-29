@@ -1,4 +1,5 @@
 <script setup>
+import { fetchAllPages } from '~/utils/pagination';
 import { ref, onMounted, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -333,10 +334,10 @@ const getTypes = async () => {
 }
 
 const getAllReasons = async () => {
-  const response = await $ConfiglistApiService.getAll('order/order-reason');
+  const reasons = await fetchAllPages((page) => $ConfiglistApiService.getAll('order/order-reason', page));
   order_reason.value = [];
 
-  response.results.forEach(function (item) {
+  reasons.forEach(function (item) {
     order_reason.value.push({
       label: item.name,
       code: item.id

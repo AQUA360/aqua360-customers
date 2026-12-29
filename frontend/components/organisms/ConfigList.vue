@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import H1Region from '~/components/atoms/H1Region.vue';
+import { fetchAllPages } from '~/utils/pagination';
 import EditFieldDialog from '~/components/molecules/EditFieldDialog.vue';
 import InvoiceSerieNumberFormatField from '~/components/molecules/InvoiceSerieNumberFormatField.vue';
 import Draggable from 'vuedraggable';
@@ -70,87 +71,23 @@ const gridStyle = computed(() => {
     display: 'grid'
   };
 });
-let authToken = '';
-
-// Verifiquem si estem en l'entorn del client abans d'accedir a localStorage
-if (process.client) {
-  authToken = localStorage.getItem('auth_token') || '';
-}
-
 const emit = defineEmits(['changed']);
 const entity = ref(props.entity);
 const apiUrl = ref(apiHost + '/' + props.entity + '/');
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
-const page = ref(1);
-const pageSize = 50;
-const hasNextPage = ref(true);
-const loadingMore = ref(false);
-const allDataLoaded = ref(false);
 
-const getData = (skip_clear = false) => {
-  if (loadingMore.value || allDataLoaded.value) return;
-
-  loadingMore.value = true;
-  let url = apiUrl.value;
-  if( props.parent_id ) {
-    url = url + '?' + props.parent_entity + '=' + props.parent_id + '&page=' + page.value;
-  } else {
-    url = url + '?page=' + page.value;
-  }
-  
-  $fetch(url, {
-    lazy: true,
-    server: false,
-    method: 'GET',
-    headers: {
-      'Authorization': 'Token ' + authToken,
-    },
-    onRequest({ request, options }) {
-      if (page.value === 1) {
-        pending.value = true;
-      }
-      error.value = null;
-    },
-    onRequestError({ request, options, error }) {
-      // Handle the request errors
-      pending.value = false;
-      loadingMore.value = false;
-      error.value = error;
-    },
-    onResponse({ request, response, options }) {
-      pending.value = false;
-      loadingMore.value = false;
-      
-      if (typeof response._data.results != "undefined") {
-        if (page.value === 1 || skip_clear) {
-          items.value = response._data.results;
-        } else {
-          items.value = items.value.concat(response._data.results);
-        }
-        
-        // Check if there are more pages
-        if (response._data.next == null) {
-          hasNextPage.value = false;
-        }
-        
-        if (response._data.results.length < pageSize || !hasNextPage.value) {
-          allDataLoaded.value = true;
-        } else {
-          page.value++;
-        }
-      } else {
-        error.value = new Error('Error estructura `results` no trobat');
-      }
-    }
-  });
-}
-
-const onScroll = (event) => {
-  const { scrollTop, scrollHeight, clientHeight } = event.target;
-  if (scrollHeight - scrollTop <= clientHeight + 50 && !loadingMore.value && hasNextPage.value) {
-    getData();
+const getData = async () => {
+  const parent = props.parent_id ? `${props.parent_entity}=${props.parent_id}&` : '';
+  error.value = null;
+  try {
+    items.value = await fetchAllPages((page) =>
+      $apiManager.fetch(`${apiUrl.value}?${parent}page=${page}`, 'GET'));
+  } catch (err) {
+    error.value = err;
+  } finally {
+    pending.value = false;
   }
 };
 
@@ -158,10 +95,8 @@ const onScroll = (event) => {
 watch(() => props.entity, () => {
   entity.value = props.entity;
   apiUrl.value = apiHost + '/' + props.entity + '/';
-  page.value = 1;
-  hasNextPage.value = true;
-  allDataLoaded.value = false;
-  getData(true);
+  pending.value = true;
+  getData();
 });
 
 watch(() => props.hasColor, () => {
@@ -225,10 +160,7 @@ function onCheckChangeOfNameChange(event, item) {
 function onDelete(item_id) {
   if (confirm(t('confirmation_text_block.confirm_delete'))) {
     $apiManager.fetch(apiUrl.value + item_id + '/', 'DELETE').then(() => {
-      page.value = 1;
-      hasNextPage.value = true;
-      allDataLoaded.value = false;
-      getData(true);
+      getData();
       emit('changed');
     });
   }
@@ -241,10 +173,7 @@ function newItem() {
 }
 
 const handleRefreshList = () => {
-  page.value = 1;
-  hasNextPage.value = true;
-  allDataLoaded.value = false;
-  getData(true);
+  getData();
   emit('changed');
 }
 const handleChanged = () => {
@@ -252,10 +181,7 @@ const handleChanged = () => {
 }
 
 onMounted(() => {
-  page.value = 1;
-  hasNextPage.value = true;
-  allDataLoaded.value = false;
-  getData(true);
+  getData();
   setColumnClass();
 });
 </script>
@@ -290,7 +216,7 @@ onMounted(() => {
           <span class="text-slate-400 p-2 border-r border-slate-100">{{ $t('default') }}</span>
           <span class="text-slate-400 p-2"></span>
         </div>
-        <div @scroll="onScroll" :style="{
+        <div :style="{
           overflowY: 'auto',
           maxWidth: '100%',
           maxHeight: 'calc(100vh - 250px)'
@@ -354,10 +280,6 @@ onMounted(() => {
               </div>
             </template>
           </Draggable>
-          <div v-if="loadingMore" class="text-center py-4">
-            <Icon name="fa6-solid:spinner" class="animate-spin text-slate-500 mr-2" />
-            {{ $t('common.loading') }}...
-          </div>
         </div>
 
         <div id="item_new" v-if="!blockTokenEdits" class="text-base border-b items-center bg-white hidden" :style="gridStyle">

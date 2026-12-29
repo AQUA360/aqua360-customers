@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import H1Region from '~/components/atoms/H1Region.vue';
+import { fetchAllPages } from '~/utils/pagination';
 import EditFieldDialog from '~/components/molecules/EditFieldDialog.vue';
 import Draggable from 'vuedraggable';
 import { formatMoney } from '~/utils/money';
@@ -24,19 +25,17 @@ const apiUrl = ref(apiHost + '/' + entity.value + '/');
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
-const getData = () => {
+const getData = async () => {
   pending.value = true;
-  items.value = [];
-
-  $BailTypeApiService.getAll().then((data) => {
-    data.results.forEach(function(item){
-      item.default_import = formatMoney(item.default_import);
-      items.value.push(item)
-    })
-    
+  error.value = null;
+  try {
+    const results = await fetchAllPages((page) => $BailTypeApiService.getAll('', [], page));
+    items.value = results.map(item => ({ ...item, default_import: formatMoney(item.default_import) }));
+  } catch (err) {
+    error.value = err;
+  } finally {
     pending.value = false;
-    error.value = null;
-  });
+  }
 }
 
 function onDraggableEnd(event) {
