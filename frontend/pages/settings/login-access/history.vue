@@ -7,6 +7,7 @@ import { useToast } from 'vue-toastification';
 import H1 from '~/components/atoms/H1.vue';
 import Pagination from '~/components/molecules/Pagination.vue';
 import LoginAccessTabs from '~/components/molecules/LoginAccessTabs.vue';
+import LoginAccessUserSelect from '~/components/molecules/LoginAccessUserSelect.vue';
 import DataTable from '~/components/organisms/DataTable.vue';
 import { usePermissions } from '~/middleware/permission';
 import { getUserRole } from '~/utils/roles';
@@ -28,6 +29,7 @@ const items = ref([]);
 const searchInput = ref('');
 const eventFilter = ref('');
 const outcomeFilter = ref('');
+const userFilter = ref(null);
 const dateFrom = ref('');
 const dateTo = ref('');
 const loginAccessFilter = ref(typeof route.query.login_access === 'string' ? route.query.login_access : '');
@@ -69,6 +71,7 @@ const getData = async (page = 1) => {
     const data = await $LoginAccessApiService.getEvents(searchInput.value, page, {
       event: eventFilter.value,
       outcome: outcomeFilter.value,
+      user: userFilter.value?.value,
       date_from: dateFrom.value,
       date_to: dateTo.value,
       login_access: loginAccessFilter.value,
@@ -83,7 +86,7 @@ const getData = async (page = 1) => {
       next: data.next,
       isFiltered: Boolean(
         searchInput.value.trim() || eventFilter.value || outcomeFilter.value
-        || dateFrom.value || dateTo.value || loginAccessFilter.value
+        || dateFrom.value || dateTo.value || loginAccessFilter.value || userFilter.value
       ),
     });
   } catch (err) {
@@ -95,7 +98,7 @@ const getData = async (page = 1) => {
 
 const debouncedGetData = debounce(() => getData(1), 300);
 
-watch([eventFilter, outcomeFilter, dateFrom, dateTo, loginAccessFilter], () => getData(1));
+watch([eventFilter, outcomeFilter, dateFrom, dateTo, loginAccessFilter, userFilter], () => getData(1));
 
 const clearLoginAccessFilter = () => {
   loginAccessFilter.value = '';
@@ -154,6 +157,7 @@ onMounted(async () => {
           :placeholder="t('dashboard.search')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
           autocomplete="off" />
       </span>
+      <LoginAccessUserSelect v-model="userFilter" />
       <select v-model="eventFilter" :aria-label="t('login_access.event_label')" class="p-1 rounded-md border-gray-300 text-sm">
         <option v-for="option in eventOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>

@@ -14,6 +14,7 @@ export default defineNuxtPlugin(nuxtApp => {
     const params = new URLSearchParams({ search: searchQuery, page: String(page) });
     if (filters.status) params.append('status', filters.status);
     if (filters.kind) params.append('kind', filters.kind);
+    if (filters.user) params.append('user', filters.user);
     return $apiManager.fetch(`${apiHost}${entity}?${params.toString()}`, 'GET');
   };
 
