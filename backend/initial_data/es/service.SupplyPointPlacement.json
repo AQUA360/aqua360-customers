@@ -4,7 +4,7 @@
       "pk": 1,
       "fields": {
           "token": "APARELL",
-          "name": "APARELL",
+          "name": "APARATO",
           "position": 1,
           "is_default": false,
           "created_at": null,

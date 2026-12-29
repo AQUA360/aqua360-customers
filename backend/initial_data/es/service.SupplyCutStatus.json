@@ -1,41 +1,72 @@
 [
-  {
-      "model": "service.supplycutstatus",
-      "pk": 1,
-      "fields": {
-          "token": "1",
-          "name": "Activo",
-          "color": "red",
-          "position": null,
-          "is_default": true,
-          "created_at": null,
-          "updated_at": null
-      }
-  },
-  {
-      "model": "service.supplycutstatus",
-      "pk": 2,
-      "fields": {
-          "token": "pendent",
-          "name": "Pendiente",
-          "color": null,
-          "position": null,
-          "is_default": false,
-          "created_at": null,
-          "updated_at": null
-      }
-  },
-  {
-      "model": "service.supplycutstatus",
-      "pk": 3,
-      "fields": {
-          "token": "-1",
-          "name": "Inactivo",
-          "color": null,
-          "position": null,
-          "is_default": false,
-          "created_at": null,
-          "updated_at": null
-      }
-  }
+    {
+        "model": "service.supplycutstatus",
+        "pk": 1,
+        "fields": {
+            "token": "1",
+            "name": "Activo",
+            "color": "red",
+            "position": null,
+            "is_default": true,
+            "requires_review": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplycutstatus",
+        "pk": 5,
+        "fields": {
+            "token": "2",
+            "name": "Terminado",
+            "color": null,
+            "position": null,
+            "is_default": false,
+            "requires_review": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplycutstatus",
+        "pk": 6,
+        "fields": {
+            "token": "5",
+            "name": "Conflicto",
+            "color": null,
+            "position": null,
+            "is_default": false,
+            "requires_review": true,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplycutstatus",
+        "pk": 7,
+        "fields": {
+            "token": "0",
+            "name": "Planificada",
+            "color": null,
+            "position": null,
+            "is_default": false,
+            "requires_review": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplycutstatus",
+        "pk": 8,
+        "fields": {
+            "token": "3",
+            "name": "Cancelado",
+            "color": null,
+            "position": null,
+            "is_default": false,
+            "requires_review": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    }
 ]

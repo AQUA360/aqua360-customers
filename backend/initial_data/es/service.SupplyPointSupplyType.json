@@ -52,7 +52,7 @@
       "pk": 7,
       "fields": {
           "token": "APARELL",
-          "name": "APARELL",
+          "name": "APARATO",
           "position": 4,
           "is_default": false,
           "created_at": null,
@@ -64,7 +64,7 @@
       "pk": 8,
       "fields": {
           "token": "COMUNITAT_REGANTS",
-          "name": "COMUNITAT_REGANTS",
+          "name": "COMUNIDAD_REGANTES",
           "position": 5,
           "is_default": false,
           "created_at": null,
@@ -76,7 +76,7 @@
       "pk": 9,
       "fields": {
           "token": "PORT",
-          "name": "PORT",
+          "name": "PUERTO",
           "position": 6,
           "is_default": false,
           "created_at": null,
@@ -88,7 +88,7 @@
       "pk": 10,
       "fields": {
           "token": "BOCA REG",
-          "name": "BOCA REG",
+          "name": "BOCA DE RIEGO",
           "position": 7,
           "is_default": false,
           "created_at": null,

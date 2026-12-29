@@ -2,6 +2,8 @@
 
 from django.db import migrations
 
+from coredata.utils.installation_language import localized
+
 def add_new_invoice_payment_status(apps, schema_editor):
     try:
         InvoiceStatus = apps.get_model('billing', 'InvoiceStatus')
@@ -9,15 +11,21 @@ def add_new_invoice_payment_status(apps, schema_editor):
         ConfigProject = apps.get_model('coredata', 'ConfigProject')
         InvoiceStatus.objects.get_or_create(
             token='-7',
-            name='Anul·lada',
+            name=localized({'ca': 'Anul·lada', 'es': 'Anulada'}),
             color=None,
-            description='Factura anul·lada, sense cap moviment registrat',
+            description=localized({
+                'ca': 'Factura anul·lada, sense cap moviment registrat',
+                'es': 'Factura anulada, sin ningún movimiento registrado',
+            }),
         )
         PaymentStatus.objects.get_or_create(
             token='-7',
-            name='Anul·lat',
+            name=localized({'ca': 'Anul·lat', 'es': 'Anulado'}),
             color=None,
-            description='Pagament anul·lat, sense cap moviment registrat',
+            description=localized({
+                'ca': 'Pagament anul·lat, sense cap moviment registrat',
+                'es': 'Pago anulado, sin ningún movimiento registrado',
+            }),
         )
         ConfigProject.objects.get_or_create(
             token='invoice_status_dropped_token',

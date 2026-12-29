@@ -2,6 +2,8 @@
 
 from django.db import migrations
 
+from coredata.utils.installation_language import localized
+
 def add_cancelled_bail_status(apps, schema_editor):
     BailStatus = apps.get_model('contract', 'BailStatus')
     ConfigProject = apps.get_model('coredata', 'ConfigProject')
@@ -9,7 +11,7 @@ def add_cancelled_bail_status(apps, schema_editor):
     status, _ = BailStatus.objects.update_or_create(
         token='-1',
         defaults={
-            'name': 'Cancelled',
+            'name': localized({'ca': 'Cancel·lat', 'es': 'Cancelado'}),
             'color': 'red',
             'position': 4,
             'is_default': False

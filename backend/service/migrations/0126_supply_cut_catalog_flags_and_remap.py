@@ -2,6 +2,8 @@ import json
 
 from django.db import migrations, models
 
+from coredata.utils.installation_language import installation_language
+
 
 # ---------------------------------------------------------------------------
 # Catàleg d'estats i motius de tall — versió definitiva (0126).
@@ -28,6 +30,11 @@ STATUS_CATALOG = [
     {'token': '5', 'name': 'Conflicte', 'color': None, 'position': None, 'is_default': False, 'requires_review': True},
 ]
 
+# Nom de cada estat i motiu en castellà, per token (el català és el del catàleg de dalt).
+STATUS_NAMES_ES = {
+    '0': 'Planificada', '1': 'Activo', '2': 'Terminado', '3': 'Cancelado', '5': 'Conflicto',
+}
+
 CAUSE_CATALOG = [
     {'token': '0', 'name': 'Altres', 'color': None, 'is_temporary': False},
     {'token': '1', 'name': 'Impagament de Factures', 'color': 'red', 'is_temporary': False},
@@ -38,6 +45,19 @@ CAUSE_CATALOG = [
     {'token': 'Accidental', 'name': 'Accidental', 'color': None, 'is_temporary': True},
     {'token': 'Planificada', 'name': 'Planificada', 'color': None, 'is_temporary': True},
 ]
+
+CAUSE_NAMES_ES = {
+    '0': 'Otros', '1': 'Impagos de Facturas', '2': 'Uso no autorizado', '3': 'Problemas de seguridad',
+    '4': 'Mantenimiento u obras', '5': 'Baja de contrato', 'Accidental': 'Accidental', 'Planificada': 'Planificada',
+}
+
+
+def _localized_catalog(catalog, names_es):
+    """El catàleg amb el nom en l'idioma de la instal·lació (el català és el del catàleg)."""
+    if installation_language() != 'es':
+        return catalog
+    return [{**data, 'name': names_es.get(data['token'], data['name'])} for data in catalog]
+
 
 # Token antic -> token nou. «pendent» i «Sobre la planificació» passen a la
 # Planificada (0); «-1»/innactiu passa a Acabat (2).
@@ -53,12 +73,12 @@ def seed_catalog_and_flags(apps, schema_editor):
     SupplyCutStatus = apps.get_model('service', 'SupplyCutStatus')
     SupplyCutCause = apps.get_model('service', 'SupplyCutCause')
 
-    for data in STATUS_CATALOG:
+    for data in _localized_catalog(STATUS_CATALOG, STATUS_NAMES_ES):
         SupplyCutStatus.objects.update_or_create(
             token=data['token'],
             defaults={k: v for k, v in data.items() if k != 'token'},
         )
-    for data in CAUSE_CATALOG:
+    for data in _localized_catalog(CAUSE_CATALOG, CAUSE_NAMES_ES):
         SupplyCutCause.objects.update_or_create(
             token=data['token'],
             defaults={k: v for k, v in data.items() if k != 'token'},

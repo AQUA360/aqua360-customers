@@ -1,5 +1,7 @@
 from django.db import migrations
 
+from coredata.utils.installation_language import localized
+
 WARNING_TOKEN = 'pending_termination'
 CONFIG_TOKEN = 'invoice_warning_pending_termination'
 
@@ -11,12 +13,18 @@ def add_pending_termination_warning(apps, schema_editor):
     InvoiceWarning.objects.get_or_create(
         token=WARNING_TOKEN,
         defaults={
-            'name': 'Contracte amb baixa pendent',
+            'name': localized({'ca': 'Contracte amb baixa pendent', 'es': 'Contrato con baja pendiente'}),
             'color': '#ef4444',
-            'description': (
-                "El contracte té una baixa iniciada i no finalitzada (p. ex. un canvi de titular): "
-                "reviseu si la factura ha d'anar a la nova alta."
-            ),
+            'description': localized({
+                'ca': (
+                    "El contracte té una baixa iniciada i no finalitzada (p. ex. un canvi de titular): "
+                    "reviseu si la factura ha d'anar a la nova alta."
+                ),
+                'es': (
+                    "El contrato tiene una baja iniciada y no finalizada (p. ej. un cambio de titular): "
+                    "revisad si la factura debe ir a la nueva alta."
+                ),
+            }),
             'is_default': False,
             'position': 7,
         },

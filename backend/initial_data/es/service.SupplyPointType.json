@@ -4,7 +4,7 @@
         "pk": 9,
         "fields": {
             "token": "COMUNIDAD PROPIETARIOS",
-            "name": "Comunidad de propietarios",
+            "name": "COMUNIDAD DE PROPIETARIOS",
             "position": null,
             "is_default": false,
             "created_at": null,
@@ -16,7 +16,7 @@
         "pk": 10,
         "fields": {
             "token": "COMERCIAL",
-            "name": "Comercial",
+            "name": "COMERCIAL",
             "position": null,
             "is_default": false,
             "created_at": null,
@@ -28,7 +28,7 @@
         "pk": 1,
         "fields": {
             "token": "DOMESTICO",
-            "name": "Doméstico",
+            "name": "DOMÉSTICO",
             "position": 1,
             "is_default": false,
             "created_at": null,
@@ -40,7 +40,7 @@
         "pk": 2,
         "fields": {
             "token": "INDUSTRIAL",
-            "name": "Industrial",
+            "name": "INDUSTRIAL",
             "position": 0,
             "is_default": true,
             "created_at": null,
@@ -52,7 +52,7 @@
         "pk": 3,
         "fields": {
             "token": "MUNICIPAL",
-            "name": "Municipal",
+            "name": "MUNICIPAL",
             "position": 3,
             "is_default": false,
             "created_at": null,
@@ -64,7 +64,7 @@
         "pk": 4,
         "fields": {
             "token": "NO DOMESTICO",
-            "name": "No doméstico",
+            "name": "NO DOMÉSTICO",
             "position": 5,
             "is_default": false,
             "created_at": null,
@@ -76,7 +76,7 @@
         "pk": 5,
         "fields": {
             "token": "OBRAS",
-            "name": "Obras",
+            "name": "OBRAS",
             "position": 4,
             "is_default": false,
             "created_at": null,
@@ -88,7 +88,7 @@
         "pk": 6,
         "fields": {
             "token": "PISCINAS",
-            "name": "Piscinas",
+            "name": "PISCINAS",
             "position": 6,
             "is_default": false,
             "created_at": null,
@@ -100,7 +100,7 @@
         "pk": 7,
         "fields": {
             "token": "RIEGO/BALDEO",
-            "name": "Riego/Baldeo",
+            "name": "RIEGO/BALDEO",
             "position": 7,
             "is_default": false,
             "created_at": null,
@@ -112,8 +112,116 @@
         "pk": 8,
         "fields": {
             "token": "SERV. CONTRAINCENDIOS",
-            "name": "Servicios contra incendios",
+            "name": "SERVICIOS CONTRA INCENDIOS",
             "position": 8,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 11,
+        "fields": {
+            "token": "GENERAL",
+            "name": "GENERAL",
+            "position": null,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 12,
+        "fields": {
+            "token": "HABITATGE",
+            "name": "VIVIENDA",
+            "position": null,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 13,
+        "fields": {
+            "token": "HABITATGE PROTECCIÓ OFICIAL",
+            "name": "VIVIENDA DE PROTECCIÓN OFICIAL",
+            "position": null,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 14,
+        "fields": {
+            "token": "PIME",
+            "name": "PYME",
+            "position": null,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 15,
+        "fields": {
+            "token": "AGRICOLA",
+            "name": "AGRÍCOLA",
+            "position": null,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 16,
+        "fields": {
+            "token": "AIGUA EN ALTA",
+            "name": "AGUA EN ALTA",
+            "position": null,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 17,
+        "fields": {
+            "token": "BOCA INCENDIS",
+            "name": "BOCA DE INCENDIOS",
+            "position": null,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 18,
+        "fields": {
+            "token": "SENSE SUBMINISTRAMENT DOMÈSTIC",
+            "name": "SIN SUMINISTRO DOMÉSTICO",
+            "position": null,
+            "is_default": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplypointtype",
+        "pk": 19,
+        "fields": {
+            "token": "SENSE SUBMINISTRAMENT INDUSTRIAL",
+            "name": "SIN SUMINISTRO INDUSTRIAL",
+            "position": null,
             "is_default": false,
             "created_at": null,
             "updated_at": null
