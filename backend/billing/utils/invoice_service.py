@@ -537,28 +537,63 @@ def _resolve_recalculation_persons(contract, refactor_invoice, recalculation_str
     return effective_persons
 
 
-def _keep_original_supply_point_rates(group_by_supply_point, original_invoice):
-    """Give each supply point read in the original invoice the rates it was billed there, if any.
+def _keep_original_supply_point_rates(group_by_supply_point, original_invoice, linked_rate_ids):
+    """Give each supply point read in the original invoice the rates it was billed there.
 
-    The current contract links only decide for the supply points without readings in the
-    original invoice and for the rates whose lines have no known supply point.
+    ``group_by_supply_point`` comes with the current contract links (``linked_rate_ids``) and the
+    unlinked rates on the first supply point. That still decides for:
+
+    - the supply points without readings in the original invoice;
+    - the rates whose lines have no known supply point;
+    - a supply point read but not billed, if the contract links it to a rate that is also still
+      linked to a supply point where it was billed (e.g. it was a single rate for the contract).
     """
-    original_rates = {
-        reading.supply_point: {}
+    current_rates = {supply_point: list(rates) for supply_point, rates in group_by_supply_point.items()}
+    lines = [
+        (line, line.reading.supply_point if line.reading else None)
+        for line in original_invoice.line_items.filter(price_rate__isnull=False).select_related(
+            'price_rate__product', 'reading__supply_point',
+        )
+    ]
+    rate_ids_without_supply_point = {line.price_rate_id for line, supply_point in lines if not supply_point}
+    active_rate_ids = {line.price_rate_id for line, supply_point in lines if supply_point and line.is_active}
+
+    billed_rates = {}
+    billed_supply_points = {}
+    for line, supply_point in lines:
+        if not supply_point:
+            continue
+        # Una línia esborrada a mà només torna si la tarifa encara hi és enllaçada o no té cap altra línia.
+        if (
+            not line.is_active
+            and line.price_rate_id in active_rate_ids
+            and line.price_rate not in current_rates.get(supply_point, [])
+        ):
+            continue
+        billed_rates.setdefault(supply_point, {})[line.price_rate_id] = line.price_rate
+        billed_supply_points.setdefault(line.price_rate_id, set()).add(supply_point)
+
+    def keeps_current_link(rate, supply_point):
+        if rate.id not in billed_supply_points:
+            return True
+        if rate.id not in linked_rate_ids:
+            return False
+        return rate.id in rate_ids_without_supply_point or (
+            supply_point not in billed_rates
+            and any(rate in current_rates.get(billed, []) for billed in billed_supply_points[rate.id])
+        )
+
+    read_supply_points = {
+        reading.supply_point
         for reading in original_invoice.readings.filter(supply_point__isnull=False).select_related('supply_point')
     }
-    for line in original_invoice.line_items.filter(
-        price_rate__isnull=False, reading__supply_point__isnull=False,
-    ).select_related('price_rate__product', 'reading__supply_point'):
-        original_rates.setdefault(line.reading.supply_point, {})[line.price_rate_id] = line.price_rate
-
-    located_rate_ids = {rate_id for rates in original_rates.values() for rate_id in rates}
-    for supply_point, rates in original_rates.items():
-        unlocated_rates = [
-            rate for rate in group_by_supply_point.get(supply_point, []) if rate.id not in located_rate_ids
-        ]
+    for supply_point in read_supply_points | billed_rates.keys():
+        rates = dict(billed_rates.get(supply_point, {}))
+        for rate in current_rates.get(supply_point, []):
+            if keeps_current_link(rate, supply_point):
+                rates.setdefault(rate.id, rate)
         group_by_supply_point[supply_point] = sorted(
-            [*rates.values(), *unlocated_rates],
+            rates.values(),
             key=lambda rate: (
                 rate.product is None or rate.product.position is None,
                 rate.product.position if rate.product and rate.product.position is not None else 0,
@@ -571,7 +606,8 @@ def _group_recalculation_price_rates(contract, refactor_invoice, recalculation_s
 
     Original rebilling looks up the source invoice by token first, then falls
     back to an integer primary key. Each supply point read in that invoice keeps
-    the rates it had there; for the rest, rates still linked to the contract are
+    the rates it had there, except with a single rate for the whole contract; for the
+    rest, rates still linked to the contract are
     grouped by their supply point and missing historical rates use the contract's
     supply-point context. Other strategies use active contract rates.
     A supplied invoice is read directly before deletion during recalculation.
@@ -611,7 +647,11 @@ def _group_recalculation_price_rates(contract, refactor_invoice, recalculation_s
                 )
                 for missing_rate in PriceRate.objects.filter(id__in=missing_ids):
                     group_by_supply_point.setdefault(target_supply_point, []).append(missing_rate)
-                _keep_original_supply_point_rates(group_by_supply_point, original_invoice)
+                # Una tarifa única per a tot el contracte no és de cap punt: mana l'enllaç actual.
+                if not contract.use_general_price_rates:
+                    _keep_original_supply_point_rates(
+                        group_by_supply_point, original_invoice, current_price_rate_ids
+                    )
                 return group_by_supply_point
         except Exception:
             logger.exception(
