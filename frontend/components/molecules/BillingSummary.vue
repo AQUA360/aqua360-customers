@@ -245,7 +245,12 @@ const togglePossibleLeakCommFilter = () => {
   getData(searchInput.value, 1);
 };
 
+// Només l'última petició de la llista pot publicar el resultat: una d'anterior que arribi tard
+// trepitjaria els filtres actius.
+let listRequest = 0;
+
 const getData = async (query = null, page = 1) => {
+  const requestId = ++listRequest;
   loadingInvoices.value = true;
   try {
     if (page === 1) {
@@ -260,6 +265,7 @@ const getData = async (query = null, page = 1) => {
       sortDesc.value,
       filterPossibleLeakComm.value
     );
+    if (requestId !== listRequest) return;
 
     if (page === 1) {
       showInvoices.value = result.results;
@@ -280,7 +286,7 @@ const getData = async (query = null, page = 1) => {
   } catch (err) {
     console.error(err);
   } finally {
-    loadingInvoices.value = false;
+    if (requestId === listRequest) loadingInvoices.value = false;
   }
 }
 
@@ -664,6 +670,10 @@ const handleInvoiceRecalculated = async (oldId) => {
   if (showHistoryId.value === oldId) showHistoryId.value = 0
   loadData();
 
+  const requestId = ++listRequest;
+  const pages = pagination.value.page;
+  const filters = [search_filter.value, sortBy.value, sortDesc.value, filterPossibleLeakComm.value];
+  const query = searchInput.value;
   loadingInvoices.value = true;
   try {
     let results = [];
@@ -671,17 +681,10 @@ const handleInvoiceRecalculated = async (oldId) => {
     let page = 0;
     do {
       page++;
-      result = await $InvoiceApiService.getBatchInvoices(
-        props.billing_id,
-        searchInput.value,
-        page,
-        search_filter.value,
-        sortBy.value,
-        sortDesc.value,
-        filterPossibleLeakComm.value
-      );
+      result = await $InvoiceApiService.getBatchInvoices(props.billing_id, query, page, ...filters);
+      if (requestId !== listRequest) return;
       results = [...results, ...result.results];
-    } while (result.next && page < pagination.value.page);
+    } while (result.next && page < pages);
 
     showInvoices.value = results;
     Object.assign(pagination.value, {
@@ -694,7 +697,7 @@ const handleInvoiceRecalculated = async (oldId) => {
   } catch (err) {
     console.error(err);
   } finally {
-    loadingInvoices.value = false;
+    if (requestId === listRequest) loadingInvoices.value = false;
   }
 }
 
