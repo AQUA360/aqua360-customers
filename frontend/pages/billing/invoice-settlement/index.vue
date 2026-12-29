@@ -9,6 +9,7 @@ import H1 from '~/components/atoms/H1.vue';
 import FilterSelect from '~/components/atoms/FilterSelect.vue';
 import Pagination from '~/components/molecules/Pagination.vue';
 import DataTable from '~/components/organisms/DataTable.vue';
+import InvoiceSettlementRegion from '~/components/organisms/InvoiceSettlementRegion.vue';
 import { useConfigStore } from '~/stores/useConfigStore';
 
 const { t } = useI18n();
@@ -33,6 +34,13 @@ const issueDate = ref({});
 
 const selected = ref(null);
 const showRegion = ref(false);
+const isSubRegionOpen = ref(false);
+
+const closeRegion = () => {
+  showRegion.value = false;
+  isSubRegionOpen.value = false;
+  selected.value = null;
+};
 
 const pagination = ref({ page: 1, perPage: 50, total: 0, totalPages: 0, previous: null, next: null });
 
@@ -208,38 +216,15 @@ onMounted(async () => {
   </div>
 
   <div role="region" id="right_page"
-    class="fixed h-full w-[55%] border-l border-gray-100 top-0 right-0 transition-all duration-500 ease py-2 text-base bg-white overflow-y-auto"
-    :class="showRegion ? 'translate-x-0' : 'translate-x-full'">
+    class="fixed h-full border-l border-gray-100 top-0 right-0 transition-all duration-500 ease py-2 text-base bg-white"
+    :class="[showRegion ? 'translate-x-0' : 'translate-x-full', isSubRegionOpen ? 'w-[95%]' : 'w-[55%]']">
     <div class="mb-3 px-3">
-      <button @click="showRegion = false" class="px-2 py-1 text-sky-500 hover:bg-slate-200 active:bg-slate-300">
+      <button @click="closeRegion" class="px-2 py-1 text-sky-500 hover:bg-slate-200 active:bg-slate-300">
         <Icon name="fa6-solid:angles-right" class="text-slate-500" />
       </button>
     </div>
-    <div v-if="selected" class="px-10">
-      <H1 class="mb-2">{{ t('invoice_settlement') }} {{ selected.serie_final || `#${selected.id}` }}</H1>
-      <dl class="grid grid-cols-2 gap-2 mb-4">
-        <dt class="text-slate-500">{{ t('contract_block.holder') }}</dt>
-        <dd>{{ selected.customer_final }} {{ selected.customer_token_final }}</dd>
-        <dt class="text-slate-500">{{ t('contract') }}</dt>
-        <dd>{{ selected.contract_token || '-' }}</dd>
-        <dt class="text-slate-500">{{ t('billing') }}</dt>
-        <dd>{{ selected.billing_name || '-' }}</dd>
-        <dt class="text-slate-500">{{ t('billing_block.total_invoice') }}</dt>
-        <dd>{{ formatMoneyWithCurrency(selected.total_final) }}</dd>
-        <dt class="text-slate-500">{{ t('billing_block.total_to_pay') }}</dt>
-        <dd>{{ formatMoneyWithCurrency(selected.left_to_pay) }}</dd>
-      </dl>
-
-      <h2 class="font-semibold mb-1">{{ t('invoices') }}</h2>
-      <ul class="divide-y border-y">
-        <li v-for="invoice in selected.invoices" :key="invoice.id" class="flex justify-between gap-3 py-1">
-          <NuxtLink :to="`/billing/invoice/?id=${invoice.id}`" class="text-sky-500">
-            {{ invoice.serie_final || invoice.token }}
-          </NuxtLink>
-          <span class="grow truncate">{{ invoice.company_name }}</span>
-          <span>{{ formatMoneyWithCurrency(invoice.total_final) }}</span>
-        </li>
-      </ul>
+    <div v-if="selected" class="px-10 h-full">
+      <InvoiceSettlementRegion :id="selected.id" @show-subregion="isSubRegionOpen = $event" @changed="getData" />
     </div>
   </div>
 </template>

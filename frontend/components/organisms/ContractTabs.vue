@@ -26,6 +26,8 @@ import TimeRelative from '~/components/atoms/TimeRelative.vue';
 import FieldDetail from '~/components/atoms/FieldDetail.vue';
 import { useTabsLayout } from '~/composables/useTabsLayout';
 import Pagination from '~/components/molecules/Pagination.vue';
+import ContractInvoiceSettlements from '~/components/molecules/ContractInvoiceSettlements.vue';
+import { useConfigStore } from '~/stores/useConfigStore';
 import OptionsDropdown from '~/components/molecules/OptionsDropdown.vue';
 import DropdownOption from '~/components/atoms/DropdownOption.vue';
 import { NO_PERIOD_YEAR, VIEW_LIST, VIEW_PERIODS } from '~/composables/useContractInvoicesByPeriod';
@@ -117,6 +119,13 @@ const router = useRouter();
 const toast = useToast();
 
 const invoiceActiveTab = ref('invoice_invoices');
+
+// Subpestanya de liquidacions: només amb invoice_settlement_enabled activat
+const configStore = useConfigStore();
+const settlementsCount = ref(null);
+watch(() => props.contract?.id, () => {
+  settlementsCount.value = null;
+});
 
 const groupedInvoiceMode = ref(false);
 
@@ -639,6 +648,7 @@ const updateBonificationVariableChangeCount = (num) =>
   emit('update:bonification-variable-change-count', num);
 
 onMounted(async () => {
+  configStore.fetchInvoiceSettlementEnabled();
   try {
     invoiceTypeToken.value =
       await $ConfigProjectApiService.get('invoice_type_invoice_token');
@@ -964,7 +974,7 @@ const groupedPriceRates = computed(() => {
       <InvoiceReportModal :show="showHistoryReportModal" :title="t('common.billing_history_report')"
         :generate="generateHistoryReport" @close="showHistoryReportModal = false" />
 
-      <AtomsTabs v-if="contract.general_invoice">
+      <AtomsTabs v-if="contract.general_invoice || configStore.invoiceSettlementEnabled">
         <li class="me-2">
           <a href="#tab_invoice_invoices" @click.prevent="setInvoiceActiveTab('invoice_invoices')"
             :class="{ 'text-sky-600 border-sky-600': invoiceActiveTab === 'invoice_invoices', 'hover:text-gray-600 hover:border-gray-300': invoiceActiveTab !== 'invoice_invoices' }">
@@ -972,7 +982,14 @@ const groupedPriceRates = computed(() => {
           </a>
         </li>
 
-        <li class="me-2">
+        <li v-if="configStore.invoiceSettlementEnabled" class="me-2">
+          <a href="#tab_invoice_settlements" @click.prevent="setInvoiceActiveTab('invoice_settlements')"
+            :class="{ 'text-sky-600 border-sky-600': invoiceActiveTab === 'invoice_settlements', 'hover:text-gray-600 hover:border-gray-300': invoiceActiveTab !== 'invoice_settlements' }">
+            {{ $t("invoice_settlements_tab") }}<template v-if="settlementsCount !== null"> ({{ settlementsCount }})</template>
+          </a>
+        </li>
+
+        <li v-if="contract.general_invoice" class="me-2">
           <a href="#tab_invoice_generals" @click.prevent="setInvoiceActiveTab('invoice_generals')"
             :class="{ 'text-sky-600 border-sky-600': invoiceActiveTab === 'invoice_generals', 'hover:text-gray-600 hover:border-gray-300': invoiceActiveTab !== 'invoice_generals' }">
             {{ $t("billing_block.general_invoices") }} ({{ generalInvoiceRuns.length }})
@@ -1060,6 +1077,13 @@ const groupedPriceRates = computed(() => {
             </div>
           </template>
         </section>
+
+      <!-- v-show: es carrega en obrir la pestanya de factures perquè el recompte surti d'entrada -->
+      <section v-if="configStore.invoiceSettlementEnabled && contract.id"
+        v-show="invoiceActiveTab === 'invoice_settlements'" class="mb-10 mt-2">
+        <ContractInvoiceSettlements :contract-id="contract.id" @show-detail="showDetail"
+          @update:count="settlementsCount = $event" />
+      </section>
 
       <section v-if="invoiceActiveTab === 'invoice_generals'" class="mb-10 mt-2">
         <div v-if="invoicesLoading" class="flex justify-center items-center mt-5 mb-10">
