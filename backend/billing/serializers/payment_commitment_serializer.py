@@ -7,8 +7,8 @@ from rest_framework import serializers
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositSerializer
 from billing.serializers.value_objects_serializer import PaymentCommitmentStatusSerializer
 from billing.utils.commitment_deposit_service import (
-    add_new_payment_deposit, add_wallet_payment, get_configured_status, get_requested_payment_quota,
-    get_requested_payments, get_unrequested_amount
+    add_new_payment_deposit, add_wallet_payment, get_configured_status, get_confirmed_quota_match,
+    get_requested_payment_quota, get_requested_payments, get_unrequested_amount, lock_quotas
 )
 from billing.utils.commitment_piggy_service import debit_deposit_balance, get_deposit_balance
 from contract.models import PiggyBankMovement
@@ -22,7 +22,8 @@ class PaymentCommitmentSerializer(serializers.ModelSerializer):
     commitment_deposit = CommitmentDepositSerializer(read_only=True, required=False, allow_null=True)
     status = PaymentCommitmentStatusSerializer(read_only=True, required=False, allow_null=True)
     payment_type = serializers.SerializerMethodField()
-    
+    left_to_pay = serializers.SerializerMethodField()
+
     class Meta:
         model = PaymentCommitment
         fields = '__all__'
@@ -46,6 +47,9 @@ class PaymentCommitmentSerializer(serializers.ModelSerializer):
         
         return data
     
+    def get_left_to_pay(self, obj):
+        return f"{Decimal(obj.amount or 0) - Decimal(obj.currently_paid or 0):.2f}"
+
     def get_payment_type(self, obj):
         from contract.serializers.value_objects_serializer import PaymentTypeSerializer 
         return PaymentTypeSerializer(read_only=True, required=False, allow_null=True).to_representation(obj.payment_type)
@@ -91,10 +95,9 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         new_payer_name = validated_data.pop('new_payer_name', None)
         new_payer_nif = validated_data.pop('new_payer_nif', None)
         payment_id = validated_data.pop('payment_id', None)
-        # Només el signal d'un pagament sol·licitat ho envia: no ha de consumir quotes lliures.
-        confirmed_only = validated_data.pop('confirmed_only', False)
-        confirmed_quota_id = validated_data.pop('confirmed_quota_id', None)
-        
+        # Només l'envia el senyal d'un pagament sol·licitat cobrat des d'«Introduir pagament»
+        introduced_by_hand = validated_data.pop('introduced_by_hand', False)
+
         validated_data['token'] = generate_token(PaymentCommitment)
         
         commitment_deposit = None
@@ -109,7 +112,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
                         raise serializers.ValidationError({'detail': _("The selected payment is not a pending requested payment of this commitment.")})
                     # L'import és el del pagament sol·licitat, no el que envia el client.
                     validated_data['currently_paid'] = linked_payment.amount
-                    if not get_requested_payment_quota(linked_payment):
+                    if not (get_requested_payment_quota(linked_payment) or get_confirmed_quota_match(linked_payment)):
                         raise serializers.ValidationError({'detail': _("The installment of the selected payment cannot be identified.")})
                     self._check_balance_covers(linked_payment, payment_type_id, commitment_deposit)
                 else:
@@ -156,9 +159,9 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             request = self.context.get('request')
             user = self.context.get('user') or (request.user if request else None)
             add_new_payment_deposit(
-                payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif, confirmed_only=confirmed_only,
-                confirmed_quota_id=confirmed_quota_id,
-                source_payment=Payment.objects.filter(id=payment_id).first() if is_wallet and payment_id else None)
+                payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif,
+                source_payment=Payment.objects.filter(id=payment_id).first() if is_wallet and payment_id else None,
+                introduced_by_hand=introduced_by_hand)
         
         return payment
     
@@ -177,7 +180,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         """Marca com a cobrat un pagament ja sol·licitat en lloc de crear-ne un de nou.
 
         El signal del pagament descompta el cobrament del compromís (i el saldo, si és amb saldo) i paga
-        les quotes confirmades, sense consumir les lliures."""
+        primer la quota de la qual es va sol·licitar."""
         payment_type = validated_data.get('payment_type')
         if payment_type:
             linked_payment.payment_type = payment_type.name
@@ -193,15 +196,22 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
         if new_payer_nif:
             linked_payment.payer_token_final = new_payer_nif
         linked_payment.payment_date = validated_data.get('payment_date') or linked_payment.payment_date
-        linked_payment._confirmed_only = True
-        linked_payment._confirmed_quota_id = get_requested_payment_quota(linked_payment).id
         linked_payment.status = get_configured_status(PaymentStatus, 'payment_status_paid_token')
+        linked_payment._introduced_by_hand = True
         linked_payment.save()
         
         return PaymentCommitment.objects.filter(
             commitment_deposit=commitment_deposit, is_guide=False).order_by('-id').first()
     
     def update(self, instance, validated_data):
+        # Si es rebutja la sol·licitud del rebut, la quota no queda modificada
+        with transaction.atomic():
+            if validated_data.get('payment_type_id'):
+                lock_quotas([instance.pk])
+                instance.refresh_from_db()
+            return self._update(instance, validated_data)
+
+    def _update(self, instance, validated_data):
         from logger.models import LogCommitmentDepositMovement
         
         print("updating payment commitment")

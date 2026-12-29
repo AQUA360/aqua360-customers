@@ -35,6 +35,7 @@ class PaymentAdmin(admin.ModelAdmin):
     list_display = ('id', 'invoice', 'created_at', 'updated_at')
     list_filter = ('created_at', 'updated_at')
     search_fields = ('token',)
+    readonly_fields = ('payment_commitment',)
 
 admin.site.register(Payment, PaymentAdmin)
 

@@ -28,11 +28,15 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
-  const getByDeposit = async (id, is_guide = null, status_tokens = []) => {
+  const getByDeposit = async (id, is_guide = null, status_tokens = [], requestable = false) => {
     let apiUrl = apiHost + entity + '?deposit=' + id;
 
     if (is_guide != null) {
       apiUrl += `&is_guide=${is_guide}`;
+    }
+
+    if (requestable) {
+      apiUrl += '&requestable=true';
     }
 
     if (status_tokens.length > 0) {

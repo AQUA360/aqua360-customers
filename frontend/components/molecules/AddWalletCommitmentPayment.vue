@@ -226,8 +226,8 @@ const getData = async () => {
 };
 
 const getGuidePayments = async () => {
-  const pendingStatusToken = await $ConfigProjectApiService.get('payment_commitment_status_pending_token');
-  const response = await $PaymentCommitmentApiService.getByDeposit(props.id, true, [pendingStatusToken]);
+  // El backend decideix quines quotes es poden sol·licitar (pendents o parcials sense rebut viu)
+  const response = await $PaymentCommitmentApiService.getByDeposit(props.id, true, [], true);
   depositGuidePayments.value = response.results;
   depositGuidePayments.value.forEach(p => ensureRowState(p));
 };
@@ -282,7 +282,10 @@ const save = async () => {
 
     emit('change');
   } catch (err) {
+    // El missatge del backend ja el mostra l'api-manager
     console.error(err);
+    // La llista pot haver quedat desfasada (p. ex. quota sol·licitada des d'una altra pantalla)
+    await getGuidePayments().catch(e => console.error(e));
   } finally {
     saving.value = false;
     attemptedSave.value = false;
@@ -338,13 +341,16 @@ const columnClass = 'grid-cols-[40px_minmax(0,1fr)_120px_220px]';
           :class="['grid', columnClass, 'gap-3', 'border-b', 'items-center', 'bg-white']">
           <!-- Checkbox -->
           <span class="p-2 border-r">
-            <input type="checkbox" v-model="rowStates[payment.id].checked" :disabled="payment.status.token !== '0'" />
+            <input type="checkbox" v-model="rowStates[payment.id].checked" />
           </span>
 
           <!-- Informació del pagament -->
           <span class="p-2 border-r">
-            {{ formatMoneyWithCurrency(payment.amount) }}
+            {{ formatMoneyWithCurrency(payment.left_to_pay) }}
             — {{ formatDate(payment.due_date) }}
+            <div v-if="Number(payment.left_to_pay) !== Number(payment.amount)" class="text-xs text-slate-400 mt-1">
+              {{ $t('common.total') }}: {{ formatMoneyWithCurrency(payment.amount) }}
+            </div>
             <div v-if="payment.status.token !== '0' && payment.payment_type" class="text-xs text-slate-400 mt-1">
               {{ payment.payment_type.name }}
             </div>
@@ -358,7 +364,7 @@ const columnClass = 'grid-cols-[40px_minmax(0,1fr)_120px_220px]';
           <!-- Data enviament -->
           <span class="p-2">
             <AtomsInputDate v-model="rowStates[payment.id].paymentDate"
-              :disabled="!rowStates[payment.id].checked || payment.status.token !== '0'" :class="{
+              :disabled="!rowStates[payment.id].checked" :class="{
                 'invalid': attemptedSave &&
                   rowStates[payment.id].checked &&
                   !rowStates[payment.id].paymentDate

@@ -147,7 +147,8 @@ def reopen_quotas(payment, deposit, statuses):
     cancelled_token = ConfigProject.objects.filter(
         token='payment_commitment_status_cancelled_token').values_list('value', flat=True).first()
     allocations = list(PaymentCommitmentAllocation.objects.filter(payment=payment).order_by('-id'))
-    if allocations:
+    # Un rebut enllaçat sense repartiments no va arribar a pagar cap quota: no se n'ha de reobrir cap
+    if allocations or payment.payment_commitment_id:
         for allocation in allocations:
             quota = PaymentCommitment.objects.select_for_update().get(pk=allocation.payment_commitment_id)
             _release_quota(quota, allocation.amount, statuses, cancelled_token)
@@ -291,9 +292,17 @@ def revert_commitment_collection(payment, collection, user=None):
     # El rebut torna a estar sol·licitat: la seva quota torna a «confirmada»
     confirmed = _configured_status(PaymentCommitmentStatus, 'payment_commitment_status_confirmed_token')
     if confirmed is not None:
-        PaymentCommitment.objects.filter(
-            id__in=quota_ids, currently_paid=0, amount=payment.amount, due_date=payment.due_date,
-        ).update(status=confirmed)
+        quotas = PaymentCommitment.objects.filter(id__in=quota_ids)
+        if payment.payment_commitment_id:
+            # La quota enllaçada, encara que ja en tingués una part pagada
+            quotas = quotas.filter(id=payment.payment_commitment_id)
+        else:
+            quotas = quotas.filter(currently_paid=0, amount=payment.amount, due_date=payment.due_date)
+        cancelled_quota_token = ConfigProject.objects.filter(
+            token='payment_commitment_status_cancelled_token').values_list('value', flat=True).first()
+        if cancelled_quota_token:
+            quotas = quotas.exclude(status__token=cancelled_quota_token)
+        quotas.update(status=confirmed)
 
     LogCommitmentDepositMovement.objects.filter(new_payment=collection).delete()
     collection.delete()

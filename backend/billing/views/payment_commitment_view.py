@@ -19,7 +19,7 @@ from service.models import CompanyBank
 from logger.models import LogCommitmentDepositMovement
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
 from django.db import transaction
-from billing.utils.commitment_deposit_service import add_wallet_payment
+from billing.utils.commitment_deposit_service import add_wallet_payment, lock_quotas
 from billing.utils.commitment_return_service import (
     CommitmentReturnConflict, apply_commitment_return, lock_payment_for_return
 )
@@ -125,6 +125,8 @@ class PaymentCommitmentViewSet(viewsets.ModelViewSet):
           company_bank = CompanyBank.objects.filter(id=company_bank_id).first()
 
       with transaction.atomic():
+          # Tot el lot bloquejat d'entrada: dues sol·licituds alhora no poden passar totes dues
+          lock_quotas([p.get('id') for p in payments_list if p.get('id')])
           for p_data in payments_list:
               commitment_id = p_data.get('id')
               wallet_payment_date = p_data.get('wallet_payment_date')
@@ -160,8 +162,13 @@ class PaymentCommitmentViewSet(viewsets.ModelViewSet):
                       instance.payment_swift_final = p_comp_bank.swift
 
               instance.save()
-              
-              # Transition to "Confirmed" status
+
+              # Call the service to create the Payment object
+              # add_wallet_payment now has locking and uniqueness checks
+              new_payment = add_wallet_payment(instance, user, False, wallet_payment_date, p_comp_bank)
+
+              # Transition to "Confirmed" status. Després de crear el rebut: la comprovació necessita l'estat
+              # d'abans per saber si un rebut antic és d'aquesta quota o d'una altra ja confirmada
               try:
                   confirmed_status_token = ConfigProject.objects.get(token='payment_commitment_status_confirmed_token').value
                   confirmed_status = PaymentCommitmentStatus.objects.get(token=confirmed_status_token)
@@ -169,13 +176,9 @@ class PaymentCommitmentViewSet(viewsets.ModelViewSet):
               except (ConfigProject.DoesNotExist, PaymentCommitmentStatus.DoesNotExist):
                   # Fallback: keep current status if 'Confirmed' is not configured yet
                   pass
-              
+
               instance.save()
-              
-              # Call the service to create the Payment object
-              # add_wallet_payment now has locking and uniqueness checks
-              new_payment = add_wallet_payment(instance, user, False, wallet_payment_date, p_comp_bank)
-              
+
               # Log the movement
               logger_data = {
                   'object': instance.commitment_deposit,

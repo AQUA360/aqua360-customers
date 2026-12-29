@@ -1102,6 +1102,8 @@ class Payment(models.Model):
     person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True, blank=True, related_name="payments")
     contract = models.ForeignKey(Contract, on_delete=models.SET_NULL, null=True, blank=True, related_name="payments")
     commitment_deposit = models.ForeignKey('billing.CommitmentDeposit', on_delete=models.SET_NULL, null=True, blank=True, related_name="payments")
+    # Quota del compromís de la qual s'ha sol·licitat el rebut (buit en els rebuts antics)
+    payment_commitment = models.ForeignKey('billing.PaymentCommitment', on_delete=models.SET_NULL, null=True, blank=True, related_name="receipts")
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="payments", null=True, blank=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     

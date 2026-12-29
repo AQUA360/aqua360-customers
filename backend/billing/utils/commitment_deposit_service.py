@@ -1,7 +1,10 @@
 from billing.utils.commitment_deposit_resolvers import get_deposit_holder
 from django.db import transaction
+from django.db.models import BooleanField, DecimalField, Exists, ExpressionWrapper, F, OuterRef, Value
+from django.db.models.functions import Coalesce
 from django.utils.translation import gettext as _
 from decimal import Decimal
+from collections import Counter
 from functools import partial
 import uuid
 from rest_framework.exceptions import ValidationError
@@ -56,34 +59,136 @@ def get_requested_payments(deposit):
     ).order_by('due_date', 'id')
 
 
-def get_requested_payment_quota(payment):
-    """Quota confirmada del compromís que correspon a un pagament sol·licitat (mateix venciment i import).
+def _config_values(*config_tokens):
+    # Sense validar: les lectures no han de fallar si falta algun estat
+    return ConfigProject.objects.filter(token__in=config_tokens).values_list('value', flat=True)
 
-    Torna None si no n'hi ha cap o n'hi ha més d'una: aleshores no es pot identificar sense ambigüitat."""
-    confirmed_token = get_configured_token('payment_commitment_status_confirmed_token')
-    quotas = list(PaymentCommitment.objects.filter(
-        commitment_deposit=payment.commitment_deposit, is_guide=True, status__token=confirmed_token,
+
+def get_live_receipts():
+    """Rebuts de compromís sol·licitats que encara es poden cobrar (també els vençuts)."""
+    closed_tokens = _config_values(
+        'payment_status_paid_token', 'payment_status_cancelled_token', 'payment_status_returned_token')
+    return Payment.objects.filter(
+        commitment_deposit__isnull=False, invoice__isnull=True,
+    ).exclude(status__token__in=closed_tokens)
+
+
+def get_unlinked_confirmed_quotas():
+    """Quotes confirmades sense cap rebut viu enllaçat: un rebut antic és abans d'una d'aquestes."""
+    return PaymentCommitment.objects.filter(
+        ~Exists(get_live_receipts().filter(payment_commitment=OuterRef('pk'))),
+        is_guide=True, status__token__in=_config_values('payment_commitment_status_confirmed_token'))
+
+
+def annotate_live_receipt(quotas):
+    """Afegeix `left_to_pay` i `has_live_receipt` a les quotes.
+
+    Els rebuts antics no tenen la quota enllaçada: es reconeixen per venciment i import. Per a una quota no
+    confirmada només compten si cap confirmada amb el mateix venciment i import n'és la propietària."""
+    money = DecimalField(max_digits=10, decimal_places=2)
+    linked = get_live_receipts().filter(payment_commitment=OuterRef('pk'))
+    unlinked = get_live_receipts().filter(
+        payment_commitment__isnull=True, commitment_deposit=OuterRef('commitment_deposit'),
+        due_date=OuterRef('due_date'), amount=OuterRef('amount'))
+    is_confirmed = PaymentCommitmentStatus.objects.filter(
+        pk=OuterRef('status_id'), token__in=_config_values('payment_commitment_status_confirmed_token'))
+    confirmed_owner = get_unlinked_confirmed_quotas().filter(
+        commitment_deposit=OuterRef('commitment_deposit'), due_date=OuterRef('due_date'),
+        amount=OuterRef('amount'))
+    return quotas.annotate(
+        left_to_pay=ExpressionWrapper(
+            Coalesce(F('amount'), Value(Decimal('0'))) - Coalesce(F('currently_paid'), Value(Decimal('0'))),
+            output_field=money),
+        has_live_receipt=ExpressionWrapper(
+            Exists(linked) | (Exists(unlinked) & (Exists(is_confirmed) | ~Exists(confirmed_owner))),
+            output_field=BooleanField()),
+    )
+
+
+def get_requestable_quotas(quotas):
+    """Quotes guia (pendents o parcials) amb import pendent i sense cap rebut viu."""
+    free_tokens = _config_values(
+        'payment_commitment_status_pending_token', 'payment_commitment_status_partially_paid_token')
+    return annotate_live_receipt(quotas.filter(is_guide=True, status__token__in=free_tokens)).filter(
+        has_live_receipt=False, left_to_pay__gt=0)
+
+
+def lock_quotas(quota_ids):
+    """Bloqueja els compromisos i després les quotes, en el mateix ordre que cobraments i retorns."""
+    deposit_ids = PaymentCommitment.objects.filter(id__in=quota_ids).values('commitment_deposit_id')
+    list(CommitmentDeposit.objects.select_for_update().filter(id__in=deposit_ids).order_by('id'))
+    list(PaymentCommitment.objects.select_for_update(of=('self',)).filter(id__in=quota_ids).order_by('id'))
+
+
+def check_quota_requestable(quota_id):
+    """Rebutja sol·licitar una quota sense res pendent o que ja té un rebut viu. Cal una transacció oberta."""
+    lock_quotas([quota_id])
+    quota = annotate_live_receipt(PaymentCommitment.objects.filter(id=quota_id)).get()
+    if quota.has_live_receipt:
+        raise ValidationError({'detail': _(
+            "The installment due on %(date)s already has a requested receipt pending collection.")
+            % {'date': quota.due_date.strftime('%d/%m/%Y') if quota.due_date else '-'}})
+    if quota.left_to_pay <= 0:
+        raise ValidationError({'detail': _("The installment due on %(date)s has nothing left to pay.")
+                               % {'date': quota.due_date.strftime('%d/%m/%Y') if quota.due_date else '-'}})
+    return quota
+
+
+def get_confirmed_quota_match(payment):
+    """L'única quota confirmada amb el venciment i l'import del rebut, o None."""
+    matches = list(PaymentCommitment.objects.filter(
+        commitment_deposit_id=payment.commitment_deposit_id, is_guide=True,
+        status__token__in=_config_values('payment_commitment_status_confirmed_token'),
         due_date=payment.due_date, amount=payment.amount)[:2])
-    return quotas[0] if len(quotas) == 1 else None
+    return matches[0] if len(matches) == 1 else None
+
+
+def get_requested_payment_quota(payment):
+    """Quota guia a la qual correspon un rebut sol·licitat.
+
+    Els rebuts antics no la tenen enllaçada: es busca per venciment i import entre les confirmades sense
+    rebut enllaçat i, si no en queda cap de propietària possible, entre les obertes. Torna None si hi ha
+    qualsevol dubte: aleshores el cobrament es reparteix per venciment."""
+    quotas = PaymentCommitment.objects.filter(
+        commitment_deposit_id=payment.commitment_deposit_id, is_guide=True)
+    if payment.payment_commitment_id:
+        return quotas.filter(id=payment.payment_commitment_id).first()
+
+    # Sense el mateix rebut: en introduir-lo a mà encara és viu, en el senyal ja consta cobrat
+    others = get_live_receipts().filter(
+        commitment_deposit_id=payment.commitment_deposit_id).exclude(id=payment.id)
+    old_receipts = others.filter(payment_commitment__isnull=True)
+    if old_receipts.filter(due_date=payment.due_date, amount=payment.amount).exists():
+        return None
+
+    same_quota = {'due_date': payment.due_date, 'amount': payment.amount}
+    confirmed = get_unlinked_confirmed_quotas().filter(commitment_deposit_id=payment.commitment_deposit_id)
+    matches = list(confirmed.filter(**same_quota)[:2])
+    if not matches:
+        # Una confirmada que es queda sense rebut propi (p. ex. se n'ha canviat el venciment) pot ser la seva
+        if Counter(confirmed.values_list('due_date', 'amount')) - Counter(
+                old_receipts.values_list('due_date', 'amount')):
+            return None
+        open_tokens = _config_values(
+            'payment_commitment_status_pending_token', 'payment_commitment_status_partially_paid_token')
+        matches = list(quotas.filter(status__token__in=open_tokens, **same_quota)[:2])
+    if len(matches) != 1 or others.filter(payment_commitment=matches[0]).exists():
+        return None
+    return matches[0]
 
 
 def get_unrequested_amount(deposit):
     """Import de les quotes del compromís que encara no s'han sol·licitat (pendents o parcials).
 
-    Les quotes confirmades ja tenen un pagament sol·licitat: no compten com a lliures."""
-    free_tokens = [
-        get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_pending_token').token,
-        get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_partially_paid_token').token,
-    ]
-    total = Decimal('0')
-    quotes = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__token__in=free_tokens)
-    for quota in quotes:
-        total += max(Decimal(quota.amount or 0) - Decimal(quota.currently_paid or 0), Decimal('0'))
-    return total
+    Les quotes confirmades o amb un rebut viu ja estan sol·licitades: no compten com a lliures."""
+    get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_pending_token')
+    get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_partially_paid_token')
+    quotas = get_requestable_quotas(PaymentCommitment.objects.filter(commitment_deposit=deposit))
+    return sum((quota.left_to_pay for quota in quotas), Decimal('0'))
 
 
 def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, new_payer_name=None, new_payer_nif=None,
-                            confirmed_only=False, confirmed_quota_id=None, source_payment=None):
+                            source_payment=None, introduced_by_hand=False):
     # `payment` és el cobrament (PaymentCommitment no guia). `source_payment` és el Payment que s'ha cobrat,
     # si ja existeix (cobrament des del senyal); si no, es crea aquí amb add_wallet_payment.
     print("1 - adding new payment to commitment deposit")
@@ -128,17 +233,6 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
         log.current_status = commitment_deposit_paid
         # Cobrat del tot: en confirmar la transacció es liquiden les factures (o s'avisa)
         transaction.on_commit(partial(close_settled_commitment, deposit.pk), robust=True)
-        if deposit.remaining < 0:
-            notification_save = {
-                'token': uuid.uuid4(),
-                'name': f"Compromís de pagament excedit",
-                'description': f"Compromís de pagament amb pagament excedit. Total excedit: {abs(deposit.remaining)}",
-                'module': 'billing',
-                'entity': 'commitment-deposits',
-                'object_id': deposit.id,
-                'is_active': True
-            }
-            notification = Notification.objects.create(**notification_save)
     else:
         # L'estat del dipòsit és nullable: si no n'hi ha, també s'ha de marcar com a parcial
         if not deposit.status or deposit.status.token != commitment_deposit_paid.token:
@@ -157,47 +251,58 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
     # IF CONFIRMED DO NOT PAY, ALREADY RELATED TO EXITING PAYMENT AND MONEY COULD COME FROM SOMEWHERE ELSE
     if payment_commitment_confirmed and is_wallet:
         valid_commitment_statuses.append(payment_commitment_confirmed)
-        if confirmed_only:
-            # Cobrament d'un pagament ja sol·licitat: només paga les quotes confirmades, mai les lliures.
-            valid_commitment_statuses = [payment_commitment_confirmed]
-        
-    deposit_guide_payments = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__in=valid_commitment_statuses).order_by('due_date').distinct()
-    
-    if confirmed_only:
-        # Només es paga la quota identificada del pagament cobrat; si no n'hi ha, no es paga cap.
-        deposit_guide_payments = deposit_guide_payments.filter(id=confirmed_quota_id)
-    
-    for com_payment in deposit_guide_payments:
-        paid_before = Decimal(com_payment.currently_paid or 0)
-        left_to_pay = float(com_payment.amount) - float(com_payment.currently_paid)
 
-        if left_to_pay > payments_currency and round(payments_currency, 3) > 0:
-            com_payment.currently_paid += payments_currency
-            com_payment.status = payment_commitment_partially_paid
-            com_payment.save()
-            payments_currency = 0
-        else:
-            com_payment.currently_paid = com_payment.amount
-            #com_payment.status = payment_commitment_paid
-            com_payment.save()
-            payments_currency -= Decimal(float(left_to_pay))
-        
-        if com_payment.currently_paid == com_payment.amount:
+    deposit_guide_payments = PaymentCommitment.objects.filter(commitment_deposit=deposit, is_guide=True, status__in=valid_commitment_statuses).order_by('due_date').distinct()
+
+    # Quota de la qual s'havia sol·licitat el rebut cobrat
+    requested_quota = None
+    if is_wallet and source_payment is not None:
+        requested_quota = get_requested_payment_quota(source_payment)
+        # «Introduir pagament» d'un rebut dubtós: com abans, la confirmada que hi coincideix
+        if not requested_quota and introduced_by_hand:
+            requested_quota = get_confirmed_quota_match(source_payment)
+
+    if requested_quota:
+        # Primer la seva quota; l'excés no toca mai les quotes que tenen un rebut viu propi
+        others = annotate_live_receipt(deposit_guide_payments.exclude(id=requested_quota.id))
+        deposit_guide_payments = [
+            *deposit_guide_payments.filter(id=requested_quota.id), *others.filter(has_live_receipt=False)]
+    elif not is_wallet:
+        deposit_guide_payments = annotate_live_receipt(deposit_guide_payments).filter(has_live_receipt=False)
+
+    for com_payment in deposit_guide_payments:
+        if round(payments_currency, 3) <= 0:
+            break
+        paid_before = Decimal(com_payment.currently_paid or 0)
+        applied = max(min(com_payment.amount - paid_before, payments_currency), Decimal('0'))
+
+        com_payment.currently_paid = paid_before + applied
+        if com_payment.currently_paid >= com_payment.amount:
             com_payment.status = payment_commitment_paid
-            com_payment.save()
         else:
-            if payments_currency > 0:
-                com_payment.status = payment_commitment_partially_paid
+            com_payment.status = payment_commitment_partially_paid
+        com_payment.save()
+        payments_currency -= applied
 
         # Es desa quant ha pagat aquest pagament de cada quota, per poder-ho desfer exactament en retornar-lo
-        applied = Decimal(com_payment.currently_paid or 0) - paid_before
         if source_payment is not None and applied > 0:
             PaymentCommitmentAllocation.objects.create(
                 payment=source_payment, payment_commitment=com_payment, amount=applied)
-        
-        if round(payments_currency, 3) <= 0:
-            break
-    
+
+    # El que sobra d'un rebut sol·licitat queda sense assignar i s'avisa (mai error: aturaria la remesa)
+    unallocated = payments_currency if requested_quota else Decimal('0')
+    excess = max(-deposit.remaining, unallocated)
+    if excess > 0:
+        Notification.objects.create(
+            token=uuid.uuid4(),
+            name="Compromís de pagament excedit",
+            description=f"Compromís de pagament amb pagament excedit. Total excedit: {excess}",
+            module='billing',
+            entity='commitment-deposits',
+            object_id=deposit.id,
+            is_active=True,
+        )
+
     if has_liquidable_payments(deposit):
         Notification.objects.create(
             token=uuid.uuid4(),
@@ -219,6 +324,8 @@ def add_wallet_payment(commitment_payment, user, is_paid, wallet_payment_date=No
     payment_pending = get_configured_status(PaymentStatus, 'payment_status_pending_token')
     
     with transaction.atomic():
+        quota = check_quota_requestable(commitment_payment.id) if commitment_payment.is_guide else None
+
         # Lock the commitment deposit to avoid collisions in token generation
         deposit = CommitmentDeposit.objects.select_for_update().get(id=commitment_payment.commitment_deposit.id)
         
@@ -259,7 +366,8 @@ def add_wallet_payment(commitment_payment, user, is_paid, wallet_payment_date=No
             "payer_final": new_payer_name if new_payer_name else f"{payer.name} {payer.surname}" if payer else deposit.customer_final,
             "payer_token_final": new_payer_nif if new_payer_nif else payer.token if payer else deposit.customer_token_final,
             "commitment_deposit": deposit,
-            "amount": commitment_payment.amount if commitment_payment.is_guide else commitment_payment.currently_paid,
+            "amount": quota.left_to_pay if quota else commitment_payment.currently_paid,
+            "payment_commitment": quota,
             "payment_type": commitment_payment.payment_type.name,
             "payment_type_token": commitment_payment.payment_type.token,
             "payment_bank": payment_bank_val,
@@ -322,10 +430,9 @@ def wallet_payment_deposit_update(payment, user):
         "payment_date": payment.payment_date,
         "is_guide": False,
         "is_wallet": True,
-        "confirmed_only": getattr(payment, '_confirmed_only', False),
-        "confirmed_quota_id": getattr(payment, '_confirmed_quota_id', None),
         # El pagament cobrat: serveix per registrar a quines quotes s'ha aplicat
         "payment_id": payment.id,
+        "introduced_by_hand": getattr(payment, '_introduced_by_hand', False),
     }
     
     PaymentCommitmentSaveSerializer(commitment_deposit, context={'user': user}).create(payment_data)
