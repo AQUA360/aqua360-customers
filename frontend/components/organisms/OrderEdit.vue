@@ -81,7 +81,16 @@ const editingContract = ref(false);
 
 const operators = ref([])
 const order_type = ref([])
-const order_reason = ref([])  
+const order_reason = ref([])
+
+// Només els motius del tipus triat; si el tipus no en té cap d'assignat, tots
+// (el motiu és obligatori i amb la llista buida no es podria desar l'ordre).
+const reasonOptions = computed(() => {
+  const type = Array.isArray(selectedType.value) ? selectedType.value[0] : selectedType.value;
+  const reasonIds = order_type.value.find(option => option.code === type?.code)?.reasonIds;
+  if (!reasonIds?.length) return order_reason.value;
+  return order_reason.value.filter(option => reasonIds.includes(option.code));
+});
 
 const orderStatuses = ref([]);
 const orderStatus = ref(null);
@@ -322,15 +331,12 @@ const deleteConnection = () => {
 };
 
 const getTypes = async () => {
-  const response = await $OrderTypeApiService.getAll();
-  order_type.value = [];
-
-  response.results.forEach(function (item) {
-    order_type.value.push({
-      label: item.name,
-      code: item.id
-    })
-  })
+  const types = await fetchAllPages((page) => $OrderTypeApiService.getAll('', [], page));
+  order_type.value = types.map(item => ({
+    label: item.name,
+    code: item.id,
+    reasonIds: (item.reasons || []).map(reason => reason.id)
+  }));
 }
 
 const getAllReasons = async () => {
@@ -779,7 +785,7 @@ const onIdLostFocus = async () => {
           <div v-if="selectedType">
             <label class="block text-sm font-medium text-slate-500 mb-2">{{ t('order_block.reason') }}</label>
             <v-select class="block w-full required" :model-value="selectedReason" 
-              @update:modelValue="updateSelect($event, 'order_reason')" :options="order_reason"
+              @update:modelValue="updateSelect($event, 'order_reason')" :options="reasonOptions"
               :class="{ 'invalid': attemptedSave && (!selectedReason) }"/>
           </div>
         </div>
