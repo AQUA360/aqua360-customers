@@ -1,4 +1,5 @@
 <script setup>
+import { fetchAllPages } from '~/utils/pagination';
 import { ref, onMounted, computed, watch } from 'vue';
 import { nextTick } from 'vue';
 import { format, differenceInDays } from 'date-fns';
@@ -405,9 +406,9 @@ const getContractTerminationReasonId = async () => {
   }
 
   try {
-    const reasons = await $ConfiglistApiService.getAll('order/order-reason');
-    const reason = reasons.results?.find(item => item.token == reason_token)
-      || (/^\d+$/.test(String(reason_token)) ? reasons.results?.find(item => item.id == Number(reason_token)) : null);
+    const reasons = await fetchAllPages((page) => $ConfiglistApiService.getAll('order/order-reason', page));
+    const reason = reasons.find(item => item.token == reason_token)
+      || (/^\d+$/.test(String(reason_token)) ? reasons.find(item => item.id == Number(reason_token)) : null);
     orderReasonId.value = reason?.id || null;
   } catch (error) {
     console.error('Error resolving contract termination order reason:', error);

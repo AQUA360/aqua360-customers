@@ -1,5 +1,6 @@
 <script setup>
 import H1Region from '~/components/atoms/H1Region.vue';
+import { fetchAllPages } from '~/utils/pagination';
 import EditFieldDialog from '~/components/molecules/EditFieldDialog.vue';
 import { useI18n } from 'vue-i18n';
 import Draggable from 'vuedraggable';
@@ -16,15 +17,16 @@ const apiUrl = ref(apiHost + '/' + entity.value + '/');
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
-const getData = () => {
+const getData = async () => {
   pending.value = true;
-  items.value = [];
-
-  $OrderReasonApiService.getAll().then((data) => {
-    items.value = data.results;
+  error.value = null;
+  try {
+    items.value = await fetchAllPages((page) => $OrderReasonApiService.getAll('', [], page));
+  } catch (err) {
+    error.value = err;
+  } finally {
     pending.value = false;
-    error.value = null;
-  });
+  }
 }
 
 const handleChanged = () => {

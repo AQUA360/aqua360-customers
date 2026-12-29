@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import H1Region from '~/components/atoms/H1Region.vue';
+import { fetchAllPages } from '~/utils/pagination';
 import EditFieldDialog from '~/components/molecules/EditFieldDialog.vue';
 import Draggable from 'vuedraggable';
 
@@ -24,55 +25,15 @@ const apiUrl = ref(apiHost + '/' + entity.value + '/');
 const pending = ref(true);
 const error = ref(null);
 const items = ref([]);
-const page = ref(1);
-const pageSize = 50;
-const hasNextPage = ref(true);
-const loadingMore = ref(false);
-const allDataLoaded = ref(false);
 
-const getData = (skip_clear = false) => {
-  if (loadingMore.value || allDataLoaded.value) return;
-
-  loadingMore.value = true;
-  if (page.value === 1) {
-    pending.value = true;
-  }
-  if (page.value === 1 || skip_clear) {
-    items.value = [];
-  }
-
-  $VariableTypeApiService.getAll('', [], page.value).then((data) => {
-    if (page.value === 1 || skip_clear) {
-      items.value = data.results;
-    } else {
-      items.value = items.value.concat(data.results);
-    }
-    
-    // Check if there are more pages
-    if (data.next == null) {
-      hasNextPage.value = false;
-    }
-    
-    if (data.results.length < pageSize || !hasNextPage.value) {
-      allDataLoaded.value = true;
-    } else {
-      page.value++;
-    }
-    
-    pending.value = false;
-    loadingMore.value = false;
-    error.value = null;
-  }).catch((err) => {
-    pending.value = false;
-    loadingMore.value = false;
+const getData = async () => {
+  error.value = null;
+  try {
+    items.value = await fetchAllPages((page) => $VariableTypeApiService.getAll('', [], page));
+  } catch (err) {
     error.value = err;
-  });
-}
-
-const onScroll = (event) => {
-  const { scrollTop, scrollHeight, clientHeight } = event.target;
-  if (scrollHeight - scrollTop <= clientHeight + 50 && !loadingMore.value && hasNextPage.value) {
-    getData();
+  } finally {
+    pending.value = false;
   }
 };
 
@@ -98,10 +59,7 @@ function onDelete(item_id) {
 
   if (confirm(t('confirmation_text_block.confirm_delete') )) {
     $apiManager.fetch(apiUrl.value + item_id + '/', 'DELETE').then(() => {
-      page.value = 1;
-      hasNextPage.value = true;
-      allDataLoaded.value = false;
-      getData(true);
+      getData();
     });
   }
   emit('changed');
@@ -114,10 +72,7 @@ function newItem() {
 }
 
 const handleRefreshList = () => {
-  page.value = 1;
-  hasNextPage.value = true;
-  allDataLoaded.value = false;
-  getData(true);
+  getData();
   emit('changed');
 }
 const handleChanged = () => {
@@ -145,10 +100,7 @@ function handleApplicationChanged(event, item) {
 }
 
 onMounted(() => {
-  page.value = 1;
-  hasNextPage.value = true;
-  allDataLoaded.value = false;
-  getData(true);
+  getData();
 });
 </script>
 
@@ -178,7 +130,7 @@ onMounted(() => {
           <span class="text-slate-400 p-1">{{ $t('contract_block.vulnerable') }} </span>
           <span class="text-slate-400 p-1"></span>
         </div>
-        <div @scroll="onScroll" :style="{
+        <div :style="{
           overflowY: 'auto',
           maxWidth: '100%',
           maxHeight: 'calc(100vh - 250px)'
@@ -226,10 +178,6 @@ onMounted(() => {
               </div>
             </template>
           </Draggable>
-          <div v-if="loadingMore" class="text-center py-4">
-            <Icon name="fa6-solid:spinner" class="animate-spin text-slate-500 mr-2" />
-            {{ $t('common.loading') }}...
-          </div>
         </div>
 
         <div id="item_new"
