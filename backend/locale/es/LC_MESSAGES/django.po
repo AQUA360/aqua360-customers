@@ -7549,3 +7549,7 @@ msgstr "La cuota con vencimiento %(date)s ya tiene un recibo solicitado pendient
 #, python-format
 msgid "The installment due on %(date)s has nothing left to pay."
 msgstr "La cuota con vencimiento %(date)s no tiene nada pendiente de pago."
+
+#: billing/utils/recalculate_invoice_service.py
+msgid "The contract has no active rates, so the pre-invoice cannot be recalculated with the current values. It has not been changed."
+msgstr "El contrato no tiene ninguna tarifa activa: la prefactura no se puede recalcular con los valores actuales. No se ha modificado."

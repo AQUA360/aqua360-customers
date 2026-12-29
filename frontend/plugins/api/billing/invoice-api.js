@@ -481,10 +481,10 @@ export default defineNuxtPlugin(nuxtApp => {
       }
     }
 
-    const recalculateSmart = async (id) => {
+    const recalculateSmart = async (id, recalculationStrategy = 'original') => {
       const apiUrl = `${apiHost}${entity}${id}/recalculate-smart/`;
       try {
-        const response = await $apiManager.fetch(apiUrl, 'POST');
+        const response = await $apiManager.fetch(apiUrl, 'POST', { recalculation_strategy: recalculationStrategy });
         return response;
       } catch (error) {
         throw error;

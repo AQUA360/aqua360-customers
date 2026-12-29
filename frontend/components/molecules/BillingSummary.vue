@@ -245,7 +245,12 @@ const togglePossibleLeakCommFilter = () => {
   getData(searchInput.value, 1);
 };
 
+// Només l'última petició de la llista pot publicar el resultat: una d'anterior que arribi tard
+// trepitjaria els filtres actius.
+let listRequest = 0;
+
 const getData = async (query = null, page = 1) => {
+  const requestId = ++listRequest;
   loadingInvoices.value = true;
   try {
     if (page === 1) {
@@ -260,6 +265,7 @@ const getData = async (query = null, page = 1) => {
       sortDesc.value,
       filterPossibleLeakComm.value
     );
+    if (requestId !== listRequest) return;
 
     if (page === 1) {
       showInvoices.value = result.results;
@@ -280,7 +286,7 @@ const getData = async (query = null, page = 1) => {
   } catch (err) {
     console.error(err);
   } finally {
-    loadingInvoices.value = false;
+    if (requestId === listRequest) loadingInvoices.value = false;
   }
 }
 
@@ -656,6 +662,45 @@ const handleInvoiceExcluded = () => {
   getData(searchInput.value, 1);
 }
 
+// Recalcular esborra la prefactura i en crea una de nova: es tornen a demanar les pàgines ja
+// carregades, amb els mateixos filtres i sense buidar la llista, per no perdre la posició.
+const handleInvoiceRecalculated = async (oldId) => {
+  selectedInvoices.value = selectedInvoices.value.filter(i => i !== oldId)
+  if (showingDetailId.value === oldId) showingDetailId.value = 0
+  if (showHistoryId.value === oldId) showHistoryId.value = 0
+  loadData();
+
+  const requestId = ++listRequest;
+  const pages = pagination.value.page;
+  const filters = [search_filter.value, sortBy.value, sortDesc.value, filterPossibleLeakComm.value];
+  const query = searchInput.value;
+  loadingInvoices.value = true;
+  try {
+    let results = [];
+    let result;
+    let page = 0;
+    do {
+      page++;
+      result = await $InvoiceApiService.getBatchInvoices(props.billing_id, query, page, ...filters);
+      if (requestId !== listRequest) return;
+      results = [...results, ...result.results];
+    } while (result.next && page < pages);
+
+    showInvoices.value = results;
+    Object.assign(pagination.value, {
+      page,
+      total: result.count,
+      totalPages: Math.ceil(result.count / pagination.value.perPage),
+      previous: result.previous,
+      next: result.next
+    });
+  } catch (err) {
+    console.error(err);
+  } finally {
+    if (requestId === listRequest) loadingInvoices.value = false;
+  }
+}
+
 const handleSelect = (id) => {
   if (selectedInvoices.value.includes(id)) {
     selectedInvoices.value = selectedInvoices.value.filter(i => i !== id)
@@ -998,6 +1043,7 @@ watch(() => props.load_invoices, (newValue) => {
           <div v-for="invoice in showInvoices" :key="invoice.id">
             <AtomsInvoiceEdit @show-edit="onShowDetail" @show-history="onShowHistory" @open-region="openRegion"
               @excluded="handleInvoiceExcluded" @selected="handleSelect"
+              @recalculated="handleInvoiceRecalculated"
               :isSelected="selectedInvoices.includes(invoice.id)" :invoice="invoice"
               :showDetail="showingDetailId == invoice.id" :showHistory="showHistoryId == invoice.id"
               :medianDuration="medianDuration" />
