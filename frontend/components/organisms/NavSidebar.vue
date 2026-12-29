@@ -15,7 +15,7 @@ const { t, locale } = useI18n();
 const sideBarStore = useSidebarStore();
 const configStore = useConfigStore();
 const exploitationStore = useExploitationStore();
-const { ovEnabled: ovLogsEnabled, documentSignEnabled, sendBatchEnabled, isAcaOrg } = storeToRefs(configStore);
+const { ovEnabled: ovLogsEnabled, documentSignEnabled, sendBatchEnabled, invoiceSettlementEnabled, isAcaOrg } = storeToRefs(configStore);
 const { permissions, loading } = usePermissions();
 const config = useRuntimeConfig();
 const env = config.public.env;
@@ -73,6 +73,7 @@ onMounted(loadTasksSummary);
 configStore.fetchOvEnabled();
 configStore.fetchDocumentSignEnabled();
 configStore.fetchSendBatchEnabled();
+configStore.fetchInvoiceSettlementEnabled();
 configStore.fetchPublicOrgType();
 
 // Environment-based highlight class as a simple ref
@@ -186,6 +187,7 @@ const menuSections = computed(() => {
       items: [
         { key: 'billing', to: '/billing/billing/', icon: 'fa6-solid:clipboard', label: t('billing') },
         { key: 'invoices', to: '/billing/invoice/', icon: 'fa6-solid:file-invoice', label: t('invoices') },
+        { key: 'invoice_settlements', to: '/billing/invoice-settlement/', match: '/billing/invoice-settlement', icon: 'fa6-solid:layer-group', label: t('invoice_settlements'), available: invoiceSettlementEnabled.value },
         { key: 'budgets', to: '/billing/budgets/', icon: 'fa6-solid:calculator', label: t('common.budgets') },
         { key: 'bails', to: '/billing/bails/', icon: 'fa6-solid:money-bills', label: t('common.bails') },
         { key: 'wallet_managements', to: '/billing/wallet-managements/', icon: 'fa6-solid:briefcase', label: t('common.wallet_mngs') },

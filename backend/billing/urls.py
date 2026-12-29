@@ -15,6 +15,7 @@ from billing.views.reading_batch_supply_points_csv_export_view import ReadingBat
 from billing.views.estimated_bag_movement_view import EstimatedBagMovementViewSet
 from billing.views.generate_payment_doc_view import GeneratePaymentDocDownloadViewSet
 from billing.views.invoice_view import InvoiceViewSet
+from billing.views.invoice_settlement_view import InvoiceSettlementViewSet
 from billing.views.invoice_manage_massively_view import InvoiceManageMassivelyViewSet
 from billing.views.payment_doc_view import PaymentDocDownloadViewSet
 from billing.views.payment_proof_view import PaymentProofDownloadViewSet
@@ -137,6 +138,7 @@ router.register(r'billing-status', BillingStatusViewSet)
 router.register(r'billing', BillingViewSet)
 
 router.register(r'invoice', InvoiceViewSet)
+router.register(r'invoice-settlement', InvoiceSettlementViewSet)
 router.register(r'invoice-status', InvoiceStatusViewSet)
 router.register(r'invoice-warnings', InvoiceWarningViewSet)
 router.register(r'invoice-type', InvoiceTypeViewSet)

@@ -8,6 +8,7 @@ export const useConfigStore = defineStore('config', {
         ovEnabled: null as boolean | null,
         documentSignEnabled: null as boolean | null,
         sendBatchEnabled: null as boolean | null,
+        invoiceSettlementEnabled: null as boolean | null,
         acaNotificationEnabled: null as boolean | null,
         // Organisme públic del projecte: 'aca', '' (fora de Catalunya) o un altre.
         publicOrgType: null as string | null,
@@ -91,6 +92,17 @@ export const useConfigStore = defineStore('config', {
                 this.sendBatchEnabled = false;
             } finally {
                 this.loading = false;
+            }
+        },
+        async fetchInvoiceSettlementEnabled() {
+            try {
+                const { $ConfigProjectApiService } = useNuxtApp();
+                // `getAll` i no `get`: aquest últim serviria el valor desat al navegador.
+                const response = await $ConfigProjectApiService.getAll('invoice_settlement_enabled');
+                const value = Array.isArray(response) && response.length ? response[0]?.value : '';
+                this.invoiceSettlementEnabled = String(value ?? '').trim().toLowerCase() === 'true';
+            } catch (error) {
+                console.error('Error fetching invoice_settlement_enabled config:', error);
             }
         },
         async fetchAcaNotificationEnabled() {
