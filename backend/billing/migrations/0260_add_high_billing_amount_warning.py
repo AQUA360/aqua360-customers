@@ -2,6 +2,8 @@
 
 from django.db import migrations
 
+from coredata.utils.installation_language import localized
+
 
 def add_high_billing_warning(apps, schema_editor):
     InvoiceWarning = apps.get_model('billing', 'InvoiceWarning')
@@ -12,9 +14,12 @@ def add_high_billing_warning(apps, schema_editor):
         pk=6,
         defaults={
             'token': '6',
-            'name': 'Import de facturació massa alt',
+            'name': localized({'ca': 'Import de facturació massa alt', 'es': 'Importe de facturación muy alto'}),
             'color': '#ff9800',
-            'description': 'L\'import total de la factura supera el 150% de la mitjana del contracte',
+            'description': localized({
+                'ca': "L'import total de la factura supera el 150% de la mitjana del contracte",
+                'es': 'El importe total de la factura supera el 150% de la media del contrato',
+            }),
             'is_default': False,
             'position': 6
         }

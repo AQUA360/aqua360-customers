@@ -4,7 +4,7 @@
       "pk": 1,
       "fields": {
           "token": "1110",
-          "description": "Cultiu de cereals i altres cultius"
+          "description": "Cultivo de cereales y otros cultivos"
       }
   },
   {
@@ -12,7 +12,7 @@
       "pk": 2,
       "fields": {
           "token": "1121",
-          "description": "Cultiu d'hortalisses"
+          "description": "Cultivo de hortalizas"
       }
   },
   {
@@ -20,7 +20,7 @@
       "pk": 3,
       "fields": {
           "token": "1122",
-          "description": "Cultiu de flors i plantes ornamentals"
+          "description": "Cultivo de flores y plantas ornamentales"
       }
   },
   {
@@ -28,7 +28,7 @@
       "pk": 4,
       "fields": {
           "token": "1131",
-          "description": "Conreo de la vinya"
+          "description": "Cultivo de la vid"
       }
   },
   {
@@ -36,7 +36,7 @@
       "pk": 5,
       "fields": {
           "token": "1132",
-          "description": "Cultiu d'agres"
+          "description": "Cultivo de cítricos"
       }
   },
   {
@@ -44,7 +44,7 @@
       "pk": 6,
       "fields": {
           "token": "1133",
-          "description": "Conreo de l'olivera"
+          "description": "Cultivo del olivo"
       }
   },
   {
@@ -52,7 +52,7 @@
       "pk": 7,
       "fields": {
           "token": "1134",
-          "description": "Conreo d'altres fruites, fruita seca, espècies i cultius per a begudes"
+          "description": "Cultivo de otras frutas, frutos secos, especias y cultivos para bebidas"
       }
   },
   {
@@ -60,7 +60,7 @@
       "pk": 8,
       "fields": {
           "token": "1210",
-          "description": "Explotació de bestiar boví i producció de llet crua"
+          "description": "Explotación de ganado bovino y producción de leche cruda"
       }
   },
   {
@@ -68,7 +68,7 @@
       "pk": 9,
       "fields": {
           "token": "1221",
-          "description": "Explotació de bestiar oví i caprí"
+          "description": "Explotación de ganado ovino y caprino"
       }
   },
   {
@@ -76,7 +76,7 @@
       "pk": 10,
       "fields": {
           "token": "1222",
-          "description": "Explotació de bestiar equí"
+          "description": "Explotación de ganado equino"
       }
   },
   {
@@ -84,7 +84,7 @@
       "pk": 11,
       "fields": {
           "token": "1231",
-          "description": "Explotació de bestiar porcí intensiu"
+          "description": "Explotación de ganado porcino intensivo"
       }
   },
   {
@@ -92,7 +92,7 @@
       "pk": 12,
       "fields": {
           "token": "1232",
-          "description": "Explotació de bestiar porcí extensiu"
+          "description": "Explotación de ganado porcino extensivo"
       }
   },
   {
@@ -108,7 +108,7 @@
       "pk": 14,
       "fields": {
           "token": "1250",
-          "description": "Altres explotacions de bestiar"
+          "description": "Otras explotaciones de ganado"
       }
   },
   {
@@ -116,7 +116,7 @@
       "pk": 15,
       "fields": {
           "token": "1300",
-          "description": "Producció agrària combinada amb la producció ramadera"
+          "description": "Producción agraria combinada con la producción ganadera"
       }
   },
   {
@@ -124,7 +124,7 @@
       "pk": 16,
       "fields": {
           "token": "1410",
-          "description": "Activitats de serveis relacionats amb l'agricultura; manteniment de jardins"
+          "description": "Actividades de servicios relacionados con la agricultura; mantenimiento de jardines"
       }
   },
   {
@@ -132,7 +132,7 @@
       "pk": 17,
       "fields": {
           "token": "1420",
-          "description": "Activitats de serveis relacionats amb la ramaderia, excepte activitats veterinàries"
+          "description": "Actividades de servicios relacionados con la ganadería, excepto actividades veterinarias"
       }
   },
   {
@@ -140,7 +140,7 @@
       "pk": 18,
       "fields": {
           "token": "1501",
-          "description": "Caça i captura d'animals"
+          "description": "Caza y captura de animales"
       }
   },
   {
@@ -148,7 +148,7 @@
       "pk": 19,
       "fields": {
           "token": "1502",
-          "description": "Repoblació cinegética"
+          "description": "Repoblación cinegética"
       }
   },
   {
@@ -156,7 +156,7 @@
       "pk": 20,
       "fields": {
           "token": "1503",
-          "description": "Activitats dels serveis relacionats amb la caça"
+          "description": "Actividades de los servicios relacionados con la caza"
       }
   },
   {
@@ -172,7 +172,7 @@
       "pk": 22,
       "fields": {
           "token": "2012",
-          "description": "Explotació forestal"
+          "description": "Explotación forestal"
       }
   },
   {
@@ -180,7 +180,7 @@
       "pk": 23,
       "fields": {
           "token": "2020",
-          "description": "Activitats dels serveis relacionats amb la selvicultura i explotació forestal"
+          "description": "Actividades de los servicios relacionados con la selvicultura y explotación forestal"
       }
   },
   {
@@ -196,7 +196,7 @@
       "pk": 25,
       "fields": {
           "token": "5021",
-          "description": "Aqüicultura d'aigües continentals"
+          "description": "Acuicultura de aguas continentales"
       }
   },
   {
@@ -204,7 +204,7 @@
       "pk": 26,
       "fields": {
           "token": "5022",
-          "description": "Aqüicultura d'aigües marines"
+          "description": "Acuicultura de aguas marinas"
       }
   },
   {
@@ -212,7 +212,7 @@
       "pk": 27,
       "fields": {
           "token": "10101",
-          "description": "Extracció i aglomeració de antracita"
+          "description": "Extracción y aglomeración de antracita"
       }
   },
   {
@@ -220,7 +220,7 @@
       "pk": 28,
       "fields": {
           "token": "10102",
-          "description": "Extracció i aglomeració de hulla"
+          "description": "Extracción y aglomeración de hulla"
       }
   },
   {
@@ -228,7 +228,7 @@
       "pk": 29,
       "fields": {
           "token": "10103",
-          "description": "Extracció i aglomeració de hulla subituminosa"
+          "description": "Extracción y aglomeración de hulla subbituminosa"
       }
   },
   {
@@ -236,7 +236,7 @@
       "pk": 30,
       "fields": {
           "token": "10200",
-          "description": "Extracció i aglomeració de lignit marró"
+          "description": "Extracción y aglomeración de lignito pardo"
       }
   },
   {
@@ -244,7 +244,7 @@
       "pk": 31,
       "fields": {
           "token": "10300",
-          "description": "Extracció i aglomeració de torba"
+          "description": "Extracción y aglomeración de turba"
       }
   },
   {
@@ -252,7 +252,7 @@
       "pk": 32,
       "fields": {
           "token": "11100",
-          "description": "Extracció de crus de petroli i gas natural"
+          "description": "Extracción de crudos de petróleo y gas natural"
       }
   },
   {
@@ -260,7 +260,7 @@
       "pk": 33,
       "fields": {
           "token": "11200",
-          "description": "Activitats dels serveis relacionats amb les explotacions petrolíferes i de gas, excepte activitats de prospecció"
+          "description": "Actividades de los servicios relacionados con las explotaciones petrolíferas y de gas, excepto actividades de prospección"
       }
   },
   {
@@ -268,7 +268,7 @@
       "pk": 34,
       "fields": {
           "token": "12000",
-          "description": "Extracció de minerals d'urani i tori"
+          "description": "Extracción de minerales de uranio y torio"
       }
   },
   {
@@ -276,7 +276,7 @@
       "pk": 35,
       "fields": {
           "token": "13100",
-          "description": "Extracció de minerals de ferro"
+          "description": "Extracción de minerales de hierro"
       }
   },
   {
@@ -284,7 +284,7 @@
       "pk": 36,
       "fields": {
           "token": "13201",
-          "description": "Extracció de coure, plom i cinc"
+          "description": "Extracción de cobre, plomo y cinc"
       }
   },
   {
@@ -292,7 +292,7 @@
       "pk": 37,
       "fields": {
           "token": "13202",
-          "description": "Extracció de metalls preciosos"
+          "description": "Extracción de metales preciosos"
       }
   },
   {
@@ -300,7 +300,7 @@
       "pk": 38,
       "fields": {
           "token": "13203",
-          "description": "Extracció d'altres minerals metàl·lics no ferris"
+          "description": "Extracción de otros minerales metálicos no férreos"
       }
   },
   {
@@ -308,7 +308,7 @@
       "pk": 39,
       "fields": {
           "token": "14111",
-          "description": "Extracció de marbre"
+          "description": "Extracción de mármol"
       }
   },
   {
@@ -316,7 +316,7 @@
       "pk": 40,
       "fields": {
           "token": "14112",
-          "description": "Extracció de granit"
+          "description": "Extracción de granito"
       }
   },
   {
@@ -324,7 +324,7 @@
       "pk": 41,
       "fields": {
           "token": "14113",
-          "description": "Extracció d'altres tipus de pedra"
+          "description": "Extracción de otros tipos de piedra"
       }
   },
   {
@@ -332,7 +332,7 @@
       "pk": 42,
       "fields": {
           "token": "14121",
-          "description": "Extracció de guix"
+          "description": "Extracción de yeso"
       }
   },
   {
@@ -340,7 +340,7 @@
       "pk": 43,
       "fields": {
           "token": "14122",
-          "description": "Extracció de creta"
+          "description": "Extracción de creta"
       }
   },
   {
@@ -348,7 +348,7 @@
       "pk": 44,
       "fields": {
           "token": "14123",
-          "description": "Extracció d'altres pedres"
+          "description": "Extracción de otras piedras"
       }
   },
   {
@@ -356,7 +356,7 @@
       "pk": 45,
       "fields": {
           "token": "14130",
-          "description": "Extracció de pissarres"
+          "description": "Extracción de pizarras"
       }
   },
   {
@@ -364,7 +364,7 @@
       "pk": 46,
       "fields": {
           "token": "14210",
-          "description": "Extracció de graves i sorres"
+          "description": "Extracción de gravas y arenas"
       }
   },
   {
@@ -372,7 +372,7 @@
       "pk": 47,
       "fields": {
           "token": "14221",
-          "description": "Extracció de caolín"
+          "description": "Extracción de caolín"
       }
   },
   {
@@ -380,7 +380,7 @@
       "pk": 48,
       "fields": {
           "token": "14222",
-          "description": "Extracció d'argila"
+          "description": "Extracción de arcilla"
       }
   },
   {
@@ -388,7 +388,7 @@
       "pk": 49,
       "fields": {
           "token": "14301",
-          "description": "Extracció de fosfats i nitrats"
+          "description": "Extracción de fosfatos y nitratos"
       }
   },
   {
@@ -396,7 +396,7 @@
       "pk": 50,
       "fields": {
           "token": "14302",
-          "description": "Extracció de sals potásiques"
+          "description": "Extracción de sales potásicas"
       }
   },
   {
@@ -404,7 +404,7 @@
       "pk": 51,
       "fields": {
           "token": "14303",
-          "description": "Extracció de pirites i sofre"
+          "description": "Extracción de piritas y azufre"
       }
   },
   {
@@ -412,7 +412,7 @@
       "pk": 52,
       "fields": {
           "token": "14304",
-          "description": "Extracció de fluorita"
+          "description": "Extracción de fluorita"
       }
   },
   {
@@ -420,7 +420,7 @@
       "pk": 53,
       "fields": {
           "token": "14305",
-          "description": "Extracció d'altres minerals no metàl·lics"
+          "description": "Extracción de otros minerales no metálicos"
       }
   },
   {
@@ -428,7 +428,7 @@
       "pk": 54,
       "fields": {
           "token": "14401",
-          "description": "Extracció de sal marina"
+          "description": "Extracción de sal marina"
       }
   },
   {
@@ -436,7 +436,7 @@
       "pk": 55,
       "fields": {
           "token": "14402",
-          "description": "Extracció de sal deu i sal gema"
+          "description": "Extracción de sal de manantial y sal gema"
       }
   },
   {
@@ -444,7 +444,7 @@
       "pk": 56,
       "fields": {
           "token": "14501",
-          "description": "Extracció de feldspats"
+          "description": "Extracción de feldespatos"
       }
   },
   {
@@ -452,7 +452,7 @@
       "pk": 57,
       "fields": {
           "token": "14502",
-          "description": "Extracció d'altres minerals"
+          "description": "Extracción de otros minerales"
       }
   },
   {
@@ -460,7 +460,7 @@
       "pk": 58,
       "fields": {
           "token": "15110",
-          "description": "Sacrifici de bestiar i conservació de carn"
+          "description": "Sacrificio de ganado y conservación de carne"
       }
   },
   {
@@ -468,7 +468,7 @@
       "pk": 59,
       "fields": {
           "token": "15120",
-          "description": "Sacrifici i conservació de volateria"
+          "description": "Sacrificio y conservación de volatería"
       }
   },
   {
@@ -476,7 +476,7 @@
       "pk": 60,
       "fields": {
           "token": "15130",
-          "description": "Fabricació de productes càrnics"
+          "description": "Fabricación de productos cárnicos"
       }
   },
   {
@@ -484,7 +484,7 @@
       "pk": 61,
       "fields": {
           "token": "15201",
-          "description": "Elaboració de productes congelats o refrigerats de peixos i altres productes marins"
+          "description": "Elaboración de productos congelados o refrigerados de pescados y otros productos marinos"
       }
   },
   {
@@ -492,7 +492,7 @@
       "pk": 62,
       "fields": {
           "token": "15202",
-          "description": "Fabricació de conserves de peix"
+          "description": "Fabricación de conservas de pescado"
       }
   },
   {
@@ -500,7 +500,7 @@
       "pk": 63,
       "fields": {
           "token": "15203",
-          "description": "Elaboració de productes de la pesca fumats"
+          "description": "Elaboración de productos de la pesca ahumados"
       }
   },
   {
@@ -508,7 +508,7 @@
       "pk": 64,
       "fields": {
           "token": "15310",
-          "description": "Preparació i conservació de patates"
+          "description": "Preparación y conservación de patatas"
       }
   },
   {
@@ -516,7 +516,7 @@
       "pk": 65,
       "fields": {
           "token": "15321",
-          "description": "Fabricació de suc de raïm"
+          "description": "Fabricación de zumo de uva"
       }
   },
   {
@@ -524,7 +524,7 @@
       "pk": 66,
       "fields": {
           "token": "15322",
-          "description": "Fabricació d'altres sucs de fruites i hortalisses"
+          "description": "Fabricación de otros zumos de frutas y hortalizas"
       }
   },
   {
@@ -532,7 +532,7 @@
       "pk": 67,
       "fields": {
           "token": "15331",
-          "description": "Preparació d'hortalisses congelades"
+          "description": "Preparación de hortalizas congeladas"
       }
   },
   {
@@ -540,7 +540,7 @@
       "pk": 68,
       "fields": {
           "token": "15332",
-          "description": "Preparació i conservació d'hortalisses no congelades"
+          "description": "Preparación y conservación de hortalizas no congeladas"
       }
   },
   {
@@ -548,7 +548,7 @@
       "pk": 69,
       "fields": {
           "token": "15333",
-          "description": "Preparació i conservació d'olives"
+          "description": "Preparación y conservación de aceitunas"
       }
   },
   {
@@ -556,7 +556,7 @@
       "pk": 70,
       "fields": {
           "token": "15334",
-          "description": "Fabricació de conserves de fruites"
+          "description": "Fabricación de conservas de frutas"
       }
   },
   {
@@ -564,7 +564,7 @@
       "pk": 71,
       "fields": {
           "token": "15411",
-          "description": "Obtenció d'oli d'oliva sense refinar"
+          "description": "Obtención de aceite de oliva sin refinar"
       }
   },
   {
@@ -572,7 +572,7 @@
       "pk": 72,
       "fields": {
           "token": "15412",
-          "description": "Obtenció d'altres greixos i olis vegetals sense refinar"
+          "description": "Obtención de otras grasas y aceites vegetales sin refinar"
       }
   },
   {
@@ -580,7 +580,7 @@
       "pk": 73,
       "fields": {
           "token": "15413",
-          "description": "Obtenció d'altres greixos i olis animals no comestibles"
+          "description": "Obtención de otras grasas y aceites animales no comestibles"
       }
   },
   {
@@ -588,7 +588,7 @@
       "pk": 74,
       "fields": {
           "token": "15420",
-          "description": "Fabricació d'olis i greixos refinats"
+          "description": "Fabricación de aceites y grasas refinados"
       }
   },
   {
@@ -596,7 +596,7 @@
       "pk": 75,
       "fields": {
           "token": "15430",
-          "description": "Fabricació de margarina i greixos comestibles similars"
+          "description": "Fabricación de margarina y grasas comestibles similares"
       }
   },
   {
@@ -604,7 +604,7 @@
       "pk": 76,
       "fields": {
           "token": "15511",
-          "description": "Preparació de llet, fabricació de mantega i altres productes làctics"
+          "description": "Preparación de leche, fabricación de mantequilla y otros productos lácteos"
       }
   },
   {
@@ -612,7 +612,7 @@
       "pk": 77,
       "fields": {
           "token": "15512",
-          "description": "Fabricació de formatges"
+          "description": "Fabricación de quesos"
       }
   },
   {
@@ -620,7 +620,7 @@
       "pk": 78,
       "fields": {
           "token": "15520",
-          "description": "Elaboració de gelats"
+          "description": "Elaboración de helados"
       }
   },
   {
@@ -628,7 +628,7 @@
       "pk": 79,
       "fields": {
           "token": "15611",
-          "description": "Molturació de blat"
+          "description": "Molturación de trigo"
       }
   },
   {
@@ -636,7 +636,7 @@
       "pk": 80,
       "fields": {
           "token": "15612",
-          "description": "Molturació d'altres grans"
+          "description": "Molturación de otros granos"
       }
   },
   {
@@ -644,7 +644,7 @@
       "pk": 81,
       "fields": {
           "token": "15613",
-          "description": "Fabricació d'altres productes de molinería"
+          "description": "Fabricación de otros productos de molinería"
       }
   },
   {
@@ -652,7 +652,7 @@
       "pk": 82,
       "fields": {
           "token": "15620",
-          "description": "Fabricació de midons i productes amilácis"
+          "description": "Fabricación de almidones y productos amiláceos"
       }
   },
   {
@@ -660,7 +660,7 @@
       "pk": 83,
       "fields": {
           "token": "15710",
-          "description": "Fabricació de productes per a l'alimentació d'animals de granja"
+          "description": "Fabricación de productos para la alimentación de animales de granja"
       }
   },
   {
@@ -668,7 +668,7 @@
       "pk": 84,
       "fields": {
           "token": "15720",
-          "description": "Fabricació de productes per a l'alimentació d'animals de companyia"
+          "description": "Fabricación de productos para la alimentación de animales de compañía"
       }
   },
   {
@@ -676,7 +676,7 @@
       "pk": 85,
       "fields": {
           "token": "15811",
-          "description": "Fabricació de pa i altres productes de fleca frescos"
+          "description": "Fabricación de pan y otros productos de panadería frescos"
       }
   },
   {
@@ -684,7 +684,7 @@
       "pk": 86,
       "fields": {
           "token": "15812",
-          "description": "Fabricació de productes de pastisseria"
+          "description": "Fabricación de productos de pastelería"
       }
   },
   {
@@ -692,7 +692,7 @@
       "pk": 87,
       "fields": {
           "token": "15821",
-          "description": "Fabricació de galetes"
+          "description": "Fabricación de galletas"
       }
   },
   {
@@ -700,7 +700,7 @@
       "pk": 88,
       "fields": {
           "token": "15822",
-          "description": "Fabricació de productes de fleca i pastisseria de llarga durada"
+          "description": "Fabricación de productos de panadería y pastelería de larga duración"
       }
   },
   {
@@ -708,7 +708,7 @@
       "pk": 89,
       "fields": {
           "token": "15830",
-          "description": "Indústria del sucre"
+          "description": "Industria del azúcar"
       }
   },
   {
@@ -716,7 +716,7 @@
       "pk": 90,
       "fields": {
           "token": "15841",
-          "description": "Fabricació de cacao i xocolata"
+          "description": "Fabricación de cacao y chocolate"
       }
   },
   {
@@ -724,7 +724,7 @@
       "pk": 91,
       "fields": {
           "token": "15842",
-          "description": "Fabricació de productes de confiteria"
+          "description": "Fabricación de productos de confitería"
       }
   },
   {
@@ -732,7 +732,7 @@
       "pk": 92,
       "fields": {
           "token": "15850",
-          "description": "Fabricació de pastes alimentàries"
+          "description": "Fabricación de pastas alimenticias"
       }
   },
   {
@@ -740,7 +740,7 @@
       "pk": 93,
       "fields": {
           "token": "15860",
-          "description": "Elaboració de cafè, te i infusions"
+          "description": "Elaboración de café, té e infusiones"
       }
   },
   {
@@ -748,7 +748,7 @@
       "pk": 94,
       "fields": {
           "token": "15870",
-          "description": "Elaboració d'espècies, salses i condiments"
+          "description": "Elaboración de especias, salsas y condimentos"
       }
   },
   {
@@ -756,7 +756,7 @@
       "pk": 95,
       "fields": {
           "token": "15881",
-          "description": "Elaboració de preparats per a l'alimentació infantil"
+          "description": "Elaboración de preparados para la alimentación infantil"
       }
   },
   {
@@ -764,7 +764,7 @@
       "pk": 96,
       "fields": {
           "token": "15882",
-          "description": "Elaboració d'altres preparats dietètics."
+          "description": "Elaboración de otros preparados dietéticos"
       }
   },
   {
@@ -772,7 +772,7 @@
       "pk": 97,
       "fields": {
           "token": "15890",
-          "description": "Elaboració d'altres productes alimentaris"
+          "description": "Elaboración de otros productos alimenticios"
       }
   },
   {
@@ -780,7 +780,7 @@
       "pk": 98,
       "fields": {
           "token": "15911",
-          "description": "Obtenció de aguardientes naturals"
+          "description": "Obtención de aguardientes naturales"
       }
   },
   {
@@ -788,7 +788,7 @@
       "pk": 99,
       "fields": {
           "token": "15912",
-          "description": "Obtenció d'altres begudes alcohòliques destil·lades"
+          "description": "Obtención de otras bebidas alcohólicas destiladas"
       }
   },
   {
@@ -796,7 +796,7 @@
       "pk": 100,
       "fields": {
           "token": "15920",
-          "description": "Destil·lació d'alcohol etílic procedent de fermentació"
+          "description": "Destilación de alcohol etílico procedente de fermentación"
       }
   },
   {
@@ -804,7 +804,7 @@
       "pk": 101,
       "fields": {
           "token": "15931",
-          "description": "Elaboració de caves i vins espumossos naturals"
+          "description": "Elaboración de cavas y vinos espumosos naturales"
       }
   },
   {
@@ -812,7 +812,7 @@
       "pk": 102,
       "fields": {
           "token": "15932",
-          "description": "Elaboració i criança de vins"
+          "description": "Elaboración y crianza de vinos"
       }
   },
   {
@@ -820,7 +820,7 @@
       "pk": 103,
       "fields": {
           "token": "15940",
-          "description": "Elaboració de sidra i altres begudes fermentades a partir de fruites"
+          "description": "Elaboración de sidra y otras bebidas fermentadas a partir de frutas"
       }
   },
   {
@@ -828,7 +828,7 @@
       "pk": 104,
       "fields": {
           "token": "15950",
-          "description": "Elaboració d'altres begudes no destil·lades, procedents de fermentació"
+          "description": "Elaboración de otras bebidas no destiladas, procedentes de fermentación"
       }
   },
   {
@@ -836,7 +836,7 @@
       "pk": 105,
       "fields": {
           "token": "15960",
-          "description": "Fabricació de cervesa"
+          "description": "Fabricación de cerveza"
       }
   },
   {
@@ -844,7 +844,7 @@
       "pk": 106,
       "fields": {
           "token": "15970",
-          "description": "Fabricació de malt"
+          "description": "Fabricación de malta"
       }
   },
   {
@@ -852,7 +852,7 @@
       "pk": 107,
       "fields": {
           "token": "15981",
-          "description": "Envasat d'aigua mineral natural, de font i potable preparada"
+          "description": "Envasado de agua mineral natural, de manantial y potable preparada"
       }
   },
   {
@@ -860,7 +860,7 @@
       "pk": 108,
       "fields": {
           "token": "15982",
-          "description": "Producció de begudes refrescants sense alcohol"
+          "description": "Producción de bebidas refrescantes sin alcohol"
       }
   },
   {
@@ -868,7 +868,7 @@
       "pk": 109,
       "fields": {
           "token": "16000",
-          "description": "Indústria del tabac"
+          "description": "Industria del tabaco"
       }
   },
   {
@@ -876,7 +876,7 @@
       "pk": 110,
       "fields": {
           "token": "17110",
-          "description": "Preparació i filat de fibres de cotó i les seves barreges"
+          "description": "Preparación e hilado de fibras de algodón y sus mezclas"
       }
   },
   {
@@ -884,7 +884,7 @@
       "pk": 111,
       "fields": {
           "token": "17120",
-          "description": "Preparació i filat de fibres de llana cardada i les seves barreges"
+          "description": "Preparación e hilado de fibras de lana cardada y sus mezclas"
       }
   },
   {
@@ -892,7 +892,7 @@
       "pk": 112,
       "fields": {
           "token": "17130",
-          "description": "Preparació i filat de fibres de llana pentinada i les seves barreges"
+          "description": "Preparación e hilado de fibras de lana peinada y sus mezclas"
       }
   },
   {
@@ -900,7 +900,7 @@
       "pk": 113,
       "fields": {
           "token": "17140",
-          "description": "Preparació i filat de fibres de lli i les seves barreges"
+          "description": "Preparación e hilado de fibras de lino y sus mezclas"
       }
   },
   {
@@ -908,7 +908,7 @@
       "pk": 114,
       "fields": {
           "token": "17150",
-          "description": "Tort i preparació de la seda; tort i textura de filaments sintètics i artificials"
+          "description": "Torcido y preparación de la seda; torcido y textura de filamentos sintéticos y artificiales"
       }
   },
   {
@@ -916,7 +916,7 @@
       "pk": 115,
       "fields": {
           "token": "17160",
-          "description": "Fabricació de fil de cosir"
+          "description": "Fabricación de hilo de coser"
       }
   },
   {
@@ -924,7 +924,7 @@
       "pk": 116,
       "fields": {
           "token": "17170",
-          "description": "Preparació i filat d'altres fibres tèxtils"
+          "description": "Preparación e hilado de otras fibras textiles"
       }
   },
   {
@@ -932,7 +932,7 @@
       "pk": 117,
       "fields": {
           "token": "17210",
-          "description": "Fabricació de teixits de cotó i les seves barreges"
+          "description": "Fabricación de tejidos de algodón y sus mezclas"
       }
   },
   {
@@ -940,7 +940,7 @@
       "pk": 118,
       "fields": {
           "token": "17220",
-          "description": "Fabricació de teixits de llana cardada i les seves barreges"
+          "description": "Fabricación de tejidos de lana cardada y sus mezclas"
       }
   },
   {
@@ -948,7 +948,7 @@
       "pk": 119,
       "fields": {
           "token": "17230",
-          "description": "Fabricació de teixits de llana pentinada i les seves barreges"
+          "description": "Fabricación de tejidos de lana peinada y sus mezclas"
       }
   },
   {
@@ -956,7 +956,7 @@
       "pk": 120,
       "fields": {
           "token": "17240",
-          "description": "Fabricació de teixits de seda"
+          "description": "Fabricación de tejidos de seda"
       }
   },
   {
@@ -964,7 +964,7 @@
       "pk": 121,
       "fields": {
           "token": "17250",
-          "description": "Fabricació d'altres teixits tèxtils"
+          "description": "Fabricación de otros tejidos textiles"
       }
   },
   {
@@ -972,7 +972,7 @@
       "pk": 122,
       "fields": {
           "token": "17301",
-          "description": "Tenyit de tèxtils"
+          "description": "Teñido de textiles"
       }
   },
   {
@@ -980,7 +980,7 @@
       "pk": 123,
       "fields": {
           "token": "17302",
-          "description": "Estampació de tèxtils"
+          "description": "Estampación de textiles"
       }
   },
   {
@@ -988,7 +988,7 @@
       "pk": 124,
       "fields": {
           "token": "17303",
-          "description": "Altres acabats de tèxtils"
+          "description": "Otros acabados de textiles"
       }
   },
   {
@@ -996,7 +996,7 @@
       "pk": 125,
       "fields": {
           "token": "17400",
-          "description": "Fabricació d'altres articles confeccionats amb tèxtils, excepte peces de vestir"
+          "description": "Fabricación de otros artículos confeccionados con textiles, excepto prendas de vestir"
       }
   },
   {
@@ -1004,7 +1004,7 @@
       "pk": 126,
       "fields": {
           "token": "17510",
-          "description": "Fabricació de catifes i moquetes"
+          "description": "Fabricación de alfombras y moquetas"
       }
   },
   {
@@ -1012,7 +1012,7 @@
       "pk": 127,
       "fields": {
           "token": "17520",
-          "description": "Fabricació de cordes, cordells, caramell i xarxes"
+          "description": "Fabricación de cuerdas, cordeles, bramantes y redes"
       }
   },
   {
@@ -1020,7 +1020,7 @@
       "pk": 128,
       "fields": {
           "token": "17530",
-          "description": "Fabricació de teles no teixides i articles confeccionats amb aquestes, excepte peces de vestir"
+          "description": "Fabricación de telas no tejidas y artículos confeccionados con ellas, excepto prendas de vestir"
       }
   },
   {
@@ -1028,7 +1028,7 @@
       "pk": 129,
       "fields": {
           "token": "17541",
-          "description": "Fabricació de teixits estrets"
+          "description": "Fabricación de tejidos estrechos"
       }
   },
   {
@@ -1036,7 +1036,7 @@
       "pk": 130,
       "fields": {
           "token": "17542",
-          "description": "Fabricació de teixits impregnats, endurits o recoberts en matèries plàstiques"
+          "description": "Fabricación de tejidos impregnados, endurecidos o recubiertos en materias plásticas"
       }
   },
   {
@@ -1044,7 +1044,7 @@
       "pk": 131,
       "fields": {
           "token": "17543",
-          "description": "Fabricació d'altres articles tèxtils"
+          "description": "Fabricación de otros artículos textiles"
       }
   },
   {
@@ -1052,7 +1052,7 @@
       "pk": 132,
       "fields": {
           "token": "17600",
-          "description": "Fabricació de teixits de punt"
+          "description": "Fabricación de tejidos de punto"
       }
   },
   {
@@ -1060,7 +1060,7 @@
       "pk": 133,
       "fields": {
           "token": "17710",
-          "description": "Fabricació de calceteria"
+          "description": "Fabricación de calcetería"
       }
   },
   {
@@ -1068,7 +1068,7 @@
       "pk": 134,
       "fields": {
           "token": "17720",
-          "description": "Fabricació d'altres articles en teixits de punt"
+          "description": "Fabricación de otros artículos en tejidos de punto"
       }
   },
   {
@@ -1076,7 +1076,7 @@
       "pk": 135,
       "fields": {
           "token": "18100",
-          "description": "Confecció de peces de cuir"
+          "description": "Confección de prendas de cuero"
       }
   },
   {
@@ -1084,7 +1084,7 @@
       "pk": 136,
       "fields": {
           "token": "18210",
-          "description": "Confecció de roba de treball"
+          "description": "Confección de ropa de trabajo"
       }
   },
   {
@@ -1092,7 +1092,7 @@
       "pk": 137,
       "fields": {
           "token": "18221",
-          "description": "Confecció industrial"
+          "description": "Confección industrial"
       }
   },
   {
@@ -1100,7 +1100,7 @@
       "pk": 138,
       "fields": {
           "token": "18222",
-          "description": "Confecció a mesura"
+          "description": "Confección a medida"
       }
   },
   {
@@ -1108,7 +1108,7 @@
       "pk": 139,
       "fields": {
           "token": "18231",
-          "description": "Confecció de roba interior masculina"
+          "description": "Confección de ropa interior masculina"
       }
   },
   {
@@ -1116,7 +1116,7 @@
       "pk": 140,
       "fields": {
           "token": "18232",
-          "description": "Confecció de llenceria femenina"
+          "description": "Confección de lencería femenina"
       }
   },
   {
@@ -1124,7 +1124,7 @@
       "pk": 141,
       "fields": {
           "token": "18241",
-          "description": "Confecció de roba per a bebè i primera infància"
+          "description": "Confección de ropa para bebé y primera infancia"
       }
   },
   {
@@ -1132,7 +1132,7 @@
       "pk": 142,
       "fields": {
           "token": "18242",
-          "description": "Confecció de roba esportiva"
+          "description": "Confección de ropa deportiva"
       }
   },
   {
@@ -1140,7 +1140,7 @@
       "pk": 143,
       "fields": {
           "token": "18243",
-          "description": "Confecció d'altres peces de vestir i accessoris"
+          "description": "Confección de otras prendas de vestir y accesorios"
       }
   },
   {
@@ -1148,7 +1148,7 @@
       "pk": 144,
       "fields": {
           "token": "18301",
-          "description": "Preparació, adobat i tenyit de pells de peletería"
+          "description": "Preparación, curtido y teñido de pieles de peletería"
       }
   },
   {
@@ -1156,7 +1156,7 @@
       "pk": 145,
       "fields": {
           "token": "18302",
-          "description": "Fabricació d'articles de pelleteria"
+          "description": "Fabricación de artículos de peletería"
       }
   },
   {
@@ -1164,7 +1164,7 @@
       "pk": 146,
       "fields": {
           "token": "19100",
-          "description": "Preparació, adobat i acabat del cuir"
+          "description": "Preparación, curtido y acabado del cuero"
       }
   },
   {
@@ -1172,7 +1172,7 @@
       "pk": 147,
       "fields": {
           "token": "19201",
-          "description": "Fabricació d'articles de marroquineria i viatge"
+          "description": "Fabricación de artículos de marroquinería y viaje"
       }
   },
   {
@@ -1180,7 +1180,7 @@
       "pk": 148,
       "fields": {
           "token": "19202",
-          "description": "Fabricació d'altres articles de pell"
+          "description": "Fabricación de otros artículos de piel"
       }
   },
   {
@@ -1188,7 +1188,7 @@
       "pk": 149,
       "fields": {
           "token": "19300",
-          "description": "Fabricació de calçat"
+          "description": "Fabricación de calzado"
       }
   },
   {
@@ -1196,7 +1196,7 @@
       "pk": 150,
       "fields": {
           "token": "20101",
-          "description": "Serrat i raspallat de la fusta"
+          "description": "Aserrado y cepillado de la madera"
       }
   },
   {
@@ -1204,7 +1204,7 @@
       "pk": 151,
       "fields": {
           "token": "20102",
-          "description": "Preparació industrial de la fusta"
+          "description": "Preparación industrial de la madera"
       }
   },
   {
@@ -1212,7 +1212,7 @@
       "pk": 152,
       "fields": {
           "token": "20200",
-          "description": "Fabricació de xapes, taulers contraxapats, alistonats, de partícules aglomerades, de fibres i altres taulers i panells"
+          "description": "Fabricación de chapas, tableros contrachapados, alistonados, de partículas aglomeradas, de fibras y otros tableros y paneles"
       }
   },
   {
@@ -1220,7 +1220,7 @@
       "pk": 153,
       "fields": {
           "token": "20301",
-          "description": "Fabricació de peces de fusteria i ebenisteria per a la construcció"
+          "description": "Fabricación de piezas de carpintería y ebanistería para la construcción"
       }
   },
   {
@@ -1228,7 +1228,7 @@
       "pk": 154,
       "fields": {
           "token": "20302",
-          "description": "Fabricació d'estructures de fusta"
+          "description": "Fabricación de estructuras de madera"
       }
   },
   {
@@ -1236,7 +1236,7 @@
       "pk": 155,
       "fields": {
           "token": "20400",
-          "description": "Fabricació d'envasos i embalatges de fusta"
+          "description": "Fabricación de envases y embalajes de madera"
       }
   },
   {
@@ -1244,7 +1244,7 @@
       "pk": 156,
       "fields": {
           "token": "20510",
-          "description": "Fabricació d'altres productes de fusta"
+          "description": "Fabricación de otros productos de madera"
       }
   },
   {
@@ -1252,7 +1252,7 @@
       "pk": 157,
       "fields": {
           "token": "20521",
-          "description": "Tractament del suro brut i fabricació de productes de suro"
+          "description": "Tratamiento del corcho bruto y fabricación de productos de corcho"
       }
   },
   {
@@ -1260,7 +1260,7 @@
       "pk": 158,
       "fields": {
           "token": "20522",
-          "description": "Fabricació d'articles de cistelleria i esparteria"
+          "description": "Fabricación de artículos de cestería y espartería"
       }
   },
   {
@@ -1268,7 +1268,7 @@
       "pk": 159,
       "fields": {
           "token": "21111",
-          "description": "Fabricació de pasta paperera a partir de fibra verge"
+          "description": "Fabricación de pasta papelera a partir de fibra virgen"
       }
   },
   {
@@ -1276,7 +1276,7 @@
       "pk": 160,
       "fields": {
           "token": "21112",
-          "description": "Fabricació de pasta paperera a partir de fibra regenerada"
+          "description": "Fabricación de pasta papelera a partir de fibra regenerada"
       }
   },
   {
@@ -1284,7 +1284,7 @@
       "pk": 161,
       "fields": {
           "token": "21120",
-          "description": "Fabricació de paper i cartró"
+          "description": "Fabricación de papel y cartón"
       }
   },
   {
@@ -1292,7 +1292,7 @@
       "pk": 162,
       "fields": {
           "token": "21210",
-          "description": "\"Fabricació de paper i cartró ondats"
+          "description": "Fabricación de papel y cartón ondulados"
       }
   },
   {
@@ -1300,7 +1300,7 @@
       "pk": 163,
       "fields": {
           "token": "21220",
-          "description": "Fabricació d'articles de paper i cartró per a ús domèstic i sanitari"
+          "description": "Fabricación de artículos de papel y cartón para uso doméstico y sanitario"
       }
   },
   {
@@ -1308,7 +1308,7 @@
       "pk": 164,
       "fields": {
           "token": "21230",
-          "description": "Fabricació d'articles de papereria"
+          "description": "Fabricación de artículos de papelería"
       }
   },
   {
@@ -1316,7 +1316,7 @@
       "pk": 165,
       "fields": {
           "token": "21240",
-          "description": "Fabricació de papers pintats"
+          "description": "Fabricación de papeles pintados"
       }
   },
   {
@@ -1324,7 +1324,7 @@
       "pk": 166,
       "fields": {
           "token": "21250",
-          "description": "Fabricació d'altres articles de paper i cartró"
+          "description": "Fabricación de otros artículos de papel y cartón"
       }
   },
   {
@@ -1332,7 +1332,7 @@
       "pk": 167,
       "fields": {
           "token": "22110",
-          "description": "Edició de llibres"
+          "description": "Edición de libros"
       }
   },
   {
@@ -1340,7 +1340,7 @@
       "pk": 168,
       "fields": {
           "token": "22120",
-          "description": "Edició de diaris"
+          "description": "Edición de periódicos"
       }
   },
   {
@@ -1348,7 +1348,7 @@
       "pk": 169,
       "fields": {
           "token": "22130",
-          "description": "Edició de revistes"
+          "description": "Edición de revistas"
       }
   },
   {
@@ -1356,7 +1356,7 @@
       "pk": 170,
       "fields": {
           "token": "22140",
-          "description": "Edició de suports de so gravat"
+          "description": "Edición de soportes de sonido grabado"
       }
   },
   {
@@ -1364,7 +1364,7 @@
       "pk": 171,
       "fields": {
           "token": "22150",
-          "description": "Altres activitats d'edició"
+          "description": "Otras actividades de edición"
       }
   },
   {
@@ -1372,7 +1372,7 @@
       "pk": 172,
       "fields": {
           "token": "22210",
-          "description": "Impressió de periòdics"
+          "description": "Impresión de periódicos"
       }
   },
   {
@@ -1380,7 +1380,7 @@
       "pk": 173,
       "fields": {
           "token": "22220",
-          "description": "Altres activitats d'impressió"
+          "description": "Otras actividades de impresión"
       }
   },
   {
@@ -1388,7 +1388,7 @@
       "pk": 174,
       "fields": {
           "token": "22230",
-          "description": "Enquadernació i acabat"
+          "description": "Encuadernación y acabado"
       }
   },
   {
@@ -1396,7 +1396,7 @@
       "pk": 175,
       "fields": {
           "token": "22240",
-          "description": "Composició i fotogravat"
+          "description": "Composición y fotograbado"
       }
   },
   {
@@ -1404,7 +1404,7 @@
       "pk": 176,
       "fields": {
           "token": "22250",
-          "description": "Altres activitats gràfiques"
+          "description": "Otras actividades gráficas"
       }
   },
   {
@@ -1412,7 +1412,7 @@
       "pk": 177,
       "fields": {
           "token": "22310",
-          "description": "Reproducció de suports de so gravat"
+          "description": "Reproducción de soportes de sonido grabado"
       }
   },
   {
@@ -1420,7 +1420,7 @@
       "pk": 178,
       "fields": {
           "token": "22320",
-          "description": "Reproducció de suports de vídeo gravat"
+          "description": "Reproducción de soportes de vídeo grabado"
       }
   },
   {
@@ -1428,7 +1428,7 @@
       "pk": 179,
       "fields": {
           "token": "22330",
-          "description": "Reproducció de suports d'informàtica gravats"
+          "description": "Reproducción de soportes de informática grabados"
       }
   },
   {
@@ -1444,7 +1444,7 @@
       "pk": 181,
       "fields": {
           "token": "23200",
-          "description": "Refí de petroli"
+          "description": "Refino de petróleo"
       }
   },
   {
@@ -1452,7 +1452,7 @@
       "pk": 182,
       "fields": {
           "token": "23301",
-          "description": "Producció de combustibles nuclears i isòtops radioactius"
+          "description": "Producción de combustibles nucleares e isótopos radiactivos"
       }
   },
   {
@@ -1460,7 +1460,7 @@
       "pk": 183,
       "fields": {
           "token": "23302",
-          "description": "Processat de combustibles nuclears i gestió de residus radioactius"
+          "description": "Procesado de combustibles nucleares y gestión de residuos radiactivos"
       }
   },
   {
@@ -1468,7 +1468,7 @@
       "pk": 184,
       "fields": {
           "token": "24110",
-          "description": "Fabricació de gasos industrials"
+          "description": "Fabricación de gases industriales"
       }
   },
   {
@@ -1476,7 +1476,7 @@
       "pk": 185,
       "fields": {
           "token": "24120",
-          "description": "Fabricació de colorants i pigments"
+          "description": "Fabricación de colorantes y pigmentos"
       }
   },
   {
@@ -1484,7 +1484,7 @@
       "pk": 186,
       "fields": {
           "token": "24130",
-          "description": "Fabricació de productes bàsics de química inorgànica"
+          "description": "Fabricación de productos básicos de química inorgánica"
       }
   },
   {
@@ -1492,7 +1492,7 @@
       "pk": 187,
       "fields": {
           "token": "24141",
-          "description": "Fabricació de productes químics orgànics d'origen petroquímic"
+          "description": "Fabricación de productos químicos orgánicos de origen petroquímico"
       }
   },
   {
@@ -1500,7 +1500,7 @@
       "pk": 188,
       "fields": {
           "token": "24142",
-          "description": "Fabricació d'altres productes bàsics de química orgànica"
+          "description": "Fabricación de otros productos básicos de química orgánica"
       }
   },
   {
@@ -1508,7 +1508,7 @@
       "pk": 189,
       "fields": {
           "token": "24150",
-          "description": "Fabricació d'abonaments i compostos nitrogenats fertilitzants"
+          "description": "Fabricación de abonos y compuestos nitrogenados fertilizantes"
       }
   },
   {
@@ -1516,7 +1516,7 @@
       "pk": 190,
       "fields": {
           "token": "24160",
-          "description": "Fabricació de primeres matèries plàstiques"
+          "description": "Fabricación de primeras materias plásticas"
       }
   },
   {
@@ -1524,7 +1524,7 @@
       "pk": 191,
       "fields": {
           "token": "24170",
-          "description": "Fabricació de cautxú sintètic en forma primària"
+          "description": "Fabricación de caucho sintético en formas primarias"
       }
   },
   {
@@ -1532,7 +1532,7 @@
       "pk": 192,
       "fields": {
           "token": "24200",
-          "description": "Fabricació de pesticides i altres productes agroquímics"
+          "description": "Fabricación de pesticidas y otros productos agroquímicos"
       }
   },
   {
@@ -1540,7 +1540,7 @@
       "pk": 193,
       "fields": {
           "token": "24301",
-          "description": "Fabricació de pintures, vernissos i revestiments similars"
+          "description": "Fabricación de pinturas, barnices y revestimientos similares"
       }
   },
   {
@@ -1548,7 +1548,7 @@
       "pk": 194,
       "fields": {
           "token": "24302",
-          "description": "Fabricació de tintes d'impremta"
+          "description": "Fabricación de tintas de imprenta"
       }
   },
   {
@@ -1556,7 +1556,7 @@
       "pk": 195,
       "fields": {
           "token": "24410",
-          "description": "Fabricació de productes farmacèutics de base"
+          "description": "Fabricación de productos farmacéuticos de base"
       }
   },
   {
@@ -1564,7 +1564,7 @@
       "pk": 196,
       "fields": {
           "token": "24421",
-          "description": "Fabricació d'especialitats farmacèutiques"
+          "description": "Fabricación de especialidades farmacéuticas"
       }
   },
   {
@@ -1572,7 +1572,7 @@
       "pk": 197,
       "fields": {
           "token": "24422",
-          "description": "Fabricació d'altres productes de farmàcia"
+          "description": "Fabricación de otros productos de farmacia"
       }
   },
   {
@@ -1580,7 +1580,7 @@
       "pk": 198,
       "fields": {
           "token": "24510",
-          "description": "Fabricació de sabons, detergents i altres articles de neteja i abrillantament"
+          "description": "Fabricación de jabones, detergentes y otros artículos de limpieza y abrillantamiento"
       }
   },
   {
@@ -1588,7 +1588,7 @@
       "pk": 199,
       "fields": {
           "token": "24520",
-          "description": "Fabricació de perfums i productes de bellesa i higiene"
+          "description": "Fabricación de perfumes y productos de belleza e higiene"
       }
   },
   {
@@ -1596,7 +1596,7 @@
       "pk": 200,
       "fields": {
           "token": "24611",
-          "description": "Fabricació d'explosius"
+          "description": "Fabricación de explosivos"
       }
   },
   {
@@ -1604,7 +1604,7 @@
       "pk": 201,
       "fields": {
           "token": "24612",
-          "description": "Fabricació d'articles pirotècnics"
+          "description": "Fabricación de artículos pirotécnicos"
       }
   },
   {
@@ -1612,7 +1612,7 @@
       "pk": 202,
       "fields": {
           "token": "24620",
-          "description": "Fabricació de cues i gelatines"
+          "description": "Fabricación de colas y gelatinas"
       }
   },
   {
@@ -1620,7 +1620,7 @@
       "pk": 203,
       "fields": {
           "token": "24630",
-          "description": "Fabricació d'olis essencials"
+          "description": "Fabricación de aceites esenciales"
       }
   },
   {
@@ -1628,7 +1628,7 @@
       "pk": 204,
       "fields": {
           "token": "24640",
-          "description": "Fabricació de material fotogràfic verge i preparats químics para fotografia"
+          "description": "Fabricación de material fotográfico virgen y preparados químicos para fotografía"
       }
   },
   {
@@ -1636,7 +1636,7 @@
       "pk": 205,
       "fields": {
           "token": "24650",
-          "description": "Fabricació de suports verges per a enregistrament"
+          "description": "Fabricación de soportes vírgenes para grabación"
       }
   },
   {
@@ -1644,7 +1644,7 @@
       "pk": 206,
       "fields": {
           "token": "24661",
-          "description": "Tractament d'olis i greixos per a usos industrials"
+          "description": "Tratamiento de aceites y grasas para usos industriales"
       }
   },
   {
@@ -1652,7 +1652,7 @@
       "pk": 207,
       "fields": {
           "token": "24662",
-          "description": "Fabricació d'altres productes químics"
+          "description": "Fabricación de otros productos químicos"
       }
   },
   {
@@ -1660,7 +1660,7 @@
       "pk": 208,
       "fields": {
           "token": "24700",
-          "description": "Fabricació de fibres artificials i sintètiques"
+          "description": "Fabricación de fibras artificiales y sintéticas"
       }
   },
   {
@@ -1668,7 +1668,7 @@
       "pk": 209,
       "fields": {
           "token": "25110",
-          "description": "Fabricació de pneumàtics i càmeres de cautxú"
+          "description": "Fabricación de neumáticos y cámaras de caucho"
       }
   },
   {
@@ -1676,7 +1676,7 @@
       "pk": 210,
       "fields": {
           "token": "25120",
-          "description": "Reconstrucció i recauchutado de pneumàtics"
+          "description": "Reconstrucción y recauchutado de neumáticos"
       }
   },
   {
@@ -1684,7 +1684,7 @@
       "pk": 211,
       "fields": {
           "token": "25130",
-          "description": "Fabricació d'altres productes de cautxú"
+          "description": "Fabricación de otros productos de caucho"
       }
   },
   {
@@ -1692,7 +1692,7 @@
       "pk": 212,
       "fields": {
           "token": "25210",
-          "description": "Fabricació de plaques, fulles, tubs i perfils de matèries plàstiques"
+          "description": "Fabricación de placas, hojas, tubos y perfiles de materias plásticas"
       }
   },
   {
@@ -1700,7 +1700,7 @@
       "pk": 213,
       "fields": {
           "token": "25220",
-          "description": "Fabricació d'envasos i embalatges de matèries plàstiques"
+          "description": "Fabricación de envases y embalajes de materias plásticas"
       }
   },
   {
@@ -1708,7 +1708,7 @@
       "pk": 214,
       "fields": {
           "token": "25230",
-          "description": "Fabricació de productes de matèries plàstiques per a la construcció"
+          "description": "Fabricación de productos de materias plásticas para la construcción"
       }
   },
   {
@@ -1716,7 +1716,7 @@
       "pk": 215,
       "fields": {
           "token": "25241",
-          "description": "Fabricació de productes diversos en matèries plàstiques"
+          "description": "Fabricación de productos diversos en materias plásticas"
       }
   },
   {
@@ -1724,7 +1724,7 @@
       "pk": 216,
       "fields": {
           "token": "25242",
-          "description": "Fabricació de peces tècniques en matèries plàstiques"
+          "description": "Fabricación de piezas técnicas en materias plásticas"
       }
   },
   {
@@ -1732,7 +1732,7 @@
       "pk": 217,
       "fields": {
           "token": "26110",
-          "description": "Fabricació de vidre pla"
+          "description": "Fabricación de vidrio plano"
       }
   },
   {
@@ -1740,7 +1740,7 @@
       "pk": 218,
       "fields": {
           "token": "26120",
-          "description": "Manipulat i transformació de vidre pla"
+          "description": "Manipulado y transformación de vidrio plano"
       }
   },
   {
@@ -1748,7 +1748,7 @@
       "pk": 219,
       "fields": {
           "token": "26130",
-          "description": "Fabricació de vidre buit"
+          "description": "Fabricación de vidrio hueco"
       }
   },
   {
@@ -1756,7 +1756,7 @@
       "pk": 220,
       "fields": {
           "token": "26140",
-          "description": "Fabricació de fibra de vidre"
+          "description": "Fabricación de fibra de vidrio"
       }
   },
   {
@@ -1764,7 +1764,7 @@
       "pk": 221,
       "fields": {
           "token": "26150",
-          "description": "Fabricació i manipulat d'un altre vidre (inclòs el vidre tècnic)"
+          "description": "Fabricación y manipulado de otro vidrio (incluido el vidrio técnico)"
       }
   },
   {
@@ -1772,7 +1772,7 @@
       "pk": 222,
       "fields": {
           "token": "26210",
-          "description": "Fabricació d'articles ceràmics d'ús domèstic i ornamental"
+          "description": "Fabricación de artículos cerámicos de uso doméstico y ornamental"
       }
   },
   {
@@ -1780,7 +1780,7 @@
       "pk": 223,
       "fields": {
           "token": "26220",
-          "description": "Fabricació d'aparells sanitaris ceràmics"
+          "description": "Fabricación de aparatos sanitarios cerámicos"
       }
   },
   {
@@ -1788,7 +1788,7 @@
       "pk": 224,
       "fields": {
           "token": "26230",
-          "description": "Fabricació d'aïlladors i peces aïllants de material ceràmic"
+          "description": "Fabricación de aisladores y piezas aislantes de material cerámico"
       }
   },
   {
@@ -1796,7 +1796,7 @@
       "pk": 225,
       "fields": {
           "token": "26240",
-          "description": "Fabricació d'altres productes ceràmics d'ús tècnic"
+          "description": "Fabricación de otros productos cerámicos de uso técnico"
       }
   },
   {
@@ -1804,7 +1804,7 @@
       "pk": 226,
       "fields": {
           "token": "26250",
-          "description": "Fabricació d'altres productes ceràmics"
+          "description": "Fabricación de otros productos cerámicos"
       }
   },
   {
@@ -1812,7 +1812,7 @@
       "pk": 227,
       "fields": {
           "token": "26260",
-          "description": "Fabricació de productes ceràmics refractaris"
+          "description": "Fabricación de productos cerámicos refractarios"
       }
   },
   {
@@ -1820,7 +1820,7 @@
       "pk": 228,
       "fields": {
           "token": "26300",
-          "description": "Fabricació de taulells i rajoles de ceràmica"
+          "description": "Fabricación de azulejos y baldosas de cerámica"
       }
   },
   {
@@ -1828,7 +1828,7 @@
       "pk": 229,
       "fields": {
           "token": "26400",
-          "description": "Fabricació de maons, teules i productes de terres cuites per a la construcció"
+          "description": "Fabricación de ladrillos, tejas y productos de tierras cocidas para la construcción"
       }
   },
   {
@@ -1836,7 +1836,7 @@
       "pk": 230,
       "fields": {
           "token": "26510",
-          "description": "Fabricació de ciment"
+          "description": "Fabricación de cemento"
       }
   },
   {
@@ -1844,7 +1844,7 @@
       "pk": 231,
       "fields": {
           "token": "26520",
-          "description": "Fabricació de calç"
+          "description": "Fabricación de cal"
       }
   },
   {
@@ -1852,7 +1852,7 @@
       "pk": 232,
       "fields": {
           "token": "26530",
-          "description": "Fabricació de guix"
+          "description": "Fabricación de yeso"
       }
   },
   {
@@ -1860,7 +1860,7 @@
       "pk": 233,
       "fields": {
           "token": "26610",
-          "description": "Fabricació d'elements de formigó per a la construcció"
+          "description": "Fabricación de elementos de hormigón para la construcción"
       }
   },
   {
@@ -1868,7 +1868,7 @@
       "pk": 234,
       "fields": {
           "token": "26620",
-          "description": "Fabricació d'elements de guix per a la construcció"
+          "description": "Fabricación de elementos de yeso para la construcción"
       }
   },
   {
@@ -1876,7 +1876,7 @@
       "pk": 235,
       "fields": {
           "token": "26630",
-          "description": "Fabricació de formigó fresc"
+          "description": "Fabricación de hormigón fresco"
       }
   },
   {
@@ -1884,7 +1884,7 @@
       "pk": 236,
       "fields": {
           "token": "26640",
-          "description": "Fabricació de morter"
+          "description": "Fabricación de mortero"
       }
   },
   {
@@ -1892,7 +1892,7 @@
       "pk": 237,
       "fields": {
           "token": "26650",
-          "description": "Fabricació de fibrociment"
+          "description": "Fabricación de fibrocemento"
       }
   },
   {
@@ -1900,7 +1900,7 @@
       "pk": 238,
       "fields": {
           "token": "26660",
-          "description": "Fabricació d'altres productes de formigó, guix i ciment"
+          "description": "Fabricación de otros productos de hormigón, yeso y cemento"
       }
   },
   {
@@ -1908,7 +1908,7 @@
       "pk": 239,
       "fields": {
           "token": "26701",
-          "description": "Tallt, tallat i acabat de la pedra"
+          "description": "Corte, tallado y acabado de la piedra"
       }
   },
   {
@@ -1916,7 +1916,7 @@
       "pk": 240,
       "fields": {
           "token": "26702",
-          "description": "Fabricació de pedres artificials amb ligants sintètics"
+          "description": "Fabricación de piedras artificiales con ligantes sintéticos"
       }
   },
   {
@@ -1924,7 +1924,7 @@
       "pk": 241,
       "fields": {
           "token": "26810",
-          "description": "Fabricació de productes abrasius"
+          "description": "Fabricación de productos abrasivos"
       }
   },
   {
@@ -1932,7 +1932,7 @@
       "pk": 242,
       "fields": {
           "token": "26820",
-          "description": "Fabricació d'altres productes minerals no metàl·lics"
+          "description": "Fabricación de otros productos minerales no metálicos"
       }
   },
   {
@@ -1940,7 +1940,7 @@
       "pk": 243,
       "fields": {
           "token": "27100",
-          "description": "Fabricació de productes bàsics de ferro, acer i ferroaleacions (CECA)*"
+          "description": "Fabricación de productos básicos de hierro, acero y ferroaleaciones (CECA)*"
       }
   },
   {
@@ -1948,7 +1948,7 @@
       "pk": 244,
       "fields": {
           "token": "27211",
-          "description": "Producció de tubs de ferro"
+          "description": "Producción de tubos de hierro"
       }
   },
   {
@@ -1956,7 +1956,7 @@
       "pk": 245,
       "fields": {
           "token": "27212",
-          "description": "Producció d'accessoris de tubs de ferro"
+          "description": "Producción de accesorios de tubos de hierro"
       }
   },
   {
@@ -1964,7 +1964,7 @@
       "pk": 246,
       "fields": {
           "token": "27221",
-          "description": "Producció de tubs d'acer"
+          "description": "Producción de tubos de acero"
       }
   },
   {
@@ -1972,7 +1972,7 @@
       "pk": 247,
       "fields": {
           "token": "27222",
-          "description": "Producció d'accessoris de tubs d'acer"
+          "description": "Producción de accesorios de tubos de acero"
       }
   },
   {
@@ -1980,7 +1980,7 @@
       "pk": 248,
       "fields": {
           "token": "27310",
-          "description": "Estirat en fred"
+          "description": "Estirado en frío"
       }
   },
   {
@@ -1988,7 +1988,7 @@
       "pk": 249,
       "fields": {
           "token": "27320",
-          "description": "Laminació en fred"
+          "description": "Laminación en frío"
       }
   },
   {
@@ -1996,7 +1996,7 @@
       "pk": 250,
       "fields": {
           "token": "27330",
-          "description": "Producció de perfils en fred per conformació amb plegat"
+          "description": "Producción de perfiles en frío por conformación con plegado"
       }
   },
   {
@@ -2004,7 +2004,7 @@
       "pk": 251,
       "fields": {
           "token": "27340",
-          "description": "Trefilad en fred"
+          "description": "Trefilado en frío"
       }
   },
   {
@@ -2012,7 +2012,7 @@
       "pk": 252,
       "fields": {
           "token": "27351",
-          "description": "Ferroaleacions no CECA (*)"
+          "description": "Ferroaleaciones no CECA (*)"
       }
   },
   {
@@ -2020,7 +2020,7 @@
       "pk": 253,
       "fields": {
           "token": "27352",
-          "description": "Altres processos de la transformació del ferro i de l'acer"
+          "description": "Otros procesos de la transformación del hierro y del acero"
       }
   },
   {
@@ -2028,7 +2028,7 @@
       "pk": 254,
       "fields": {
           "token": "27410",
-          "description": "Producció i primera transformació de metalls preciosos"
+          "description": "Producción y primera transformación de metales preciosos"
       }
   },
   {
@@ -2036,7 +2036,7 @@
       "pk": 255,
       "fields": {
           "token": "27420",
-          "description": "Producció i primera transformació d'alumini"
+          "description": "Producción y primera transformación de aluminio"
       }
   },
   {
@@ -2044,7 +2044,7 @@
       "pk": 256,
       "fields": {
           "token": "27431",
-          "description": "Producció i primera transformació de plom"
+          "description": "Producción y primera transformación de plomo"
       }
   },
   {
@@ -2052,7 +2052,7 @@
       "pk": 257,
       "fields": {
           "token": "27432",
-          "description": "Producció i primera transformació de zinc"
+          "description": "Producción y primera transformación de zinc"
       }
   },
   {
@@ -2060,7 +2060,7 @@
       "pk": 258,
       "fields": {
           "token": "27433",
-          "description": "Producció i primera transformació d'estany"
+          "description": "Producción y primera transformación de estaño"
       }
   },
   {
@@ -2068,7 +2068,7 @@
       "pk": 259,
       "fields": {
           "token": "27440",
-          "description": "Producció i primera transformació de coure"
+          "description": "Producción y primera transformación de cobre"
       }
   },
   {
@@ -2076,7 +2076,7 @@
       "pk": 260,
       "fields": {
           "token": "27450",
-          "description": "Producció i primera transformació d'altres metalls no ferris"
+          "description": "Producción y primera transformación de otros metales no férreos"
       }
   },
   {
@@ -2084,7 +2084,7 @@
       "pk": 261,
       "fields": {
           "token": "27510",
-          "description": "Fosa de ferro"
+          "description": "Fundición de hierro"
       }
   },
   {
@@ -2092,7 +2092,7 @@
       "pk": 262,
       "fields": {
           "token": "27520",
-          "description": "Fosa d'acer"
+          "description": "Fundición de acero"
       }
   },
   {
@@ -2100,7 +2100,7 @@
       "pk": 263,
       "fields": {
           "token": "27540",
-          "description": "Fosa d'altres metalls no ferris"
+          "description": "Fundición de otros metales no férreos"
       }
   },
   {
@@ -2108,7 +2108,7 @@
       "pk": 264,
       "fields": {
           "token": "27563",
-          "description": "Fosa de metalls lleugers"
+          "description": "Fundición de metales ligeros"
       }
   },
   {
@@ -2116,7 +2116,7 @@
       "pk": 265,
       "fields": {
           "token": "28110",
-          "description": "Fabricació d'estructures metàl·liques i les seves parts"
+          "description": "Fabricación de estructuras metálicas y sus partes"
       }
   },
   {
@@ -2124,7 +2124,7 @@
       "pk": 266,
       "fields": {
           "token": "28120",
-          "description": "Fabricació de fusteria metàl·lica"
+          "description": "Fabricación de carpintería metálica"
       }
   },
   {
@@ -2132,7 +2132,7 @@
       "pk": 267,
       "fields": {
           "token": "28210",
-          "description": "Fabricació de cisternes, grans dipòsits i contenidors de metall"
+          "description": "Fabricación de cisternas, grandes depósitos y contenedores de metal"
       }
   },
   {
@@ -2140,7 +2140,7 @@
       "pk": 268,
       "fields": {
           "token": "28220",
-          "description": "Fabricació de radiadors i calderes per a calefacció central"
+          "description": "Fabricación de radiadores y calderas para calefacción central"
       }
   },
   {
@@ -2148,7 +2148,7 @@
       "pk": 269,
       "fields": {
           "token": "28300",
-          "description": "Fabricació de generadors de vapor"
+          "description": "Fabricación de generadores de vapor"
       }
   },
   {
@@ -2156,7 +2156,7 @@
       "pk": 270,
       "fields": {
           "token": "28401",
-          "description": "Forja i estampació de metalls"
+          "description": "Forja y estampación de metales"
       }
   },
   {
@@ -2164,7 +2164,7 @@
       "pk": 271,
       "fields": {
           "token": "28402",
-          "description": "Encunyat i embutición de metalls"
+          "description": "Acuñación y embutición de metales"
       }
   },
   {
@@ -2172,7 +2172,7 @@
       "pk": 272,
       "fields": {
           "token": "28403",
-          "description": "Metal·lúrgia de pólvores"
+          "description": "Metalurgia de polvos"
       }
   },
   {
@@ -2180,7 +2180,7 @@
       "pk": 273,
       "fields": {
           "token": "28510",
-          "description": "Tractament i revestiment de metalls"
+          "description": "Tratamiento y revestimiento de metales"
       }
   },
   {
@@ -2188,7 +2188,7 @@
       "pk": 274,
       "fields": {
           "token": "28520",
-          "description": "Enginyeria mecànica general per compte de tercers"
+          "description": "Ingeniería mecánica general por cuenta de terceros"
       }
   },
   {
@@ -2196,7 +2196,7 @@
       "pk": 275,
       "fields": {
           "token": "28610",
-          "description": "Fabricació d'articles de ganiveteria i coberteria"
+          "description": "Fabricación de artículos de cuchillería y cubertería"
       }
   },
   {
@@ -2204,7 +2204,7 @@
       "pk": 276,
       "fields": {
           "token": "28621",
-          "description": "Fabricació d'eines manuals"
+          "description": "Fabricación de herramientas manuales"
       }
   },
   {
@@ -2212,7 +2212,7 @@
       "pk": 277,
       "fields": {
           "token": "28622",
-          "description": "Fabricació d'eines mecàniques"
+          "description": "Fabricación de herramientas mecánicas"
       }
   },
   {
@@ -2220,7 +2220,7 @@
       "pk": 278,
       "fields": {
           "token": "28630",
-          "description": "Fabricació de panys i ferradures"
+          "description": "Fabricación de cerraduras y herrajes"
       }
   },
   {
@@ -2228,7 +2228,7 @@
       "pk": 279,
       "fields": {
           "token": "28710",
-          "description": "Fabricació de bidons i tonells de ferro o acer"
+          "description": "Fabricación de bidones y toneles de hierro o acero"
       }
   },
   {
@@ -2236,7 +2236,7 @@
       "pk": 280,
       "fields": {
           "token": "28720",
-          "description": "Fabricació d'envasos i embalatges lleugers, en metall"
+          "description": "Fabricación de envases y embalajes ligeros, en metal"
       }
   },
   {
@@ -2244,7 +2244,7 @@
       "pk": 281,
       "fields": {
           "token": "28730",
-          "description": "Fabricació de productes de filferro"
+          "description": "Fabricación de productos de alambre"
       }
   },
   {
@@ -2252,7 +2252,7 @@
       "pk": 282,
       "fields": {
           "token": "28740",
-          "description": "Fabricació de perns, cargols, cadenes i molls"
+          "description": "Fabricación de pernos, tornillos, cadenas y muelles"
       }
   },
   {
@@ -2260,7 +2260,7 @@
       "pk": 283,
       "fields": {
           "token": "28751",
-          "description": "Fabricació d'articles metàl·lics de parament domèstic"
+          "description": "Fabricación de artículos metálicos de menaje doméstico"
       }
   },
   {
@@ -2268,7 +2268,7 @@
       "pk": 284,
       "fields": {
           "token": "28752",
-          "description": "Fabricació de caixes fortes i portes de seguretat"
+          "description": "Fabricación de cajas fuertes y puertas de seguridad"
       }
   },
   {
@@ -2276,7 +2276,7 @@
       "pk": 285,
       "fields": {
           "token": "28753",
-          "description": "Fabricació d'altres productes metàl·lics diversos"
+          "description": "Fabricación de otros productos metálicos diversos"
       }
   },
   {
@@ -2284,7 +2284,7 @@
       "pk": 286,
       "fields": {
           "token": "29110",
-          "description": "Fabricació de motors i turbines, excepte els destinats a aeronaus, vehicles automòbils i ciclomotors"
+          "description": "Fabricación de motores y turbinas, excepto los destinados a aeronaves, vehículos automóviles y ciclomotores"
       }
   },
   {
@@ -2292,7 +2292,7 @@
       "pk": 287,
       "fields": {
           "token": "29121",
-          "description": "Fabricació de bombes"
+          "description": "Fabricación de bombas"
       }
   },
   {
@@ -2300,7 +2300,7 @@
       "pk": 288,
       "fields": {
           "token": "29122",
-          "description": "Fabricació de compressors"
+          "description": "Fabricación de compresores"
       }
   },
   {
@@ -2308,7 +2308,7 @@
       "pk": 289,
       "fields": {
           "token": "29123",
-          "description": "Fabricació de transmissions hidràuliques i pneumàtiques"
+          "description": "Fabricación de transmisiones hidráulicas y neumáticas"
       }
   },
   {
@@ -2316,7 +2316,7 @@
       "pk": 290,
       "fields": {
           "token": "29130",
-          "description": "Fabricació de vàlvules i aixeteria"
+          "description": "Fabricación de válvulas y grifería"
       }
   },
   {
@@ -2324,7 +2324,7 @@
       "pk": 291,
       "fields": {
           "token": "29141",
-          "description": "Fabricació de rodaments"
+          "description": "Fabricación de rodamientos"
       }
   },
   {
@@ -2332,7 +2332,7 @@
       "pk": 292,
       "fields": {
           "token": "29142",
-          "description": "Fabricació d'òrgans mecànics de transmissió"
+          "description": "Fabricación de órganos mecánicos de transmisión"
       }
   },
   {
@@ -2340,7 +2340,7 @@
       "pk": 293,
       "fields": {
           "token": "29210",
-          "description": "Fabricació de forns i cremadors"
+          "description": "Fabricación de hornos y quemadores"
       }
   },
   {
@@ -2348,7 +2348,7 @@
       "pk": 294,
       "fields": {
           "token": "29221",
-          "description": "Fabricació d'ascensors, muntacàrregues, escales mecàniques i similars"
+          "description": "Fabricación de ascensores, montacargas, escaleras mecánicas y similares"
       }
   },
   {
@@ -2356,7 +2356,7 @@
       "pk": 295,
       "fields": {
           "token": "29222",
-          "description": "Fabricació d'un altre material d'elevació i manipulació"
+          "description": "Fabricación de otro material de elevación y manipulación"
       }
   },
   {
@@ -2364,7 +2364,7 @@
       "pk": 296,
       "fields": {
           "token": "29230",
-          "description": "Fabricació de maquinària de ventilació i refrigeració no domèstica"
+          "description": "Fabricación de maquinaria de ventilación y refrigeración no doméstica"
       }
   },
   {
@@ -2372,7 +2372,7 @@
       "pk": 297,
       "fields": {
           "token": "29241",
-          "description": "Fabricació de maquinària i equip d'embalatge i condicionament"
+          "description": "Fabricación de maquinaria y equipo de embalaje y acondicionamiento"
       }
   },
   {
@@ -2380,7 +2380,7 @@
       "pk": 298,
       "fields": {
           "token": "29242",
-          "description": "Fabricació de material per pesar"
+          "description": "Fabricación de material para pesar"
       }
   },
   {
@@ -2388,7 +2388,7 @@
       "pk": 299,
       "fields": {
           "token": "29243",
-          "description": "Fabricació d'una altra maquinària d'ús general per a la indústria"
+          "description": "Fabricación de otra maquinaria de uso general para la industria"
       }
   },
   {
@@ -2396,7 +2396,7 @@
       "pk": 300,
       "fields": {
           "token": "29310",
-          "description": "Fabricació de tractors agrícoles"
+          "description": "Fabricación de tractores agrícolas"
       }
   },
   {
@@ -2404,7 +2404,7 @@
       "pk": 301,
       "fields": {
           "token": "29321",
-          "description": "Producció d'una altra maquinària agrària"
+          "description": "Producción de otra maquinaria agraria"
       }
   },
   {
@@ -2412,7 +2412,7 @@
       "pk": 302,
       "fields": {
           "token": "29322",
-          "description": "Reparació de maquinària i material agrari"
+          "description": "Reparación de maquinaria y material agrario"
       }
   },
   {
@@ -2420,7 +2420,7 @@
       "pk": 303,
       "fields": {
           "token": "29401",
-          "description": "Fabricació de màquines-eina per treballar els metalls"
+          "description": "Fabricación de máquinas-herramienta para trabajar los metales"
       }
   },
   {
@@ -2428,7 +2428,7 @@
       "pk": 304,
       "fields": {
           "token": "29402",
-          "description": "Fabricació de màquines-eina per treballar la fusta"
+          "description": "Fabricación de máquinas-herramienta para trabajar la madera"
       }
   },
   {
@@ -2436,7 +2436,7 @@
       "pk": 305,
       "fields": {
           "token": "29403",
-          "description": "Fabricació d'altres màquines-eina"
+          "description": "Fabricación de otras máquinas-herramienta"
       }
   },
   {
@@ -2444,7 +2444,7 @@
       "pk": 306,
       "fields": {
           "token": "29510",
-          "description": "Fabricació de maquinària per a la indústria metal·lúrgica"
+          "description": "Fabricación de maquinaria para la industria metalúrgica"
       }
   },
   {
@@ -2452,7 +2452,7 @@
       "pk": 307,
       "fields": {
           "token": "29520",
-          "description": "Fabricació de maquinària per a les indústries extractives i de la construcció"
+          "description": "Fabricación de maquinaria para las industrias extractivas y de la construcción"
       }
   },
   {
@@ -2460,7 +2460,7 @@
       "pk": 308,
       "fields": {
           "token": "29530",
-          "description": "Fabricació de maquinària per a la indústria de l'alimentació, begudes i tabac"
+          "description": "Fabricación de maquinaria para la industria de la alimentación, bebidas y tabaco"
       }
   },
   {
@@ -2468,7 +2468,7 @@
       "pk": 309,
       "fields": {
           "token": "29541",
-          "description": "Fabricació de maquinària per a la indústria tèxtil i de la confecció"
+          "description": "Fabricación de maquinaria para la industria textil y de la confección"
       }
   },
   {
@@ -2476,7 +2476,7 @@
       "pk": 310,
       "fields": {
           "token": "29542",
-          "description": "Fabricació de maquinària de rentat i neteja en sec"
+          "description": "Fabricación de maquinaria de lavado y limpieza en seco"
       }
   },
   {
@@ -2484,7 +2484,7 @@
       "pk": 311,
       "fields": {
           "token": "29543",
-          "description": "Fabricació de maquinària per a la indústria del cuir i del calçat"
+          "description": "Fabricación de maquinaria para la industria del cuero y del calzado"
       }
   },
   {
@@ -2492,7 +2492,7 @@
       "pk": 312,
       "fields": {
           "token": "29550",
-          "description": "Fabricació de maquinària per a la indústria del paper i del cartró"
+          "description": "Fabricación de maquinaria para la industria del papel y del cartón"
       }
   },
   {
@@ -2500,7 +2500,7 @@
       "pk": 313,
       "fields": {
           "token": "29561",
-          "description": "Fabricació de maquinària i equip per a arts gràfiques"
+          "description": "Fabricación de maquinaria y equipo para artes gráficas"
       }
   },
   {
@@ -2508,7 +2508,7 @@
       "pk": 314,
       "fields": {
           "token": "29562",
-          "description": "Fabricació de màquines per treballar el cautxú i matèries plàstiques"
+          "description": "Fabricación de máquinas para trabajar el caucho y materias plásticas"
       }
   },
   {
@@ -2516,7 +2516,7 @@
       "pk": 315,
       "fields": {
           "token": "29563",
-          "description": "Fabricació de motlles"
+          "description": "Fabricación de moldes"
       }
   },
   {
@@ -2524,7 +2524,7 @@
       "pk": 316,
       "fields": {
           "token": "29564",
-          "description": "Fabricació d'una altra maquinària per a usos específics"
+          "description": "Fabricación de otra maquinaria para usos específicos"
       }
   },
   {
@@ -2532,7 +2532,7 @@
       "pk": 317,
       "fields": {
           "token": "29601",
-          "description": "Fabricació d'armament pesat"
+          "description": "Fabricación de armamento pesado"
       }
   },
   {
@@ -2540,7 +2540,7 @@
       "pk": 318,
       "fields": {
           "token": "29602",
-          "description": "Fabricació d'armes lleugeres"
+          "description": "Fabricación de armas ligeras"
       }
   },
   {
@@ -2548,7 +2548,7 @@
       "pk": 319,
       "fields": {
           "token": "29710",
-          "description": "Fabricació d'aparells electrodomèstics"
+          "description": "Fabricación de aparatos electrodomésticos"
       }
   },
   {
@@ -2556,7 +2556,7 @@
       "pk": 320,
       "fields": {
           "token": "29720",
-          "description": "Fabricació d'aparells domèstics no elèctrics"
+          "description": "Fabricación de aparatos domésticos no eléctricos"
       }
   },
   {
@@ -2564,7 +2564,7 @@
       "pk": 321,
       "fields": {
           "token": "30010",
-          "description": "Fabricació de màquines d'oficina"
+          "description": "Fabricación de máquinas de oficina"
       }
   },
   {
@@ -2572,7 +2572,7 @@
       "pk": 322,
       "fields": {
           "token": "30020",
-          "description": "Fabricació d'ordinadors i un altre equip informàtic"
+          "description": "Fabricación de ordenadores y otro equipo informático"
       }
   },
   {
@@ -2580,7 +2580,7 @@
       "pk": 323,
       "fields": {
           "token": "31100",
-          "description": "Fabricació de motors elèctrics, transformadors i generadors"
+          "description": "Fabricación de motores eléctricos, transformadores y generadores"
       }
   },
   {
@@ -2588,7 +2588,7 @@
       "pk": 324,
       "fields": {
           "token": "31200",
-          "description": "Fabricació d'aparells de distribució i control elèctrics"
+          "description": "Fabricación de aparatos de distribución y control eléctricos"
       }
   },
   {
@@ -2596,7 +2596,7 @@
       "pk": 325,
       "fields": {
           "token": "31300",
-          "description": "Fabricació de fils i cables elèctrics aïllats"
+          "description": "Fabricación de hilos y cables eléctricos aislados"
       }
   },
   {
@@ -2604,7 +2604,7 @@
       "pk": 326,
       "fields": {
           "token": "31400",
-          "description": "Fabricació d'acumuladors i piles elèctriques"
+          "description": "Fabricación de acumuladores y pilas eléctricas"
       }
   },
   {
@@ -2612,7 +2612,7 @@
       "pk": 327,
       "fields": {
           "token": "31501",
-          "description": "Fabricació de llums i tubs elèctrics"
+          "description": "Fabricación de lámparas y tubos eléctricos"
       }
   },
   {
@@ -2620,7 +2620,7 @@
       "pk": 328,
       "fields": {
           "token": "31502",
-          "description": "Fabricació d'aparells d'il·luminació"
+          "description": "Fabricación de aparatos de iluminación"
       }
   },
   {
@@ -2628,7 +2628,7 @@
       "pk": 329,
       "fields": {
           "token": "31611",
-          "description": "Fabricació d'aparells i dispositius elèctrics per a motors de combustió interna"
+          "description": "Fabricación de aparatos y dispositivos eléctricos para motores de combustión interna"
       }
   },
   {
@@ -2636,7 +2636,7 @@
       "pk": 330,
       "fields": {
           "token": "31612",
-          "description": "Fabricació d'aparells elèctrics d'il·luminació i senyalització per a material de transport"
+          "description": "Fabricación de aparatos eléctricos de iluminación y señalización para material de transporte"
       }
   },
   {
@@ -2644,7 +2644,7 @@
       "pk": 331,
       "fields": {
           "token": "31620",
-          "description": "Fabricació d'un altre equip i material elèctric"
+          "description": "Fabricación de otro equipo y material eléctrico"
       }
   },
   {
@@ -2652,7 +2652,7 @@
       "pk": 332,
       "fields": {
           "token": "32100",
-          "description": "Fabricació de vàlvules, tubs i altres components electrònics"
+          "description": "Fabricación de válvulas, tubos y otros componentes electrónicos"
       }
   },
   {
@@ -2660,7 +2660,7 @@
       "pk": 333,
       "fields": {
           "token": "32201",
-          "description": "Fabricació d'equips d'emissió de radi i televisió"
+          "description": "Fabricación de equipos de emisión de radio y televisión"
       }
   },
   {
@@ -2668,7 +2668,7 @@
       "pk": 334,
       "fields": {
           "token": "32202",
-          "description": "Fabricació d'aparells per a la radiotelefonia i radiotelegrafia amb fils"
+          "description": "Fabricación de aparatos para la radiotelefonía y radiotelegrafía con hilos"
       }
   },
   {
@@ -2676,7 +2676,7 @@
       "pk": 335,
       "fields": {
           "token": "32300",
-          "description": "Fabricació d'aparells de recepció, enregistrament i reproducció de so i imatge"
+          "description": "Fabricación de aparatos de recepción, grabación y reproducción de sonido e imagen"
       }
   },
   {
@@ -2684,7 +2684,7 @@
       "pk": 336,
       "fields": {
           "token": "33100",
-          "description": "Fabricació d'equip i instruments médic quirúrgics i d'aparells ortopédics"
+          "description": "Fabricación de equipo e instrumentos médico-quirúrgicos y de aparatos ortopédicos"
       }
   },
   {
@@ -2692,7 +2692,7 @@
       "pk": 337,
       "fields": {
           "token": "33200",
-          "description": "Fabricació d'instruments i aparells de mesura, verificació, control, navegació i altres finalitats, excepte equips de control per a processos industrials"
+          "description": "Fabricación de instrumentos y aparatos de medida, verificación, control, navegación y otros fines, excepto equipos de control para procesos industriales"
       }
   },
   {
@@ -2700,7 +2700,7 @@
       "pk": 338,
       "fields": {
           "token": "33300",
-          "description": "Fabricació d'equip de control de processos industrials"
+          "description": "Fabricación de equipo de control de procesos industriales"
       }
   },
   {
@@ -2708,7 +2708,7 @@
       "pk": 339,
       "fields": {
           "token": "33401",
-          "description": "Fabricació de lents correctores de la visió"
+          "description": "Fabricación de lentes correctoras de la visión"
       }
   },
   {
@@ -2716,7 +2716,7 @@
       "pk": 340,
       "fields": {
           "token": "33402",
-          "description": "Fabricació d'instruments fotogràfics i òptics"
+          "description": "Fabricación de instrumentos fotográficos y ópticos"
       }
   },
   {
@@ -2724,7 +2724,7 @@
       "pk": 341,
       "fields": {
           "token": "33500",
-          "description": "Fabricació de rellotges"
+          "description": "Fabricación de relojes"
       }
   },
   {
@@ -2732,7 +2732,7 @@
       "pk": 342,
       "fields": {
           "token": "34100",
-          "description": "Fabricació de vehicles de motor"
+          "description": "Fabricación de vehículos de motor"
       }
   },
   {
@@ -2740,7 +2740,7 @@
       "pk": 343,
       "fields": {
           "token": "34200",
-          "description": "Fabricació de carrosseries per a vehicles de motor, de remolcs i semirremolcs"
+          "description": "Fabricación de carrocerías para vehículos de motor, de remolques y semirremolques"
       }
   },
   {
@@ -2748,7 +2748,7 @@
       "pk": 344,
       "fields": {
           "token": "34300",
-          "description": "Fabricació de parts, peces i accessoris no elèctrics per a vehicles de motor i les seves motores"
+          "description": "Fabricación de partes, piezas y accesorios no eléctricos para vehículos de motor y sus motores"
       }
   },
   {
@@ -2756,7 +2756,7 @@
       "pk": 345,
       "fields": {
           "token": "35111",
-          "description": "Construcció i reparació de vaixells"
+          "description": "Construcción y reparación de buques"
       }
   },
   {
@@ -2764,7 +2764,7 @@
       "pk": 346,
       "fields": {
           "token": "35112",
-          "description": "Desballestament naval"
+          "description": "Desguace naval"
       }
   },
   {
@@ -2772,7 +2772,7 @@
       "pk": 347,
       "fields": {
           "token": "35120",
-          "description": "Construcció i reparació d'embarcacions d'esbarjo i deporti"
+          "description": "Construcción y reparación de embarcaciones de recreo y deporte"
       }
   },
   {
@@ -2780,7 +2780,7 @@
       "pk": 348,
       "fields": {
           "token": "35200",
-          "description": "Fabricació de material ferroviari"
+          "description": "Fabricación de material ferroviario"
       }
   },
   {
@@ -2788,7 +2788,7 @@
       "pk": 349,
       "fields": {
           "token": "35300",
-          "description": "Construcció aeronàutica i espacial"
+          "description": "Construcción aeronáutica y espacial"
       }
   },
   {
@@ -2796,7 +2796,7 @@
       "pk": 350,
       "fields": {
           "token": "35410",
-          "description": "Fabricació de motocicletes"
+          "description": "Fabricación de motocicletas"
       }
   },
   {
@@ -2804,7 +2804,7 @@
       "pk": 351,
       "fields": {
           "token": "35420",
-          "description": "Fabricació de bicicletes"
+          "description": "Fabricación de bicicletas"
       }
   },
   {
@@ -2812,7 +2812,7 @@
       "pk": 352,
       "fields": {
           "token": "35430",
-          "description": "Fabricació de vehicles per a invàlids"
+          "description": "Fabricación de vehículos para inválidos"
       }
   },
   {
@@ -2820,7 +2820,7 @@
       "pk": 353,
       "fields": {
           "token": "35500",
-          "description": "Fabricació d'un altre material de transport"
+          "description": "Fabricación de otro material de transporte"
       }
   },
   {
@@ -2828,7 +2828,7 @@
       "pk": 354,
       "fields": {
           "token": "36110",
-          "description": "Fabricació de cadires i altres seients"
+          "description": "Fabricación de sillas y otros asientos"
       }
   },
   {
@@ -2836,7 +2836,7 @@
       "pk": 355,
       "fields": {
           "token": "36120",
-          "description": "Fabricació de mobles d'oficina i establiments comercials"
+          "description": "Fabricación de muebles de oficina y establecimientos comerciales"
       }
   },
   {
@@ -2844,7 +2844,7 @@
       "pk": 356,
       "fields": {
           "token": "36130",
-          "description": "Fabricació de mobles de cuina i bany"
+          "description": "Fabricación de muebles de cocina y baño"
       }
   },
   {
@@ -2852,7 +2852,7 @@
       "pk": 357,
       "fields": {
           "token": "36141",
-          "description": "Fabricació de mobles domèstics"
+          "description": "Fabricación de muebles domésticos"
       }
   },
   {
@@ -2860,7 +2860,7 @@
       "pk": 358,
       "fields": {
           "token": "36142",
-          "description": "Fabricació de mobles de jardí"
+          "description": "Fabricación de muebles de jardín"
       }
   },
   {
@@ -2868,7 +2868,7 @@
       "pk": 359,
       "fields": {
           "token": "36143",
-          "description": "Fabricació d'altres mobles diversos"
+          "description": "Fabricación de otros muebles diversos"
       }
   },
   {
@@ -2876,7 +2876,7 @@
       "pk": 360,
       "fields": {
           "token": "36144",
-          "description": "Activitats relacionades amb la fabricació de mobles"
+          "description": "Actividades relacionadas con la fabricación de muebles"
       }
   },
   {
@@ -2884,7 +2884,7 @@
       "pk": 361,
       "fields": {
           "token": "36150",
-          "description": "Fabricació de matalassos"
+          "description": "Fabricación de colchones"
       }
   },
   {
@@ -2892,7 +2892,7 @@
       "pk": 362,
       "fields": {
           "token": "36210",
-          "description": "Fabricació de monedes i medalles"
+          "description": "Fabricación de monedas y medallas"
       }
   },
   {
@@ -2900,7 +2900,7 @@
       "pk": 363,
       "fields": {
           "token": "36221",
-          "description": "Fabricació d'articles de joieria"
+          "description": "Fabricación de artículos de joyería"
       }
   },
   {
@@ -2908,7 +2908,7 @@
       "pk": 364,
       "fields": {
           "token": "36222",
-          "description": "Fabricació d'articles d'orfebreria i argenteria"
+          "description": "Fabricación de artículos de orfebrería y platería"
       }
   },
   {
@@ -2916,7 +2916,7 @@
       "pk": 365,
       "fields": {
           "token": "36300",
-          "description": "Fabricació d'instruments musicals"
+          "description": "Fabricación de instrumentos musicales"
       }
   },
   {
@@ -2924,7 +2924,7 @@
       "pk": 366,
       "fields": {
           "token": "36400",
-          "description": "Fabricació d'articles d'esport"
+          "description": "Fabricación de artículos de deporte"
       }
   },
   {
@@ -2932,7 +2932,7 @@
       "pk": 367,
       "fields": {
           "token": "36500",
-          "description": "Fabricació de jocs i joguines"
+          "description": "Fabricación de juegos y juguetes"
       }
   },
   {
@@ -2940,7 +2940,7 @@
       "pk": 368,
       "fields": {
           "token": "36610",
-          "description": "Fabricació de bijuteria"
+          "description": "Fabricación de bisutería"
       }
   },
   {
@@ -2948,7 +2948,7 @@
       "pk": 369,
       "fields": {
           "token": "36620",
-          "description": "Fabricació d'escombres, brotxes i raspalls"
+          "description": "Fabricación de escobas, brochas y cepillos"
       }
   },
   {
@@ -2956,7 +2956,7 @@
       "pk": 370,
       "fields": {
           "token": "36630",
-          "description": "Fabricació d'altres articles"
+          "description": "Fabricación de otros artículos"
       }
   },
   {
@@ -2964,7 +2964,7 @@
       "pk": 371,
       "fields": {
           "token": "37100",
-          "description": "Reciclatge de ferralla i deixalles de metall"
+          "description": "Reciclaje de chatarra y desechos de metal"
       }
   },
   {
@@ -2972,7 +2972,7 @@
       "pk": 372,
       "fields": {
           "token": "37200",
-          "description": "Reciclatge de deixalles no metàl·liques"
+          "description": "Reciclaje de desechos no metálicos"
       }
   },
   {
@@ -2980,7 +2980,7 @@
       "pk": 373,
       "fields": {
           "token": "40101",
-          "description": "Producció d'energia hidràulica"
+          "description": "Producción de energía hidráulica"
       }
   },
   {
@@ -2988,7 +2988,7 @@
       "pk": 374,
       "fields": {
           "token": "40102",
-          "description": "Producció d'energia tèrmica"
+          "description": "Producción de energía térmica"
       }
   },
   {
@@ -2996,7 +2996,7 @@
       "pk": 375,
       "fields": {
           "token": "40103",
-          "description": "Producció d'energia nuclear"
+          "description": "Producción de energía nuclear"
       }
   },
   {
@@ -3004,7 +3004,7 @@
       "pk": 376,
       "fields": {
           "token": "40104",
-          "description": "Producció d'una altra energia"
+          "description": "Producción de otra energía"
       }
   },
   {
@@ -3012,7 +3012,7 @@
       "pk": 377,
       "fields": {
           "token": "40105",
-          "description": "Distribució d'energia elèctrica"
+          "description": "Distribución de energía eléctrica"
       }
   },
   {
@@ -3020,7 +3020,7 @@
       "pk": 378,
       "fields": {
           "token": "40200",
-          "description": "Producció de gas; distribució de combustibles gasosos per conductes urbans, excepte gaseoductes"
+          "description": "Producción de gas; distribución de combustibles gaseosos por conductos urbanos, excepto gasoductos"
       }
   },
   {
@@ -3028,7 +3028,7 @@
       "pk": 379,
       "fields": {
           "token": "40300",
-          "description": "Producció i distribució de vapor i aigua calenta"
+          "description": "Producción y distribución de vapor y agua caliente"
       }
   },
   {
@@ -3036,7 +3036,7 @@
       "pk": 380,
       "fields": {
           "token": "41000",
-          "description": "Captació, depuració i distribució d'aigua"
+          "description": "Captación, depuración y distribución de agua"
       }
   },
   {
@@ -3044,7 +3044,7 @@
       "pk": 381,
       "fields": {
           "token": "45111",
-          "description": "Demolició i excavacions"
+          "description": "Demolición y excavaciones"
       }
   },
   {
@@ -3052,7 +3052,7 @@
       "pk": 382,
       "fields": {
           "token": "45112",
-          "description": "Grans moviments de terres"
+          "description": "Grandes movimientos de tierras"
       }
   },
   {
@@ -3060,7 +3060,7 @@
       "pk": 383,
       "fields": {
           "token": "45120",
-          "description": "Perforacions i sondejos"
+          "description": "Perforaciones y sondeos"
       }
   },
   {
@@ -3068,7 +3068,7 @@
       "pk": 384,
       "fields": {
           "token": "45211",
-          "description": "Construcció d'edificis"
+          "description": "Construcción de edificios"
       }
   },
   {
@@ -3076,7 +3076,7 @@
       "pk": 385,
       "fields": {
           "token": "45212",
-          "description": "Obres singulars d'enginyeria civil en superfície i en altura"
+          "description": "Obras singulares de ingeniería civil en superficie y en altura"
       }
   },
   {
@@ -3084,7 +3084,7 @@
       "pk": 386,
       "fields": {
           "token": "45213",
-          "description": "Obres singulars d'enginyeria civil subterrània"
+          "description": "Obras singulares de ingeniería civil subterránea"
       }
   },
   {
@@ -3092,7 +3092,7 @@
       "pk": 387,
       "fields": {
           "token": "45214",
-          "description": "Construcció de xarxes"
+          "description": "Construcción de redes"
       }
   },
   {
@@ -3100,7 +3100,7 @@
       "pk": 388,
       "fields": {
           "token": "45215",
-          "description": "Construcció d'esteses elèctriques"
+          "description": "Construcción de tendidos eléctricos"
       }
   },
   {
@@ -3108,7 +3108,7 @@
       "pk": 389,
       "fields": {
           "token": "45216",
-          "description": "Construcció de línies de telecomunicacions"
+          "description": "Construcción de líneas de telecomunicaciones"
       }
   },
   {
@@ -3116,7 +3116,7 @@
       "pk": 390,
       "fields": {
           "token": "45217",
-          "description": "Altres treballs de construcció"
+          "description": "Otros trabajos de construcción"
       }
   },
   {
@@ -3124,7 +3124,7 @@
       "pk": 391,
       "fields": {
           "token": "45221",
-          "description": "Construcció de cobertes i teulades"
+          "description": "Construcción de cubiertas y tejados"
       }
   },
   {
@@ -3132,7 +3132,7 @@
       "pk": 392,
       "fields": {
           "token": "45222",
-          "description": "Treballs d'impermeabilització"
+          "description": "Trabajos de impermeabilización"
       }
   },
   {
@@ -3140,7 +3140,7 @@
       "pk": 393,
       "fields": {
           "token": "45231",
-          "description": "Construcció i reparació de vies fèrries"
+          "description": "Construcción y reparación de vías férreas"
       }
   },
   {
@@ -3148,7 +3148,7 @@
       "pk": 394,
       "fields": {
           "token": "45232",
-          "description": "Construcció de carreteres, autopistes, aeròdroms i instal·lacions esportives"
+          "description": "Construcción de carreteras, autopistas, aeródromos e instalaciones deportivas"
       }
   },
   {
@@ -3156,7 +3156,7 @@
       "pk": 395,
       "fields": {
           "token": "45240",
-          "description": "Obres hidràuliques"
+          "description": "Obras hidráulicas"
       }
   },
   {
@@ -3164,7 +3164,7 @@
       "pk": 396,
       "fields": {
           "token": "45251",
-          "description": "Muntatge d'armadures i estructures metàl·liques"
+          "description": "Montaje de armaduras y estructuras metálicas"
       }
   },
   {
@@ -3172,7 +3172,7 @@
       "pk": 397,
       "fields": {
           "token": "45252",
-          "description": "Fonamentacions i pilotatge"
+          "description": "Cimentaciones y pilotaje"
       }
   },
   {
@@ -3180,7 +3180,7 @@
       "pk": 398,
       "fields": {
           "token": "45253",
-          "description": "Altres obres especialitzades"
+          "description": "Otras obras especializadas"
       }
   },
   {
@@ -3188,7 +3188,7 @@
       "pk": 399,
       "fields": {
           "token": "45310",
-          "description": "Instal·lacions elèctriques"
+          "description": "Instalaciones eléctricas"
       }
   },
   {
@@ -3196,7 +3196,7 @@
       "pk": 400,
       "fields": {
           "token": "45320",
-          "description": "Aïllament tèrmic, acústic i antivibratori"
+          "description": "Aislamiento térmico, acústico y antivibratorio"
       }
   },
   {
@@ -3204,7 +3204,7 @@
       "pk": 401,
       "fields": {
           "token": "45331",
-          "description": "Lampisteria"
+          "description": "Fontanería"
       }
   },
   {
@@ -3212,7 +3212,7 @@
       "pk": 402,
       "fields": {
           "token": "45332",
-          "description": "Instal·lació de climatització"
+          "description": "Instalación de climatización"
       }
   },
   {
@@ -3220,7 +3220,7 @@
       "pk": 403,
       "fields": {
           "token": "45340",
-          "description": "Altres instal·lacions d'edificis i obres"
+          "description": "Otras instalaciones de edificios y obras"
       }
   },
   {
@@ -3228,7 +3228,7 @@
       "pk": 404,
       "fields": {
           "token": "45410",
-          "description": "Revocament"
+          "description": "Revocamiento"
       }
   },
   {
@@ -3236,7 +3236,7 @@
       "pk": 405,
       "fields": {
           "token": "45421",
-          "description": "Fusteria de fusta i matèries plàstiques"
+          "description": "Carpintería de madera y materias plásticas"
       }
   },
   {
@@ -3244,7 +3244,7 @@
       "pk": 406,
       "fields": {
           "token": "45422",
-          "description": "Fusteria metàl·lica. Serralleria"
+          "description": "Carpintería metálica. Cerrajería"
       }
   },
   {
@@ -3252,7 +3252,7 @@
       "pk": 407,
       "fields": {
           "token": "45430",
-          "description": "Revestiment de sòls i parets"
+          "description": "Revestimiento de suelos y paredes"
       }
   },
   {
@@ -3260,7 +3260,7 @@
       "pk": 408,
       "fields": {
           "token": "45441",
-          "description": "Acristalament"
+          "description": "Acristalamiento"
       }
   },
   {
@@ -3276,7 +3276,7 @@
       "pk": 410,
       "fields": {
           "token": "45450",
-          "description": "Altres treballs d'acabat d'edificis i obres"
+          "description": "Otros trabajos de acabado de edificios y obras"
       }
   },
   {
@@ -3284,7 +3284,7 @@
       "pk": 411,
       "fields": {
           "token": "45500",
-          "description": "Lloguer d'equip de construcció o demolició dotat d'operari"
+          "description": "Alquiler de equipo de construcción o demolición dotado de operario"
       }
   },
   {
@@ -3292,7 +3292,7 @@
       "pk": 412,
       "fields": {
           "token": "50101",
-          "description": "Venda de vehicles automòbils"
+          "description": "Venta de vehículos automóviles"
       }
   },
   {
@@ -3300,7 +3300,7 @@
       "pk": 413,
       "fields": {
           "token": "50102",
-          "description": "Venda de camions, autobusos i similars"
+          "description": "Venta de camiones, autobuses y similares"
       }
   },
   {
@@ -3308,7 +3308,7 @@
       "pk": 414,
       "fields": {
           "token": "50103",
-          "description": "Venda de caravanes"
+          "description": "Venta de caravanas"
       }
   },
   {
@@ -3316,7 +3316,7 @@
       "pk": 415,
       "fields": {
           "token": "50200",
-          "description": "Manteniment i reparació de vehicles de motor"
+          "description": "Mantenimiento y reparación de vehículos de motor"
       }
   },
   {
@@ -3324,7 +3324,7 @@
       "pk": 416,
       "fields": {
           "token": "50301",
-          "description": "Comerç a l'engròs de recanvis i accessoris de vehicles de motor"
+          "description": "Comercio al por mayor de recambios y accesorios de vehículos de motor"
       }
   },
   {
@@ -3332,7 +3332,7 @@
       "pk": 417,
       "fields": {
           "token": "50302",
-          "description": "Comerç al detall de recanvis i accessoris de vehicles de motor"
+          "description": "Comercio al por menor de recambios y accesorios de vehículos de motor"
       }
   },
   {
@@ -3340,7 +3340,7 @@
       "pk": 418,
       "fields": {
           "token": "50400",
-          "description": "Venda, manteniment i reparació de motocicletes i ciclomotors i dels seus recanvis i accessoris"
+          "description": "Venta, mantenimiento y reparación de motocicletas y ciclomotores y de sus recambios y accesorios"
       }
   },
   {
@@ -3348,7 +3348,7 @@
       "pk": 419,
       "fields": {
           "token": "50500",
-          "description": "Venda al detall de carburants per a l'automoció"
+          "description": "Venta al por menor de carburantes para la automoción"
       }
   },
   {
@@ -3356,7 +3356,7 @@
       "pk": 420,
       "fields": {
           "token": "51110",
-          "description": "Intermediaris del comerç de matèries primeres agràries, animals vius, matèries primeres tèxtils i productes semielaborados"
+          "description": "Intermediarios del comercio de materias primas agrarias, animales vivos, materias primas textiles y productos semielaborados"
       }
   },
   {
@@ -3364,7 +3364,7 @@
       "pk": 421,
       "fields": {
           "token": "51120",
-          "description": "Intermediàris del comerç de combustibles, minerals, metalls i productes químics industrials"
+          "description": "Intermediarios del comercio de combustibles, minerales, metales y productos químicos industriales"
       }
   },
   {
@@ -3372,7 +3372,7 @@
       "pk": 422,
       "fields": {
           "token": "51130",
-          "description": "Intermediaris del comerç de la fusta i materials de construcció"
+          "description": "Intermediarios del comercio de la madera y materiales de construcción"
       }
   },
   {
@@ -3380,7 +3380,7 @@
       "pk": 423,
       "fields": {
           "token": "51140",
-          "description": "Intermediaris del comerç de maquinària, equip industrial, embarcacions i aeronaus"
+          "description": "Intermediarios del comercio de maquinaria, equipo industrial, embarcaciones y aeronaves"
       }
   },
   {
@@ -3388,7 +3388,7 @@
       "pk": 424,
       "fields": {
           "token": "51150",
-          "description": "Intermediaris del comerç de mobles, articles per a la llar i ferreteria"
+          "description": "Intermediarios del comercio de muebles, artículos para el hogar y ferretería"
       }
   },
   {
@@ -3396,7 +3396,7 @@
       "pk": 425,
       "fields": {
           "token": "51160",
-          "description": "Intermediaris del comerç de tèxtils, peces de vestir, calçat i articles de cuir"
+          "description": "Intermediarios del comercio de textiles, prendas de vestir, calzado y artículos de cuero"
       }
   },
   {
@@ -3404,7 +3404,7 @@
       "pk": 426,
       "fields": {
           "token": "51170",
-          "description": "Intermediaris del comerç de productes alimentosos, begudes i tabac"
+          "description": "Intermediarios del comercio de productos alimenticios, bebidas y tabaco"
       }
   },
   {
@@ -3412,7 +3412,7 @@
       "pk": 427,
       "fields": {
           "token": "51180",
-          "description": "Intermediaris del comerç especialitzats en la venda de productes específics o grups de productes no esmentats anteriorment"
+          "description": "Intermediarios del comercio especializados en la venta de productos específicos o grupos de productos no mencionados anteriormente"
       }
   },
   {
@@ -3420,7 +3420,7 @@
       "pk": 428,
       "fields": {
           "token": "51190",
-          "description": "Intermediaris del comerç de productes diversos"
+          "description": "Intermediarios del comercio de productos diversos"
       }
   },
   {
@@ -3428,7 +3428,7 @@
       "pk": 429,
       "fields": {
           "token": "51210",
-          "description": "Comerç a l'engròs de cereals, sements i aliments per al bestiar"
+          "description": "Comercio al por mayor de cereales, semillas y alimentos para el ganado"
       }
   },
   {
@@ -3436,7 +3436,7 @@
       "pk": 430,
       "fields": {
           "token": "51220",
-          "description": "Comerç a l'engròs de flors i plantes"
+          "description": "Comercio al por mayor de flores y plantas"
       }
   },
   {
@@ -3444,7 +3444,7 @@
       "pk": 431,
       "fields": {
           "token": "51230",
-          "description": "Comerç a l'engròs d'animals vius"
+          "description": "Comercio al por mayor de animales vivos"
       }
   },
   {
@@ -3452,7 +3452,7 @@
       "pk": 432,
       "fields": {
           "token": "51240",
-          "description": "Comerç a l'engròs de cuirs i pells"
+          "description": "Comercio al por mayor de cueros y pieles"
       }
   },
   {
@@ -3460,7 +3460,7 @@
       "pk": 433,
       "fields": {
           "token": "51250",
-          "description": "Comerç a l'engròs de tabac en branca"
+          "description": "Comercio al por mayor de tabaco en rama"
       }
   },
   {
@@ -3468,7 +3468,7 @@
       "pk": 434,
       "fields": {
           "token": "51310",
-          "description": "Comerç a l'engròs de fruites, patates i verdures"
+          "description": "Comercio al por mayor de frutas, patatas y verduras"
       }
   },
   {
@@ -3476,7 +3476,7 @@
       "pk": 435,
       "fields": {
           "token": "51321",
-          "description": "Comerç a l'engròs de carn"
+          "description": "Comercio al por mayor de carne"
       }
   },
   {
@@ -3484,7 +3484,7 @@
       "pk": 436,
       "fields": {
           "token": "51322",
-          "description": "Comerç a l'engròs de productes cárnics"
+          "description": "Comercio al por mayor de productos cárnicos"
       }
   },
   {
@@ -3492,7 +3492,7 @@
       "pk": 437,
       "fields": {
           "token": "51323",
-          "description": "Comerç a l'engròs de volateria i altres animals de granja i caça"
+          "description": "Comercio al por mayor de volatería y otros animales de granja y caza"
       }
   },
   {
@@ -3500,7 +3500,7 @@
       "pk": 438,
       "fields": {
           "token": "51330",
-          "description": "Comerç a l'engròs de productes làctics, ous, olis i greixos comestibles"
+          "description": "Comercio al por mayor de productos lácteos, huevos, aceites y grasas comestibles"
       }
   },
   {
@@ -3508,7 +3508,7 @@
       "pk": 439,
       "fields": {
           "token": "51340",
-          "description": "Comerç a l'engròs de begudes"
+          "description": "Comercio al por mayor de bebidas"
       }
   },
   {
@@ -3516,7 +3516,7 @@
       "pk": 440,
       "fields": {
           "token": "51350",
-          "description": "Comerç a l'engròs de productes del tabac"
+          "description": "Comercio al por mayor de productos del tabaco"
       }
   },
   {
@@ -3524,7 +3524,7 @@
       "pk": 441,
       "fields": {
           "token": "51360",
-          "description": "Comerç a l'engròs de sucre, xocolata i confiteria"
+          "description": "Comercio al por mayor de azúcar, chocolate y confitería"
       }
   },
   {
@@ -3532,7 +3532,7 @@
       "pk": 442,
       "fields": {
           "token": "51370",
-          "description": "Comerç a l'engròs de cafè, te, cacao i espècies"
+          "description": "Comercio al por mayor de café, té, cacao y especias"
       }
   },
   {
@@ -3540,7 +3540,7 @@
       "pk": 443,
       "fields": {
           "token": "51381",
-          "description": "Comerç a l'engròs de peixos i mariscs"
+          "description": "Comercio al por mayor de pescados y mariscos"
       }
   },
   {
@@ -3548,7 +3548,7 @@
       "pk": 444,
       "fields": {
           "token": "51382",
-          "description": "Comerç a l'engròs d'altres productes alimentosos"
+          "description": "Comercio al por mayor de otros productos alimenticios"
       }
   },
   {
@@ -3556,7 +3556,7 @@
       "pk": 445,
       "fields": {
           "token": "51391",
-          "description": "Comerç a l'engròs de productes alimentosos congelats"
+          "description": "Comercio al por mayor de productos alimenticios congelados"
       }
   },
   {
@@ -3564,7 +3564,7 @@
       "pk": 446,
       "fields": {
           "token": "51392",
-          "description": "Comerç a l'engròs no especialitzat, d'altres productes alimentosos, begudes i tabac"
+          "description": "Comercio al por mayor no especializado, de otros productos alimenticios, bebidas y tabaco"
       }
   },
   {
@@ -3572,7 +3572,7 @@
       "pk": 447,
       "fields": {
           "token": "51410",
-          "description": "Comerç a l'engròs de tèxtils"
+          "description": "Comercio al por mayor de textiles"
       }
   },
   {
@@ -3580,7 +3580,7 @@
       "pk": 448,
       "fields": {
           "token": "51421",
-          "description": "Comerç a l'engròs de peces de vestir (incloses les peces de cuir i peletería)"
+          "description": "Comercio al por mayor de prendas de vestir (incluidas las prendas de cuero y peletería)"
       }
   },
   {
@@ -3588,7 +3588,7 @@
       "pk": 449,
       "fields": {
           "token": "51422",
-          "description": "Comerç a l'engròs de calçat"
+          "description": "Comercio al por mayor de calzado"
       }
   },
   {
@@ -3596,7 +3596,7 @@
       "pk": 450,
       "fields": {
           "token": "51423",
-          "description": "Comerç a l'engròs d'accessoris"
+          "description": "Comercio al por mayor de accesorios"
       }
   },
   {
@@ -3604,7 +3604,7 @@
       "pk": 451,
       "fields": {
           "token": "51430",
-          "description": "Comerç a l'engròs d'aparells electrodomèstics i d'aparells de radi i televisió"
+          "description": "Comercio al por mayor de aparatos electrodomésticos y de aparatos de radio y televisión"
       }
   },
   {
@@ -3612,7 +3612,7 @@
       "pk": 452,
       "fields": {
           "token": "51441",
-          "description": "Comerç a l'engròs de porcellana i cristalleria"
+          "description": "Comercio al por mayor de porcelana y cristalería"
       }
   },
   {
@@ -3620,7 +3620,7 @@
       "pk": 453,
       "fields": {
           "token": "51442",
-          "description": "Comerç a l'engròs de papers pintats i articles de neteja"
+          "description": "Comercio al por mayor de papeles pintados y artículos de limpieza"
       }
   },
   {
@@ -3628,7 +3628,7 @@
       "pk": 454,
       "fields": {
           "token": "51450",
-          "description": "Comerç a l'engròs de perfumeria i productes de bellesa"
+          "description": "Comercio al por mayor de perfumería y productos de belleza"
       }
   },
   {
@@ -3636,7 +3636,7 @@
       "pk": 455,
       "fields": {
           "token": "51460",
-          "description": "Comerç a l'engròs de productes farmacèutics"
+          "description": "Comercio al por mayor de productos farmacéuticos"
       }
   },
   {
@@ -3644,7 +3644,7 @@
       "pk": 456,
       "fields": {
           "token": "51471",
-          "description": "Comerç a l'engròs d'articles de papereria, llibres i similars"
+          "description": "Comercio al por mayor de artículos de papelería, libros y similares"
       }
   },
   {
@@ -3652,7 +3652,7 @@
       "pk": 457,
       "fields": {
           "token": "51472",
-          "description": "Comerç a l'engròs de jocs i joguines"
+          "description": "Comercio al por mayor de juegos y juguetes"
       }
   },
   {
@@ -3660,7 +3660,7 @@
       "pk": 458,
       "fields": {
           "token": "51473",
-          "description": "Comerç a l'engròs de rellotges, joieria, argenteria"
+          "description": "Comercio al por mayor de relojes, joyería, platería"
       }
   },
   {
@@ -3668,7 +3668,7 @@
       "pk": 459,
       "fields": {
           "token": "51474",
-          "description": "Comerç a l'engròs d'articles de marroquinería i viatge i altres articles de cuir"
+          "description": "Comercio al por mayor de artículos de marroquinería y viaje y otros artículos de cuero"
       }
   },
   {
@@ -3676,7 +3676,7 @@
       "pk": 460,
       "fields": {
           "token": "51475",
-          "description": "Comerç a l'engròs d'altres articles d'ús domèstic"
+          "description": "Comercio al por mayor de otros artículos de uso doméstico"
       }
   },
   {
@@ -3684,7 +3684,7 @@
       "pk": 461,
       "fields": {
           "token": "51510",
-          "description": "Comerç a l'engròs de combustibles sòlids, líquids i gasosos i productes similars"
+          "description": "Comercio al por mayor de combustibles sólidos, líquidos y gaseosos y productos similares"
       }
   },
   {
@@ -3692,7 +3692,7 @@
       "pk": 462,
       "fields": {
           "token": "51521",
-          "description": "Comerç a l'engròs de minerals metàl·lics"
+          "description": "Comercio al por mayor de minerales metálicos"
       }
   },
   {
@@ -3700,7 +3700,7 @@
       "pk": 463,
       "fields": {
           "token": "51522",
-          "description": "Comerç a l'engròs de ferro i acer"
+          "description": "Comercio al por mayor de hierro y acero"
       }
   },
   {
@@ -3708,7 +3708,7 @@
       "pk": 464,
       "fields": {
           "token": "51523",
-          "description": "Comerç a l'engròs de metalls preciosos"
+          "description": "Comercio al por mayor de metales preciosos"
       }
   },
   {
@@ -3716,7 +3716,7 @@
       "pk": 465,
       "fields": {
           "token": "51524",
-          "description": "Comerç a l'engròs de metalls no ferris"
+          "description": "Comercio al por mayor de metales no férreos"
       }
   },
   {
@@ -3724,7 +3724,7 @@
       "pk": 466,
       "fields": {
           "token": "51531",
-          "description": "Comerç a l'engròs de fusta"
+          "description": "Comercio al por mayor de madera"
       }
   },
   {
@@ -3732,7 +3732,7 @@
       "pk": 467,
       "fields": {
           "token": "51532",
-          "description": "Comerç a l'engròs de pintures i vernissos"
+          "description": "Comercio al por mayor de pinturas y barnices"
       }
   },
   {
@@ -3740,7 +3740,7 @@
       "pk": 468,
       "fields": {
           "token": "51533",
-          "description": "Comerç a l'engròs de materials bàsics de construcció"
+          "description": "Comercio al por mayor de materiales básicos de construcción"
       }
   },
   {
@@ -3748,7 +3748,7 @@
       "pk": 469,
       "fields": {
           "token": "51534",
-          "description": "Comerç a l'engròs d'altres materials de construcció per a instal·lacions d'edificis"
+          "description": "Comercio al por mayor de otros materiales de construcción para instalaciones de edificios"
       }
   },
   {
@@ -3756,7 +3756,7 @@
       "pk": 470,
       "fields": {
           "token": "51541",
-          "description": "Comerç a l'engròs de ferreteria"
+          "description": "Comercio al por mayor de ferretería"
       }
   },
   {
@@ -3764,7 +3764,7 @@
       "pk": 471,
       "fields": {
           "token": "51542",
-          "description": "Comerç a l'engròs de materials de lampisteria i calefacció"
+          "description": "Comercio al por mayor de materiales de fontanería y calefacción"
       }
   },
   {
@@ -3772,7 +3772,7 @@
       "pk": 472,
       "fields": {
           "token": "51551",
-          "description": "Comerç a l'engròs de fertilitzants i productes químics per a l'agricultura"
+          "description": "Comercio al por mayor de fertilizantes y productos químicos para la agricultura"
       }
   },
   {
@@ -3780,7 +3780,7 @@
       "pk": 473,
       "fields": {
           "token": "51552",
-          "description": "Comerç a l'engròs de cautxú i matèries plàstiques en formes primàries"
+          "description": "Comercio al por mayor de caucho y materias plásticas en formas primarias"
       }
   },
   {
@@ -3788,7 +3788,7 @@
       "pk": 474,
       "fields": {
           "token": "51553",
-          "description": "Comerç a l'engròs de productes químics industrials"
+          "description": "Comercio al por mayor de productos químicos industriales"
       }
   },
   {
@@ -3796,7 +3796,7 @@
       "pk": 475,
       "fields": {
           "token": "51560",
-          "description": "Comerç a l'engròs d'altres productes semielaboradors"
+          "description": "Comercio al por mayor de otros productos semielaborados"
       }
   },
   {
@@ -3804,7 +3804,7 @@
       "pk": 476,
       "fields": {
           "token": "51571",
-          "description": "Comerç a l'engròs de ferralla"
+          "description": "Comercio al por mayor de chatarra"
       }
   },
   {
@@ -3812,7 +3812,7 @@
       "pk": 477,
       "fields": {
           "token": "51572",
-          "description": "Comerç a l'engròs d'altres productes de deixalla"
+          "description": "Comercio al por mayor de otros productos de desecho"
       }
   },
   {
@@ -3820,7 +3820,7 @@
       "pk": 478,
       "fields": {
           "token": "51611",
-          "description": "Comerç a l'engròs de maquinària per treballar la fusta i el suro"
+          "description": "Comercio al por mayor de maquinaria para trabajar la madera y el corcho"
       }
   },
   {
@@ -3828,7 +3828,7 @@
       "pk": 479,
       "fields": {
           "token": "51612",
-          "description": "Comerç a l'engròs de màquines-eina per treballar els metalls"
+          "description": "Comercio al por mayor de máquinas-herramienta para trabajar los metales"
       }
   },
   {
@@ -3836,7 +3836,7 @@
       "pk": 480,
       "fields": {
           "token": "51620",
-          "description": "Comerç a l'engròs de maquinària per a la construcció"
+          "description": "Comercio al por mayor de maquinaria para la construcción"
       }
   },
   {
@@ -3844,7 +3844,7 @@
       "pk": 481,
       "fields": {
           "token": "51630",
-          "description": "Comerç a l'engròs de maquinària per a la indústria tèxtil, màquines de cosir i fer punt"
+          "description": "Comercio al por mayor de maquinaria para la industria textil, máquinas de coser y de hacer punto"
       }
   },
   {
@@ -3852,7 +3852,7 @@
       "pk": 482,
       "fields": {
           "token": "51640",
-          "description": "Comerç a l'engròs de màquines i equip d'oficina"
+          "description": "Comercio al por mayor de máquinas y equipo de oficina"
       }
   },
   {
@@ -3860,7 +3860,7 @@
       "pk": 483,
       "fields": {
           "token": "51651",
-          "description": "Comerç a l'engròs de material elèctric i electrònic"
+          "description": "Comercio al por mayor de material eléctrico y electrónico"
       }
   },
   {
@@ -3868,7 +3868,7 @@
       "pk": 484,
       "fields": {
           "token": "51652",
-          "description": "Comerç a l'engròs de material i equips diversos industrials"
+          "description": "Comercio al por mayor de material y equipos diversos industriales"
       }
   },
   {
@@ -3876,7 +3876,7 @@
       "pk": 485,
       "fields": {
           "token": "51653",
-          "description": "Comerç a l'engròs de material i equips diversos per al comerç i els serveis"
+          "description": "Comercio al por mayor de material y equipos diversos para el comercio y los servicios"
       }
   },
   {
@@ -3884,7 +3884,7 @@
       "pk": 486,
       "fields": {
           "token": "51660",
-          "description": "Comerç a l'engròs de màquines, accessoris i útils agrícoles, inclosos els tractors"
+          "description": "Comercio al por mayor de máquinas, accesorios y útiles agrícolas, incluidos los tractores"
       }
   },
   {
@@ -3892,7 +3892,7 @@
       "pk": 487,
       "fields": {
           "token": "51700",
-          "description": "Altre comerç a l'engròs"
+          "description": "Otro comercio al por mayor"
       }
   },
   {
@@ -3900,7 +3900,7 @@
       "pk": 488,
       "fields": {
           "token": "52111",
-          "description": "Hipermercats (més de 2.500 m2)"
+          "description": "Hipermercados (más de 2.500 m2)"
       }
   },
   {
@@ -3908,7 +3908,7 @@
       "pk": 489,
       "fields": {
           "token": "52112",
-          "description": "Supermercats (entre 2.499 y 400 m2)"
+          "description": "Supermercados (entre 2.499 y 400 m2)"
       }
   },
   {
@@ -3916,7 +3916,7 @@
       "pk": 490,
       "fields": {
           "token": "52113",
-          "description": "Superserveis (entre 399 i 120 m2)"
+          "description": "Superservicios (entre 399 y 120 m2)"
       }
   },
   {
@@ -3924,7 +3924,7 @@
       "pk": 491,
       "fields": {
           "token": "52114",
-          "description": "Autoserveis (entre 119 y 40 m2)"
+          "description": "Autoservicios (entre 119 y 40 m2)"
       }
   },
   {
@@ -3932,7 +3932,7 @@
       "pk": 492,
       "fields": {
           "token": "52115",
-          "description": "Altres establiments no especialitzats"
+          "description": "Otros establecimientos no especializados"
       }
   },
   {
@@ -3940,7 +3940,7 @@
       "pk": 493,
       "fields": {
           "token": "52121",
-          "description": "Grans magatzems"
+          "description": "Grandes almacenes"
       }
   },
   {
@@ -3948,7 +3948,7 @@
       "pk": 494,
       "fields": {
           "token": "52122",
-          "description": "Altre comerç al detall en establiments no especialitzats"
+          "description": "Otro comercio al por menor en establecimientos no especializados"
       }
   },
   {
@@ -3956,7 +3956,7 @@
       "pk": 495,
       "fields": {
           "token": "52210",
-          "description": "Comerç al detall de fruites i verdures"
+          "description": "Comercio al por menor de frutas y verduras"
       }
   },
   {
@@ -3964,7 +3964,7 @@
       "pk": 496,
       "fields": {
           "token": "52220",
-          "description": "Comerç al detall de carn i productes Cárnics"
+          "description": "Comercio al por menor de carne y productos cárnicos"
       }
   },
   {
@@ -3972,7 +3972,7 @@
       "pk": 497,
       "fields": {
           "token": "52230",
-          "description": "Comerç al detall de peixos i mariscs"
+          "description": "Comercio al por menor de pescados y mariscos"
       }
   },
   {
@@ -3980,7 +3980,7 @@
       "pk": 498,
       "fields": {
           "token": "52240",
-          "description": "Comerç al detall de pa i productes de fleca, confiteria i pastisseria"
+          "description": "Comercio al por menor de pan y productos de panadería, confitería y pastelería"
       }
   },
   {
@@ -3988,7 +3988,7 @@
       "pk": 499,
       "fields": {
           "token": "52250",
-          "description": "Comerç al detall de begudes"
+          "description": "Comercio al por menor de bebidas"
       }
   },
   {
@@ -3996,7 +3996,7 @@
       "pk": 500,
       "fields": {
           "token": "52260",
-          "description": "Comerç al detall de productes de tabac"
+          "description": "Comercio al por menor de productos de tabaco"
       }
   },
   {
@@ -4004,7 +4004,7 @@
       "pk": 501,
       "fields": {
           "token": "52271",
-          "description": "Comerç al detall de productes làctics"
+          "description": "Comercio al por menor de productos lácteos"
       }
   },
   {
@@ -4012,7 +4012,7 @@
       "pk": 502,
       "fields": {
           "token": "52272",
-          "description": "Altre comerç al detall en establiments especialitzats en alimentació"
+          "description": "Otro comercio al por menor en establecimientos especializados en alimentación"
       }
   },
   {
@@ -4020,7 +4020,7 @@
       "pk": 503,
       "fields": {
           "token": "52310",
-          "description": "Comerç al detall de productes farmacèutics"
+          "description": "Comercio al por menor de productos farmacéuticos"
       }
   },
   {
@@ -4028,7 +4028,7 @@
       "pk": 504,
       "fields": {
           "token": "52320",
-          "description": "Comerç al detall d'articles mèdics i ortopédics"
+          "description": "Comercio al por menor de artículos médicos y ortopédicos"
       }
   },
   {
@@ -4036,7 +4036,7 @@
       "pk": 505,
       "fields": {
           "token": "52330",
-          "description": "Comerç al detall de cosmètics i articles de tocador"
+          "description": "Comercio al por menor de cosméticos y artículos de tocador"
       }
   },
   {
@@ -4044,7 +4044,7 @@
       "pk": 506,
       "fields": {
           "token": "52410",
-          "description": "Comerç al detall de tèxtils"
+          "description": "Comercio al por menor de textiles"
       }
   },
   {
@@ -4052,7 +4052,7 @@
       "pk": 507,
       "fields": {
           "token": "52420",
-          "description": "Comerç al detall de peces de vestir"
+          "description": "Comercio al por menor de prendas de vestir"
       }
   },
   {
@@ -4060,7 +4060,7 @@
       "pk": 508,
       "fields": {
           "token": "52430",
-          "description": "Comerç al detall de calçat i articles de cuir"
+          "description": "Comercio al por menor de calzado y artículos de cuero"
       }
   },
   {
@@ -4068,7 +4068,7 @@
       "pk": 509,
       "fields": {
           "token": "52440",
-          "description": "\"Comerç al detall de mobles"
+          "description": "Comercio al por menor de muebles"
       }
   },
   {
@@ -4076,7 +4076,7 @@
       "pk": 510,
       "fields": {
           "token": "52450",
-          "description": "Comerç al detall d'electrodomèstics, aparells de radi, televisió i so"
+          "description": "Comercio al por menor de electrodomésticos, aparatos de radio, televisión y sonido"
       }
   },
   {
@@ -4084,7 +4084,7 @@
       "pk": 511,
       "fields": {
           "token": "52461",
-          "description": "Comerç al detall de ferreteria i vidre pla"
+          "description": "Comercio al por menor de ferretería y vidrio plano"
       }
   },
   {
@@ -4092,7 +4092,7 @@
       "pk": 512,
       "fields": {
           "token": "52462",
-          "description": "Comerç al detall de materials de bricolatge"
+          "description": "Comercio al por menor de materiales de bricolaje"
       }
   },
   {
@@ -4100,7 +4100,7 @@
       "pk": 513,
       "fields": {
           "token": "52463",
-          "description": "Comerç al detall de materials de construcció, pintures i vernissos, i material de sanejament"
+          "description": "Comercio al por menor de materiales de construcción, pinturas y barnices, y material de saneamiento"
       }
   },
   {
@@ -4108,7 +4108,7 @@
       "pk": 514,
       "fields": {
           "token": "52470",
-          "description": "Comerç al detall de llibres, periòdics i papereria"
+          "description": "Comercio al por menor de libros, periódicos y papelería"
       }
   },
   {
@@ -4116,7 +4116,7 @@
       "pk": 515,
       "fields": {
           "token": "52481",
-          "description": "Comerç al detall d'òptica, fotografia i precisió"
+          "description": "Comercio al por menor de óptica, fotografía y precisión"
       }
   },
   {
@@ -4124,7 +4124,7 @@
       "pk": 516,
       "fields": {
           "token": "52482",
-          "description": "Comerç al detall articles de rellotgeria, joieria i argenteria"
+          "description": "Comercio al por menor de artículos de relojería, joyería y platería"
       }
   },
   {
@@ -4132,7 +4132,7 @@
       "pk": 517,
       "fields": {
           "token": "52483",
-          "description": "Comerç al detall de joguines i articles d'esport"
+          "description": "Comercio al por menor de juguetes y artículos de deporte"
       }
   },
   {
@@ -4140,7 +4140,7 @@
       "pk": 518,
       "fields": {
           "token": "52484",
-          "description": "Comerç al detall d'articles de drogueria, papers pintats i revestiments de sòls"
+          "description": "Comercio al por menor de artículos de droguería, papeles pintados y revestimientos de suelos"
       }
   },
   {
@@ -4148,7 +4148,7 @@
       "pk": 519,
       "fields": {
           "token": "52485",
-          "description": "Comerç al detall de llavors, flors, plantes i animals de companyia"
+          "description": "Comercio al por menor de semillas, flores, plantas y animales de compañía"
       }
   },
   {
@@ -4156,7 +4156,7 @@
       "pk": 520,
       "fields": {
           "token": "52486",
-          "description": "Comerç al detall de combustibles (excepte para vehicles automòbils)"
+          "description": "Comercio al por menor de combustibles (excepto para vehículos automóviles)"
       }
   },
   {
@@ -4164,7 +4164,7 @@
       "pk": 521,
       "fields": {
           "token": "52487",
-          "description": "Galeries d'art comercials"
+          "description": "Galerías de arte comerciales"
       }
   },
   {
@@ -4172,7 +4172,7 @@
       "pk": 522,
       "fields": {
           "token": "52488",
-          "description": "Altre comerç al detall"
+          "description": "Otro comercio al por menor"
       }
   },
   {
@@ -4180,7 +4180,7 @@
       "pk": 523,
       "fields": {
           "token": "52501",
-          "description": "Botiga d'antiguitats"
+          "description": "Tienda de antigüedades"
       }
   },
   {
@@ -4188,7 +4188,7 @@
       "pk": 524,
       "fields": {
           "token": "52502",
-          "description": "Altre comerç al detall d'objectes de segona mà"
+          "description": "Otro comercio al por menor de objetos de segunda mano"
       }
   },
   {
@@ -4196,7 +4196,7 @@
       "pk": 525,
       "fields": {
           "token": "52610",
-          "description": "Comerç al detall per correu"
+          "description": "Comercio al por menor por correo"
       }
   },
   {
@@ -4204,7 +4204,7 @@
       "pk": 526,
       "fields": {
           "token": "52620",
-          "description": "Comerç al detall en llocs de venda i mercadillos"
+          "description": "Comercio al por menor en puestos de venta y mercadillos"
       }
   },
   {
@@ -4212,7 +4212,7 @@
       "pk": 527,
       "fields": {
           "token": "52631",
-          "description": "Venda domiciliària"
+          "description": "Venta a domicilio"
       }
   },
   {
@@ -4220,7 +4220,7 @@
       "pk": 528,
       "fields": {
           "token": "52632",
-          "description": "Altre tipus de comerç al detall no realitzat en establiments"
+          "description": "Otro tipo de comercio al por menor no realizado en establecimientos"
       }
   },
   {
@@ -4228,7 +4228,7 @@
       "pk": 529,
       "fields": {
           "token": "52710",
-          "description": "Reparació de calçat i altres articles de cuir"
+          "description": "Reparación de calzado y otros artículos de cuero"
       }
   },
   {
@@ -4236,7 +4236,7 @@
       "pk": 530,
       "fields": {
           "token": "52720",
-          "description": "Reparació d'aparells domèstics elèctrics"
+          "description": "Reparación de aparatos domésticos eléctricos"
       }
   },
   {
@@ -4244,7 +4244,7 @@
       "pk": 531,
       "fields": {
           "token": "52730",
-          "description": "Reparació de rellotges i joieria"
+          "description": "Reparación de relojes y joyería"
       }
   },
   {
@@ -4252,7 +4252,7 @@
       "pk": 532,
       "fields": {
           "token": "52740",
-          "description": "Una altra reparació"
+          "description": "Otra reparación"
       }
   },
   {
@@ -4260,7 +4260,7 @@
       "pk": 533,
       "fields": {
           "token": "55111",
-          "description": "Hotels i motels amb restaurant"
+          "description": "Hoteles y moteles con restaurante"
       }
   },
   {
@@ -4268,7 +4268,7 @@
       "pk": 534,
       "fields": {
           "token": "55112",
-          "description": "Hostals i pensions amb restaurant"
+          "description": "Hostales y pensiones con restaurante"
       }
   },
   {
@@ -4276,7 +4276,7 @@
       "pk": 535,
       "fields": {
           "token": "55121",
-          "description": "Hotels i motels sense restaurant"
+          "description": "Hoteles y moteles sin restaurante"
       }
   },
   {
@@ -4284,7 +4284,7 @@
       "pk": 536,
       "fields": {
           "token": "55122",
-          "description": "Hostals i pensions sense restaurant"
+          "description": "Hostales y pensiones sin restaurante"
       }
   },
   {
@@ -4292,7 +4292,7 @@
       "pk": 537,
       "fields": {
           "token": "55211",
-          "description": "Albergs juvenils"
+          "description": "Albergues juveniles"
       }
   },
   {
@@ -4300,7 +4300,7 @@
       "pk": 538,
       "fields": {
           "token": "55212",
-          "description": "Refugi de muntanya"
+          "description": "Refugios de montaña"
       }
   },
   {
@@ -4308,7 +4308,7 @@
       "pk": 539,
       "fields": {
           "token": "55213",
-          "description": "Hostals i pensions amb restaurant"
+          "description": "Hostales y pensiones con restaurante"
       }
   },
   {
@@ -4316,7 +4316,7 @@
       "pk": 540,
       "fields": {
           "token": "55220",
-          "description": "Càmping"
+          "description": "Camping"
       }
   },
   {
@@ -4324,7 +4324,7 @@
       "pk": 541,
       "fields": {
           "token": "55231",
-          "description": "Apartaments turístics"
+          "description": "Apartamentos turísticos"
       }
   },
   {
@@ -4332,7 +4332,7 @@
       "pk": 542,
       "fields": {
           "token": "55232",
-          "description": "Centres i colònies de vacances"
+          "description": "Centros y colonias de vacaciones"
       }
   },
   {
@@ -4340,7 +4340,7 @@
       "pk": 543,
       "fields": {
           "token": "55233",
-          "description": "Altres allotjaments turístics"
+          "description": "Otros alojamientos turísticos"
       }
   },
   {
@@ -4348,7 +4348,7 @@
       "pk": 544,
       "fields": {
           "token": "55234",
-          "description": "Altres allotjaments especials no turístics"
+          "description": "Otros alojamientos especiales no turísticos"
       }
   },
   {
@@ -4356,7 +4356,7 @@
       "pk": 545,
       "fields": {
           "token": "55300",
-          "description": "Restaurants"
+          "description": "Restaurantes"
       }
   },
   {
@@ -4364,7 +4364,7 @@
       "pk": 546,
       "fields": {
           "token": "55400",
-          "description": "Establiments de begudes"
+          "description": "Establecimientos de bebidas"
       }
   },
   {
@@ -4372,7 +4372,7 @@
       "pk": 547,
       "fields": {
           "token": "55510",
-          "description": "Menjadors col·lectius"
+          "description": "Comedores colectivos"
       }
   },
   {
@@ -4380,7 +4380,7 @@
       "pk": 548,
       "fields": {
           "token": "55521",
-          "description": "Provisió de menjars preparats a empreses"
+          "description": "Provisión de comidas preparadas a empresas"
       }
   },
   {
@@ -4388,7 +4388,7 @@
       "pk": 549,
       "fields": {
           "token": "55522",
-          "description": "Altres activitats de provisió de menjars"
+          "description": "Otras actividades de provisión de comidas"
       }
   },
   {
@@ -4396,7 +4396,7 @@
       "pk": 550,
       "fields": {
           "token": "60100",
-          "description": "Transport per ferrocarril"
+          "description": "Transporte por ferrocarril"
       }
   },
   {
@@ -4404,7 +4404,7 @@
       "pk": 551,
       "fields": {
           "token": "60211",
-          "description": "Transport urbà i suburbà per ferrocarril (metre i superfície)"
+          "description": "Transporte urbano y suburbano por ferrocarril (metro y superficie)"
       }
   },
   {
@@ -4412,7 +4412,7 @@
       "pk": 552,
       "fields": {
           "token": "60212",
-          "description": "Transport urbà regular de viatgers"
+          "description": "Transporte urbano regular de viajeros"
       }
   },
   {
@@ -4420,7 +4420,7 @@
       "pk": 553,
       "fields": {
           "token": "60213",
-          "description": "Transport regular de viatgers per carretera"
+          "description": "Transporte regular de viajeros por carretera"
       }
   },
   {
@@ -4428,7 +4428,7 @@
       "pk": 554,
       "fields": {
           "token": "60214",
-          "description": "Altre transport regular (telefèric,funicular i cremallera)"
+          "description": "Otro transporte regular (teleférico, funicular y cremallera)"
       }
   },
   {
@@ -4436,7 +4436,7 @@
       "pk": 555,
       "fields": {
           "token": "60220",
-          "description": "Transport per taxi"
+          "description": "Transporte por taxi"
       }
   },
   {
@@ -4444,7 +4444,7 @@
       "pk": 556,
       "fields": {
           "token": "60230",
-          "description": "Altres tipus de transport terrestre discrecional de viatgers"
+          "description": "Otros tipos de transporte terrestre discrecional de viajeros"
       }
   },
   {
@@ -4452,7 +4452,7 @@
       "pk": 557,
       "fields": {
           "token": "60241",
-          "description": "Mudances"
+          "description": "Mudanzas"
       }
   },
   {
@@ -4460,7 +4460,7 @@
       "pk": 558,
       "fields": {
           "token": "60242",
-          "description": "Transport d'altres mercaderies per carretera"
+          "description": "Transporte de otras mercancías por carretera"
       }
   },
   {
@@ -4468,7 +4468,7 @@
       "pk": 559,
       "fields": {
           "token": "60243",
-          "description": "Lloguer de camions amb conductor"
+          "description": "Alquiler de camiones con conductor"
       }
   },
   {
@@ -4476,7 +4476,7 @@
       "pk": 560,
       "fields": {
           "token": "60300",
-          "description": "Transport per canonada"
+          "description": "Transporte por tubería"
       }
   },
   {
@@ -4484,7 +4484,7 @@
       "pk": 561,
       "fields": {
           "token": "61100",
-          "description": "Transport marítim"
+          "description": "Transporte marítimo"
       }
   },
   {
@@ -4492,7 +4492,7 @@
       "pk": 562,
       "fields": {
           "token": "61200",
-          "description": "Transport per vies de navegació interiors"
+          "description": "Transporte por vías de navegación interiores"
       }
   },
   {
@@ -4500,7 +4500,7 @@
       "pk": 563,
       "fields": {
           "token": "62100",
-          "description": "Transport aeri regular"
+          "description": "Transporte aéreo regular"
       }
   },
   {
@@ -4508,7 +4508,7 @@
       "pk": 564,
       "fields": {
           "token": "62200",
-          "description": "Transport aeri discrecional"
+          "description": "Transporte aéreo discrecional"
       }
   },
   {
@@ -4516,7 +4516,7 @@
       "pk": 565,
       "fields": {
           "token": "62300",
-          "description": "Transport espacial"
+          "description": "Transporte espacial"
       }
   },
   {
@@ -4524,7 +4524,7 @@
       "pk": 566,
       "fields": {
           "token": "63110",
-          "description": "Manipulació de mercaderies"
+          "description": "Manipulación de mercancías"
       }
   },
   {
@@ -4532,7 +4532,7 @@
       "pk": 567,
       "fields": {
           "token": "63121",
-          "description": "Dipòsit i emmagatzematge frigorífic"
+          "description": "Depósito y almacenamiento frigorífico"
       }
   },
   {
@@ -4540,7 +4540,7 @@
       "pk": 568,
       "fields": {
           "token": "63122",
-          "description": "Dipòsit i emmagatzematge de mercaderies perilloses"
+          "description": "Depósito y almacenamiento de mercancías peligrosas"
       }
   },
   {
@@ -4548,7 +4548,7 @@
       "pk": 569,
       "fields": {
           "token": "63123",
-          "description": "Dipòsit i emmagatzematge en sitges"
+          "description": "Depósito y almacenamiento en silos"
       }
   },
   {
@@ -4556,7 +4556,7 @@
       "pk": 570,
       "fields": {
           "token": "63124",
-          "description": "Altres dipòsits i emmagatzematges"
+          "description": "Otros depósitos y almacenamientos"
       }
   },
   {
@@ -4564,7 +4564,7 @@
       "pk": 571,
       "fields": {
           "token": "63211",
-          "description": "Terminals i estacions de ferrocarril"
+          "description": "Terminales y estaciones de ferrocarril"
       }
   },
   {
@@ -4572,7 +4572,7 @@
       "pk": 572,
       "fields": {
           "token": "63212",
-          "description": "Terminals d'estacions d'autobusos de viatgers"
+          "description": "Terminales de estaciones de autobuses de viajeros"
       }
   },
   {
@@ -4580,7 +4580,7 @@
       "pk": 573,
       "fields": {
           "token": "63213",
-          "description": "Autopistes de peatge i altres vies de peatge"
+          "description": "Autopistas de peaje y otras vías de peaje"
       }
   },
   {
@@ -4588,7 +4588,7 @@
       "pk": 574,
       "fields": {
           "token": "63214",
-          "description": "Aparcaments"
+          "description": "Aparcamientos"
       }
   },
   {
@@ -4596,7 +4596,7 @@
       "pk": 575,
       "fields": {
           "token": "63215",
-          "description": "Altres activitats annexes al transport"
+          "description": "Otras actividades anexas al transporte"
       }
   },
   {
@@ -4604,7 +4604,7 @@
       "pk": 576,
       "fields": {
           "token": "63221",
-          "description": "Explotacions de ports i serveis portuaris"
+          "description": "Explotaciones de puertos y servicios portuarios"
       }
   },
   {
@@ -4612,7 +4612,7 @@
       "pk": 577,
       "fields": {
           "token": "63222",
-          "description": "Altres activitats annexes al transport marítim"
+          "description": "Otras actividades anexas al transporte marítimo"
       }
   },
   {
@@ -4620,7 +4620,7 @@
       "pk": 578,
       "fields": {
           "token": "63231",
-          "description": "Explotacions d'aeroports"
+          "description": "Explotaciones de aeropuertos"
       }
   },
   {
@@ -4628,7 +4628,7 @@
       "pk": 579,
       "fields": {
           "token": "63232",
-          "description": "Altres activitats diverses annexes al transport aeri"
+          "description": "Otras actividades diversas anexas al transporte aéreo"
       }
   },
   {
@@ -4636,7 +4636,7 @@
       "pk": 580,
       "fields": {
           "token": "63301",
-          "description": "Majoristes i minoristes de turisme"
+          "description": "Mayoristas y minoristas de turismo"
       }
   },
   {
@@ -4644,7 +4644,7 @@
       "pk": 581,
       "fields": {
           "token": "63302",
-          "description": "Agències de viatges"
+          "description": "Agencias de viajes"
       }
   },
   {
@@ -4652,7 +4652,7 @@
       "pk": 582,
       "fields": {
           "token": "63303",
-          "description": "Altres activitats de suport turístic"
+          "description": "Otras actividades de apoyo turístico"
       }
   },
   {
@@ -4660,7 +4660,7 @@
       "pk": 583,
       "fields": {
           "token": "63400",
-          "description": "Organització del transport de mercaderies"
+          "description": "Organización del transporte de mercancías"
       }
   },
   {
@@ -4668,7 +4668,7 @@
       "pk": 584,
       "fields": {
           "token": "64110",
-          "description": "Activitats postals nacionals"
+          "description": "Actividades postales nacionales"
       }
   },
   {
@@ -4676,7 +4676,7 @@
       "pk": 585,
       "fields": {
           "token": "64120",
-          "description": "Activitats de correu diferents de les activitats postals nacionals"
+          "description": "Actividades de correo distintas de las actividades postales nacionales"
       }
   },
   {
@@ -4684,7 +4684,7 @@
       "pk": 586,
       "fields": {
           "token": "64200",
-          "description": "Telecomunicacions"
+          "description": "Telecomunicaciones"
       }
   },
   {
@@ -4700,7 +4700,7 @@
       "pk": 588,
       "fields": {
           "token": "65121",
-          "description": "Bancs"
+          "description": "Bancos"
       }
   },
   {
@@ -4708,7 +4708,7 @@
       "pk": 589,
       "fields": {
           "token": "65122",
-          "description": "Caixes"
+          "description": "Cajas"
       }
   },
   {
@@ -4716,7 +4716,7 @@
       "pk": 590,
       "fields": {
           "token": "65123",
-          "description": "Cooperatives de crèdit"
+          "description": "Cooperativas de crédito"
       }
   },
   {
@@ -4724,7 +4724,7 @@
       "pk": 591,
       "fields": {
           "token": "65210",
-          "description": "Arrendament financer"
+          "description": "Arrendamiento financiero"
       }
   },
   {
@@ -4732,7 +4732,7 @@
       "pk": 592,
       "fields": {
           "token": "65221",
-          "description": "Societats de crèdit hipotecari"
+          "description": "Sociedades de crédito hipotecario"
       }
   },
   {
@@ -4740,7 +4740,7 @@
       "pk": 593,
       "fields": {
           "token": "65222",
-          "description": "Entitats de finançament"
+          "description": "Entidades de financiación"
       }
   },
   {
@@ -4748,7 +4748,7 @@
       "pk": 594,
       "fields": {
           "token": "65223",
-          "description": "Societats mediadores al mercat de diners"
+          "description": "Sociedades mediadoras en el mercado de dinero"
       }
   },
   {
@@ -4756,7 +4756,7 @@
       "pk": 595,
       "fields": {
           "token": "65224",
-          "description": "Institut de Crèdit Oficial/ICO (mentre que exerceix com a agència financera del Govern)"
+          "description": "Instituto de Crédito Oficial/ICO (mientras ejerce como agencia financiera del Gobierno)"
       }
   },
   {
@@ -4764,7 +4764,7 @@
       "pk": 596,
       "fields": {
           "token": "65231",
-          "description": "Institucions d'inversió col·lectiva de caràcter financer"
+          "description": "Instituciones de inversión colectiva de carácter financiero"
       }
   },
   {
@@ -4772,7 +4772,7 @@
       "pk": 597,
       "fields": {
           "token": "65232",
-          "description": "Societats i fons de capital de risc"
+          "description": "Sociedades y fondos de capital de riesgo"
       }
   },
   {
@@ -4780,7 +4780,7 @@
       "pk": 598,
       "fields": {
           "token": "65233",
-          "description": "Altres societats d'inversió en actius financers"
+          "description": "Otras sociedades de inversión en activos financieros"
       }
   },
   {
@@ -4788,7 +4788,7 @@
       "pk": 599,
       "fields": {
           "token": "66011",
-          "description": "Entitats d'assegurances privades"
+          "description": "Entidades de seguros privados"
       }
   },
   {
@@ -4796,7 +4796,7 @@
       "pk": 600,
       "fields": {
           "token": "66012",
-          "description": "Entitats de previsió social"
+          "description": "Entidades de previsión social"
       }
   },
   {
@@ -4804,7 +4804,7 @@
       "pk": 601,
       "fields": {
           "token": "66020",
-          "description": "Plans de pensions"
+          "description": "Planes de pensiones"
       }
   },
   {
@@ -4812,7 +4812,7 @@
       "pk": 602,
       "fields": {
           "token": "66031",
-          "description": "Assegurances de danys"
+          "description": "Seguros de daños"
       }
   },
   {
@@ -4820,7 +4820,7 @@
       "pk": 603,
       "fields": {
           "token": "66032",
-          "description": "Reasseguro"
+          "description": "Reaseguro"
       }
   },
   {
@@ -4828,7 +4828,7 @@
       "pk": 604,
       "fields": {
           "token": "67110",
-          "description": "Administració de mercats financers"
+          "description": "Administración de mercados financieros"
       }
   },
   {
@@ -4836,7 +4836,7 @@
       "pk": 605,
       "fields": {
           "token": "67121",
-          "description": "Societats de valors"
+          "description": "Sociedades de valores"
       }
   },
   {
@@ -4844,7 +4844,7 @@
       "pk": 606,
       "fields": {
           "token": "67122",
-          "description": "Altres activitats borsàries per compte de tercers"
+          "description": "Otras actividades bursátiles por cuenta de terceros"
       }
   },
   {
@@ -4852,7 +4852,7 @@
       "pk": 607,
       "fields": {
           "token": "67131",
-          "description": "Societats de garantia recíproca i de reafiançament"
+          "description": "Sociedades de garantía recíproca y de reafianzamiento"
       }
   },
   {
@@ -4860,7 +4860,7 @@
       "pk": 608,
       "fields": {
           "token": "67132",
-          "description": "Societats de taxació"
+          "description": "Sociedades de tasación"
       }
   },
   {
@@ -4868,7 +4868,7 @@
       "pk": 609,
       "fields": {
           "token": "67133",
-          "description": "Cases de canvi"
+          "description": "Casas de cambio"
       }
   },
   {
@@ -4876,7 +4876,7 @@
       "pk": 610,
       "fields": {
           "token": "67134",
-          "description": "Fons de garantia de dipòsit"
+          "description": "Fondos de garantía de depósito"
       }
   },
   {
@@ -4884,7 +4884,7 @@
       "pk": 611,
       "fields": {
           "token": "67135",
-          "description": "Societats gestores"
+          "description": "Sociedades gestoras"
       }
   },
   {
@@ -4892,7 +4892,7 @@
       "pk": 612,
       "fields": {
           "token": "67201",
-          "description": "Agents i corredors d'assegurances"
+          "description": "Agentes y corredores de seguros"
       }
   },
   {
@@ -4900,7 +4900,7 @@
       "pk": 613,
       "fields": {
           "token": "67202",
-          "description": "Intermediaris d'assegurances"
+          "description": "Intermediarios de seguros"
       }
   },
   {
@@ -4908,7 +4908,7 @@
       "pk": 614,
       "fields": {
           "token": "67203",
-          "description": "Altres activitats auxiliars d'assegurances i plans de pensions"
+          "description": "Otras actividades auxiliares de seguros y planes de pensiones"
       }
   },
   {
@@ -4916,7 +4916,7 @@
       "pk": 615,
       "fields": {
           "token": "70111",
-          "description": "Promoció immobiliària d'habitatges"
+          "description": "Promoción inmobiliaria de viviendas"
       }
   },
   {
@@ -4924,7 +4924,7 @@
       "pk": 616,
       "fields": {
           "token": "70112",
-          "description": "Una altra promoció immobiliària"
+          "description": "Otra promoción inmobiliaria"
       }
   },
   {
@@ -4932,7 +4932,7 @@
       "pk": 617,
       "fields": {
           "token": "70120",
-          "description": "Compravenda de béns immobiliaris per compte propi"
+          "description": "Compraventa de bienes inmobiliarios por cuenta propia"
       }
   },
   {
@@ -4940,7 +4940,7 @@
       "pk": 618,
       "fields": {
           "token": "70201",
-          "description": "Lloguer d'habitatges"
+          "description": "Alquiler de viviendas"
       }
   },
   {
@@ -4948,7 +4948,7 @@
       "pk": 619,
       "fields": {
           "token": "70202",
-          "description": "Lloguer d'altres béns immobiliaris"
+          "description": "Alquiler de otros bienes inmobiliarios"
       }
   },
   {
@@ -4956,7 +4956,7 @@
       "pk": 620,
       "fields": {
           "token": "70310",
-          "description": "Agents de la propietat immobiliària"
+          "description": "Agentes de la propiedad inmobiliaria"
       }
   },
   {
@@ -4964,7 +4964,7 @@
       "pk": 621,
       "fields": {
           "token": "70321",
-          "description": "Administració d'immobles residencials"
+          "description": "Administración de inmuebles residenciales"
       }
   },
   {
@@ -4972,7 +4972,7 @@
       "pk": 622,
       "fields": {
           "token": "70322",
-          "description": "Administració d'altres béns immobiliaris"
+          "description": "Administración de otros bienes inmobiliarios"
       }
   },
   {
@@ -4980,7 +4980,7 @@
       "pk": 623,
       "fields": {
           "token": "71100",
-          "description": "Lloguer d'automòbils"
+          "description": "Alquiler de automóviles"
       }
   },
   {
@@ -4988,7 +4988,7 @@
       "pk": 624,
       "fields": {
           "token": "71210",
-          "description": "Lloguer d'altres mitjans de transport terrestre"
+          "description": "Alquiler de otros medios de transporte terrestre"
       }
   },
   {
@@ -4996,7 +4996,7 @@
       "pk": 625,
       "fields": {
           "token": "71220",
-          "description": "Lloguer de mitjans de navegació"
+          "description": "Alquiler de medios de navegación"
       }
   },
   {
@@ -5004,7 +5004,7 @@
       "pk": 626,
       "fields": {
           "token": "71230",
-          "description": "Lloguer de mitjans de transport aeri"
+          "description": "Alquiler de medios de transporte aéreo"
       }
   },
   {
@@ -5012,7 +5012,7 @@
       "pk": 627,
       "fields": {
           "token": "71310",
-          "description": "Lloguer de maquinària i equip agrari"
+          "description": "Alquiler de maquinaria y equipo agrario"
       }
   },
   {
@@ -5020,7 +5020,7 @@
       "pk": 628,
       "fields": {
           "token": "71320",
-          "description": "Lloguer de maquinària i equip per a la construcció i enginyeria civil"
+          "description": "Alquiler de maquinaria y equipo para la construcción e ingeniería civil"
       }
   },
   {
@@ -5028,7 +5028,7 @@
       "pk": 629,
       "fields": {
           "token": "71331",
-          "description": "Lloguer d'equips informàtics"
+          "description": "Alquiler de equipos informáticos"
       }
   },
   {
@@ -5036,7 +5036,7 @@
       "pk": 630,
       "fields": {
           "token": "71332",
-          "description": "Lloguer d'altres màquines i equip d'oficina"
+          "description": "Alquiler de otras máquinas y equipo de oficina"
       }
   },
   {
@@ -5044,7 +5044,7 @@
       "pk": 631,
       "fields": {
           "token": "71340",
-          "description": "Lloguer d'altres tipus de maquinària i equip"
+          "description": "Alquiler de otros tipos de maquinaria y equipo"
       }
   },
   {
@@ -5052,7 +5052,7 @@
       "pk": 632,
       "fields": {
           "token": "71401",
-          "description": "Lloguer d'aparells de radi,televisió i so"
+          "description": "Alquiler de aparatos de radio, televisión y sonido"
       }
   },
   {
@@ -5060,7 +5060,7 @@
       "pk": 633,
       "fields": {
           "token": "71402",
-          "description": "Lloguer de vestuari"
+          "description": "Alquiler de vestuario"
       }
   },
   {
@@ -5068,7 +5068,7 @@
       "pk": 634,
       "fields": {
           "token": "71403",
-          "description": "Lloguer d'equip i material esportiu"
+          "description": "Alquiler de equipo y material deportivo"
       }
   },
   {
@@ -5076,7 +5076,7 @@
       "pk": 635,
       "fields": {
           "token": "71404",
-          "description": "Lloguer d'altres efectes personals"
+          "description": "Alquiler de otros efectos personales"
       }
   },
   {
@@ -5084,7 +5084,7 @@
       "pk": 636,
       "fields": {
           "token": "72100",
-          "description": "Consulta d'equip informàtic"
+          "description": "Consulta de equipo informático"
       }
   },
   {
@@ -5092,7 +5092,7 @@
       "pk": 637,
       "fields": {
           "token": "72200",
-          "description": "Consulta d'aplicacions informàtiques i subministrament de programes d'informàtica"
+          "description": "Consulta de aplicaciones informáticas y suministro de programas de informática"
       }
   },
   {
@@ -5100,7 +5100,7 @@
       "pk": 638,
       "fields": {
           "token": "72300",
-          "description": "Procés de dades"
+          "description": "Proceso de datos"
       }
   },
   {
@@ -5108,7 +5108,7 @@
       "pk": 639,
       "fields": {
           "token": "72400",
-          "description": "Activitats relacionades amb bases de dades"
+          "description": "Actividades relacionadas con bases de datos"
       }
   },
   {
@@ -5116,7 +5116,7 @@
       "pk": 640,
       "fields": {
           "token": "72500",
-          "description": "Manteniment i reparació de màquines d'oficina, comptabilitat i equip informàtic"
+          "description": "Mantenimiento y reparación de máquinas de oficina, contabilidad y equipo informático"
       }
   },
   {
@@ -5124,7 +5124,7 @@
       "pk": 641,
       "fields": {
           "token": "72600",
-          "description": "Altres activitats relacionades amb la informàtica"
+          "description": "Otras actividades relacionadas con la informática"
       }
   },
   {
@@ -5132,7 +5132,7 @@
       "pk": 642,
       "fields": {
           "token": "73100",
-          "description": "Investigació i desenvolupament sobre ciències naturals i tècniques"
+          "description": "Investigación y desarrollo sobre ciencias naturales y técnicas"
       }
   },
   {
@@ -5140,7 +5140,7 @@
       "pk": 643,
       "fields": {
           "token": "73200",
-          "description": "Investigació i desenvolupament sobre ciències socials i humanitats"
+          "description": "Investigación y desarrollo sobre ciencias sociales y humanidades"
       }
   },
   {
@@ -5148,7 +5148,7 @@
       "pk": 644,
       "fields": {
           "token": "74111",
-          "description": "Consulta,assessorament i pràctica legal del Dret"
+          "description": "Consulta, asesoramiento y práctica legal del Derecho"
       }
   },
   {
@@ -5156,7 +5156,7 @@
       "pk": 645,
       "fields": {
           "token": "74112",
-          "description": "Notaries i registres"
+          "description": "Notarías y registros"
       }
   },
   {
@@ -5164,7 +5164,7 @@
       "pk": 646,
       "fields": {
           "token": "74113",
-          "description": "Altres activitats jurídiques"
+          "description": "Otras actividades jurídicas"
       }
   },
   {
@@ -5172,7 +5172,7 @@
       "pk": 647,
       "fields": {
           "token": "74120",
-          "description": "Activitats de comptabilitat, teneduria de llibres, auditoria i assessoria fiscal"
+          "description": "Actividades de contabilidad, teneduría de libros, auditoría y asesoría fiscal"
       }
   },
   {
@@ -5180,7 +5180,7 @@
       "pk": 648,
       "fields": {
           "token": "74130",
-          "description": "Estudio de mercat i realització d'enquestes d'opinió pública"
+          "description": "Estudio de mercado y realización de encuestas de opinión pública"
       }
   },
   {
@@ -5188,7 +5188,7 @@
       "pk": 649,
       "fields": {
           "token": "74141",
-          "description": "Activitats d'assessorament en direcció i gestió empresarial"
+          "description": "Actividades de asesoramiento en dirección y gestión empresarial"
       }
   },
   {
@@ -5196,7 +5196,7 @@
       "pk": 650,
       "fields": {
           "token": "74142",
-          "description": "Relacions públiques"
+          "description": "Relaciones públicas"
       }
   },
   {
@@ -5204,7 +5204,7 @@
       "pk": 651,
       "fields": {
           "token": "74150",
-          "description": "Gestió de societats de cartera (holdings)"
+          "description": "Gestión de sociedades de cartera (holdings)"
       }
   },
   {
@@ -5212,7 +5212,7 @@
       "pk": 652,
       "fields": {
           "token": "74201",
-          "description": "Serveis tècnics d'arquitectura"
+          "description": "Servicios técnicos de arquitectura"
       }
   },
   {
@@ -5220,7 +5220,7 @@
       "pk": 653,
       "fields": {
           "token": "74202",
-          "description": "Serveis tècnics d'enginyeria"
+          "description": "Servicios técnicos de ingeniería"
       }
   },
   {
@@ -5228,7 +5228,7 @@
       "pk": 654,
       "fields": {
           "token": "74203",
-          "description": "Serveis tècnics de cartografia i topografia"
+          "description": "Servicios técnicos de cartografía y topografía"
       }
   },
   {
@@ -5236,7 +5236,7 @@
       "pk": 655,
       "fields": {
           "token": "74204",
-          "description": "Altres serveis tècnics"
+          "description": "Otros servicios técnicos"
       }
   },
   {
@@ -5244,7 +5244,7 @@
       "pk": 656,
       "fields": {
           "token": "74301",
-          "description": "Inspecció tècnica de vehicles"
+          "description": "Inspección técnica de vehículos"
       }
   },
   {
@@ -5252,7 +5252,7 @@
       "pk": 657,
       "fields": {
           "token": "74302",
-          "description": "Altres assajos i anàlisis tècnics"
+          "description": "Otros ensayos y análisis técnicos"
       }
   },
   {
@@ -5260,7 +5260,7 @@
       "pk": 658,
       "fields": {
           "token": "74401",
-          "description": "Agencies i consultors de publicitat"
+          "description": "Agencias y consultores de publicidad"
       }
   },
   {
@@ -5268,7 +5268,7 @@
       "pk": 659,
       "fields": {
           "token": "74402",
-          "description": "Gestió de suports publicitaris"
+          "description": "Gestión de soportes publicitarios"
       }
   },
   {
@@ -5276,7 +5276,7 @@
       "pk": 660,
       "fields": {
           "token": "74501",
-          "description": "Selecció de personal directiu i executiu"
+          "description": "Selección de personal directivo y ejecutivo"
       }
   },
   {
@@ -5284,7 +5284,7 @@
       "pk": 661,
       "fields": {
           "token": "74502",
-          "description": "Agències de col·locació"
+          "description": "Agencias de colocación"
       }
   },
   {
@@ -5292,7 +5292,7 @@
       "pk": 662,
       "fields": {
           "token": "74503",
-          "description": "Agencies de subministrament de personal"
+          "description": "Agencias de suministro de personal"
       }
   },
   {
@@ -5300,7 +5300,7 @@
       "pk": 663,
       "fields": {
           "token": "74601",
-          "description": "Investigació"
+          "description": "Investigación"
       }
   },
   {
@@ -5308,7 +5308,7 @@
       "pk": 664,
       "fields": {
           "token": "74602",
-          "description": "Vigilància, protecció i seguretat"
+          "description": "Vigilancia, protección y seguridad"
       }
   },
   {
@@ -5316,7 +5316,7 @@
       "pk": 665,
       "fields": {
           "token": "74700",
-          "description": "Activitats industrials de neteja"
+          "description": "Actividades industriales de limpieza"
       }
   },
   {
@@ -5324,7 +5324,7 @@
       "pk": 666,
       "fields": {
           "token": "74811",
-          "description": "Laboratoris de revelat,impressió i ampliació fotogràfica"
+          "description": "Laboratorios de revelado, impresión y ampliación fotográfica"
       }
   },
   {
@@ -5332,7 +5332,7 @@
       "pk": 667,
       "fields": {
           "token": "74812",
-          "description": "Estudis fotogràfics i altres activitats de fotografia"
+          "description": "Estudios fotográficos y otras actividades de fotografía"
       }
   },
   {
@@ -5340,7 +5340,7 @@
       "pk": 668,
       "fields": {
           "token": "74820",
-          "description": "Activitats d'envasament i empaquetat per compte de tercers"
+          "description": "Actividades de envasado y empaquetado por cuenta de terceros"
       }
   },
   {
@@ -5348,7 +5348,7 @@
       "pk": 669,
       "fields": {
           "token": "74831",
-          "description": "Activitats de secretaria i reprografia"
+          "description": "Actividades de secretaría y reprografía"
       }
   },
   {
@@ -5356,7 +5356,7 @@
       "pk": 670,
       "fields": {
           "token": "74832",
-          "description": "Activitats de traducció"
+          "description": "Actividades de traducción"
       }
   },
   {
@@ -5364,7 +5364,7 @@
       "pk": 671,
       "fields": {
           "token": "74833",
-          "description": "Activitats annexes a la distribució publicitària"
+          "description": "Actividades anexas a la distribución publicitaria"
       }
   },
   {
@@ -5372,7 +5372,7 @@
       "pk": 672,
       "fields": {
           "token": "74841",
-          "description": "Disseny no industrial i decoració d'interiors"
+          "description": "Diseño no industrial y decoración de interiores"
       }
   },
   {
@@ -5380,7 +5380,7 @@
       "pk": 673,
       "fields": {
           "token": "74842",
-          "description": "Organització de fires, exhibicions i congressos"
+          "description": "Organización de ferias, exhibiciones y congresos"
       }
   },
   {
@@ -5388,7 +5388,7 @@
       "pk": 674,
       "fields": {
           "token": "74843",
-          "description": "Altres activitats empresarials"
+          "description": "Otras actividades empresariales"
       }
   },
   {
@@ -5396,7 +5396,7 @@
       "pk": 675,
       "fields": {
           "token": "75111",
-          "description": "Activitats generals de l'Administració Central"
+          "description": "Actividades generales de la Administración Central"
       }
   },
   {
@@ -5404,7 +5404,7 @@
       "pk": 676,
       "fields": {
           "token": "75112",
-          "description": "Activitats generals de l'Administració Autonòmica"
+          "description": "Actividades generales de la Administración Autonómica"
       }
   },
   {
@@ -5412,7 +5412,7 @@
       "pk": 677,
       "fields": {
           "token": "75113",
-          "description": "Activitats generals de l'Administració Local"
+          "description": "Actividades generales de la Administración Local"
       }
   },
   {
@@ -5420,7 +5420,7 @@
       "pk": 678,
       "fields": {
           "token": "75120",
-          "description": "Regulació de les Activitats sanitàries, educatives, culturals i altres serveis socials, excepte Seguretat Social obligatòria"
+          "description": "Regulación de las actividades sanitarias, educativas, culturales y otros servicios sociales, excepto Seguridad Social obligatoria"
       }
   },
   {
@@ -5428,7 +5428,7 @@
       "pk": 679,
       "fields": {
           "token": "75130",
-          "description": "Regulació de l'activitat econòmica"
+          "description": "Regulación de la actividad económica"
       }
   },
   {
@@ -5436,7 +5436,7 @@
       "pk": 680,
       "fields": {
           "token": "75140",
-          "description": "Altres activitats auxiliars de serveis per a l'Administració Pública en general"
+          "description": "Otras actividades auxiliares de servicios para la Administración Pública en general"
       }
   },
   {
@@ -5444,7 +5444,7 @@
       "pk": 681,
       "fields": {
           "token": "75210",
-          "description": "Afers exteriors"
+          "description": "Asuntos exteriores"
       }
   },
   {
@@ -5460,7 +5460,7 @@
       "pk": 683,
       "fields": {
           "token": "75230",
-          "description": "Justícia"
+          "description": "Justicia"
       }
   },
   {
@@ -5468,7 +5468,7 @@
       "pk": 684,
       "fields": {
           "token": "75240",
-          "description": "Ordre públic i seguretat"
+          "description": "Orden público y seguridad"
       }
   },
   {
@@ -5476,7 +5476,7 @@
       "pk": 685,
       "fields": {
           "token": "75250",
-          "description": "Activitats de protecció civil"
+          "description": "Actividades de protección civil"
       }
   },
   {
@@ -5484,7 +5484,7 @@
       "pk": 686,
       "fields": {
           "token": "75300",
-          "description": "Seguretat social obligatòria"
+          "description": "Seguridad social obligatoria"
       }
   },
   {
@@ -5492,7 +5492,7 @@
       "pk": 687,
       "fields": {
           "token": "80101",
-          "description": "Ensenyament infantil"
+          "description": "Enseñanza infantil"
       }
   },
   {
@@ -5500,7 +5500,7 @@
       "pk": 688,
       "fields": {
           "token": "80102",
-          "description": "Ensenyament primaria"
+          "description": "Enseñanza primaria"
       }
   },
   {
@@ -5508,7 +5508,7 @@
       "pk": 689,
       "fields": {
           "token": "80210",
-          "description": "Ensenyament secundari de formació general"
+          "description": "Enseñanza secundaria de formación general"
       }
   },
   {
@@ -5516,7 +5516,7 @@
       "pk": 690,
       "fields": {
           "token": "80221",
-          "description": "Ensenyament secundari de formació professional específica"
+          "description": "Enseñanza secundaria de formación profesional específica"
       }
   },
   {
@@ -5524,7 +5524,7 @@
       "pk": 691,
       "fields": {
           "token": "80222",
-          "description": "Un altre ensenyament secundari de formació tècnica i professional"
+          "description": "Otra enseñanza secundaria de formación técnica y profesional"
       }
   },
   {
@@ -5532,7 +5532,7 @@
       "pk": 692,
       "fields": {
           "token": "80301",
-          "description": "Ensenyament superior no universitari"
+          "description": "Enseñanza superior no universitaria"
       }
   },
   {
@@ -5540,7 +5540,7 @@
       "pk": 693,
       "fields": {
           "token": "80302",
-          "description": "Ensenyament superior universitària"
+          "description": "Enseñanza superior universitaria"
       }
   },
   {
@@ -5548,7 +5548,7 @@
       "pk": 694,
       "fields": {
           "token": "80303",
-          "description": "Ensenyament superior d'especialització i postgrau"
+          "description": "Enseñanza superior de especialización y postgrado"
       }
   },
   {
@@ -5556,7 +5556,7 @@
       "pk": 695,
       "fields": {
           "token": "80411",
-          "description": "Escoles de conducció de vehicles automòbils"
+          "description": "Escuelas de conducción de vehículos automóviles"
       }
   },
   {
@@ -5564,7 +5564,7 @@
       "pk": 696,
       "fields": {
           "token": "80412",
-          "description": "Escoles de pilotatge"
+          "description": "Escuelas de pilotaje"
       }
   },
   {
@@ -5572,7 +5572,7 @@
       "pk": 697,
       "fields": {
           "token": "80421",
-          "description": "Formació per a adults i formació professional contínua"
+          "description": "Formación para adultos y formación profesional continua"
       }
   },
   {
@@ -5580,7 +5580,7 @@
       "pk": 698,
       "fields": {
           "token": "80422",
-          "description": "Acadèmies"
+          "description": "Academias"
       }
   },
   {
@@ -5588,7 +5588,7 @@
       "pk": 699,
       "fields": {
           "token": "80423",
-          "description": "Altres ensenyaments"
+          "description": "Otras enseñanzas"
       }
   },
   {
@@ -5596,7 +5596,7 @@
       "pk": 700,
       "fields": {
           "token": "85110",
-          "description": "Activitats hospitalàries"
+          "description": "Actividades hospitalarias"
       }
   },
   {
@@ -5604,7 +5604,7 @@
       "pk": 701,
       "fields": {
           "token": "85120",
-          "description": "Activitats mèdiques"
+          "description": "Actividades médicas"
       }
   },
   {
@@ -5612,7 +5612,7 @@
       "pk": 702,
       "fields": {
           "token": "85130",
-          "description": "Activitats odontológiques"
+          "description": "Actividades odontológicas"
       }
   },
   {
@@ -5620,7 +5620,7 @@
       "pk": 703,
       "fields": {
           "token": "85141",
-          "description": "Activitats sanitàries de professionals independents (excepte metges)"
+          "description": "Actividades sanitarias de profesionales independientes (excepto médicos)"
       }
   },
   {
@@ -5628,7 +5628,7 @@
       "pk": 704,
       "fields": {
           "token": "85142",
-          "description": "Activitats de servei d'ambulància"
+          "description": "Actividades de servicio de ambulancia"
       }
   },
   {
@@ -5636,7 +5636,7 @@
       "pk": 705,
       "fields": {
           "token": "85143",
-          "description": "Laboratoris d'anàlisis clíniques d'anatomia patològica i similars"
+          "description": "Laboratorios de análisis clínicos de anatomía patológica y similares"
       }
   },
   {
@@ -5644,7 +5644,7 @@
       "pk": 706,
       "fields": {
           "token": "85144",
-          "description": "Altres activitats sanitàries"
+          "description": "Otras actividades sanitarias"
       }
   },
   {
@@ -5652,7 +5652,7 @@
       "pk": 707,
       "fields": {
           "token": "85200",
-          "description": "Activitats veterinàries"
+          "description": "Actividades veterinarias"
       }
   },
   {
@@ -5660,7 +5660,7 @@
       "pk": 708,
       "fields": {
           "token": "85311",
-          "description": "Acolliment d'ancians amb allotjament"
+          "description": "Acogimiento de ancianos con alojamiento"
       }
   },
   {
@@ -5668,7 +5668,7 @@
       "pk": 709,
       "fields": {
           "token": "85312",
-          "description": "Acolliment de persones amb minusvalideses amb allotjament"
+          "description": "Acogimiento de personas con minusvalías con alojamiento"
       }
   },
   {
@@ -5676,7 +5676,7 @@
       "pk": 710,
       "fields": {
           "token": "85313",
-          "description": "Acolliment de menors amb allotjament"
+          "description": "Acogimiento de menores con alojamiento"
       }
   },
   {
@@ -5684,7 +5684,7 @@
       "pk": 711,
       "fields": {
           "token": "85314",
-          "description": "Acolliment de dones amb allotjament"
+          "description": "Acogimiento de mujeres con alojamiento"
       }
   },
   {
@@ -5692,7 +5692,7 @@
       "pk": 712,
       "fields": {
           "token": "85315",
-          "description": "Altre acolliment amb allotjament"
+          "description": "Otro acogimiento con alojamiento"
       }
   },
   {
@@ -5700,7 +5700,7 @@
       "pk": 713,
       "fields": {
           "token": "85321",
-          "description": "Activitats de serveis socials a persones amb minusvalideses"
+          "description": "Actividades de servicios sociales a personas con minusvalías"
       }
   },
   {
@@ -5708,7 +5708,7 @@
       "pk": 714,
       "fields": {
           "token": "85322",
-          "description": "Guarderies"
+          "description": "Guarderías"
       }
   },
   {
@@ -5716,7 +5716,7 @@
       "pk": 715,
       "fields": {
           "token": "85323",
-          "description": "Activitats de serveis socials a domicili"
+          "description": "Actividades de servicios sociales a domicilio"
       }
   },
   {
@@ -5724,7 +5724,7 @@
       "pk": 716,
       "fields": {
           "token": "85324",
-          "description": "Promoció de la convivència"
+          "description": "Promoción de la convivencia"
       }
   },
   {
@@ -5732,7 +5732,7 @@
       "pk": 717,
       "fields": {
           "token": "85325",
-          "description": "Altres serveis socials sense allotjament"
+          "description": "Otros servicios sociales sin alojamiento"
       }
   },
   {
@@ -5740,7 +5740,7 @@
       "pk": 718,
       "fields": {
           "token": "90001",
-          "description": "Activitats de depuració d'aigües residuals i clavegueram"
+          "description": "Actividades de depuración de aguas residuales y alcantarillado"
       }
   },
   {
@@ -5748,7 +5748,7 @@
       "pk": 719,
       "fields": {
           "token": "90002",
-          "description": "Activitats de neteja de vies públiques i tractament de deixalles"
+          "description": "Actividades de limpieza de vías públicas y tratamiento de basuras"
       }
   },
   {
@@ -5756,7 +5756,7 @@
       "pk": 720,
       "fields": {
           "token": "90003",
-          "description": "Altres activitats de sanejament públic"
+          "description": "Otras actividades de saneamiento público"
       }
   },
   {
@@ -5764,7 +5764,7 @@
       "pk": 721,
       "fields": {
           "token": "91110",
-          "description": "Activitats d'organitzacions empresarials i patronals"
+          "description": "Actividades de organizaciones empresariales y patronales"
       }
   },
   {
@@ -5772,7 +5772,7 @@
       "pk": 722,
       "fields": {
           "token": "91120",
-          "description": "Activitats d'organitzacions professionals"
+          "description": "Actividades de organizaciones profesionales"
       }
   },
   {
@@ -5780,7 +5780,7 @@
       "pk": 723,
       "fields": {
           "token": "91200",
-          "description": "Activitats sindicals"
+          "description": "Actividades sindicales"
       }
   },
   {
@@ -5788,7 +5788,7 @@
       "pk": 724,
       "fields": {
           "token": "91310",
-          "description": "Activitats d'organitzacions religioses"
+          "description": "Actividades de organizaciones religiosas"
       }
   },
   {
@@ -5796,7 +5796,7 @@
       "pk": 725,
       "fields": {
           "token": "91320",
-          "description": "Activitats d'organitzacions polítiques"
+          "description": "Actividades de organizaciones políticas"
       }
   },
   {
@@ -5804,7 +5804,7 @@
       "pk": 726,
       "fields": {
           "token": "91331",
-          "description": "Associacions juvenils"
+          "description": "Asociaciones juveniles"
       }
   },
   {
@@ -5812,7 +5812,7 @@
       "pk": 727,
       "fields": {
           "token": "91332",
-          "description": "Altre tipus d'activitats associatives"
+          "description": "Otro tipo de actividades asociativas"
       }
   },
   {
@@ -5820,7 +5820,7 @@
       "pk": 728,
       "fields": {
           "token": "92111",
-          "description": "Producció de pel·lícules"
+          "description": "Producción de películas"
       }
   },
   {
@@ -5828,7 +5828,7 @@
       "pk": 729,
       "fields": {
           "token": "92112",
-          "description": "Activitats de suport a la producció cinematogràfica i de vídeo"
+          "description": "Actividades de apoyo a la producción cinematográfica y de vídeo"
       }
   },
   {
@@ -5836,7 +5836,7 @@
       "pk": 730,
       "fields": {
           "token": "92121",
-          "description": "Distribució de pel·lícules cinematogràfiques i cintes de vídeo"
+          "description": "Distribución de películas cinematográficas y cintas de vídeo"
       }
   },
   {
@@ -5844,7 +5844,7 @@
       "pk": 731,
       "fields": {
           "token": "92122",
-          "description": "Distribució de pel·lícules en cintes de vídeo"
+          "description": "Distribución de películas en cintas de vídeo"
       }
   },
   {
@@ -5852,7 +5852,7 @@
       "pk": 732,
       "fields": {
           "token": "92130",
-          "description": "Exhibició de pel·lícules"
+          "description": "Exhibición de películas"
       }
   },
   {
@@ -5860,7 +5860,7 @@
       "pk": 733,
       "fields": {
           "token": "92201",
-          "description": "Activitats de ràdio"
+          "description": "Actividades de radio"
       }
   },
   {
@@ -5868,7 +5868,7 @@
       "pk": 734,
       "fields": {
           "token": "92202",
-          "description": "Producció i distribució de televisió"
+          "description": "Producción y distribución de televisión"
       }
   },
   {
@@ -5876,7 +5876,7 @@
       "pk": 735,
       "fields": {
           "token": "92203",
-          "description": "Emissió de programes de televisió"
+          "description": "Emisión de programas de televisión"
       }
   },
   {
@@ -5884,7 +5884,7 @@
       "pk": 736,
       "fields": {
           "token": "92311",
-          "description": "\"Creació artística i literària"
+          "description": "Creación artística y literaria"
       }
   },
   {
@@ -5892,7 +5892,7 @@
       "pk": 737,
       "fields": {
           "token": "92312",
-          "description": "Producció d'espectacles"
+          "description": "Producción de espectáculos"
       }
   },
   {
@@ -5900,7 +5900,7 @@
       "pk": 738,
       "fields": {
           "token": "92313",
-          "description": "Altres activitats relacionades amb l'espectacle"
+          "description": "Otras actividades relacionadas con el espectáculo"
       }
   },
   {
@@ -5908,7 +5908,7 @@
       "pk": 739,
       "fields": {
           "token": "92320",
-          "description": "Gestió de sales d'espectacles"
+          "description": "Gestión de salas de espectáculos"
       }
   },
   {
@@ -5916,7 +5916,7 @@
       "pk": 740,
       "fields": {
           "token": "92330",
-          "description": "Activitats de fires i parcs d'atraccions"
+          "description": "Actividades de ferias y parques de atracciones"
       }
   },
   {
@@ -5924,7 +5924,7 @@
       "pk": 741,
       "fields": {
           "token": "92341",
-          "description": "Sales de ball, discoteques i activitats similars"
+          "description": "Salas de baile, discotecas y actividades similares"
       }
   },
   {
@@ -5932,7 +5932,7 @@
       "pk": 742,
       "fields": {
           "token": "92342",
-          "description": "Espectacles taurins"
+          "description": "Espectáculos taurinos"
       }
   },
   {
@@ -5940,7 +5940,7 @@
       "pk": 743,
       "fields": {
           "token": "92343",
-          "description": "Altres espectacles"
+          "description": "Otros espectáculos"
       }
   },
   {
@@ -5948,7 +5948,7 @@
       "pk": 744,
       "fields": {
           "token": "92400",
-          "description": "Activitats d'agències de notícies"
+          "description": "Actividades de agencias de noticias"
       }
   },
   {
@@ -5956,7 +5956,7 @@
       "pk": 745,
       "fields": {
           "token": "92510",
-          "description": "Activitats de biblioteques i arxius"
+          "description": "Actividades de bibliotecas y archivos"
       }
   },
   {
@@ -5964,7 +5964,7 @@
       "pk": 746,
       "fields": {
           "token": "92521",
-          "description": "Activitats de museus"
+          "description": "Actividades de museos"
       }
   },
   {
@@ -5972,7 +5972,7 @@
       "pk": 747,
       "fields": {
           "token": "92522",
-          "description": "Activitats de conservació de llocs i edificis històrics"
+          "description": "Actividades de conservación de lugares y edificios históricos"
       }
   },
   {
@@ -5980,7 +5980,7 @@
       "pk": 748,
       "fields": {
           "token": "92530",
-          "description": "Activitats de jardins botànics, zoològics i parcs nacionals"
+          "description": "Actividades de jardines botánicos, zoológicos y parques nacionales"
       }
   },
   {
@@ -5988,7 +5988,7 @@
       "pk": 749,
       "fields": {
           "token": "92611",
-          "description": "Gestió d'estadis i poliesportius"
+          "description": "Gestión de estadios y polideportivos"
       }
   },
   {
@@ -5996,7 +5996,7 @@
       "pk": 750,
       "fields": {
           "token": "92612",
-          "description": "Gestió d'estacions d'esquí"
+          "description": "Gestión de estaciones de esquí"
       }
   },
   {
@@ -6004,7 +6004,7 @@
       "pk": 751,
       "fields": {
           "token": "92613",
-          "description": "Gestió d'altres instal·lacions esportives"
+          "description": "Gestión de otras instalaciones deportivas"
       }
   },
   {
@@ -6012,7 +6012,7 @@
       "pk": 752,
       "fields": {
           "token": "92621",
-          "description": "Clubs i escoles esportives"
+          "description": "Clubes y escuelas deportivas"
       }
   },
   {
@@ -6020,7 +6020,7 @@
       "pk": 753,
       "fields": {
           "token": "92622",
-          "description": "Gestió de ports esportius"
+          "description": "Gestión de puertos deportivos"
       }
   },
   {
@@ -6028,7 +6028,7 @@
       "pk": 754,
       "fields": {
           "token": "92623",
-          "description": "Altres activitats relacionades amb l'esport"
+          "description": "Otras actividades relacionadas con el deporte"
       }
   },
   {
@@ -6036,7 +6036,7 @@
       "pk": 755,
       "fields": {
           "token": "92711",
-          "description": "Casinos i sales de jocs d'atzar"
+          "description": "Casinos y salas de juegos de azar"
       }
   },
   {
@@ -6044,7 +6044,7 @@
       "pk": 756,
       "fields": {
           "token": "92712",
-          "description": "Loteries i apostes"
+          "description": "Loterías y apuestas"
       }
   },
   {
@@ -6052,7 +6052,7 @@
       "pk": 757,
       "fields": {
           "token": "92713",
-          "description": "Altres activitats relacionades amb els jocs d'atzar"
+          "description": "Otras actividades relacionadas con los juegos de azar"
       }
   },
   {
@@ -6060,7 +6060,7 @@
       "pk": 758,
       "fields": {
           "token": "92720",
-          "description": "Altres activitats recreatives"
+          "description": "Otras actividades recreativas"
       }
   },
   {
@@ -6068,7 +6068,7 @@
       "pk": 759,
       "fields": {
           "token": "93010",
-          "description": "Rentat, neteja i tenyit de peces tèxtils i de pell"
+          "description": "Lavado, limpieza y teñido de prendas textiles y de piel"
       }
   },
   {
@@ -6076,7 +6076,7 @@
       "pk": 760,
       "fields": {
           "token": "93020",
-          "description": "Perruquería i altres tractaments de bellesa"
+          "description": "Peluquería y otros tratamientos de belleza"
       }
   },
   {
@@ -6084,7 +6084,7 @@
       "pk": 761,
       "fields": {
           "token": "93030",
-          "description": "Pompes fúnebres i activitats relacionades amb les mateixes"
+          "description": "Pompas fúnebres y actividades relacionadas con las mismas"
       }
   },
   {
@@ -6092,7 +6092,7 @@
       "pk": 762,
       "fields": {
           "token": "93041",
-          "description": "Activitats termals i balnearis"
+          "description": "Actividades termales y balnearios"
       }
   },
   {
@@ -6100,7 +6100,7 @@
       "pk": 763,
       "fields": {
           "token": "93042",
-          "description": "Altres activitats de manteniment físic corporal"
+          "description": "Otras actividades de mantenimiento físico corporal"
       }
   },
   {
@@ -6108,7 +6108,7 @@
       "pk": 764,
       "fields": {
           "token": "93050",
-          "description": "Altres activitats de serveis personals"
+          "description": "Otras actividades de servicios personales"
       }
   },
   {
@@ -6116,7 +6116,7 @@
       "pk": 765,
       "fields": {
           "token": "95000",
-          "description": "Llars que empren personal domèstic"
+          "description": "Hogares que emplean personal doméstico"
       }
   },
   {
@@ -6124,7 +6124,7 @@
       "pk": 766,
       "fields": {
           "token": "99000",
-          "description": "Organismes extraterritorials"
+          "description": "Organismos extraterritoriales"
       }
   }
 ]

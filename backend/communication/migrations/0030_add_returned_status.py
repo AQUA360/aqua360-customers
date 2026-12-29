@@ -2,14 +2,16 @@
 
 from django.db import migrations
 
+from coredata.utils.installation_language import localized
+
 def create_returned_status(apps, schema_editor):
     CommunicationStatus = apps.get_model('communication', 'CommunicationStatus')
     CommunicationStatus.objects.get_or_create(
         token='-3',
         defaults={
-            'name': 'Retornada',
+            'name': localized({'ca': 'Retornada', 'es': 'Retornada'}),
             'color': 'purple',
-            'description': 'Comunicació retornada',
+            'description': localized({'ca': 'Comunicació retornada', 'es': 'Comunicación retornada'}),
             'position': 1,
             'is_default': False,
         }
