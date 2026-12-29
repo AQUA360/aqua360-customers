@@ -5,6 +5,7 @@ import logging
 import math
 import os
 import time
+from billing.utils.invoice_settlement_service import settlement_line_items, split_refactured
 from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_date
 from billing.utils.invoice_serie_origin import get_bail_origin
 from coredata.utils.other_utils import round_ceil
@@ -527,7 +528,7 @@ def _resolve_recalculation_persons(contract, refactor_invoice, recalculation_str
         if original_invoice.persons_final is not None and original_invoice.persons_final > 0:
             return original_invoice.persons_final
 
-        occupant_line = original_invoice.line_items.filter(
+        occupant_line = settlement_line_items(original_invoice).filter(
             line_item_type__quantity__token='total_persons', is_active=True
         ).first()
         if occupant_line and occupant_line.units and int(occupant_line.units) > 0:
@@ -557,9 +558,9 @@ def _group_recalculation_price_rates(contract, refactor_invoice, recalculation_s
                     original_invoice = Invoice.objects.filter(id=int(refactor_invoice)).first()
                 except (TypeError, ValueError):
                     original_invoice = None
-            if original_invoice and original_invoice.line_items.filter(price_rate__isnull=False).exists():
+            if original_invoice and settlement_line_items(original_invoice).filter(price_rate__isnull=False).exists():
                 price_rate_ids = list(
-                    original_invoice.line_items.filter(price_rate__isnull=False)
+                    settlement_line_items(original_invoice).filter(price_rate__isnull=False)
                     .values_list('price_rate_id', flat=True)
                     .distinct()
                 )
@@ -3109,12 +3110,13 @@ def _pass_budget_to_invoice(invoice):
         
         invoice.budget_token = invoice_created.token
         
-        invoice_created.status = status_confirmed
-        invoice_created._generate_verifactu = True
-        invoice_created.save()
+        for part in split_refactured(invoice_created):
+            part.status = status_confirmed
+            part._generate_verifactu = True
+            part.save()
 
-        # Keep budget due_date/send_at; do not remittance-snap them on confirm.
-        confirm_invoice(invoice_created, preserve_dates=True)
+            # Keep budget due_date/send_at; do not remittance-snap them on confirm.
+            confirm_invoice(part, preserve_dates=True)
         
         return invoice_created
     except Exception as e:

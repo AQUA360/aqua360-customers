@@ -1,10 +1,12 @@
 import time
 
+from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from billing.models import InvoiceStatus, Payment, PaymentStatus, PaymentType
 from billing.utils.invoice_service import change_status_logger, generate_payment_id, return_invoice
+from billing.utils.invoice_settlement_service import group_rectifications, siblings_to_return
 from billing.utils.payment_service import disconnect_payment_signals, generate_payment_movement, log_payment_status, reconnect_payment_signals
 from claimrequest.utils.claim_invoice_exclusion_service import exclude_invoice_from_open_claims
 from contract.models import PiggyBankMovement
@@ -31,7 +33,21 @@ def invoice_needs_return(invoice):
     return True
 
 
-def suppress_invoice(invoice, user, reason=None, payment_type_id=None, return_paid_total=False,
+def suppress_invoice(invoice, user, **options):
+    """
+    Abona una factura. Si és d'una liquidació, s'abonen juntes totes les seves factures i les
+    rectificatives s'agrupen en una liquidació pròpia. Retorna l'abonament de la factura demanada.
+    """
+    if not invoice.settlement_id:
+        return _suppress_single_invoice(invoice, user, **options)
+    with transaction.atomic():
+        siblings = siblings_to_return(invoice)
+        rectifications = [_suppress_single_invoice(part, user, **options) for part in [invoice] + siblings]
+        group_rectifications(rectifications)
+    return rectifications[0]
+
+
+def _suppress_single_invoice(invoice, user, reason=None, payment_type_id=None, return_paid_total=False,
                      return_paid_total_balance=False, return_paid_total_balance_type=None,
                      return_paid_total_balance_type_iban=None, target_status=None,
                      exclude_from_claims=False):

@@ -23,6 +23,8 @@ from billing.utils.invoice_period import (
     invoice_billing_cycles, invoice_payment_states, invoice_payment_summaries, invoice_relations_map,
 )
 from billing.utils.invoice_suppression_service import invoice_needs_return, suppress_invoice
+from django.db import transaction
+from billing.utils.invoice_settlement_service import siblings, siblings_to_return
 from claimrequest.utils.claim_invoice_exclusion_service import exclude_invoice_from_open_claims
 from contract.serializers.contract_termination_request_serializer import ContractTerminationRequestMinimalSerializer
 from communication.utils.communication_process_service import filter_readings_by_active_process
@@ -525,6 +527,12 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
                 'total': child_invoice.total_final,
             })
         representation['child_invoices'] = child_invoices_data
+        # Factures de la mateixa liquidació: les accions s'apliquen a totes
+        returnable = {sibling.id for sibling in siblings_to_return(instance)} if instance.settlement_id else set()
+        representation['settlement_siblings'] = [{
+            'id': sibling.id, 'serie_final': sibling.serie_final, 'left_to_pay': sibling.left_to_pay,
+            'needs_return': sibling.id in returnable,
+        } for sibling in siblings(instance)] if instance.settlement_id else []
         
         representation['line_items'] = [
             line_item for line_item in representation['line_items'] if line_item.get('is_active', False)
@@ -634,6 +642,22 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
         return instance
     
     def update(self, instance, validated_data):
+        """Un canvi d'estat s'aplica a totes les factures de la liquidació."""
+        status_token = validated_data.get('status_token')
+        if not status_token or not instance.settlement_id:
+            return self._update_invoice(instance, validated_data)
+        shared = {key: validated_data[key] for key in ('status_token', 'delete_payments', 'exclude_from_claims')
+                  if key in validated_data}
+        with transaction.atomic():
+            sibling_ids = [sibling.id for sibling in siblings(instance)]
+            result = self._update_invoice(instance, validated_data)
+            for sibling in Invoice.objects.filter(id__in=sibling_ids).select_related('status').order_by('id'):
+                # Les ja abonades amb la principal o que ja són en aquest estat no es toquen
+                if not sibling.is_suppressed and (not sibling.status or sibling.status.token != status_token):
+                    self._update_invoice(sibling, dict(shared))
+        return result
+
+    def _update_invoice(self, instance, validated_data):
         user = self.context['request'].user
         status_token = validated_data.pop('status_token', None)
         delete_payments = validated_data.pop('delete_payments', False)
@@ -660,11 +684,12 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
             if status_token in [cancelled_token, dropped_token] and invoice_needs_return(instance):
                 for attr, value in validated_data.items():
                     setattr(instance, attr, value)
+                returned_too = siblings_to_return(instance) if instance.settlement_id else []
                 suppress_invoice(
                     instance, user, return_paid_total=True, target_status=status,
                     exclude_from_claims=exclude_from_claims,
                 )
-                notify_cancelled_invoices([instance])
+                notify_cancelled_invoices([instance] + returned_too)
                 return instance
             invoice_status_irrecoverable_token = ConfigProject.objects.get(token='invoice_status_irrecoverable_token').value
             invoice_status_endowment_token = ConfigProject.objects.get(token='invoice_status_endowment_token').value

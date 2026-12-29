@@ -361,7 +361,10 @@ const getInvoiceInCommitment = () => {
 }
 
 const confirmInvoice = async () => {
-  if (confirm(t("confirmation_text_block.confirm_confirm_invoice"))) {
+  const others = data.value?.settlement_siblings?.map((invoice) => invoice.serie_final).join(', ');
+  const message = t("confirmation_text_block.confirm_confirm_invoice")
+    + (others ? `\n\n${t('billing_block.settlement_joint_action', { invoices: others })}` : '');
+  if (confirm(message)) {
     try {
       let save_data = {
         id: invoiceId.value,

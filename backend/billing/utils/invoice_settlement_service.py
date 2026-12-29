@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from billing.models import Invoice, InvoiceSequence, InvoiceSettlement
+from billing.models import Invoice, InvoiceLineItem, InvoiceSequence, InvoiceSettlement, Payment
 from coredata.models import ConfigProject
 
 CONFIG_TOKEN = 'invoice_settlement_enabled'
@@ -84,9 +84,10 @@ def _set_totals(invoice, balance):
     subtotal, _taxes, _bases, total = get_totals(invoice)
     paid = min(Decimal(str(check_piggy_bank(invoice, total))), balance)
     paid = max(paid, Decimal('0'))
-    invoice.subtotal_final = subtotal
-    invoice.total_final = total
-    invoice.left_to_pay = Decimal(str(total)) - paid
+    # Decimal també en memòria: qui separa pot confirmar la factura tot seguit
+    invoice.subtotal_final = Decimal(str(subtotal))
+    invoice.total_final = Decimal(str(total))
+    invoice.left_to_pay = invoice.total_final - paid
     invoice.save()
     return balance - paid
 
@@ -190,6 +191,67 @@ def merge_settlement(invoice):
         for sibling in siblings:
             sibling.delete()
         InvoiceSettlement.objects.filter(id=settlement_id).delete()
+
+
+def siblings(invoice):
+    """Les altres factures de la mateixa liquidació, llegides de nou."""
+    return list(_siblings(invoice).select_related('status', 'type').order_by('id'))
+
+
+def settlement_line_items(invoice):
+    """Les línies de totes les factures de la liquidació (o les de la factura, si no en té)."""
+    if not isinstance(invoice.settlement_id, int):
+        return invoice.line_items
+    return InvoiceLineItem.objects.filter(invoice__settlement_id=invoice.settlement_id)
+
+
+def settlement_pending_payments(invoice):
+    """Rebuts per cobrar de les altres factures de la liquidació."""
+    if not invoice.settlement_id:
+        return []
+    settled = ConfigProject.objects.filter(token__in=[
+        'payment_status_paid_token', 'payment_status_cancelled_token', 'payment_status_payoff_token',
+        'payment_status_dropped_token', 'payment_status_piggy_token',
+    ]).values_list('value', flat=True)
+    return list(Payment.objects.filter(
+        invoice__in=_siblings(invoice), is_active=True, is_excluded=False,
+    ).exclude(status__token__in=list(settled)).order_by('id'))
+
+
+def split_refactured(invoice):
+    """Una factura que en refà una d'una liquidació es torna a separar, i cada part queda
+    lligada a l'original de la seva empresa. Retorna les factures resultants."""
+    original = Invoice.objects.filter(
+        token=invoice.refactored_token, settlement__isnull=False,
+    ).order_by('-id').first() if invoice.refactored_token else None
+    settlement = create_settlement(invoice) if original else None
+    if not settlement:
+        return [invoice]
+    originals = dict(original.settlement.invoices.values_list('company_id', 'token'))
+    parts = [invoice] + siblings(invoice)
+    for part in parts:
+        if part.company_id in originals:
+            part.refactored_token = originals[part.company_id]
+            Invoice.objects.filter(id=part.id).update(refactored_token=part.refactored_token)
+    return parts
+
+
+def siblings_to_return(invoice):
+    """Les altres factures de la liquidació que s'han d'abonar amb aquesta."""
+    from billing.utils.invoice_suppression_service import invoice_needs_return
+
+    siblings = _siblings(invoice).select_related('status', 'type').order_by('id')
+    return [sibling for sibling in siblings if invoice_needs_return(sibling)]
+
+
+def group_rectifications(rectifications):
+    """Liquidació dels abonaments: les rectificatives també van sempre juntes."""
+    lead = rectifications[0]
+    settlement = InvoiceSettlement.objects.create(**{name: getattr(lead, name) for name in _FROM_INVOICE})
+    Invoice.objects.filter(id__in=[r.id for r in rectifications]).update(settlement=settlement)
+    for rectification in rectifications:
+        rectification.settlement = settlement
+    return refresh_settlement(settlement)
 
 
 def refresh_settlement(settlement):

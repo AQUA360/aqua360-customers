@@ -14,6 +14,7 @@ from datetime import datetime
 import json
 
 from auth.permissions import PermissionManager
+from billing.utils.invoice_settlement_service import settlement_pending_payments
 from billing.models import CommitmentDepositStatus, Invoice, InvoiceStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentMovement, PaymentRemittanceReturn, PaymentStatus, RejectMotive
 from billing.serializers.invoice_serializer import InvoiceMinimalSerializer
 from billing.serializers.payment_serializer import PaymentListSerializer, PaymentSerializer, PaymentSaveSerializer
@@ -605,8 +606,23 @@ class PaymentViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'], url_path='manual-payment')
     @transaction.atomic
     def manual_payment(self, request):
-        user = request.user
+        """En cobrar un rebut d'una liquidació es cobren també els de les altres factures."""
         data = request.data
+        payment = Payment.objects.filter(id=data.get('id')).select_related('invoice').first()
+        others = settlement_pending_payments(payment.invoice) if payment and payment.invoice else []
+        response = self._manual_payment(request.user, data)
+        for other in others:
+            if response.status_code >= 400:
+                break
+            shared = {key: data.get(key) for key in ('payment_date', 'payment_method', 'is_piggy_contract')}
+            other_response = self._manual_payment(request.user, {**shared, 'id': other.id})
+            if other_response.status_code >= 400:
+                response = other_response
+        if response.status_code >= 400:
+            transaction.set_rollback(True)
+        return response
+
+    def _manual_payment(self, user, data):
         payment_id = data.get('id')
         payment_date = data.get('payment_date')
         payment_method = data.get('payment_method', None)
@@ -803,7 +819,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
         # Cobrament amb el segon codi de barres (import amb recàrrec): el recàrrec va a un segon rebut
         if used_token == paid_status_token and pay_method.token != 'BALANCE':
             split_late_payment_surcharge(
-                payment, request.data.get('amount', None), payment.payment_date,
+                payment, data.get('amount', None), payment.payment_date,
                 pay_method.name, pay_method.token, user)
         if payment.invoice:
             disconnect_payment_signals()

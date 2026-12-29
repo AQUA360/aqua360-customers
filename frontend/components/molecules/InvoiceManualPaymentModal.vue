@@ -40,6 +40,12 @@ const leftToPay = computed(() => {
   return Number(invoice.value?.left_to_pay ?? 0);
 });
 
+// Factures de la mateixa liquidació que es cobren juntament amb aquesta
+const settlementInvoices = computed(() =>
+  (invoice.value?.settlement_siblings || []).filter((other) => Number(other.left_to_pay) !== 0));
+const settlementTotal = computed(() => Math.round(
+  (leftToPay.value + settlementInvoices.value.reduce((sum, other) => sum + Number(other.left_to_pay || 0), 0)) * 100) / 100);
+
 const availableBalance = computed(() => {
   return invoice.value?.contract_piggy_bank || invoice.value?.person_piggy_bank || 0;
 });
@@ -309,6 +315,13 @@ defineExpose({ open, loading });
           <Icon name="fa6-solid:xmark" class="text-xl" />
         </button>
         <div>
+          <div v-if="settlementInvoices.length"
+            class="rounded bg-orange-50 border border-orange-200 p-2 mb-3 mr-8 text-sm text-orange-600">
+            {{ t('billing_block.settlement_joint_payment', {
+              invoices: settlementInvoices.map((other) => other.serie_final).join(', '),
+              total: formatMoneyWithCurrency(settlementTotal)
+            }) }}
+          </div>
           <label class="block font-medium text-slate-500">{{ t('billing_block.payment_date') }}</label>
           <div class="pb-4 rounded-lg text-left max-h-[60vh] overflow-y-auto">
             <AtomsInputDate v-model="paymentDate" label="" class="mb-2"

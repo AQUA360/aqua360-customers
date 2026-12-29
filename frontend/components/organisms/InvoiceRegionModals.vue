@@ -443,6 +443,13 @@ defineExpose({
           <Icon name="fa6-solid:xmark" class="text-xl" />
         </button>
         <div class="">
+          <div v-if="props.data?.settlement_siblings?.some((invoice) => invoice.needs_return)"
+            class="rounded bg-orange-50 border border-orange-200 p-2 mb-3 text-sm text-orange-600">
+            {{ t('billing_block.settlement_joint_return', {
+              invoices: props.data.settlement_siblings.filter((invoice) => invoice.needs_return)
+                .map((invoice) => invoice.serie_final).join(', ')
+            }) }}
+          </div>
           <label class="block font-medium text-slate-500">{{ $t('common.select') }} {{ t('common.return_reason')
             }}</label>
           <div class="py-4 px-1 rounded-lg text-left max-h-[60vh] overflow-y-auto">

@@ -7,6 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from billing.utils.invoice_settlement_service import siblings
 from billing.filter.invoice_filter import InvoiceFilter
 from billing.models import Invoice, Payment, PaymentStatus
 from billing.permissions import PaymentPermission
@@ -197,10 +198,14 @@ class InvoiceManageMassivelyViewSet(APIView):
         updated_count = 0
         error_count = 0
 
+        done_ids = set()
+
         # Senyals desconnectats: els moviments i les reclamacions es generen a mà
         disconnect_payment_signals()
         try:
             for invoice_id in selected_ids:
+                if invoice_id in done_ids:
+                    continue
                 try:
                     with transaction.atomic():
                         invoice = Invoice.objects.select_for_update().filter(id=invoice_id).first()
@@ -209,13 +214,22 @@ class InvoiceManageMassivelyViewSet(APIView):
                         still_payable = invoice is not None and _payable(
                             filtered, paid_status, excluded_statuses,
                         ).filter(id=invoice_id).exists()
+                        paid_ids = []
                         if still_payable:
-                            self.pay_invoice(
-                                invoice, user, today, paid_status, paid_payment_status, skipped_payment_statuses,
-                            )
+                            # Amb una factura d'una liquidació es paguen també les altres
+                            others = _payable(
+                                Invoice.objects.filter(id__in=[s.id for s in siblings(invoice)]),
+                                paid_status, excluded_statuses,
+                            ).select_for_update() if invoice.settlement_id else []
+                            for part in [invoice, *others]:
+                                self.pay_invoice(
+                                    part, user, today, paid_status, paid_payment_status, skipped_payment_statuses,
+                                )
+                                paid_ids.append(part.id)
                     # Es compta fora del bloc: només si la transacció s'ha confirmat
                     if still_payable:
-                        updated_count += 1
+                        done_ids.update(paid_ids)
+                        updated_count += len(paid_ids)
                     else:
                         skipped_count += 1
                 except Exception:
