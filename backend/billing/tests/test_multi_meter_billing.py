@@ -1,9 +1,10 @@
+from django.db import transaction
 from django.test import TestCase
 from django.utils import timezone
 
 from unittest.mock import patch
 
-from billing.models import InvoiceClass, InvoiceSerie, InvoiceStatus, InvoiceType, Reading
+from billing.models import Invoice, InvoiceClass, InvoiceLineItem, InvoiceSerie, InvoiceStatus, InvoiceType, Reading
 from billing.utils.invoice_service import generate_consumption_invoice_multiple
 from contract.models import Contract, ContractPriceRate, ContractStatus
 from coredata.models import ConfigProject, Person
@@ -466,3 +467,334 @@ class TestMultiMeterBilling(TestCase):
                 self.assertEqual(regenerated.type_final, 'BUDGET')
                 self.assertEqual(regenerated.serie_final, f'P/{original.pk:06d}')
                 self.assertNotEqual(regenerated.type_id, invoice_type.id)
+
+    # Recàlcul amb les tarifes originals: cada tarifa es queda al punt on es va facturar.
+
+    def _create_rate(self, name, price, product=None):
+        """Create an active rate that charges ``price`` per m³."""
+        rate = PriceRate.objects.create(
+            name=name, product=product or Product.objects.get(token='water_mm'), is_active=True,
+        )
+        LineItemType.objects.create(
+            name=f'Consum {name}',
+            billing_range=BillingRange.objects.create(
+                price_rate=rate, start=timezone.now().date() - timezone.timedelta(days=400),
+            ),
+            billing_period=BillingPeriod.objects.get(token='trimestral'),
+            tax=Tax.objects.get(name='IVA 10%'),
+            quantity=VariableCalculation.objects.get(token='consum'),
+            proportional_price=price,
+            is_positive=True,
+            is_active=True,
+        )
+        return rate
+
+    def _link_rates(self, *links):
+        """Leave the contract with exactly these (rate, supply point) links."""
+        self.contract.price_rates.clear()
+        for rate, supply_point in links:
+            self.contract.price_rates.add(
+                ContractPriceRate.objects.create(price_rate=rate, supply_point=supply_point)
+            )
+
+    def _create_reading(self, supply_point, meter, consumption):
+        today = timezone.now().date()
+        previous = Reading.objects.create(
+            contract=self.contract, meter=meter, supply_point=supply_point,
+            reading_date=today - timezone.timedelta(days=90), reading_value=100, calculated_value=0,
+        )
+        return Reading.objects.create(
+            contract=self.contract, meter=meter, supply_point=supply_point,
+            reading_date=today, previous_reading=previous, reading_value=100 + consumption,
+            calculated_value=consumption, consumption_days=90,
+        )
+
+    def _lines(self, invoice):
+        return sorted(
+            (line.reading.supply_point.token, line.price_rate.name, line.units, line.price)
+            for line in invoice.line_items.filter(is_active=True)
+        )
+
+    def _assert_original_recalculation(self, links, change, expected, original_lines=None):
+        """Bill 10 m³ and 15 m³, apply ``change`` and check the lines of every original recalculation."""
+        from billing.utils.recalculate_invoice_service import (
+            delete_and_recalculate_invoice, recalculate_invoice_smart,
+        )
+
+        def rebill(invoice_id):
+            invoice = Invoice.objects.get(pk=invoice_id)
+            return generate_consumption_invoice_multiple(
+                self.contract, list(invoice.readings.order_by('supply_point__token')), 'Rebilling',
+                refactor_invoice=invoice.pk, is_budget=False, period_months=3,
+                recalculation_strategy='original',
+            )
+
+        for recalculate in (delete_and_recalculate_invoice, recalculate_invoice_smart, rebill):
+            with self.subTest(recalculate=recalculate.__name__), transaction.atomic():
+                self.contract.refresh_from_db()
+                rates = {name: self._create_rate(name, price) for name, price in (('A', 1), ('B', 2), ('C', 3))}
+                self._link_rates(*((rates[name], supply_point) for name, supply_point in links))
+                readings = [
+                    self._create_reading(self.supply_point1, self.meter1, 10),
+                    self._create_reading(self.supply_point2, self.meter2, 15),
+                ]
+                original = generate_consumption_invoice_multiple(
+                    self.contract, readings, 'Original', period_months=3,
+                )
+                if original_lines is not None:
+                    self.assertEqual(self._lines(original), original_lines)
+                change(rates)
+
+                with patch('billing.utils.recalculate_invoice_service._get_invoice_warning', return_value=None), \
+                        self.assertNoLogs('billing.utils.invoice_service', level='ERROR'):
+                    regenerated = recalculate(original.pk)
+
+                self.assertEqual(self._lines(regenerated), expected)
+                transaction.set_rollback(True)
+
+    ORIGINAL_LINES = [('SP-0001', 'A', 10.0, 10.0), ('SP-0002', 'B', 15.0, 30.0)]
+
+    def test_original_recalculation_keeps_each_rate_on_its_supply_point(self):
+        sp1, sp2 = self.supply_point1, self.supply_point2
+
+        def deactivate(rates):
+            rates['B'].is_active = False
+            rates['B'].save(update_fields=['is_active'])
+
+        changes = {
+            'unchanged': lambda rates: None,
+            'removed': lambda rates: self._link_rates((rates['A'], sp1)),
+            'replaced': lambda rates: self._link_rates((rates['A'], sp1), (rates['C'], sp2)),
+            'replaced by the rate of the other point': lambda rates: self._link_rates(
+                (rates['A'], sp1), (rates['A'], sp2)),
+            'swapped': lambda rates: self._link_rates((rates['B'], sp1), (rates['A'], sp2)),
+            'all removed': lambda rates: self._link_rates(),
+            'deactivated': deactivate,
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name):
+                self._assert_original_recalculation(
+                    [('A', sp1), ('B', sp2)], change, self.ORIGINAL_LINES, self.ORIGINAL_LINES,
+                )
+
+    def test_original_recalculation_keeps_a_shared_rate_on_both_supply_points(self):
+        sp1, sp2 = self.supply_point1, self.supply_point2
+        lines = [('SP-0001', 'A', 10.0, 10.0), ('SP-0002', 'A', 15.0, 15.0)]
+        changes = {
+            'removed from one': lambda rates: self._link_rates((rates['A'], sp1)),
+            'removed from both': lambda rates: self._link_rates(),
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name):
+                self._assert_original_recalculation([('A', sp1), ('A', sp2)], change, lines, lines)
+
+    def test_original_recalculation_adds_no_rate_to_a_supply_point_billed_without_any(self):
+        sp1, sp2 = self.supply_point1, self.supply_point2
+        lines = [('SP-0002', 'B', 15.0, 30.0)]
+        changes = {
+            'removed': lambda rates: self._link_rates(),
+            'moved to the other point': lambda rates: self._link_rates((rates['B'], sp1)),
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name):
+                self._assert_original_recalculation([('B', sp2)], change, lines, lines)
+
+    def test_original_recalculation_with_one_supply_point_keeps_the_removed_rate(self):
+        from billing.utils.recalculate_invoice_service import recalculate_invoice_smart
+
+        rate_a, rate_c = self._create_rate('A', 1), self._create_rate('C', 3)
+        self.contract.supply_points.remove(self.supply_point2)
+        self._link_rates((rate_a, self.supply_point1))
+        original = generate_consumption_invoice_multiple(
+            self.contract, [self._create_reading(self.supply_point1, self.meter1, 10)],
+            'Original', period_months=3,
+        )
+        self._link_rates((rate_c, self.supply_point1))
+
+        with patch('billing.utils.recalculate_invoice_service._get_invoice_warning', return_value=None):
+            regenerated = recalculate_invoice_smart(original.pk)
+
+        self.assertEqual(self._lines(regenerated), [('SP-0001', 'A', 10.0, 10.0)])
+
+    def test_original_rebilling_of_a_replaced_supply_point_uses_the_contract_links(self):
+        """A reading of a supply point that the original invoice did not have keeps the current links."""
+        rate = self._create_rate('A', 1)
+        self.contract.supply_points.set([self.supply_point1])
+        self._link_rates((rate, self.supply_point1))
+        original = generate_consumption_invoice_multiple(
+            self.contract, [self._create_reading(self.supply_point1, self.meter1, 10)],
+            'Original', period_months=3,
+        )
+        self.contract.supply_points.set([self.supply_point2])
+        self._link_rates((rate, self.supply_point2))
+
+        regenerated = generate_consumption_invoice_multiple(
+            self.contract, [self._create_reading(self.supply_point2, self.meter2, 15)],
+            'Rebilling', refactor_invoice=original.pk, period_months=3, recalculation_strategy='original',
+        )
+
+        self.assertEqual(self._lines(regenerated), [('SP-0002', 'A', 15.0, 15.0)])
+
+    def test_original_recalculation_keeps_own_consumption_of_a_removed_supply_point(self):
+        sp1, sp2 = self.supply_point1, self.supply_point2
+
+        def remove_supply_point(rates):
+            self.contract.supply_points.remove(sp2)
+
+        def remove_supply_point_and_rate(rates):
+            self.contract.supply_points.remove(sp2)
+            self._link_rates((rates['A'], sp1))
+
+        for change in (remove_supply_point, remove_supply_point_and_rate):
+            with self.subTest(change=change.__name__):
+                self._assert_original_recalculation(
+                    [('A', sp1), ('B', sp2)], change, self.ORIGINAL_LINES, self.ORIGINAL_LINES,
+                )
+
+    def test_original_recalculation_bills_a_corrected_zero_reading(self):
+        from billing.utils.recalculate_invoice_service import recalculate_invoice_smart
+
+        rate_a, rate_b = self._create_rate('A', 1), self._create_rate('B', 2)
+        self._link_rates((rate_a, self.supply_point1), (rate_b, self.supply_point2))
+        zero_reading = self._create_reading(self.supply_point2, self.meter2, 0)
+        original = generate_consumption_invoice_multiple(
+            self.contract, [self._create_reading(self.supply_point1, self.meter1, 10), zero_reading],
+            'Original', period_months=3,
+        )
+        zero_reading.is_control = True
+        zero_reading.save()
+        zero_reading.modified_readings.add(self._create_reading(self.supply_point2, self.meter2, 15))
+        self._link_rates((rate_a, self.supply_point1))
+
+        with patch('billing.utils.recalculate_invoice_service._get_invoice_warning', return_value=None):
+            regenerated = recalculate_invoice_smart(original.pk)
+
+        self.assertEqual(self._lines(regenerated), self.ORIGINAL_LINES)
+
+    def test_original_recalculation_with_a_single_rate_keeps_the_total_consumption(self):
+        """A single rate for the contract is linked to the default point and bills all the consumption once."""
+        self.contract.use_general_price_rates = True
+        self.contract.save(update_fields=['use_general_price_rates'])
+        sp1 = self.supply_point1
+        lines = [('SP-0001', 'A', 25.0, 25.0)]
+        changes = {
+            'unchanged': lambda rates: None,
+            'replaced': lambda rates: self._link_rates((rates['C'], sp1)),
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name):
+                self._assert_original_recalculation([('A', sp1)], change, lines, lines)
+
+    def test_original_recalculation_after_removing_the_single_rate_option_bills_every_point(self):
+        """The single rate was billed on the default point; now each point is linked to the same rate."""
+        self.contract.use_general_price_rates = True
+        self.contract.save(update_fields=['use_general_price_rates'])
+        sp1, sp2 = self.supply_point1, self.supply_point2
+
+        def disable_single_rate(rates):
+            self.contract.use_general_price_rates = False
+            self.contract.save(update_fields=['use_general_price_rates'])
+            self._link_rates((rates['A'], sp1), (rates['A'], sp2))
+
+        self._assert_original_recalculation(
+            [('A', sp1)], disable_single_rate,
+            [('SP-0001', 'A', 10.0, 10.0), ('SP-0002', 'A', 15.0, 15.0)],
+            [('SP-0001', 'A', 25.0, 25.0)],
+        )
+
+    def test_original_rebilling_with_a_single_rate_uses_the_current_default_point(self):
+        """The single rate moved to the other point and only the reading of that point is billed again."""
+        self.contract.use_general_price_rates = True
+        self.contract.save(update_fields=['use_general_price_rates'])
+        rate = self._create_rate('A', 1)
+        self._link_rates((rate, self.supply_point1))
+        reading2 = self._create_reading(self.supply_point2, self.meter2, 15)
+        original = generate_consumption_invoice_multiple(
+            self.contract, [self._create_reading(self.supply_point1, self.meter1, 10), reading2],
+            'Original', period_months=3,
+        )
+        self._link_rates((rate, self.supply_point2))
+
+        regenerated = generate_consumption_invoice_multiple(
+            self.contract, [reading2], 'Rebilling', refactor_invoice=original.pk, period_months=3,
+            recalculation_strategy='original',
+        )
+
+        self.assertIsNotNone(regenerated)
+        self.assertEqual(self._lines(regenerated), [('SP-0002', 'A', 15.0, 15.0)])
+
+    def test_original_recalculation_with_deleted_lines(self):
+        sp1, sp2 = self.supply_point1, self.supply_point2
+
+        def delete_line(rate):
+            InvoiceLineItem.objects.filter(
+                price_rate=rate, reading__supply_point=sp2,
+            ).update(is_active=False)
+
+        def delete_shared_line_and_link(rates):
+            delete_line(rates['A'])
+            self._link_rates((rates['A'], sp1))
+
+        def delete_shared_line(rates):
+            delete_line(rates['A'])
+
+        def delete_only_line_and_link(rates):
+            delete_line(rates['B'])
+            self._link_rates((rates['A'], sp1))
+
+        shared, line_sp1 = [('A', sp1), ('A', sp2)], ('SP-0001', 'A', 10.0, 10.0)
+        cases = (
+            (shared, delete_shared_line_and_link, [line_sp1]),
+            # Recalculating discards the manual changes: the line comes back, on its own point.
+            (shared, delete_shared_line, [line_sp1, ('SP-0002', 'A', 15.0, 15.0)]),
+            ([('A', sp1), ('B', sp2)], delete_only_line_and_link, self.ORIGINAL_LINES),
+        )
+        for links, change, expected in cases:
+            with self.subTest(change=change.__name__):
+                self._assert_original_recalculation(links, change, expected)
+
+    def test_original_recalculation_keeps_the_links_of_a_rate_with_a_line_without_reading(self):
+        sp1, sp2 = self.supply_point1, self.supply_point2
+
+        def unlink_reading(rates):
+            InvoiceLineItem.objects.filter(
+                price_rate=rates['A'], reading__supply_point=sp2,
+            ).update(reading=None)
+
+        lines = [('SP-0001', 'A', 10.0, 10.0), ('SP-0002', 'A', 15.0, 15.0)]
+        self._assert_original_recalculation([('A', sp1), ('A', sp2)], unlink_reading, lines, lines)
+        lines_with_b = [*lines, ('SP-0002', 'B', 15.0, 30.0)]
+        self._assert_original_recalculation(
+            [('A', sp1), ('A', sp2), ('B', sp2)], unlink_reading, lines_with_b, lines_with_b,
+        )
+
+    def test_original_recalculation_of_a_replaced_supply_point_keeps_the_total_consumption(self):
+        """With one point left and rates only on it, its line bills the consumption of both readings."""
+        self.contract.supply_points.set([self.supply_point2])
+        lines = [('SP-0002', 'A', 25.0, 25.0)]
+        self._assert_original_recalculation([('A', self.supply_point2)], lambda rates: None, lines, lines)
+
+    def test_current_recalculation_uses_the_rates_of_the_contract(self):
+        from billing.utils.recalculate_invoice_service import recalculate_invoice_smart
+
+        rate_a, rate_b, rate_c = (
+            self._create_rate(name, price) for name, price in (('A', 1), ('B', 2), ('C', 3))
+        )
+        self._link_rates((rate_a, self.supply_point1), (rate_b, self.supply_point2))
+        original = generate_consumption_invoice_multiple(
+            self.contract,
+            [
+                self._create_reading(self.supply_point1, self.meter1, 10),
+                self._create_reading(self.supply_point2, self.meter2, 15),
+            ],
+            'Original', period_months=3,
+        )
+        self._link_rates((rate_a, self.supply_point1), (rate_c, self.supply_point2))
+
+        with patch('billing.utils.recalculate_invoice_service._get_invoice_warning', return_value=None):
+            regenerated = recalculate_invoice_smart(original.pk, 'current')
+
+        self.assertEqual(
+            self._lines(regenerated),
+            [('SP-0001', 'A', 10.0, 10.0), ('SP-0002', 'C', 15.0, 45.0)],
+        )
