@@ -670,12 +670,19 @@ class TestMultiMeterBilling(TestCase):
 
         self.assertEqual(self._lines(regenerated), self.ORIGINAL_LINES)
 
-    def test_original_recalculation_with_general_rates_does_not_change(self):
-        """A rate for the whole contract keeps its consumption criterion."""
+    def test_original_recalculation_with_a_single_rate_keeps_the_total_consumption(self):
+        """A single rate for the contract is linked to the default point and bills all the consumption once."""
         self.contract.use_general_price_rates = True
         self.contract.save(update_fields=['use_general_price_rates'])
-        lines = [('SP-0001', 'A', 25.0, 25.0), ('SP-0002', 'A', 25.0, 25.0)]
-        self._assert_original_recalculation([('A', None)], lambda rates: None, lines, lines)
+        sp1 = self.supply_point1
+        lines = [('SP-0001', 'A', 25.0, 25.0)]
+        changes = {
+            'unchanged': lambda rates: None,
+            'replaced': lambda rates: self._link_rates((rates['C'], sp1)),
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name):
+                self._assert_original_recalculation([('A', sp1)], change, lines, lines)
 
     def test_current_recalculation_uses_the_rates_of_the_contract(self):
         from billing.utils.recalculate_invoice_service import recalculate_invoice_smart
