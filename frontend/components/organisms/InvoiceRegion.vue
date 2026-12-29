@@ -37,6 +37,7 @@ import ModelLogs from '../molecules/ModelLogs.vue';
 import AppLoading from '~/components/atoms/AppLoading.vue';
 import InvoicePaymentDetail from '../molecules/InvoicePaymentDetail.vue';
 import TypedConfirmationModal from '../molecules/TypedConfirmationModal.vue';
+import RecalculateInvoiceDialog from '../molecules/RecalculateInvoiceDialog.vue';
 import { usePinnedContractCoversPage } from '~/composables/usePinnedContractLayer';
 
 const { permissions, loading } = usePermissions();
@@ -603,10 +604,12 @@ const newCommunication = () => {
     }
   })
 }
+const recalculateDialog = ref(null);
 const handleRecalculate = async () => {
   try {
-    if (confirm(t("confirmation_text_block.confirm_recalculate_smart"))) {
-      const response = await $InvoiceApiService.recalculateSmart(invoiceId.value);
+    const strategy = await recalculateDialog.value.ask();
+    if (strategy) {
+      const response = await $InvoiceApiService.recalculateSmart(invoiceId.value, strategy);
       if (response) {
         toast.success(t("billing_block.correct_recalculate_smart"));
         if (response.id && response.id !== invoiceId.value) {
@@ -641,6 +644,7 @@ const handleRefactor = async () => {
     <div v-else-if="objectPermissions?.can_view" class="pr-2 relative pb-24 transition-all duration-500 ease"
       :class="{ 'h-full overflow-y-auto': !isSubRegion, 'mr-[48vw]': !isSubRegion && SubRegion && showRegionDetailComponent != 'PersonBankSelect' }">
       <!-- Modals Component -->
+      <RecalculateInvoiceDialog ref="recalculateDialog" />
       <TypedConfirmationModal v-model:open="openDeleteConfirmation"
         :message="data.type.token != invoice_token ? t('confirmation_text_block.confirm_delete_budget') : t('confirmation_text_block.confirm_delete_pre_invoice')"
         :expected-phrase="data.type.token != invoice_token ? t('confirmation_phrase_block.delete_budget') : t('confirmation_phrase_block.delete_pre_invoice')" @confirm="deleteBudget" />

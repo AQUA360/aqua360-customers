@@ -5457,3 +5457,7 @@ msgstr "The installment due on %(date)s already has a requested receipt pending 
 #, python-format
 msgid "The installment due on %(date)s has nothing left to pay."
 msgstr "The installment due on %(date)s has nothing left to pay."
+
+#: billing/utils/recalculate_invoice_service.py
+msgid "The contract has no active rates, so the pre-invoice cannot be recalculated with the current values. It has not been changed."
+msgstr "The contract has no active rates, so the pre-invoice cannot be recalculated with the current values. It has not been changed."

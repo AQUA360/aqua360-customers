@@ -124,6 +124,7 @@
         </button>
       </div>
     </div>
+    <RecalculateInvoiceDialog ref="recalculateDialog" />
     <InvoiceListDetail :finalized="props.finalized" :show="props.showDetail" @show-detail="showDetail" @show-edit="showEdit" :id="invoice.id" :isSubRegion="true"></InvoiceListDetail>
     <InvoiceBillingHistoryDetail :finalized="props.finalized" :show="props.showHistory" @show-history="showHistory" @show-edit="showEdit" :invoice="invoice" :isSubRegion="true"/>
   </div>
@@ -134,6 +135,7 @@ import { ref, watch, computed } from 'vue';
 import { useToast } from 'vue-toastification';
 import InvoiceListDetail from '../molecules/InvoiceListDetail.vue';
 import InvoiceBillingHistoryDetail from '../molecules/InvoiceBillingHistoryDetail.vue';
+import RecalculateInvoiceDialog from '../molecules/RecalculateInvoiceDialog.vue';
 import { formatMoneyWithCurrency } from '~/utils/money';
 import { getInvoiceDuration, hasDateRangeWarning } from '~/utils/stats';
 import { invoiceHasPdf, openAuthenticatedFileUrl, openInvoicePdf } from '~/utils/open-authenticated-file';
@@ -181,7 +183,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['show-edit', 'show-history', 'open-region', 'excluded', 'selected']);
+const emit = defineEmits(['show-edit', 'show-history', 'open-region', 'excluded', 'selected', 'recalculated']);
 
 const invoice = ref(props.invoice);
 const excluded = ref(props.invoice.is_excluded || false);
@@ -297,14 +299,18 @@ const addToCommunicationProcess = async () => {
   }
 }
 
+const recalculateDialog = ref(null);
 const recalculateSmart = async () => {
   try {
-    if (confirm(t("confirmation_text_block.confirm_recalculate_smart"))) {
+    const strategy = await recalculateDialog.value.ask();
+    if (strategy) {
       loadingRecalculate.value = true;
-      const response = await $InvoiceApiService.recalculateSmart(invoice.value.id);
+      const oldId = invoice.value.id;
+      const response = await $InvoiceApiService.recalculateSmart(oldId, strategy);
       if (response) {
         toast.success(t("billing_block.correct_recalculate_smart"));
-        emit('open-region', { id: response.id || invoice.value.id, entity: 'InvoiceRegion' });
+        emit('open-region', { id: response.id || oldId, entity: 'InvoiceRegion' });
+        emit('recalculated', oldId);
       }
       loadingRecalculate.value = false;
     }

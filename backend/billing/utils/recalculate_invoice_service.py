@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils.translation import gettext
 
 from billing.models import Invoice, InvoiceWarning, Reading, Billing
 from billing.utils.invoice_service import (
@@ -190,7 +191,13 @@ def delete_and_recalculate_invoice(invoice_id):
 
         return new_invoice
 
-def recalculate_invoice_smart(invoice_id):
+def recalculate_invoice_smart(invoice_id, recalculation_strategy="original"):
+    """Esborra la prefactura i la torna a generar.
+
+    ``recalculation_strategy``: "original" (habitants i tarifes que té ara la prefactura) o
+    "current" (els actuals del contracte). Qualsevol altre valor es tracta com "original".
+    """
+    strategy = "current" if recalculation_strategy == "current" else "original"
     with transaction.atomic():
         original_invoice = (
             Invoice.objects.select_related("billing", "billing__biller", "contract", "type", "serie")
@@ -234,11 +241,12 @@ def recalculate_invoice_smart(invoice_id):
         title = billing.name if billing else original_invoice.title_final
         period_months = _get_period_months(original_invoice)
         effective_persons = _resolve_recalculation_persons(
-            contract, None, "original", original_invoice=original_invoice
+            contract, None, strategy, original_invoice=original_invoice
         )
         price_rates_by_supply_point = _group_recalculation_price_rates(
-            contract, None, "original", original_invoice=original_invoice
+            contract, None, strategy, original_invoice=original_invoice
         )
+        without_active_rates = strategy == "current" and not price_rates_by_supply_point
 
         original_invoice.delete()
 
@@ -249,12 +257,17 @@ def recalculate_invoice_smart(invoice_id):
             billing=billing,
             period_months=period_months,
             is_budget=is_budget,
-            recalculation_strategy="original",
+            recalculation_strategy=strategy,
             effective_persons=effective_persons,
             price_rates_by_supply_point=price_rates_by_supply_point,
         )
 
         if not new_invoice:
+            if without_active_rates:
+                raise ValueError(gettext(
+                    "The contract has no active rates, so the pre-invoice cannot be recalculated "
+                    "with the current values. It has not been changed."
+                ))
             raise ValueError(f"Invoice {invoice_id} recalculation did not generate a new invoice")
 
         if is_budget:

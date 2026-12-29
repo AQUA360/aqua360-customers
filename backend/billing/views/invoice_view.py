@@ -790,7 +790,8 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     from billing.utils.recalculate_invoice_service import recalculate_invoice_smart
     invoice = self.get_object()
     try:
-        new_invoice = recalculate_invoice_smart(invoice.id)
+        data = request.data if isinstance(request.data, dict) else {}
+        new_invoice = recalculate_invoice_smart(invoice.id, data.get('recalculation_strategy'))
         serializer = InvoiceFullSerializer(new_invoice, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)
     except ValueError as e:

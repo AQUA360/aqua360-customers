@@ -7457,3 +7457,7 @@ msgstr "La quota amb venciment %(date)s ja té un rebut sol·licitat pendent de 
 #, python-format
 msgid "The installment due on %(date)s has nothing left to pay."
 msgstr "La quota amb venciment %(date)s no té res pendent de pagar."
+
+#: billing/utils/recalculate_invoice_service.py
+msgid "The contract has no active rates, so the pre-invoice cannot be recalculated with the current values. It has not been changed."
+msgstr "El contracte no té cap tarifa activa: la prefactura no es pot recalcular amb els valors actuals. No s'ha modificat."
