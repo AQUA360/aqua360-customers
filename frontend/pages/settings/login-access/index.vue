@@ -7,6 +7,7 @@ import { useToast } from 'vue-toastification';
 import H1 from '~/components/atoms/H1.vue';
 import Pagination from '~/components/molecules/Pagination.vue';
 import LoginAccessTabs from '~/components/molecules/LoginAccessTabs.vue';
+import LoginAccessUserSelect from '~/components/molecules/LoginAccessUserSelect.vue';
 import DataTable from '~/components/organisms/DataTable.vue';
 import { usePermissions } from '~/middleware/permission';
 import { getUserRole } from '~/utils/roles';
@@ -29,6 +30,7 @@ const items = ref([]);
 const searchInput = ref('');
 const statusFilter = ref(typeof route.query.status === 'string' ? route.query.status : '');
 const kindFilter = ref('');
+const userFilter = ref(null);
 // Files amb una decisió en curs (n'hi pot haver més d'una alhora)
 const busyIds = ref(new Set());
 // Estat del control (servidor): null fins que es carrega
@@ -69,6 +71,7 @@ const getData = async (page = 1) => {
     const data = await $LoginAccessApiService.getAll(searchInput.value, page, {
       status: statusFilter.value,
       kind: kindFilter.value,
+      user: userFilter.value?.value,
     });
     if (requestId !== lastRequestId) return;
     items.value = data.results || [];
@@ -78,7 +81,9 @@ const getData = async (page = 1) => {
       totalPages: Math.ceil(data.count / pagination.value.perPage),
       previous: data.previous,
       next: data.next,
-      isFiltered: Boolean(searchInput.value.trim() || statusFilter.value || kindFilter.value),
+      isFiltered: Boolean(
+        searchInput.value.trim() || statusFilter.value || kindFilter.value || userFilter.value
+      ),
     });
   } catch (err) {
     if (requestId === lastRequestId) error.value = err;
@@ -89,7 +94,7 @@ const getData = async (page = 1) => {
 
 const debouncedGetData = debounce(() => getData(1), 300);
 
-watch([statusFilter, kindFilter], () => getData(1));
+watch([statusFilter, kindFilter, userFilter], () => getData(1));
 
 const handlePageChange = (newPage) => getData(newPage);
 
@@ -178,6 +183,7 @@ onMounted(async () => {
           :placeholder="t('dashboard.search')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
           autocomplete="off" />
       </span>
+      <LoginAccessUserSelect v-model="userFilter" />
       <select v-model="statusFilter" :aria-label="t('common.status')" class="p-1 rounded-md border-gray-300 text-sm">
         <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
