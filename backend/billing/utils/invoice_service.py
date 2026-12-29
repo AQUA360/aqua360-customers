@@ -537,12 +537,42 @@ def _resolve_recalculation_persons(contract, refactor_invoice, recalculation_str
     return effective_persons
 
 
+def _keep_original_supply_point_rates(group_by_supply_point, original_invoice):
+    """Give each supply point read in the original invoice the rates it was billed there, if any.
+
+    The current contract links only decide for the supply points without readings in the
+    original invoice and for the rates whose lines have no known supply point.
+    """
+    original_rates = {
+        reading.supply_point: {}
+        for reading in original_invoice.readings.filter(supply_point__isnull=False).select_related('supply_point')
+    }
+    for line in original_invoice.line_items.filter(
+        price_rate__isnull=False, reading__supply_point__isnull=False,
+    ).select_related('price_rate__product', 'reading__supply_point'):
+        original_rates.setdefault(line.reading.supply_point, {})[line.price_rate_id] = line.price_rate
+
+    located_rate_ids = {rate_id for rates in original_rates.values() for rate_id in rates}
+    for supply_point, rates in original_rates.items():
+        unlocated_rates = [
+            rate for rate in group_by_supply_point.get(supply_point, []) if rate.id not in located_rate_ids
+        ]
+        group_by_supply_point[supply_point] = sorted(
+            [*rates.values(), *unlocated_rates],
+            key=lambda rate: (
+                rate.product is None or rate.product.position is None,
+                rate.product.position if rate.product and rate.product.position is not None else 0,
+            ),
+        )
+
+
 def _group_recalculation_price_rates(contract, refactor_invoice, recalculation_strategy, original_invoice=None):
     """Group current or historical price rates by supply point.
 
     Original rebilling looks up the source invoice by token first, then falls
-    back to an integer primary key. Rates still linked to the contract are
-    grouped by their supply point; missing historical rates use the contract's
+    back to an integer primary key. Each supply point read in that invoice keeps
+    the rates it had there; for the rest, rates still linked to the contract are
+    grouped by their supply point and missing historical rates use the contract's
     supply-point context. Other strategies use active contract rates.
     A supplied invoice is read directly before deletion during recalculation.
     """
@@ -581,6 +611,7 @@ def _group_recalculation_price_rates(contract, refactor_invoice, recalculation_s
                 )
                 for missing_rate in PriceRate.objects.filter(id__in=missing_ids):
                     group_by_supply_point.setdefault(target_supply_point, []).append(missing_rate)
+                _keep_original_supply_point_rates(group_by_supply_point, original_invoice)
                 return group_by_supply_point
         except Exception:
             logger.exception(
@@ -848,13 +879,25 @@ def generate_consumption_invoice_multiple(
             print(f"[generate_consumption_invoice_multiple] FAILED: Latest reading date {latest_reading_date} is before contract registration date {contract_date}.")
             return None
         
-        use_single_price_rate = contract.use_general_price_rates or contract.supply_points.count() == 1
-
         group_by_supply_point = price_rates_by_supply_point
         if group_by_supply_point is None:
             group_by_supply_point = _group_recalculation_price_rates(
                 contract, refactor_invoice, recalculation_strategy
             )
+
+        # En recalcular amb les tarifes originals, el contracte pot tenir ara un sol punt i la factura,
+        # lectures de més d'un amb tarifes pròpies: cada tarifa es factura amb el consum del seu punt.
+        has_rates_by_supply_point = (
+            recalculation_strategy == "original"
+            and (bool(refactor_invoice) or price_rates_by_supply_point is not None)
+            and len({
+                reading.supply_point for reading in readings
+                if reading.supply_point and group_by_supply_point.get(reading.supply_point)
+            }) > 1
+        )
+        use_single_price_rate = contract.use_general_price_rates or (
+            contract.supply_points.count() == 1 and not has_rates_by_supply_point
+        )
 
         for reading in readings:
             # El consum de cada lectura és el del seu comptador: amb un contracte de diversos punts de
