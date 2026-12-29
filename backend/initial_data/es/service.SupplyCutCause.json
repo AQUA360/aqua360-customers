@@ -3,6 +3,18 @@
         "model": "service.supplycutcause",
         "pk": 1,
         "fields": {
+            "token": "0",
+            "name": "Otros",
+            "color": null,
+            "is_temporary": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplycutcause",
+        "pk": 2,
+        "fields": {
             "token": "1",
             "name": "Impagos de Facturas",
             "color": "red",
@@ -13,7 +25,7 @@
     },
     {
         "model": "service.supplycutcause",
-        "pk": 2,
+        "pk": 3,
         "fields": {
             "token": "2",
             "name": "Uso no autorizado",
@@ -25,7 +37,7 @@
     },
     {
         "model": "service.supplycutcause",
-        "pk": 3,
+        "pk": 4,
         "fields": {
             "token": "3",
             "name": "Problemas de seguridad",
@@ -37,7 +49,7 @@
     },
     {
         "model": "service.supplycutcause",
-        "pk": 4,
+        "pk": 5,
         "fields": {
             "token": "4",
             "name": "Mantenimiento u obras",
@@ -49,7 +61,7 @@
     },
     {
         "model": "service.supplycutcause",
-        "pk": 5,
+        "pk": 6,
         "fields": {
             "token": "5",
             "name": "Baja de contrato",
@@ -61,19 +73,7 @@
     },
     {
         "model": "service.supplycutcause",
-        "pk": 6,
-        "fields": {
-            "token": "0",
-            "name": "Otros",
-            "color": null,
-            "is_temporary": false,
-            "created_at": null,
-            "updated_at": null
-        }
-    },
-    {
-        "model": "service.supplycutcause",
-        "pk": 8,
+        "pk": 7,
         "fields": {
             "token": "Accidental",
             "name": "Accidental",
@@ -85,7 +85,7 @@
     },
     {
         "model": "service.supplycutcause",
-        "pk": 9,
+        "pk": 8,
         "fields": {
             "token": "Planificada",
             "name": "Planificada",

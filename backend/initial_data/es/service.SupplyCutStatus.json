@@ -3,6 +3,20 @@
         "model": "service.supplycutstatus",
         "pk": 1,
         "fields": {
+            "token": "0",
+            "name": "Planificado",
+            "color": null,
+            "position": null,
+            "is_default": false,
+            "requires_review": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplycutstatus",
+        "pk": 2,
+        "fields": {
             "token": "1",
             "name": "Activo",
             "color": "red",
@@ -15,7 +29,7 @@
     },
     {
         "model": "service.supplycutstatus",
-        "pk": 5,
+        "pk": 3,
         "fields": {
             "token": "2",
             "name": "Terminado",
@@ -29,35 +43,7 @@
     },
     {
         "model": "service.supplycutstatus",
-        "pk": 6,
-        "fields": {
-            "token": "5",
-            "name": "Conflicto",
-            "color": null,
-            "position": null,
-            "is_default": false,
-            "requires_review": true,
-            "created_at": null,
-            "updated_at": null
-        }
-    },
-    {
-        "model": "service.supplycutstatus",
-        "pk": 7,
-        "fields": {
-            "token": "0",
-            "name": "Planificada",
-            "color": null,
-            "position": null,
-            "is_default": false,
-            "requires_review": false,
-            "created_at": null,
-            "updated_at": null
-        }
-    },
-    {
-        "model": "service.supplycutstatus",
-        "pk": 8,
+        "pk": 4,
         "fields": {
             "token": "3",
             "name": "Cancelado",
@@ -65,6 +51,20 @@
             "position": null,
             "is_default": false,
             "requires_review": false,
+            "created_at": null,
+            "updated_at": null
+        }
+    },
+    {
+        "model": "service.supplycutstatus",
+        "pk": 5,
+        "fields": {
+            "token": "5",
+            "name": "Conflicto",
+            "color": null,
+            "position": null,
+            "is_default": false,
+            "requires_review": true,
             "created_at": null,
             "updated_at": null
         }

@@ -32,7 +32,7 @@ STATUS_CATALOG = [
 
 # Nom de cada estat i motiu en castellà, per token (el català és el del catàleg de dalt).
 STATUS_NAMES_ES = {
-    '0': 'Planificada', '1': 'Activo', '2': 'Terminado', '3': 'Cancelado', '5': 'Conflicto',
+    '0': 'Planificado', '1': 'Activo', '2': 'Terminado', '3': 'Cancelado', '5': 'Conflicto',
 }
 
 CAUSE_CATALOG = [
