@@ -1285,6 +1285,9 @@ def generate_consumption_invoice_multiple(
         
         confirm_invoice(invoice)
         # check_readings_values(readings, invoice, contract_base)
+        if not is_budget:
+            from billing.utils.invoice_settlement_service import create_settlement
+            create_settlement(invoice)
         
     except Exception as e:
         raise Exception("Error creating invoice")
@@ -1971,6 +1974,7 @@ def return_invoice(invoice, payment_type_id):
             'budget_token': invoice.budget_token,
             'is_suppressed': True,
             'real_consumption': invoice.real_consumption,
+            'is_consumption_copy': invoice.is_consumption_copy,
         }
     
     new_invoice = Invoice.objects.create(**data)

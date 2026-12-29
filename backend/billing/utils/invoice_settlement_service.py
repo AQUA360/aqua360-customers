@@ -1,11 +1,12 @@
-"""Liquidació de facturació (`InvoiceSettlement`): numeració i imports."""
+"""Liquidació de facturació (`InvoiceSettlement`): separació de factures per empresa,
+numeració i imports. Tot queda sense efecte si `invoice_settlement_enabled` no és 'true'."""
 from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from billing.models import InvoiceSequence, InvoiceSettlement
+from billing.models import Invoice, InvoiceSequence, InvoiceSettlement
 from coredata.models import ConfigProject
 
 CONFIG_TOKEN = 'invoice_settlement_enabled'
@@ -44,4 +45,169 @@ def recalculate_settlement_totals(settlement):
     settlement.total_final = totals['total'] or Decimal('0')
     settlement.left_to_pay = totals['left'] or Decimal('0')
     settlement.save(update_fields=['subtotal_final', 'total_final', 'left_to_pay', 'updated_at'])
+    return settlement
+
+
+# Camps que la factura separada no hereta. El consum es queda només a la principal
+# perquè els informes, que el sumen per factura, no el comptin dues vegades.
+_NOT_COPIED = ('created_at', 'updated_at', 'invoice_file', 'invoice_file_template')
+
+# Dades que la liquidació pren de la factura principal
+_FROM_INVOICE = (
+    'exploitation', 'billing', 'contract', 'person', 'status', 'issue_date', 'due_date',
+    'billing_period_year', 'billing_period_month', 'billing_period_days',
+    'customer_final', 'customer_token_final', 'payer_final', 'payer_token_final',
+    'address_final', 'postal_code_final', 'city_final', 'province_final', 'country_final',
+    'payment_type', 'payment_bank', 'payment_company_bank', 'payment_type_final',
+    'payment_type_token_final', 'payment_bank_final', 'payment_swift_final',
+)
+
+
+def _separate_lines(invoice):
+    """Les línies que van a part: {empresa amb facturació separada: [línies]} i la resta."""
+    separate, rest = {}, []
+    for line in invoice.line_items.select_related('product__company'):
+        company = line.product.company if line.product_id else None
+        if company and company.separate_invoicing:
+            separate.setdefault(company, []).append(line)
+        else:
+            rest.append(line)
+    return separate, rest
+
+
+def _set_totals(invoice, balance):
+    """Imports d'una pre-factura separada. `balance` és el saldo de cartera que encara
+    no s'ha descomptat en una altra factura de la mateixa liquidació."""
+    from billing.utils.invoice_service import balance_line_taxes, check_piggy_bank, get_totals
+
+    balance_line_taxes(invoice)
+    subtotal, _taxes, _bases, total = get_totals(invoice)
+    paid = min(Decimal(str(check_piggy_bank(invoice, total))), balance)
+    paid = max(paid, Decimal('0'))
+    invoice.subtotal_final = subtotal
+    invoice.total_final = total
+    invoice.left_to_pay = Decimal(str(total)) - paid
+    invoice.save()
+    return balance - paid
+
+
+def _copy_invoice(invoice, company):
+    from billing.utils.invoice_service import generate_invoice_id
+
+    data = {
+        field.attname: getattr(invoice, field.attname)
+        for field in Invoice._meta.concrete_fields
+        if not field.primary_key and field.name not in _NOT_COPIED
+    }
+    number = generate_invoice_id(
+        exploitation_token=invoice.exploitation.token if invoice.exploitation else '0'
+    )
+    data.update(token=number, number=number, company_id=company.id, is_consumption_copy=True,
+                serie_final=f"{invoice.serie_token_final}/PROV/{number}")
+    copy = Invoice.objects.create(**data)
+    copy.serie_final = f"{copy.serie_token_final}/{copy.id}"
+    copy.save(update_fields=['serie_final'])
+    copy.readings.set(invoice.readings.all())
+    return copy
+
+
+def create_settlement(invoice):
+    """Separa una pre-factura acabada de generar per les empreses amb facturació separada
+    i l'agrupa en una liquidació (també quan queda una sola factura)."""
+    if invoice.settlement_id or not is_invoice_settlement_enabled():
+        return None
+
+    with transaction.atomic():
+        settlement = InvoiceSettlement.objects.create(
+            **{name: getattr(invoice, name) for name in _FROM_INVOICE}
+        )
+        invoice.settlement = settlement
+
+        separate, rest = _separate_lines(invoice)
+        if separate and not rest:
+            # Tot és d'empreses a part: la factura original es queda amb la primera
+            first = next(iter(separate))
+            separate.pop(first)
+            invoice.company = first
+        elif invoice.company and invoice.company.separate_invoicing:
+            # La principal no pot ser d'una empresa que va a part
+            other = next((line.product.company for line in rest
+                          if line.product_id and line.product.company), None)
+            invoice.company = other or invoice.company
+        invoice.save()
+
+        copies = []
+        for company, lines in separate.items():
+            copy = _copy_invoice(invoice, company)
+            invoice.line_items.filter(id__in=[line.id for line in lines]).update(invoice=copy)
+            copies.append(copy)
+
+        if copies:
+            balance = Decimal('0')
+            contract = invoice.contract
+            if contract and contract.piggy_bank and contract.piggy_bank.amount > 0:
+                balance = Decimal(str(contract.piggy_bank.amount))
+            for part in [invoice] + copies:
+                balance = _set_totals(part, balance)
+
+        refresh_settlement(settlement)
+    return settlement
+
+
+def _siblings(invoice):
+    if not invoice.settlement_id:
+        return Invoice.objects.none()
+    return Invoice.objects.filter(settlement_id=invoice.settlement_id).exclude(id=invoice.id)
+
+
+def copy_to_siblings(invoice):
+    """Avís, exclusió i contractes generals que el procés posa a la factura principal."""
+    if not is_invoice_settlement_enabled():
+        return
+    for sibling in _siblings(invoice):
+        sibling.warning = invoice.warning
+        sibling.is_excluded = invoice.is_excluded
+        sibling.save(update_fields=['warning', 'is_excluded'])
+        sibling.general_contracts.set(invoice.general_contracts.all())
+
+
+def merge_settlement(invoice):
+    """Torna totes les línies a `invoice` i esborra les altres factures i la liquidació.
+    Es crida abans de recalcular, excloure o esborrar una pre-factura."""
+    if not invoice.settlement_id:
+        return
+    with transaction.atomic():
+        siblings = list(_siblings(invoice).select_related('status'))
+        pending = ConfigProject.objects.get(token='invoice_status_pending_token').value
+        if any(not s.status or s.status.token != pending for s in siblings):
+            raise ValueError(f"Invoice {invoice.id} belongs to a settlement with confirmed invoices")
+        settlement_id = invoice.settlement_id
+        for sibling in siblings:
+            sibling.line_items.all().update(invoice=invoice)
+        Invoice.objects.filter(id=invoice.id).update(settlement=None, is_consumption_copy=False)
+        invoice.settlement = None
+        invoice.is_consumption_copy = False
+        for sibling in siblings:
+            sibling.delete()
+        InvoiceSettlement.objects.filter(id=settlement_id).delete()
+
+
+def refresh_settlement(settlement):
+    """Posa al dia la liquidació segons les seves factures: imports, estat i, quan totes
+    tenen número definitiu, la confirmació i el codi."""
+    recalculate_settlement_totals(settlement)
+    invoices = list(settlement.invoices.filter(is_active=True).select_related('status').order_by('id'))
+    if not invoices:
+        return settlement
+    pre_serie = ConfigProject.objects.filter(token='token_pre_invoice_serie') \
+        .values_list('value', flat=True).first()
+    confirmed = all(i.serie_token_final and i.serie_token_final != pre_serie for i in invoices)
+    lead = next((i for i in invoices if i.left_to_pay), invoices[0])
+    settlement.status = lead.status
+    settlement.issue_date = lead.issue_date
+    settlement.due_date = lead.due_date
+    settlement.is_confirmed = confirmed
+    settlement.save(update_fields=['status', 'issue_date', 'due_date', 'is_confirmed', 'updated_at'])
+    if confirmed and not settlement.serie_final:
+        assign_settlement_number(settlement)
     return settlement

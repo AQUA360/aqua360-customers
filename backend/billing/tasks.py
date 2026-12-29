@@ -72,6 +72,7 @@ from .models import ( Biller, Billing, BillingBatch, BillingBatchStatus, Billing
 from statistics.models import BillingConsumption, ReadingBatchExportColumn
 from statistics.utils.billing_amount_average import TotalAmountAvgCache, is_high_amount_for_period
 from billing.utils.invoice_service import generate_consumption_invoice_multiple, get_invoice_status, log_invoice_data_change
+from billing.utils.invoice_settlement_service import copy_to_siblings
 from datetime import date, datetime, timedelta
 from django.utils import timezone
 from django.utils import translation
@@ -2519,6 +2520,7 @@ def _process_billing_batch(self, billing_id, queue_item_id=None):
               update_fields.append('warning')
             if update_fields:
               invoice.save(update_fields=update_fields)
+            copy_to_siblings(invoice)
           invoices.append(invoice)
         except Exception as exc:
           logger.exception("No s'ha pogut facturar el contracte %s", contract.id)

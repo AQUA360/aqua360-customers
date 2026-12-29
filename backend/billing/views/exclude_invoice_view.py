@@ -4,6 +4,7 @@ from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from django.db import transaction
 
 from billing.models import Billing, BillingStatus, Invoice, InvoiceLineItem, InvoiceLog, Payment
+from billing.utils.invoice_settlement_service import merge_settlement
 from coredata.models import ConfigProject
 import logging
 
@@ -11,6 +12,8 @@ logger = logging.getLogger(__name__)
 
 
 def _delete_pre_invoice(invoice):
+    # Excloure una factura d'una liquidació l'exclou tota
+    merge_settlement(invoice)
     invoice_id = invoice.id
     InvoiceLog.objects.filter(invoice_id=invoice_id).delete()
     InvoiceLineItem.objects.filter(invoice_id=invoice_id).delete()

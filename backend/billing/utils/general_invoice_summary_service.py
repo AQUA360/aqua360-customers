@@ -1,3 +1,4 @@
+from billing.utils.consumption import repeated_consumption_ids
 from billing.utils.invoice_verification import document_verification_code
 from coredata.utils.pdf_utils import stamp_test_document
 from decimal import Decimal
@@ -49,6 +50,7 @@ def generate_general_invoice_summary_pdf(invoice):
         raise ValueError("La factura no pertany a cap grup de facturació agrupada")
 
     rows = []
+    repeated = repeated_consumption_ids(invoices)
     subtotal_sum = Decimal('0')
     total_sum = Decimal('0')
     consumption_sum = Decimal('0')
@@ -65,7 +67,8 @@ def generate_general_invoice_summary_pdf(invoice):
             'subtotal': subtotal,
             'total': total,
         })
-        consumption_sum += consumption
+        if inv.id not in repeated:
+            consumption_sum += consumption
         subtotal_sum += subtotal
         total_sum += total
 

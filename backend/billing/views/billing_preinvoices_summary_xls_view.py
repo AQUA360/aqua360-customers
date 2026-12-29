@@ -5,7 +5,7 @@ from django.http import HttpResponse
 from rest_framework import status, views
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
-from django.db.models import Count, Sum
+from django.db.models import Count, Sum, Q
 from django.utils.translation import gettext as _
 import openpyxl
 import os
@@ -55,7 +55,7 @@ class BillingPreInvoicesSummaryXLSViewSet(views.APIView):
             payment_type_counts = invoices.values('payment_type_final').annotate(count=Count('id')).order_by()
             payment_type_dict = {item['payment_type_final']: item['count'] for item in payment_type_counts}
             
-            use_type_counts = invoices.values('contract__use_type__name').annotate(count=Count('id'), sum=Sum('consumption')).order_by()
+            use_type_counts = invoices.values('contract__use_type__name').annotate(count=Count('id'), sum=Sum('consumption', filter=Q(is_consumption_copy=False))).order_by()
             use_type_dict = {item['contract__use_type__name']: {item['count']: f"{item['sum']}"} for item in use_type_counts}
             
             line_items_counts = invoices.values('line_items__name', 'line_items__price_rate_name').annotate(count=Count('id'), sum=Sum('line_items__price')).order_by()

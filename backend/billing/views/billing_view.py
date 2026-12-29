@@ -14,6 +14,7 @@ from django.db.models import Count, Sum, Q, OuterRef, Subquery, F, Min, Max
 from django.db.models.functions import Coalesce
 
 from auth.permissions import PermissionManager
+from billing.utils.invoice_settlement_service import copy_to_siblings
 from billing.utils.metrics_snapshot_service import build_billing_routes_summary
 from billing.utils.billing_service import generate_invoice_budgets_from_billing, get_billed_invoices_without_billing, move_budget_to_billing_pre_invoice, move_invoice_to_billing
 from contract.models import Contract, ContractStatus, ContractTerminationRequest, ContractTerminationStatus
@@ -957,6 +958,7 @@ class BillingViewSet(viewsets.ModelViewSet):
               # Double check it is associated to billing
               invoice.billing = billing
               invoice.save()
+              copy_to_siblings(invoice)
       except Exception as exc:
           logger.exception("No s'ha pogut facturar el contracte %s", contract.id)
           entry = build_contract_error(contract, exc)

@@ -19,6 +19,7 @@ PERIOD_MONTHS_MAP = {
     "anual": 360,
     "mensual": 30,
 }
+from billing.utils.invoice_settlement_service import copy_to_siblings, merge_settlement
 
 
 def _invoice_is_budget(invoice):
@@ -133,6 +134,7 @@ def delete_and_recalculate_invoice(invoice_id):
             .get(id=invoice_id)
         )
         _assert_invoice_is_recalculable(original_invoice)
+        merge_settlement(original_invoice)
         is_budget = _invoice_is_budget(original_invoice)
 
         readings = list(original_invoice.readings.all())
@@ -187,6 +189,7 @@ def delete_and_recalculate_invoice(invoice_id):
             new_invoice.warning = warning
             new_invoice.save(update_fields=["warning"])
         _keep_exclusion_with_open_termination(new_invoice, original_invoice)
+        copy_to_siblings(new_invoice)
 
         return new_invoice
 
@@ -198,6 +201,7 @@ def recalculate_invoice_smart(invoice_id):
             .get(id=invoice_id)
         )
         _assert_invoice_is_recalculable(original_invoice)
+        merge_settlement(original_invoice)
         is_budget = _invoice_is_budget(original_invoice)
 
         original_readings = list(original_invoice.readings.all())
@@ -264,6 +268,7 @@ def recalculate_invoice_smart(invoice_id):
         new_invoice.warning = warning
         new_invoice.save(update_fields=["warning"])
         _keep_exclusion_with_open_termination(new_invoice, original_invoice)
+        copy_to_siblings(new_invoice)
 
 
         return new_invoice

@@ -107,6 +107,9 @@ def update_billing_consumption(invoice_id):
             
         days = invoice.consumption_days or 0
         daily_avg = (consumption / days) if days > 0 else 0
+        if invoice.is_consumption_copy is True:
+            # El consum ja el compta l'altra factura de la liquidació
+            consumption = daily_avg = None
 
         # --- Mitjana de consum ---
         avg_consumption = 0
@@ -115,8 +118,9 @@ def update_billing_consumption(invoice_id):
                 contract=invoice.contract, is_active=True
             ).exclude(invoice=invoice).values_list("consumption", flat=True)
             values = [c for c in prev if c is not None]
-            values.append(consumption)
-            avg_consumption = sum(values) / len(values)
+            if consumption is not None:
+                values.append(consumption)
+            avg_consumption = sum(values) / len(values) if values else 0
 
         # --- Imports ---
         net_amount = invoice.subtotal_final or 0
@@ -155,7 +159,7 @@ def update_billing_consumption(invoice_id):
             baseline_daily = prev_stats.aggregate(Avg('consumption_daily_avg'))['consumption_daily_avg__avg']
             baseline_days = prev_stats.aggregate(Avg('consumption_days'))['consumption_days__avg']
             
-            if baseline_daily and baseline_days:
+            if baseline_daily and baseline_days and daily_avg is not None:
                 is_high_consumption = daily_avg > float(baseline_daily) * (1 + threshold / 100)
                 
                 is_anomaly_long_period = is_high_consumption and days > float(baseline_days) * (1 + days_threshold / 100)
@@ -172,6 +176,8 @@ def update_billing_consumption(invoice_id):
         except Exception:
             logger.exception("No s'ha pogut calcular la barra del gràfic de la factura %s", invoice_id)
             chart_date, chart_consumption = None, None
+        if consumption is None:
+            chart_consumption = None
 
         # --- Crear o actualitzar el consum ---
         BillingConsumption.objects.update_or_create(

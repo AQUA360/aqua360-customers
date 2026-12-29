@@ -21,6 +21,7 @@ from django.core.files.storage import default_storage
 from rest_framework import status
 from rest_framework.response import Response
 
+from billing.utils.consumption import count_consumption_once, repeated_consumption_ids
 from billing.utils.commitment_close_service import settled_by_commitment
 from billing.utils.aca_company_service import ACACompanyError, get_records_company, resolve_aca_company, use_multiple_companies
 from billing.utils.generate_factdeta_service import (
@@ -302,7 +303,7 @@ def _get_signed_invoice_consumption_total(invoices, payoff_status_token):
         return 0
 
     total_consumption = 0
-    for invoice in invoices.select_related("status").distinct():
+    for invoice in count_consumption_once(invoices).select_related("status").distinct():
         consumption = invoice.real_consumption or 0
         
         # print(f"invoice: {invoice.serie_final}")
@@ -1292,7 +1293,8 @@ def _add_invoices_to_sheet(sheet, row, invoices, aca_lines, part_fixa_token, for
         totals[3 if is_fixa else 2] += line.price or 0
     if include_invoices_without_lines:
         for inv in invoices:
-            unique_invoices.setdefault(inv.id, inv)
+            if inv.is_consumption_copy is not True:
+                unique_invoices.setdefault(inv.id, inv)
 
     for inv in unique_invoices.values():
         if written_invoice_ids is not None:
@@ -2046,6 +2048,7 @@ def generate_billing_summary_by_supply_type(request, black_fill=None, white_bold
             invoices_by_supply_type[st_id].append(inv)
 
         total_price = 0
+        repeated = repeated_consumption_ids(inv for group in invoices_by_supply_type.values() for inv in group)
         
         # Process known supply types
         for supply_type in supply_types:
@@ -2069,7 +2072,7 @@ def generate_billing_summary_by_supply_type(request, black_fill=None, white_bold
             # num_persons = Person.objects.filter(contracts_holder__id__in=[inv.contract_id for inv in type_invoices if inv.contract_id]).distinct().count()
             # But let's stick to holders set for performance unless strict person merging is needed.
             
-            consumption = sum(inv.consumption or 0 for inv in type_invoices)
+            consumption = sum(inv.consumption or 0 for inv in type_invoices if inv.id not in repeated)
             total_persons += num_persons
             total_consumption += consumption
             
@@ -2096,7 +2099,7 @@ def generate_billing_summary_by_supply_type(request, black_fill=None, white_bold
             num_invoices = len(unknown_invoices)
             holders = set(inv.contract.holder_id for inv in unknown_invoices if inv.contract and inv.contract.holder_id)
             num_persons = len(holders)
-            consumption = sum(inv.consumption or 0 for inv in unknown_invoices)
+            consumption = sum(inv.consumption or 0 for inv in unknown_invoices if inv.id not in repeated)
             total_persons += num_persons
             total_consumption += consumption
             
@@ -3034,6 +3037,7 @@ def generate_billing_detailed_consumption_summary(request, black_fill=None, whit
         total_invoices_progress = invoices.count()
         print("invoices: ", total_invoices_progress)
         counter = 0
+        repeated = repeated_consumption_ids(invoices)
         for i in invoices:
             counter += 1
             if counter % 100 == 0:
@@ -3106,7 +3110,8 @@ def generate_billing_detailed_consumption_summary(request, black_fill=None, whit
                             colored.append(len(i_data) - 1)
                         index += 1
             i_data.append(i.consumption)
-            totals_sum[index] += i.consumption
+            if i.id not in repeated:
+                totals_sum[index] += i.consumption
             
             row = add_row(sheet, row, i_data, colored=colored)
         

@@ -1081,7 +1081,7 @@ def generate_factdeta_normal_document(exploitations, invoices, config, company, 
     # factura no tingui cap línia de cànon
     aca_invoices = invoices.filter(
         Q(id__in=InvoiceLineItem.objects.filter(_aca_lines_q(config.aca_product_token), line_items_q).values('invoice_id'))
-        | use_aca_invoices_q(AGRICULTURAL_USE_ACA),
+        | (use_aca_invoices_q(AGRICULTURAL_USE_ACA) & Q(is_consumption_copy=False)),
         type_final=config.invoice_type,
     ).exclude(
         status__token=config.invoice_token_pending,

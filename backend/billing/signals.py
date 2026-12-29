@@ -1,7 +1,7 @@
 import logging
 from decouple import config
 from billing.views.invoice_pdf_view import generate_report_invoice_pdf
-from django.db.models.signals import post_save, pre_save, pre_delete
+from django.db.models.signals import post_delete, post_save, pre_save, pre_delete
 from django.dispatch import receiver
 from django.utils import translation
 from django.utils.translation import gettext as _
@@ -12,7 +12,7 @@ from dateutil.relativedelta import relativedelta
 import datetime
 import calendar
 from faker import Faker
-from billing.models import Billing, ReadingBatch, CommitmentDeposit, EstimatedBag, EstimatedBagMovement, Invoice, InvoiceLog, InvoiceSerie, InvoiceStatus, InvoiceType, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus, Reading
+from billing.models import Billing, ReadingBatch, CommitmentDeposit, EstimatedBag, EstimatedBagMovement, Invoice, InvoiceLog, InvoiceSerie, InvoiceSettlement, InvoiceStatus, InvoiceType, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus, Reading
 from billing.utils.metrics_snapshot_service import sync_billing_snapshot, sync_reading_batch_snapshot
 from billing.utils.commitment_close_service import clear_notifications_if_settled
 from billing.utils.commitment_deposit_service import update_deposit, wallet_payment_deposit_update
@@ -754,3 +754,21 @@ def billing_metrics_snapshot(sender, instance, update_fields=None, **kwargs):
     if update_fields is not None and 'status' not in update_fields:
         return
     sync_billing_snapshot(instance)
+
+
+@receiver(post_save, sender=Invoice)
+def refresh_invoice_settlement(sender, instance, **kwargs):
+    """La liquidació segueix els canvis de les seves factures (confirmació, cobraments...)."""
+    if kwargs.get('raw', False) or not instance.settlement_id:
+        return
+    from billing.utils.invoice_settlement_service import refresh_settlement
+    refresh_settlement(instance.settlement)
+
+
+@receiver(post_delete, sender=Invoice)
+def delete_empty_settlement(sender, instance, **kwargs):
+    """Sense factures, la liquidació no confirmada no té sentit (p. ex. en regenerar el lot)."""
+    if instance.settlement_id:
+        InvoiceSettlement.objects.filter(
+            id=instance.settlement_id, is_confirmed=False, invoices__isnull=True,
+        ).delete()

@@ -4,7 +4,7 @@ from django.utils.translation import gettext
 from rest_framework import status, views
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
-from django.db.models import Count, Sum
+from django.db.models import Count, Sum, Q
 from django.utils.translation import gettext as _
 
 from billing.models import Billing, Invoice
@@ -39,10 +39,10 @@ class BillingPreInvoicesSummaryViewSet(views.APIView):
             payment_type_counts = invoices.values('payment_type_final').annotate(count=Count('id')).order_by()
             payment_type_dict = {(item['payment_type_final'] or OTHERS_LABEL): item['count'] for item in payment_type_counts.order_by('payment_type_final')}
             use_type_dict = {"": {"invoices": "consumption"}}
-            use_type_counts = invoices.values('contract__use_type__name').annotate(count=Count('id'), sum=Sum('consumption')).order_by()
+            use_type_counts = invoices.values('contract__use_type__name').annotate(count=Count('id'), sum=Sum('consumption', filter=Q(is_consumption_copy=False))).order_by()
             use_type_dict.update({(item['contract__use_type__name'] or OTHERS_LABEL): {item['count']: f"{round_ceil(item['sum'])} m³"} for item in use_type_counts})
 
-            total_consumption = sum(invoice.consumption or 0 for invoice in invoices)
+            total_consumption = sum(invoice.consumption or 0 for invoice in invoices if not invoice.is_consumption_copy)
 
             line_items_counts = invoices.values('line_items__product_name', 'line_items__price_rate_name').annotate(count=Count('id', distinct=True), sum=Sum('line_items__price'), sum_final=Sum('line_items__total')).order_by()
             products_agg = {}

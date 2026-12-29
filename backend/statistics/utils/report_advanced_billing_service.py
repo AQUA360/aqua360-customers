@@ -1,5 +1,6 @@
 import datetime
 from django.db.models import Sum, Q, Count, F, Min, Max
+from billing.utils.consumption import repeated_consumption_ids
 from billing.models import Invoice, InvoiceLineItem
 from contract.models import Contract, ContractStatus
 from service.models import Exploitation, SupplyPoint
@@ -1621,6 +1622,7 @@ def generate_complex_route_report(request, black_fill, white_bold_font):
                 return 'contadors'
             return None
 
+        repeated = repeated_consumption_ids(invoices)
         for inv in invoices:
             route_name = "Sense Ruta"
             contract = inv.contract
@@ -1679,7 +1681,7 @@ def generate_complex_route_report(request, black_fill, white_bold_font):
                             else:
                                 inv_category = 'contadors'
 
-            consumption = float(inv.consumption or 0.0)
+            consumption = 0.0 if inv.id in repeated else float(inv.consumption or 0.0)
             if consumption > 0:
                 if inv_category == 'escomeses':
                     routes_data[route_name]['escomeses_m3'] += consumption

@@ -163,6 +163,7 @@ def bill_invoice_to_successor(invoice_id):
     """
     from billing.models import Invoice, Reading
     from billing.utils.invoice_service import generate_consumption_invoice_multiple
+    from billing.utils.invoice_settlement_service import copy_to_siblings, merge_settlement
     from billing.utils.recalculate_invoice_service import (
         _assert_invoice_is_recalculable,
         _get_invoice_warning,
@@ -228,6 +229,7 @@ def bill_invoice_to_successor(invoice_id):
 
         billing = invoice.billing
         period_months = _get_period_months(invoice)
+        merge_settlement(invoice)
         invoice.delete()
 
         for reading, initial in chained:
@@ -248,4 +250,5 @@ def bill_invoice_to_successor(invoice_id):
 
         new_invoice.warning = _get_invoice_warning(new_invoice, [successor])
         new_invoice.save(update_fields=['warning'])
+        copy_to_siblings(new_invoice)
         return new_invoice

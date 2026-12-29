@@ -21,6 +21,7 @@ from openpyxl.utils import get_column_letter
 from rest_framework import status
 from rest_framework.response import Response
 
+from billing.utils.consumption import repeated_consumption_ids
 from billing.models import Invoice, InvoiceLineItem
 from contract.models import Contract
 from coredata.models import ConfigProject
@@ -430,6 +431,7 @@ def aggregate_by_zone(invoices, task=None):
     data = defaultdict(_empty_zone)
     others = defaultdict(_empty_concept)
     invoice_rows = {}
+    repeated = repeated_consumption_ids(invoices)
 
     total = line_items.count()
     for index, line in enumerate(line_items.iterator(chunk_size=2000), start=1):
@@ -472,7 +474,8 @@ def aggregate_by_zone(invoices, task=None):
         bucket = data[(column_id, placement_id)]
         if invoice.id not in bucket['invoice_ids']:
             bucket['invoice_ids'].add(invoice.id)
-            bucket['consumption'] += float(invoice.consumption or 0)
+            if invoice.id not in repeated:
+                bucket['consumption'] += float(invoice.consumption or 0)
 
         if invoice.id not in invoice_rows:
             class_name = None

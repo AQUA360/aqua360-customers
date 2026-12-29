@@ -826,6 +826,8 @@ class Invoice(models.Model):
     batch = models.ForeignKey(BillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
     billing = models.ForeignKey(Billing, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
     settlement = models.ForeignKey(InvoiceSettlement, on_delete=models.SET_NULL, null=True, blank=True, related_name='invoices')
+    # El consum d'aquesta factura ja el compta una altra de la mateixa liquidació
+    is_consumption_copy = models.BooleanField(default=False)
     template = models.ForeignKey(InvoiceTemplate, on_delete=models.SET_NULL, null=True, blank=True)
     invoice_file_template = models.FileField(upload_to=invoice_request_upload_to, null=True, blank=True)
     invoice_file = models.ForeignKey(Document, on_delete=models.CASCADE, null=True, blank=True)

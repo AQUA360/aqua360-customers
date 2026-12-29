@@ -28,6 +28,7 @@ from billing.utils.confirm_invoice_service import (
     get_payment_status_token_for_invoice_status,
 )
 from billing.utils.invoice_service import check_piggy_bank, generate_consumption_invoice_multiple
+from billing.utils.invoice_settlement_service import is_invoice_settlement_enabled
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
 from billing.utils.recalculate_invoice_service import _get_invoice_warning, _get_period_months
 from contract.models import PaymentType
@@ -351,6 +352,10 @@ class Command(BaseCommand):
 
     if not Billing.objects.filter(id=billing_id).exists():
       raise CommandError(f"No s'ha trobat cap Billing amb id={billing_id}.")
+    # Aquesta comanda reescriu les línies d'una sola factura: amb les factures
+    # separades en una liquidació en duplicaria conceptes.
+    if is_invoice_settlement_enabled():
+      raise CommandError("No disponible amb la liquidació de facturació activada.")
 
     invoices = (
       Invoice.objects.filter(billing_id=billing_id, is_active=True, is_excluded=False)
