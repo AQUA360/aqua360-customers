@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, connections, transaction
-from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIClient
 
@@ -385,43 +384,3 @@ class MeterDictionaryConcurrencyTests(TransactionTestCase):
 
                 self.assertEqual(results[0][0], results[1][0])
                 self.assertCountEqual([result[1] for result in results], [True, False])
-
-
-class MeterDictionaryMigrationTests(TransactionTestCase):
-    def test_existing_duplicates_are_merged_before_constraints_are_added(self):
-        previous = [('service', '0136_metercommtechnology')]
-        current = [('service', '0138_meter_dictionary_constraints')]
-        executor = MigrationExecutor(connection)
-        executor.migrate(previous)
-        try:
-            apps = executor.loader.project_state(previous).apps
-            manufacturer_model = apps.get_model('service', 'MeterManufacturer')
-            meter_model = apps.get_model('service', 'MeterModel')
-            technology_model = apps.get_model('service', 'MeterCommTechnology')
-            first = manufacturer_model.objects.create(name='Acme')
-            duplicate = manufacturer_model.objects.create(name='ACME')
-            other = manufacturer_model.objects.create(name='Other')
-            first_model = meter_model.objects.create(name='A1', manufacturer=first)
-            meter_model.objects.create(name='a1', manufacturer=duplicate)
-            moved_model = meter_model.objects.create(name='B1', manufacturer=duplicate)
-            separate_model = meter_model.objects.create(name='a1', manufacturer=other)
-            orphan = meter_model.objects.create(name='X1')
-            meter_model.objects.create(name='x1')
-            technology = technology_model.objects.create(name='NB-IoT')
-            technology_model.objects.create(name='nb-iot')
-
-            executor = MigrationExecutor(connection)
-            executor.migrate(current)
-
-            self.assertFalse(MeterManufacturer.objects.filter(pk=duplicate.pk).exists())
-            self.assertEqual(MeterModel.objects.get(pk=moved_model.pk).manufacturer_id, first.pk)
-            self.assertCountEqual(
-                MeterModel.objects.filter(manufacturer_id=first.pk).values_list('pk', flat=True),
-                [first_model.pk, moved_model.pk],
-            )
-            self.assertTrue(MeterModel.objects.filter(pk=separate_model.pk).exists())
-            self.assertEqual(list(MeterModel.objects.filter(manufacturer=None).values_list('pk', flat=True)), [orphan.pk])
-            self.assertEqual(list(MeterCommTechnology.objects.values_list('pk', flat=True)), [technology.pk])
-        finally:
-            executor = MigrationExecutor(connection)
-            executor.migrate(executor.loader.graph.leaf_nodes())

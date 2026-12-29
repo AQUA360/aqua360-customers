@@ -1,5 +1,7 @@
 from django.db import migrations
 
+from coredata.utils.installation_language import localized
+
 WARNING_TOKEN = 'terminated_contract'
 CONFIG_TOKEN = 'invoice_warning_terminated_contract'
 
@@ -11,12 +13,18 @@ def add_terminated_contract_warning(apps, schema_editor):
     InvoiceWarning.objects.get_or_create(
         token=WARNING_TOKEN,
         defaults={
-            'name': 'Contracte de baixa',
+            'name': localized({'ca': 'Contracte de baixa', 'es': 'Contrato de baja'}),
             'color': '#ef4444',
-            'description': (
-                "El contracte està de baixa: la factura s'ha exclòs de la facturació. "
-                "Torneu-la a incloure només si s'ha de facturar."
-            ),
+            'description': localized({
+                'ca': (
+                    "El contracte està de baixa: la factura s'ha exclòs de la facturació. "
+                    "Torneu-la a incloure només si s'ha de facturar."
+                ),
+                'es': (
+                    "El contrato está de baja: la factura se ha excluido de la facturación. "
+                    "Volved a incluirla solo si se debe facturar."
+                ),
+            }),
             'is_default': False,
             'position': 8,
         },

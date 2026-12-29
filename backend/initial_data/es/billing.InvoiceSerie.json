@@ -63,5 +63,18 @@
             "position": 6,
             "is_default": false
         }
+    },
+    {
+        "model": "billing.invoiceserie",
+        "pk": 6,
+        "fields": {
+            "created_at": "2025-01-27T12:10:00.000Z",
+            "updated_at": "2025-01-31T09:00:00.000Z",
+            "token": "FG",
+            "name": "Factura General",
+            "color": null,
+            "position": 5,
+            "is_default": false
+        }
     }
 ]

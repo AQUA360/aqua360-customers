@@ -1,5 +1,7 @@
 from django.db import migrations
 
+from coredata.utils.installation_language import localized
+
 def create_confirmed_status(apps, schema_editor):
     try:
         PaymentCommitmentStatus = apps.get_model('billing', 'PaymentCommitmentStatus')
@@ -13,9 +15,12 @@ def create_confirmed_status(apps, schema_editor):
     PaymentCommitmentStatus.objects.get_or_create(
         token='3',
         defaults={
-            'name': 'Confirmat',
+            'name': localized({'ca': 'Confirmat', 'es': 'Confirmado'}),
             'position': 6,
-            'description': 'Compromís de pagament confirmat i a l’espera de liquidar-se',
+            'description': localized({
+                'ca': 'Compromís de pagament confirmat i a l’espera de liquidar-se',
+                'es': 'Compromiso de pago confirmado y a la espera de liquidarse',
+            }),
             'color': 'blue'
         }
     )
