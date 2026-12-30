@@ -30,6 +30,8 @@ from billing.utils.invoice_list_queryset import invoice_list_queryset
 from billing.utils.invoice_period import period_year_counts
 from billing.utils.invoice_suppression_service import suppress_invoice
 from claimrequest.utils.claim_invoice_exclusion_service import invoice_open_claims
+from billing.serializers.unpaid_block_serializer import UnpaidBlockSerializer
+from billing.utils.invoice_unpaid_block_service import block_invoices, invoices_open_claims, unblock_invoices
 from communication.permissions import CommunicationProcessChangePermission
 from communication.utils.communication_process_service import add_reading_to_communication_process, filter_readings_by_active_process
 from coredata.models import ConfigProject, PersonAddress, PersonPiggyBankMovement
@@ -157,6 +159,28 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     """Gestions d'impagats obertes on és la factura, per avisar abans d'anul·lar-la o abonar-la."""
     return Response({'results': invoice_open_claims(self.get_object())})
    
+  @action(detail=False, methods=['put'], url_path='unpaid-block')
+  def unpaid_block(self, request):
+    """
+    Bloqueja (`blocked=true`) o desbloqueja factures per a la gestió d'impagats, d'una
+    en una o en bloc. Si alguna és dins d'una gestió oberta respon 409 amb les gestions,
+    i només bloqueja (i les en treu) si es torna a demanar amb `exclude_from_claims`.
+    """
+    serializer = UnpaidBlockSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+
+    invoices = list(Invoice.objects.filter(is_active=True, id__in=data['invoice_ids']))
+    if not data['blocked']:
+      return Response({'updated': unblock_invoices(invoices)})
+
+    if not data['exclude_from_claims']:
+      claims = invoices_open_claims(invoices)
+      if claims:
+        return Response({'claims': claims}, status=status.HTTP_409_CONFLICT)
+
+    return Response({'updated': block_invoices(invoices, request.user, data['reason'])})
+
   @action(detail=True, methods=['put'], url_path='change-payment-method')
   def change_payment_method_invoice(self, request, pk=None):
     invoice = self.get_object()

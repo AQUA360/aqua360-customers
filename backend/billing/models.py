@@ -843,6 +843,13 @@ class Invoice(models.Model):
     suppressed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     suppressed_at = models.DateTimeField(null=True, blank=True)
     
+    # Bloquejada per a la gestió d'impagats: es gestiona per una altra via (acord de pagament,
+    # reclamació, gestió externa). No entra a cap gestió ni genera recàrrecs d'impagat.
+    is_unpaid_blocked = models.BooleanField(default=False)
+    unpaid_block_reason = models.TextField(null=True, blank=True)
+    unpaid_blocked_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='unpaid_blocked_invoices')
+    unpaid_blocked_at = models.DateTimeField(null=True, blank=True)
+
     endowment_date = models.DateField(null=True, blank=True) # accounting reference value
     irrecoverable_date = models.DateField(null=True, blank=True) # accounting reference value
     

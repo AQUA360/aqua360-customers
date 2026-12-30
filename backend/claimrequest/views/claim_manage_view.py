@@ -147,7 +147,7 @@ class ExcludeContractViewSet(APIView):
         )
         if include:
             # Els pagaments ja cobrats es queden exclosos: no hi ha res a reclamar
-            to_change = to_change.filter(is_paid=False)
+            to_change = to_change.filter(is_paid=False).exclude(payment__invoice__is_unpaid_blocked=True)
             if paid_token:
                 to_change = to_change.exclude(payment__status__token=paid_token)
 

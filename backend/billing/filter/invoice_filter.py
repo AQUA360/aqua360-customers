@@ -78,6 +78,7 @@ class InvoiceFilter(filters.FilterSet):
         lookup_expr='exact'
     )
     contract_null = filters.BooleanFilter(method='filter_contract_null')
+    is_unpaid_blocked = filters.BooleanFilter(field_name='is_unpaid_blocked')
     left_to_pay = filters.NumberFilter(field_name='left_to_pay', lookup_expr='exact')
     total_final = filters.NumberFilter(field_name='total_final', lookup_expr='exact')
     general_contract = filters.CharFilter(method='filter_general_contract')

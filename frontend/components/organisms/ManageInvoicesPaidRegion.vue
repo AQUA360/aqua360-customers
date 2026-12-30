@@ -44,6 +44,7 @@ const buildFilterData = () => {
     end_due_date: props.filters.due_date?.end_date || null,
     serie: (props.filters.serie || []).join(','),
     payment_type_tokens: (props.filters.payment_types || []).join(','),
+    is_unpaid_blocked: props.filters.unpaid_blocked,
   };
   const exploitation_id = localStorage.getItem('exploitation');
   if (exploitation_id) {

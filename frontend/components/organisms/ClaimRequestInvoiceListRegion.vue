@@ -18,7 +18,7 @@ const props = defineProps({
 
 const { t } = useI18n();
 const toast = useToast();
-const emit = defineEmits(['close', 'show-detail']);
+const emit = defineEmits(['close', 'show-detail', 'change']);
 const { $ClaimRequestApiService, $ConfigProjectApiService } = useNuxtApp();
 
 const PER_PAGE = 25;
@@ -68,6 +68,7 @@ const invoices = computed(() =>
         amount: parseFloat(claimPayment.payment.amount) || 0,
         status: claimPayment.payment.status,
         is_excluded: claimPayment.is_excluded,
+        is_unpaid_blocked: claimPayment.payment.invoice_is_unpaid_blocked,
         is_paid: isClaimPaymentPaid(claimPayment),
         contract
       }))
@@ -206,6 +207,12 @@ const closeAllRegions = () => {
   showRegionDetailComponent.value = null;
   regionDetailId.value = null;
   emit('show-detail', false);
+};
+
+// Des del detall es pot bloquejar la factura: es recarrega la llista i la gestió
+const handleInvoiceChanged = async () => {
+  await loadInvoices();
+  emit('change', false);
 };
 
 const loadInvoices = async () => {
@@ -366,6 +373,8 @@ onMounted(async () => {
                     {{ invoice.serie_final || '-' }}
                   </button>
                   <span v-else>-</span>
+                  <Icon v-if="invoice.is_unpaid_blocked" name="fa6-solid:bell-slash" class="text-orange-500 shrink-0"
+                    :title="$t('unpaid_block.badge')" />
                   <Icon v-if="invoice.is_excluded" name="fa6-solid:ban" class="text-red-600 shrink-0"
                     :title="$t('billing_block.excluded')" />
                 </div>
@@ -429,7 +438,7 @@ onMounted(async () => {
       <div class="pl-10 flex-1 overflow-y-auto pb-24 pr-2">
         <ContractRegion v-if="showRegionDetailComponent === 'ContractRegion'" :id="regionDetailId"
           :isSubRegion="true" />
-        <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'" :id="regionDetailId" :isSubRegion="true" />
+        <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'" :id="regionDetailId" :isSubRegion="true" @changed="handleInvoiceChanged" />
       </div>
     </div>
   </div>
