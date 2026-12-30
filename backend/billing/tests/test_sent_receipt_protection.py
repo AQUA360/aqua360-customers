@@ -1,11 +1,14 @@
 """Un rebut que és al fitxer d'una remesa enviada no es torna a remesar; els rebuts cobrats, retornats o enviats
 al banc no s'esborren."""
+import threading
 from datetime import date
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.db import connection
+from django.db.models.signals import post_save
+from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from billing.models import (
@@ -161,6 +164,32 @@ class SentReceiptRemittanceTests(Base):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn('already in a file sent to the bank', str(response.data['error']))
+
+    def test_values_that_drf_reads_as_true_do_not_mark_a_sent_receipt(self):
+        failed = self.request(0)
+        self.sent(failed)
+
+        for value in (1, '1', 'yes', 'on'):
+            response = self.client.patch(
+                f'/billing/payment/{failed.id}/', {'is_marked_for_remittance': value}, format='json')
+
+            self.assertEqual(response.status_code, 400, repr(value))
+            self.assertFalse(Payment.objects.get(pk=failed.pk).is_marked_for_remittance, repr(value))
+
+    def test_loading_again_the_return_of_another_remittance_is_not_an_outcome(self):
+        receipt = self.request(0)
+        self.sent(receipt, token='REM-A')
+        PaymentRemittanceReturn.objects.create(token='REM-A').payments.add(receipt)
+        self.set_status(receipt, RETURNED)
+        self.sent(receipt, token='REM-B')
+
+        PaymentRemittanceReturn.objects.create(token='REM-A').payments.add(receipt)
+
+        self.assertNotIn(receipt.id, self.remittable())
+
+        PaymentRemittanceReturn.objects.create(token='REM-B').payments.add(receipt)
+
+        self.assertIn(receipt.id, self.remittable())
 
     def test_an_old_returned_receipt_without_trace_is_not_remitted_again(self):
         receipt = self.request(0)
@@ -523,7 +552,24 @@ class GenerationRaceTests(Base):
                 self.client.post(f'/billing/payment-remittance/{remittance.id}/sepa-document-generate/', {})
 
         remittance.refresh_from_db()
-        self.assertEqual((remittance.pending_changes, remittance.status.token), (False, '0'))
+        # Cal regenerar: no se sap si mentrestant s'ha tret algun rebut
+        self.assertEqual((remittance.pending_changes, remittance.status.token), (True, '0'))
+
+    def test_a_failed_queueing_keeps_a_concurrent_exclusion(self):
+        remittance = self.generate()
+
+        def delay(*args):
+            response = self.client.delete(
+                f'/billing/payment-remittance/{remittance.id}/delete-payment-relation/{self.first.id}/')
+            self.assertEqual(response.status_code, 200, response.data)
+            raise OSError('broker')
+
+        with mock.patch('billing.tasks.regenerate_sepa_file.delay', delay):
+            with self.assertRaises(OSError):
+                self.client.post(f'/billing/payment-remittance/{remittance.id}/sepa-document-generate/', {})
+
+        remittance.refresh_from_db()
+        self.assertTrue(remittance.pending_changes)
 
     @classmethod
     def setUpTestData(cls):
@@ -532,3 +578,45 @@ class GenerationRaceTests(Base):
             token='payment_remittance_status_processing_token', defaults={'value': 'PROC'})
         PaymentRemittanceStatus.objects.get_or_create(token='PROC', defaults={'name': 'PROC'})
         PaymentRemittanceStatus.objects.filter(token='0').update(is_default=True)
+
+
+class SimultaneousCollectionTests(TransactionTestCase):
+    """Dues remeses cobren alhora dos rebuts de la mateixa factura, cadascuna en la seva connexió."""
+
+    def test_the_invoice_is_paid_when_both_receipts_are_collected_at_once(self):
+        reconnect_payment_signals()
+        self.addCleanup(reconnect_payment_signals)
+        Base.setUpTestData()
+        invoice = Invoice.objects.bulk_create([Invoice(
+            token='INV-TWO', status=InvoiceStatus.objects.get(token='IS_confirmed'),
+            total_final=Decimal('200.00'), payment_type_token_final=REQUESTED_PAYMENT_TYPE)])[0]
+        receipts, remittances = [], []
+        for index in (1, 2):
+            receipts.append(Payment.objects.create(
+                token=f'HALF-{index}', invoice=invoice, amount=Decimal('100.00'),
+                status=Base.payment_status[PENDING], payment_type_token=REQUESTED_PAYMENT_TYPE))
+            remittances.append(PaymentRemittance.objects.create(token=f'REM-{index}', sent_at=date(2026, 11, 20)))
+            remittances[-1].payments.add(receipts[-1])
+
+        def collect_second():
+            try:
+                send_payment_remittances([remittances[1].id], '2026-11-20')
+            finally:
+                connection.close()
+
+        second = threading.Thread(target=collect_second)
+
+        def meanwhile(sender, instance, **kwargs):
+            # El primer cobrament ja ha sumat i encara no s'ha confirmat
+            if instance.pk == receipts[0].pk and second.ident is None:
+                second.start()
+                second.join(timeout=5)
+
+        post_save.connect(meanwhile, sender=Payment)
+        self.addCleanup(post_save.disconnect, meanwhile, sender=Payment)
+
+        send_payment_remittances([remittances[0].id], '2026-11-20')
+        second.join(timeout=30)
+
+        self.assertEqual({Payment.objects.get(pk=r.pk).status.token for r in receipts}, {PAID})
+        self.assertEqual(Invoice.objects.get(pk=invoice.pk).status.token, 'IS_paid')

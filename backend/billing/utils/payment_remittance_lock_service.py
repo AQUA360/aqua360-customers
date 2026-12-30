@@ -72,9 +72,12 @@ def unresolved_in_sent_remittance():
     movement = PaymentMovement.objects.filter(
         payment=OuterRef(OuterRef('pk')), is_active=True, current_status__token__in=outcome_tokens,
         timestamp__gte=since)
-    # El retorn del banc d'un rebut sense cobrar no deixa cap moviment, només el fitxer de retorns
+    # El retorn del banc d'un rebut sense cobrar no deixa cap moviment, només el fitxer de retorns.
+    # El token del retorn és el de la remesa retornada: tornar a carregar el d'una altra no diu res d'aquesta
+    other_remittance = PaymentRemittance.objects.filter(
+        token=OuterRef('token'), payments=OuterRef(OuterRef(OuterRef('pk')))).exclude(pk=OuterRef(OuterRef('pk')))
     bank_return = PaymentRemittanceReturn.objects.filter(
-        payments=OuterRef(OuterRef('pk')), created_at__gte=since)
+        ~Exists(other_remittance), payments=OuterRef(OuterRef('pk')), created_at__gte=since)
     # També les remeses de transferències de retorn: tornar-les a enviar pagaria dos cops
     unresolved = Exists(PaymentRemittance.objects.filter(
         ~Exists(movement), ~Exists(bank_return), payments=OuterRef('pk'), sent_at__isnull=False))

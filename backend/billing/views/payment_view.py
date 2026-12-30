@@ -158,10 +158,6 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 {"error": _("The payment is already in a remittance pending to be sent.")},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if (str(request.data.get('is_marked_for_remittance')).upper() == 'TRUE'
-                and not instance.is_marked_for_remittance
-                and sent_without_outcome(Payment.objects.filter(pk=instance.pk)).exists()):
-            return Response({"error": already_sent_error_message()}, status=status.HTTP_400_BAD_REQUEST)
         # Només es poden marcar per remesar els pagaments amb domiciliació bancària (SEPA).
         if (str(request.data.get('is_marked_for_remittance')).upper() == 'TRUE'
                 and not instance.is_marked_for_remittance
@@ -172,6 +168,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
             )
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
+        # El valor ja convertit: DRF també llegeix com a cert 1, "yes" o "on"
+        if (serializer.validated_data.get('is_marked_for_remittance')
+                and not instance.is_marked_for_remittance
+                and sent_without_outcome(Payment.objects.filter(pk=instance.pk)).exists()):
+            return Response({"error": already_sent_error_message()}, status=status.HTTP_400_BAD_REQUEST)
         self.perform_update(serializer)
         instance = serializer.instance
         read_serializer = PaymentSerializer(instance, context=self.get_serializer_context())

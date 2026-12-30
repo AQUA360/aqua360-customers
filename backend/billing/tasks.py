@@ -3696,8 +3696,28 @@ def send_payment_remittances(payment_remittance_ids, sent_at):
       except Exception as e:
         logger.exception("No s'ha pogut processar el rebut %s de la remesa %s", payment.pk, remittance.pk)
         failed.append((payment.token or payment.pk, e))
+      else:
+        _settle_invoice_after_collection(payment)
     if failed or collected:
       _notify_failed_remittance_receipts(remittance, failed, collected)
+
+
+def _settle_invoice_after_collection(payment):
+  """Amb el cobrament ja confirmat: si dos rebuts de la mateixa factura es cobren alhora, cap dels dos ha sumat
+  l'altre i la factura quedaria pendent. Fora de la transacció del rebut, no s'espera la factura amb ell bloquejat."""
+  if not payment.invoice_id:
+    return
+  from billing.signals import settle_invoice_if_fully_paid
+  try:
+    with transaction.atomic():
+      invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
+      if invoice.status and invoice.status.token == ConfigProject.objects.get(token='invoice_status_paid_token').value:
+        return
+      invoice._skip_signal = True
+      settle_invoice_if_fully_paid(invoice, payment, None)
+  except Exception:
+    # El rebut ja consta cobrat: no s'ha d'avisar com a no processat
+    logger.exception("No s'ha pogut comprovar l'estat de la factura %s", payment.invoice_id)
 
 
 def _notify_failed_remittance_receipts(remittance, failed, collected):
