@@ -437,15 +437,20 @@ def mark_payments_as_paid(joined_payment, user, payment_origin = None):
     
     for payment in payments:
         og_status = payment.status
+        # Repetir sense data un cobrament ja pagat no esborra la data desada ni crea cap moviment
+        undated_repeat = og_status == payment_paid_status and not joined_payment.payment_date
         payment.status = payment_paid_status
         payment.payment_type = joined_payment.payment_type.name
         payment.payment_type_token = joined_payment.payment_type.token
-        payment.payment_date = joined_payment.payment_date
-        payment.paid_at = joined_payment.payment_date
+        if not undated_repeat:
+            payment.payment_date = joined_payment.payment_date
+            payment.paid_at = joined_payment.payment_date
         payment.payment_origin_choice = payment_origin
         payment.save()
         
-        if payment.movements.count() == 0 or payment.movements.order_by('-movement_date').first().movement_date != payment.payment_date:
+        if not undated_repeat and (
+                payment.movements.count() == 0
+                or payment.movements.order_by('-movement_date').first().movement_date != payment.payment_date):
             new_status = payment.status
             payment.status = og_status
             # log_payment_status(payment, new_status, user, payment.payment_date, payment.payment_type_token)

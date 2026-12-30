@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from coredata.models import ConfigProject
+from billing.utils.commitment_deposit_service import lock_receipt_deposits
 from billing.utils.commitment_return_service import (
     CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return)
 from billing.filter.joined_payment_filter import JoinedPaymentFilter, JoinedPaymentOrderingFilter
@@ -93,6 +94,8 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
       joined_payment = self.get_object()
       with transaction.atomic():
           paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
+          # Tots els compromisos es bloquegen d'entrada i en ordre, com a la reversió de remeses
+          lock_receipt_deposits(joined_payment.payments.values_list('id', flat=True))
           for payment in joined_payment.payments.select_related('status'):
             #   log_payment_status(payment, payment_status_returned, user)
               commitment_deposit = None

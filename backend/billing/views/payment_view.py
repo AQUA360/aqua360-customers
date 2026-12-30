@@ -25,7 +25,7 @@ from rest_framework.filters import OrderingFilter
 from billing.utils.commitment_return_service import (
     CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return
 )
-from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token
+from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token, lock_receipt_deposits
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
 from billing.utils.late_payment_service import has_other_pending_payments, is_late_payment_amount, split_late_payment_surcharge
 from billing.utils.payment_return_warnings import is_rectified_invoice
@@ -622,7 +622,17 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         # Es bloqueja el pagament: si l'OV (o una altra pantalla) l'ha cobrat
         # mentrestant, no es torna a registrar el cobrament ni a descomptar el saldo.
+        # En un rebut de quota, primer el compromís (mateix ordre que Payment.save)
+        locked_deposit_ids = lock_receipt_deposits([payment_id])
         payment = Payment.objects.select_for_update().get(id=payment_id)
+        # Si mentrestant ha canviat de compromís, cobrar-lo bloquejaria el nou després del rebut
+        # (interbloqueig): es rebutja abans d'escriure res
+        if (payment.commitment_deposit_id and not payment.invoice_id
+                and payment.commitment_deposit_id not in locked_deposit_ids):
+            return Response(
+                {"error": "Payment has changed, try again.", "code": "payment_changed"},
+                status=status.HTTP_409_CONFLICT,
+            )
         try:
             pay_method = PaymentType.objects.get(id=payment_method)
         except:
@@ -641,6 +651,9 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 {"error": "Payment already settled.", "code": "payment_already_settled"},
                 status=status.HTTP_409_CONFLICT,
             )
+        # Un rebut de quota no es pot cobrar sense data: es rebutja abans de tocar cap moneder
+        if payment.commitment_deposit_id and not payment.invoice_id and not payment_date:
+            return Response({"error": "Payment date is required."}, status=status.HTTP_400_BAD_REQUEST)
         used_token = status_cancelled_token if payment.invoice and payment.invoice.return_token else paid_status_token
         used_status = cancelled_status if used_token == status_cancelled_token else paid_status
         

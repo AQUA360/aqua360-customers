@@ -1,6 +1,7 @@
 from django.db import models, transaction
 from django.core.serializers.json import DjangoJSONEncoder
 from django.utils.translation import gettext_lazy as _
+from django.utils import timezone
 
 from coredata.models import ConfigProject, Person, PersonBank
 from documentmanager.models import Document
@@ -1158,13 +1159,43 @@ class Payment(models.Model):
         return f"Payment {self.token} of {self.amount} for Invoice {self.invoice.token if self.invoice else 'No invoice'}"
 
     def save(self, *args, **kwargs):
-        """Els pagaments de compromís (sense factura) es desen en la mateixa transacció que
-        el cobrament que en fan els senyals: si el cobrament falla, el pagament no queda pagat
-        i es pot tornar a cobrar."""
-        if self.commitment_deposit_id and not self.invoice_id:
-            with transaction.atomic():
-                return super().save(*args, **kwargs)
-        return super().save(*args, **kwargs)
+        """Els rebuts de quota (amb compromís i sense factura) es cobren aquí i no en un senyal,
+        perquè els senyals es desconnecten a tot el procés mentre es treballa amb factures.
+
+        El cobrament es descompta quan l'estat desat passa a pagat, en la mateixa transacció: si
+        falla, el rebut no queda pagat i es pot tornar a cobrar."""
+        if not self.commitment_deposit_id or self.invoice_id:
+            return super().save(*args, **kwargs)
+
+        from billing.utils.commitment_deposit_service import wallet_payment_deposit_update
+        from contract.middleware import get_current_user
+
+        with transaction.atomic():
+            previous = None
+            if self.pk:
+                # Sempre el compromís abans que el rebut, com els retorns i «Introduir pagament».
+                # L'estat anterior es llegeix amb el rebut bloquejat: dues peticions alhora no el cobren dos cops
+                list(CommitmentDeposit.objects.select_for_update().filter(pk=self.commitment_deposit_id))
+                previous = Payment.objects.select_for_update().filter(pk=self.pk).values('status_id').first()
+
+            update_fields = kwargs.get('update_fields')
+            becomes_paid = False
+            if (previous and previous['status_id'] != self.status_id and self.status
+                    and (update_fields is None or {'status', 'status_id'} & set(update_fields))):
+                # Sense exigir la configuració: tornar o anul·lar un rebut no necessita l'estat «pagat»
+                becomes_paid = ConfigProject.objects.filter(
+                    token='payment_status_paid_token', value=self.status.token).exists()
+
+            if becomes_paid and not self.payment_date and self.payment_type_token != ConfigProject.objects.filter(
+                    token='direct_debit_token').values_list('value', flat=True).first():
+                self.payment_date = timezone.now().date()
+                if update_fields is not None:
+                    kwargs['update_fields'] = {*update_fields, 'payment_date'}
+
+            super().save(*args, **kwargs)
+
+            if becomes_paid:
+                wallet_payment_deposit_update(self, get_current_user())
 
 
 class PaymentRemittance(models.Model):

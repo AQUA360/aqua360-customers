@@ -107,8 +107,8 @@ def lock_payment_for_return(payment):
         raise CommitmentReturnConflict(
             _("The payment cannot be returned because it is not linked to a commitment deposit."))
 
-    current_status_id = Payment.objects.select_for_update().values_list('status_id', flat=True).get(pk=payment.pk)
     deposit = CommitmentDeposit.objects.select_for_update().get(pk=payment.commitment_deposit_id)
+    current_status_id = Payment.objects.select_for_update().values_list('status_id', flat=True).get(pk=payment.pk)
 
     if current_status_id == statuses['payment_status_returned_token'].id:
         raise PaymentAlreadyReturnedError(_("This payment has already been returned; it cannot be returned twice."))

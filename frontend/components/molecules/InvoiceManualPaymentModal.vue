@@ -266,7 +266,9 @@ const pay = async () => {
       // és anul·lat). Si abans ja se n'havia cobrat algun, es diu que cal revisar el pendent.
       toast.warning(collectedCount > 0
         ? t('warning_block.warning_payment_partially_settled', { count: collectedCount })
-        : t('warning_block.warning_payment_already_settled'));
+        : t(err?.data?.code === 'payment_changed'
+          ? 'warning_block.warning_payment_changed'
+          : 'warning_block.warning_payment_already_settled'));
       close();
       emit('paid');
     } else {

@@ -40,6 +40,7 @@ class Command(BaseCommand):
             InvoiceStatus, Payment, PaymentMovement,
             PaymentRemittance, PaymentRemittanceStatus, PaymentStatus,
         )
+        from billing.utils.commitment_deposit_service import lock_receipt_deposits
         from billing.utils.commitment_return_service import (
             CommitmentReturnConflict, find_commitment_collections, remittance_rollback_blockers,
             revert_commitment_collection,
@@ -117,6 +118,7 @@ class Command(BaseCommand):
         # --- Aplicar canvis dins una transacció ---
         with transaction.atomic():
             # Es torna a comprovar amb els rebuts bloquejats: un retorn pot haver entrat mentre es confirmava
+            lock_receipt_deposits(payment_ids)
             list(Payment.objects.select_for_update().filter(id__in=payment_ids))
             check_blockers()
 
