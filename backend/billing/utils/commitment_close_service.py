@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
+from rest_framework.exceptions import ValidationError
 
 from billing.models import (
     CommitmentDeposit, Invoice, InvoiceStatus, Payment, PaymentCommitment, PaymentMovement, PaymentStatus,
@@ -54,6 +55,16 @@ def _original_payments(deposit):
     if not payments.exists():
         return payments
     return payments.filter(status__token=_config('payment_status_commitment_token')).order_by('id')
+
+
+def commitment_to_liquidate(payment):
+    """El compromís del rebut original que encara hi és, o `None` si no n'és cap."""
+    if not payment.invoice_id or not payment.is_active:
+        return None
+    deposits = CommitmentDeposit.objects.filter(invoices=payment.invoice_id)
+    if not deposits.exists() or not payment.status or payment.status.token != _config('payment_status_commitment_token'):
+        return None
+    return deposits.exclude(status__token=_config('commitment_deposit_status_cancelled_token')).first()
 
 
 def settled_by_commitment():
@@ -162,8 +173,8 @@ def _replacement_payment_type(deposit):
 
 
 @transaction.atomic
-def liquidate_original_payments(deposit):
-    """Marca com a pagats els rebuts originals del compromís. Retorna quants n'ha liquidat.
+def liquidate_original_payments(deposit, payment_ids=None):
+    """Marca com a pagats els rebuts originals del compromís (o només `payment_ids`). Retorna quants n'ha liquidat.
 
     No es crea cap `PaymentMovement`: els diners ja han entrat amb els rebuts de quota, que són els que en tenen.
     """
@@ -173,11 +184,18 @@ def liquidate_original_payments(deposit):
     paid_status = get_configured_status(PaymentStatus, 'payment_status_paid_token')
     # Bloqueig abans de llegir els originals: dues liquidacions alhora (doble clic, o el botó mentre es tanca
     # sol) descomptarien dues vegades els mateixos rebuts del saldo del compromís
-    CommitmentDeposit.objects.select_for_update().get(pk=deposit.pk)
+    locked = CommitmentDeposit.objects.select_for_update().get(pk=deposit.pk)
     # Sense carregar la factura: el signal de cada rebut l'ha de llegir amb els canvis dels anteriors
-    payments = list(_original_payments(deposit))
+    payments = _original_payments(deposit)
+    if payment_ids is not None:
+        payments = payments.filter(id__in=payment_ids)
+    payments = list(payments)
     if not payments:
         return 0
+    # Triats a mà: el saldo que va carregar la pantalla pot ser d'abans d'una altra liquidació
+    if payment_ids is not None and (
+            sum((Decimal(p.amount or 0) for p in payments), Decimal('0')) > Decimal(locked.remaining_to_share or 0)):
+        raise ValidationError({'detail': _("The pending invoices exceed the balance available to share.")})
 
     last_collection = _quota_payments(deposit).filter(
         status=paid_status, payment_date__isnull=False,

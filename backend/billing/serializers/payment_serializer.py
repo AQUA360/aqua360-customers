@@ -6,6 +6,7 @@ from billing.models import CommitmentDeposit, Payment, PaymentRemittance, Paymen
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositSerializer
 from billing.serializers.invoice_serializer import InvoiceMinimalSerializer
 from billing.serializers.value_objects_serializer import PaymentStatusSerializer, PaymentStatusMinimalSerializer, RejectMotiveSerializer
+from billing.utils.commitment_close_service import commitment_to_liquidate, liquidate_original_payments
 from billing.utils.commitment_deposit_service import get_configured_token, update_deposit
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
 from contract.serializers.contract_minimal_serializer import ContractMinimalSerializer
@@ -133,6 +134,18 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
         try:
             # Atòmic: si falta un estat configurat (400), el pagament no es queda mig desat
             with transaction.atomic():
+                # Marcar pagat un original en compromís és liquidar-lo amb els diners de les quotes: sense
+                # moviment de cobrament, com «Liquidar tot». Els cobraments van per `manual-payment` o remesa
+                deposit = commitment_to_liquidate(instance) if status_token == paid_token else None
+                if deposit:
+                    # La data i la forma de pagament les decideix la liquidació
+                    if validated_data.get('is_excluded') is not None:
+                        Payment.objects.filter(pk=instance.pk).update(is_excluded=validated_data['is_excluded'])
+                    liquidate_original_payments(deposit, [instance.pk])
+                    instance.refresh_from_db()
+                    update_deposit(instance)
+                    return instance
+
                 if due_date:
                     instance.due_date = due_date
                     invoice = instance.invoice

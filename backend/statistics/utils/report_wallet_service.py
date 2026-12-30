@@ -12,8 +12,8 @@ from django.core.files.storage import default_storage
 from rest_framework import status
 from django.utils.translation import gettext as _
 
-from billing.utils.commitment_close_service import settled_by_commitment
 from billing.models import Biller, Invoice, InvoiceLineItem, Payment, PaymentRemittance, Reading
+from billing.utils.commitment_close_service import BALANCE_TOKEN
 from billing.utils.invoice_service import get_invoice_status, get_totals
 from billing.utils.payment_service import get_status_map
 from billing.utils.sgt_txt_service import generate_sgt_txt_content
@@ -26,7 +26,7 @@ from service.models import Exploitation
 from statistics.views.reports_views import add_row, adjust_column_widths, filter_pending_invoices, jump_row, save_report
 from statistics.utils.report_progress import report_progress
 from statistics.utils.report_filters import (contract_multi_filter_q, get_billing_ids, get_multi_ids, has_serie_final_range,
-                                             invoice_multi_filter_q, payment_multi_filter_q, serie_final_range_invoices,
+                                             invoice_multi_filter_q, apply_payment_multi_filter, serie_final_range_invoices,
                                              serie_final_range_period)
 import logging
 from coredata.utils.workbook_utils import workbook_to_bytes
@@ -55,6 +55,8 @@ def generate_wallet_summary(request, black_fill=None, white_bold_font=None, task
             payment_type_ids = [int(i) for i in ids.split(',')]
         payment_types_instances = PaymentType.objects.filter(id__in=payment_type_ids) if ids else []
         payment_type_tokens = [payment_type.token for payment_type in payment_types_instances]
+        # Sense cap forma de pagament triada (la pantalla envia ""), totes menys el saldo; els rebuts sense forma, també
+        payment_type_q = Q(payment_type_token__in=payment_type_tokens) if ids else ~Q(payment_type_token=BALANCE_TOKEN)
         
         paid_status_token = ConfigProject.objects.get(token="payment_status_paid_token").value
         
@@ -65,7 +67,7 @@ def generate_wallet_summary(request, black_fill=None, white_bold_font=None, task
             start_date = datetime.datetime.strptime(date_range[0], '%Y-%m-%dT%H:%M:%S.%fZ')
             end_date = datetime.datetime.strptime(date_range[1], '%Y-%m-%dT%H:%M:%S.%fZ')
             payments = Payment.objects.filter( 
-                                              status__token=paid_status_token, payment_type_token__in=payment_type_tokens
+                                              payment_type_q, status__token=paid_status_token
                                               ).filter(
                                                   Q(invoice__issue_date__range=(start_date.date(), end_date.date())) |
                                                   Q(commitment_deposit__invoices__issue_date__range=(start_date.date(), end_date.date())) |
@@ -76,11 +78,7 @@ def generate_wallet_summary(request, black_fill=None, white_bold_font=None, task
                 payment_commitment_deposits = payments.filter(commitment_deposit__invoices__exploitation=exploitation)
                 payments_none = payments.filter(invoice__isnull=True, commitment_deposit__isnull=True)
                 payments = payment_invoices | payment_commitment_deposits | payments_none
-            else:
-                payments = payments.filter(invoice__exploitation=exploitation)
-            multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
-            if multi_q:
-                payments = payments.filter(multi_q).distinct()
+            payments = apply_payment_multi_filter(payments, **get_multi_ids(request.data))
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
         else:
             raise Exception("Error obtaining payments for report wallet summary")
@@ -89,7 +87,7 @@ def generate_wallet_summary(request, black_fill=None, white_bold_font=None, task
         total_sum = 0
         
         for payment in payments:
-            total_sum += float(payment.amount)
+            total_sum += float(payment.amount or 0)
         
         wb = openpyxl.Workbook()
         sheet = wb.active
@@ -180,11 +178,11 @@ def generate_wallet_summary(request, black_fill=None, white_bold_font=None, task
             payment_type = payment.payment_type_token
             if payment_type not in payment_types:
                 payment_types[payment_type] = 1
-                payment_type_totals[payment_type] = float(payment.amount)
+                payment_type_totals[payment_type] = float(payment.amount or 0)
                 payment_type_names[payment_type] = payment.payment_type
             else:
                 payment_types[payment_type] += 1
-                payment_type_totals[payment_type] += float(payment.amount)
+                payment_type_totals[payment_type] += float(payment.amount or 0)
         
         for payment_type, count in payment_types.items():
             payment_type_row = [
@@ -260,9 +258,7 @@ def generate_wallet_bank_list(request, black_fill=None, white_bold_font=None, ta
                 payments_none = payments.filter(invoice__isnull=True, commitment_deposit__isnull=True)
                 payments = payment_invoices | payment_commitment_deposits | payments_none
 
-            multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
-            if multi_q:
-                payments = payments.filter(multi_q).distinct()
+            payments = apply_payment_multi_filter(payments, **get_multi_ids(request.data))
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
         else:
             raise Exception("Error obtaining payments for report wallet summary")
@@ -300,7 +296,7 @@ def generate_wallet_bank_list(request, black_fill=None, white_bold_font=None, ta
                     pass
             
             bank_groups[bank_token]['payments'].append(payment)
-            bank_groups[bank_token]['total'] += float(payment.amount)
+            bank_groups[bank_token]['total'] += float(payment.amount or 0)
             bank_groups[bank_token]['count'] += 1
         
         wb = openpyxl.Workbook()
@@ -353,7 +349,7 @@ def generate_wallet_bank_list(request, black_fill=None, white_bold_font=None, ta
                     customer_name,  
                     address,  
                     payment.payment_bank,  
-                    payment.amount  
+                    payment.amount or 0
                 ]
                 row = add_row(sheet, row, payment_row)
             
@@ -471,9 +467,7 @@ def generate_wallet_bank_summary(request, black_fill=None, white_bold_font=None,
                     Q(commitment_deposit__invoices__exploitation=exploitation) |
                     Q(invoice__isnull=True, commitment_deposit__isnull=True)
                     )
-            multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
-            if multi_q:
-                payments = payments.filter(multi_q).distinct()
+            payments = apply_payment_multi_filter(payments, hide_in_commitment=True, **get_multi_ids(request.data))
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
             print("check 3")
         else:
@@ -510,7 +504,7 @@ def generate_wallet_bank_summary(request, black_fill=None, white_bold_font=None,
                     pass
             
             bank_groups[bank_token]['payments'].append(payment)
-            bank_groups[bank_token]['total'] += float(payment.amount)
+            bank_groups[bank_token]['total'] += float(payment.amount or 0)
             bank_groups[bank_token]['count'] += 1
         
         wb = openpyxl.Workbook()
@@ -541,6 +535,8 @@ def generate_wallet_bank_summary(request, black_fill=None, white_bold_font=None,
                 f"{round(group_data['total'], 2)} €"
             ]
             row = add_row(summary, row, bank_row)
+            grand_total += group_data['total']
+            total_payments += group_data['count']
         
         row = jump_row(row)
         grand_totals = [
@@ -648,12 +644,7 @@ def generate_wallet_bank_detailed_summary(request, black_fill=None, white_bold_f
                 payment_commitment_deposits = payments.filter(commitment_deposit__invoices__exploitation=exploitation)
                 payments_none = payments.filter(invoice__isnull=True, commitment_deposit__isnull=True)
                 payments = payment_invoices | payment_commitment_deposits | payments_none
-            multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
-            if multi_q:
-                # Aquests filtres van per la factura i deixen fora les quotes: l'original liquidat s'hi queda
-                payments = payments.filter(multi_q).distinct()
-            else:
-                payments = payments.exclude(id__in=settled_by_commitment().values('id'))
+            payments = apply_payment_multi_filter(payments, hide_in_commitment=True, **get_multi_ids(request.data))
             payments = payments.select_related(*_PAYMENT_CONTRACT_SELECT_RELATED).prefetch_related(*_PAYMENT_CONTRACT_PREFETCH_RELATED)
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
             payment_invoices = {payment.id: _get_payment_invoice(payment) for payment in payments}
@@ -827,12 +818,7 @@ def generate_wallet_cash_detailed_summary(request, black_fill=None, white_bold_f
 
             if exploitation:
                 payments = payments.filter(Q(invoice__exploitation=exploitation) | Q(commitment_deposit__invoices__exploitation=exploitation) | Q(invoice__isnull=True, commitment_deposit__isnull=True))
-            multi_q = payment_multi_filter_q(**get_multi_ids(request.data))
-            if multi_q:
-                # Aquests filtres van per la factura i deixen fora les quotes: l'original liquidat s'hi queda
-                payments = payments.filter(multi_q).distinct()
-            else:
-                payments = payments.exclude(id__in=settled_by_commitment().values('id'))
+            payments = apply_payment_multi_filter(payments, **get_multi_ids(request.data))
             payments = payments.select_related(*_PAYMENT_CONTRACT_SELECT_RELATED).prefetch_related(*_PAYMENT_CONTRACT_PREFETCH_RELATED)
             payments = sorted(payments, key=lambda x: x.payment_date if x.payment_date else datetime.date.max)
             payment_invoices = {payment.id: _get_payment_invoice(payment) for payment in payments}
@@ -843,7 +829,7 @@ def generate_wallet_cash_detailed_summary(request, black_fill=None, white_bold_f
         summary = wb.active
         summary.title = _("Resumen cobros")
         
-        grand_total = sum(float(payment.amount) for payment in payments)
+        grand_total = sum(float(payment.amount or 0) for payment in payments)
         total_payments = len(payments)
         row = 0
         
@@ -874,7 +860,7 @@ def generate_wallet_cash_detailed_summary(request, black_fill=None, white_bold_f
             row_data = [
                 payment.payment_date.strftime('%d-%m-%Y') if payment.payment_date else "", 
                 payment.customer_token_final,
-                invoice_serie, contract_token, payment.amount
+                invoice_serie, contract_token, payment.amount or 0
             ]
             colored =  [i for i in range(0, len(row_data) + 1) if i % 2 == 0]
             row = add_row(summary, row, row_data, colored=colored)
@@ -1316,10 +1302,6 @@ def generate_wallet_unpaid_detailed_summary(request, black_fill=None, white_bold
         else:
             raise Exception("Error obtaining payments for report wallet summary")
 
-        multi_q = payment_multi_filter_q(**multi_ids)
-        if multi_q:
-            payments_qs = payments_qs.filter(multi_q).distinct()
-
         payments_qs = payments_qs.filter(
             status__token__in=[unpaid_status_token, endowment_status_token, returned_status_token],
             payment_type_token=payment_type_debit
@@ -1343,6 +1325,7 @@ def generate_wallet_unpaid_detailed_summary(request, black_fill=None, white_bold
         )
         if exploitation:
             payments_qs = payments_qs.filter(Q(invoice__exploitation=exploitation) | Q(commitment_deposit__invoices__exploitation=exploitation) | Q(invoice__isnull=True, commitment_deposit__isnull=True))
+        payments_qs = apply_payment_multi_filter(payments_qs, **multi_ids)
         payments = sorted(
             list(payments_qs),
             key=lambda x: x.payment_date if x.payment_date else datetime.date.max,
@@ -1416,10 +1399,6 @@ def generate_wallet_all_unpaid_summary(request, black_fill=None, white_bold_font
         else:
             raise Exception("Error obtaining payments for report wallet summary")
 
-        multi_q = payment_multi_filter_q(**multi_ids)
-        if multi_q:
-            payments_qs = payments_qs.filter(multi_q).distinct()
-
         payments_qs = payments_qs.filter(
             status__token__in=[unpaid_status_token, endowment_status_token, returned_status_token]
         ).exclude(
@@ -1442,6 +1421,7 @@ def generate_wallet_all_unpaid_summary(request, black_fill=None, white_bold_font
         )
         if exploitation:
             payments_qs = payments_qs.filter(Q(invoice__exploitation=exploitation) | Q(commitment_deposit__invoices__exploitation=exploitation) | Q(invoice__isnull=True, commitment_deposit__isnull=True))
+        payments_qs = apply_payment_multi_filter(payments_qs, **multi_ids)
         payments = sorted(
             list(payments_qs),
             key=lambda x: x.payment_date if x.payment_date else datetime.date.max,
