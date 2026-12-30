@@ -67,8 +67,8 @@ def unresolved_in_sent_remittance():
     el banc encara els pot cobrar, o sigui que no es tornen a remesar i s'han de cobrar a mà."""
     outcome_tokens = ConfigProject.objects.filter(
         token__in=['payment_status_paid_token', 'payment_status_returned_token']).values('value')
-    # Des que es genera la remesa: `sent_at` és una data posada a mà, sense hora
-    since = Coalesce(OuterRef('created_at'), OuterRef('sent_at'))
+    # Des que es genera el fitxer que s'envia: `sent_at` és una data posada a mà, sense hora
+    since = Coalesce(OuterRef('file_generated_at'), OuterRef('created_at'), OuterRef('sent_at'))
     movement = PaymentMovement.objects.filter(
         payment=OuterRef(OuterRef('pk')), is_active=True, current_status__token__in=outcome_tokens,
         timestamp__gte=since)

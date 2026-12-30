@@ -400,8 +400,8 @@ class JoinedReceiptTests(Base):
         self.assertEqual(self.delete(receipt).status_code, 204)
 
 
-class GenerationRaceTests(Base):
-    """Rebuts que canvien mentre es genera o es regenera el fitxer."""
+class GenerationBase(Base):
+    """Generació i regeneració amb les tasques reals; l'XML i la pujada del fitxer són simulats."""
 
     def setUp(self):
         super().setUp()
@@ -437,6 +437,18 @@ class GenerationRaceTests(Base):
 
     def linked(self, remittance):
         return set(remittance.payments.values_list('id', flat=True))
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        ConfigProject.objects.update_or_create(
+            token='payment_remittance_status_processing_token', defaults={'value': 'PROC'})
+        PaymentRemittanceStatus.objects.get_or_create(token='PROC', defaults={'name': 'PROC'})
+        PaymentRemittanceStatus.objects.filter(token='0').update(is_default=True)
+
+
+class GenerationRaceTests(GenerationBase):
+    """Rebuts que canvien mentre es genera o es regenera el fitxer."""
 
     def test_an_undisturbed_generation_has_no_pending_changes(self):
         remittance = self.generate()
@@ -571,13 +583,74 @@ class GenerationRaceTests(Base):
         remittance.refresh_from_db()
         self.assertTrue(remittance.pending_changes)
 
-    @classmethod
-    def setUpTestData(cls):
-        super().setUpTestData()
-        ConfigProject.objects.update_or_create(
-            token='payment_remittance_status_processing_token', defaults={'value': 'PROC'})
-        PaymentRemittanceStatus.objects.get_or_create(token='PROC', defaults={'name': 'PROC'})
-        PaymentRemittanceStatus.objects.filter(token='0').update(is_default=True)
+
+class FileDateTests(GenerationBase):
+    """Els resultats compten des que es genera el fitxer que s'envia, no des que es va crear la remesa."""
+
+    def send(self, remittance):
+        """Enviada sense que els cobraments s'arribin a processar."""
+        PaymentRemittance.objects.filter(pk=remittance.pk).update(
+            sent_at=date(2026, 11, 20), status=PaymentRemittanceStatus.objects.get(token='1'))
+
+    def collect_and_return(self, receipt):
+        self.collect(receipt)
+        self.return_receipt(receipt)
+
+    def test_an_outcome_before_the_regeneration_does_not_unlock_the_new_file(self):
+        remittance = self.generate()
+        self.collect_and_return(self.first)
+
+        self.regenerate(remittance)
+        self.assertIn(self.first.id, self.linked(remittance))
+        self.send(remittance)
+
+        self.assertNotIn(self.first.id, self.remittable())
+
+    def test_a_bank_return_loaded_before_the_regeneration_does_not_unlock_the_new_file(self):
+        remittance = self.generate()
+        PaymentRemittanceReturn.objects.create(token=remittance.token).payments.add(self.first)
+
+        self.regenerate(remittance)
+        self.send(remittance)
+
+        self.assertNotIn(self.first.id, self.remittable())
+
+    def test_an_outcome_of_the_regenerated_file_unlocks_the_receipt(self):
+        remittance = self.regenerate(self.generate())
+        self.send(remittance)
+
+        self.collect_and_return(self.first)
+
+        self.assertIn(self.first.id, self.remittable())
+
+    def test_a_failed_regeneration_keeps_the_date_of_the_file(self):
+        remittance = self.generate()
+        generated_at = remittance.file_generated_at
+        self.assertIsNotNone(generated_at)
+        self.collect_and_return(self.first)
+
+        for step in ('during_xml', 'during_upload'):
+            setattr(self, step, mock.Mock(side_effect=OSError(step)))
+            with self.assertRaises(OSError):
+                self.regenerate(remittance)
+            setattr(self, step, lambda: None)
+
+        remittance.refresh_from_db()
+        self.assertEqual(remittance.file_generated_at, generated_at)
+        self.send(remittance)
+        self.assertIn(self.first.id, self.remittable())
+
+    def test_the_date_is_not_written_through_the_api(self):
+        remittance = self.generate()
+        generated_at = remittance.file_generated_at
+
+        response = self.client.patch(
+            f'/billing/payment-remittance/{remittance.id}/',
+            {'file_generated_at': '2020-01-01T00:00:00Z'}, format='json')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        remittance.refresh_from_db()
+        self.assertEqual(remittance.file_generated_at, generated_at)
 
 
 class SimultaneousCollectionTests(TransactionTestCase):

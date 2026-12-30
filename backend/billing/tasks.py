@@ -4095,7 +4095,7 @@ def generate_sepa_document(self, request_data):
         document.document = document_file
         document.status = pending_status
         document.task_id = self.request.id
-        fields = ["document", "status", "task_id", "updated_at"]
+        fields = ["document", "status", "task_id", "file_generated_at", "updated_at"]
         with transaction.atomic():
           _lock_remittance(document.pk)
           linked_ids = list(document.payments.values_list("id", flat=True))
@@ -4103,6 +4103,8 @@ def generate_sepa_document(self, request_data):
           if _receipt_states(_lock_remittance_receipts(linked_ids)) != expected:
             document.pending_changes = True
             fields.append("pending_changes")
+          # En publicar el fitxer: abans no es pot haver enviat, i els resultats anteriors no en són
+          document.file_generated_at = timezone.now()
           document.save(update_fields=fields)
 
         Payment.objects.filter(id__in=batch_ids).update(document=document_file)
@@ -4209,7 +4211,8 @@ def regenerate_sepa_file(self, payment_remittance_id, payment_ids, send_date):
       linked_ids = list(payment_remittance.payments.values_list("id", flat=True))
       # Només queda net si la remesa conté exactament, i igual que abans, el que hi ha al fitxer
       payment_remittance.pending_changes = _receipt_states(_lock_remittance_receipts(linked_ids)) != expected
-      payment_remittance.save(update_fields=["token", "document", "status", "pending_changes"])
+      payment_remittance.file_generated_at = timezone.now()
+      payment_remittance.save(update_fields=["token", "document", "status", "pending_changes", "file_generated_at"])
 
     payments_qs = Payment.objects.filter(id__in=file_ids)
     payments_qs.update(document=document_file)
