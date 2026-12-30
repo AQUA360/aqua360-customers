@@ -6,7 +6,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models.signals import post_save, pre_save
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
@@ -15,13 +15,14 @@ from rest_framework.test import APIClient
 
 from billing import signals
 from billing.models import (
-    CommitmentDeposit, Invoice, InvoiceStatus, JoinedPayment, Payment, PaymentCommitment, PaymentMovement,
+    CommitmentDeposit, Invoice, InvoiceStatus, JoinedPayment, JoinedPaymentStatus, Payment, PaymentCommitment,
+    PaymentMovement,
 )
 from billing.serializers import payment_commitment_serializer
 from billing.tests.test_commitment_paid_payment_edit import CommitmentDepositPaymentCollectionTests as Collection
 from billing.utils.joined_payment_service import mark_payments_as_paid
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
-from billing.views import payment_commitment_view
+from billing.views import joined_payment_view, payment_commitment_view, payment_view
 from contract.middleware import set_current_user
 from contract.models import Contract, PaymentType, PiggyBank, PiggyBankMovement
 from coredata.models import ConfigProject
@@ -235,8 +236,85 @@ class CommitmentQuotaPaymentDateTests(ConcurrentBase):
         self.assertEqual(PaymentMovement.objects.filter(payment=saved).count(), 1)
         self.assertEqual(self.remaining(), Decimal('200.00'))
 
+    def test_undated_grouped_repeat_creates_no_movement_when_the_stored_date_differs(self):
+        self.assertEqual(self.pay_manually(self.payment).status_code, 200)
+        # La data del rebut s'ha editat després i ja no és la del darrer moviment
+        Payment.objects.filter(pk=self.payment.pk).update(payment_date=date(2026, 11, 20))
+        joined = JoinedPayment.objects.create(
+            token='05000000002', total_final=Decimal('100.00'),
+            payment_type=PaymentType.objects.get(token='CARD'))
+        joined.payments.add(self.payment)
+
+        mark_payments_as_paid(joined, self.user)
+
+        self.assertEqual(PaymentMovement.objects.filter(payment=self.payment).count(), 1)
+        self.assertEqual(Payment.objects.get(pk=self.payment.pk).payment_date, date(2026, 11, 20))
+        self.assertEqual(self.remaining(), Decimal('200.00'))
+
 
 class CommitmentQuotaConcurrencyTests(ConcurrentBase):
+    def other_deposit_receipt(self):
+        deposit = CommitmentDeposit.objects.create(
+            token='CP0002', contract=self.contract, status=self.deposit_status['CD_PENDING'],
+            total=Decimal('100.00'), remaining=Decimal('100.00'), remaining_to_share=Decimal('0.00'))
+        PaymentCommitment.objects.create(
+            token='CP0002000', commitment_deposit=deposit, is_guide=True, amount=Decimal('100.00'),
+            currently_paid=Decimal('0.00'), due_date=date(2026, 12, 27), status=self.pc_status['PC_CONFIRMED'])
+        return Payment.objects.create(
+            token='CP000201', commitment_deposit=deposit, contract=self.contract, amount=Decimal('100.00'),
+            status=self.payment_status[PENDING], payment_type='Targeta', payment_type_token='CARD',
+            due_date=date(2026, 12, 27))
+
+    def test_grouped_return_locks_every_commitment_before_the_first_receipt(self):
+        other = self.other_deposit_receipt()
+        for payment in (self.payment, other):
+            self.assertEqual(self.pay_manually(payment).status_code, 200)
+        ConfigProject.objects.update_or_create(token='joined_payment_status_pending_token', defaults={'value': 'JP_P'})
+        JoinedPaymentStatus.objects.get_or_create(token='JP_P', defaults={'name': 'Pendent'})
+        joined = JoinedPayment.objects.create(
+            token='05000000003', total_final=Decimal('200.00'),
+            payment_type=PaymentType.objects.get(token='CARD'))
+        joined.payments.add(self.payment, other)
+        real = joined_payment_view.lock_payment_for_return
+        free, results = [], {}
+
+        def unlocked_deposits():
+            with transaction.atomic():
+                return list(CommitmentDeposit.objects.select_for_update(skip_locked=True).values_list('id', flat=True))
+
+        def spy(payment):
+            if not free:
+                self.join(self.in_thread('mira', unlocked_deposits, results))
+                free.append(results['mira'])
+            return real(payment)
+
+        with mock.patch.object(joined_payment_view, 'lock_payment_for_return', spy):
+            response = self.client.put(
+                f'/billing/joined-payment/{joined.id}/return-payment/', {'observation': 'retorn'}, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(free, [[]])
+
+    def test_manual_payment_fails_cleanly_if_the_receipt_changes_commitment(self):
+        other = self.other_deposit_receipt().commitment_deposit
+        real = payment_view.lock_receipt_deposits
+
+        def moved_after_locking(payment_ids):
+            locked = real(payment_ids)
+            # Un PATCH entre el bloqueig del compromís i el del rebut
+            Payment.objects.filter(pk=self.payment.pk).update(commitment_deposit=other)
+            return locked
+
+        with mock.patch.object(payment_view, 'lock_receipt_deposits', moved_after_locking):
+            response = self.pay_manually(self.payment)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['code'], 'payment_changed')
+        self.assertEqual(self.status_of(self.payment), PENDING)
+        self.assertFalse(PaymentMovement.objects.exists())
+        self.assertEqual(self.remaining(), Decimal('300.00'))
+        other.refresh_from_db()
+        self.assertEqual(other.remaining, Decimal('100.00'))
     def test_invalid_date_change_does_not_stop_later_collections(self):
         invoice = Invoice.objects.bulk_create([Invoice(token='INVT1')])[0]
         self.client.put(f'/billing/invoice/{invoice.id}/change-dates/', {'due_date': 'no-es-una-data'}, format='json')

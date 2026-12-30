@@ -122,9 +122,12 @@ def lock_quotas(quota_ids):
 
 def lock_receipt_deposits(payment_ids):
     """Bloqueja els compromisos dels rebuts de quota. Cal cridar-ho abans de bloquejar els rebuts:
-    Payment.save bloqueja primer el compromís i després el rebut."""
+    Payment.save bloqueja primer el compromís i després el rebut.
+
+    Retorna els ids dels compromisos bloquejats."""
     deposit_ids = Payment.objects.filter(id__in=payment_ids, invoice__isnull=True).values('commitment_deposit_id')
-    list(CommitmentDeposit.objects.select_for_update().filter(id__in=deposit_ids).order_by('id'))
+    return {deposit.id for deposit in
+            CommitmentDeposit.objects.select_for_update().filter(id__in=deposit_ids).order_by('id')}
 
 
 def check_quota_requestable(quota_id):

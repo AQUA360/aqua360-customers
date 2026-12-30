@@ -4731,6 +4731,7 @@ export default {
     warning_anomalies_found: 'Se han encontrado anomalías en los pagos seleccionados. En caso de no haberlos excluido, pueden llegar a ser devueltos. ¿Quieres continuar?',
     warning_select_payment_method: 'Por favor, seleccione una forma de pago',
     warning_payment_date_before_invoice_issue_date: 'La fecha de pago no puede ser anterior a la fecha de emisión de la factura',
+    warning_payment_changed: 'El recibo ha cambiado mientras se cobraba. No se ha registrado ningún cobro; revísalo y vuelve a intentarlo.',
     warning_payment_already_settled: 'Este pago ya no se puede cobrar (ya está cobrado o anulado, p. ej. desde la Oficina Virtual). No se ha registrado ningún cobro nuevo.',
     warning_payment_partially_settled: 'Se han cobrado {count} recibos, pero otro ya no se podía cobrar (cobrado o anulado). Revisa el importe pendiente de la factura.',
     warning_reading_too_close_to_last: 'La lectura no se puede añadir porque es demasiado reciente y entraría en conflicto con el último periodo facturado.',

@@ -623,8 +623,16 @@ class PaymentViewSet(viewsets.ModelViewSet):
         # Es bloqueja el pagament: si l'OV (o una altra pantalla) l'ha cobrat
         # mentrestant, no es torna a registrar el cobrament ni a descomptar el saldo.
         # En un rebut de quota, primer el compromís (mateix ordre que Payment.save)
-        lock_receipt_deposits([payment_id])
+        locked_deposit_ids = lock_receipt_deposits([payment_id])
         payment = Payment.objects.select_for_update().get(id=payment_id)
+        # Si mentrestant ha canviat de compromís, cobrar-lo bloquejaria el nou després del rebut
+        # (interbloqueig): es rebutja abans d'escriure res
+        if (payment.commitment_deposit_id and not payment.invoice_id
+                and payment.commitment_deposit_id not in locked_deposit_ids):
+            return Response(
+                {"error": "Payment has changed, try again.", "code": "payment_changed"},
+                status=status.HTTP_409_CONFLICT,
+            )
         try:
             pay_method = PaymentType.objects.get(id=payment_method)
         except:
