@@ -78,6 +78,7 @@ def eligible_q(kinds=UNPAID_STATUSES):
         token__in=['origin_reading_token', 'origin_contract_token']).values_list('value', flat=True))
     return query & Q(
         is_active=True,
+        is_unpaid_blocked=False,
         left_to_pay__gt=0,
         origin__token__in=origin_tokens,
     ) & (Q(contract__isnull=False) | Q(contract_request__isnull=False))
@@ -266,7 +267,7 @@ def generate_unpaid_fee_invoices(invoice_ids, price_rate_ids, on_progress=None, 
     for index, invoice in enumerate(invoices, start=1):
         root = root_invoice(invoice)
         missing_rates = [rate for rate in price_rates if root.id not in managed_by_rate[rate.id]]
-        if root.id in processed_root_ids or root.id in excluded_ids or not missing_rates:
+        if root.id in processed_root_ids or root.id in excluded_ids or root.is_unpaid_blocked or not missing_rates:
             skipped += 1
         elif not eligible_invoices(Invoice.objects.filter(id=invoice.id)).exists():
             skipped += 1

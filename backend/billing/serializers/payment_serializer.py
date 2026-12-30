@@ -172,6 +172,7 @@ class PaymentMinimalSerializer(serializers.ModelSerializer):
     status = PaymentStatusMinimalSerializer(read_only=True, required=False, allow_null=True)
     contract_id = serializers.IntegerField(source='invoice.contract.id', read_only=True)
     contract_token = serializers.CharField(source='invoice.contract.token', read_only=True)
+    invoice_is_unpaid_blocked = serializers.BooleanField(source='invoice.is_unpaid_blocked', read_only=True)
     
     payment_origin = serializers.CharField(read_only=True, required=False, allow_null=True)
     
@@ -182,7 +183,7 @@ class PaymentMinimalSerializer(serializers.ModelSerializer):
             'invoice_id', 'invoice_token', 'commitment_deposit_id', 'due_date',
             'amount', 'contract_id', 'contract_token',
             'payment_type', 'payment_origin', 'invoice_serie_final',
-            'invoice_status_name', 'invoice_status_color'
+            'invoice_status_name', 'invoice_status_color', 'invoice_is_unpaid_blocked'
             ]
 
 class PaymentSEPASerializer(serializers.ModelSerializer):

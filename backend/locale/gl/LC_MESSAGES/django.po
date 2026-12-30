@@ -5277,6 +5277,11 @@ msgstr "Restablecemento da subministración tras o pagamento da factura pendente
 msgid "Invoice %(invoice)s cancelled"
 msgstr "Factura %(invoice)s anulada"
 
+#: billing/utils/invoice_unpaid_block_service.py
+#, python-format
+msgid "Invoice %(invoice)s blocked for unpaid management"
+msgstr "Factura %(invoice)s bloqueada para a xestión de impagados"
+
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The selected payment is not a pending requested payment of this commitment."
 msgstr "O pagamento seleccionado non é un pagamento solicitado pendente deste compromiso."

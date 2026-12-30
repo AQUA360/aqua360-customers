@@ -39,6 +39,8 @@ import InvoicePaymentDetail from '../molecules/InvoicePaymentDetail.vue';
 import TypedConfirmationModal from '../molecules/TypedConfirmationModal.vue';
 import RecalculateInvoiceDialog from '../molecules/RecalculateInvoiceDialog.vue';
 import { usePinnedContractCoversPage } from '~/composables/usePinnedContractLayer';
+import { formatDate } from '~/utils/date';
+import InvoiceUnpaidBlockModal from '~/components/molecules/InvoiceUnpaidBlockModal.vue';
 
 const { permissions, loading } = usePermissions();
 
@@ -544,6 +546,14 @@ const toggleMarkedForRemittance = async (marked) => {
   }
 };
 
+// Bloqueig per a la gestió d'impagats
+const unpaidBlockOpen = ref(false);
+
+const onUnpaidBlockDone = async () => {
+  await getData(false);
+  emit('changed');
+};
+
 const passToPending = async () => {
 
   if (!confirm(t("confirmation_text_block.confirm_pass_pending"))) return
@@ -662,6 +672,10 @@ const handleRefactor = async () => {
           <span v-if="data.is_late" class="mx-5 px-2 bg-red-100 text-red-500 text-sm">
             {{ t("billing_block.expired_invoice") }}
           </span>
+          <span v-if="data.is_unpaid_blocked" class="mx-5 px-2 bg-orange-100 text-orange-600 text-sm">
+            <Icon name="fa6-solid:bell-slash" class="display-inline mr-1" />
+            {{ t("unpaid_block.badge") }}
+          </span>
           <span v-if="data.remittance_mark?.marked > 0"
             class="mx-5 px-2 border-l-2 border-sky-500 bg-sky-100 text-sky-600 text-sm">
             <Icon name="fa6-solid:flag" class="display-inline mr-1" />
@@ -705,6 +719,12 @@ const handleRefactor = async () => {
             <Icon name="fa6-solid:pencil" class="display-inline mr-2" /> {{ data.type.token == invoice_token ?
               `${$t('common.modify')} ${t('invoice').toLowerCase()}` :
               `${$t('common.modify')} ${t('common.budget_detail').toLowerCase()}` }}
+          </DropdownOption>
+          <DropdownOption v-if="data.type.token == invoice_token"
+            :name="t(data.is_unpaid_blocked ? 'unpaid_block.unblock' : 'unpaid_block.block')"
+            @click="unpaidBlockOpen = true">
+            <Icon :name="data.is_unpaid_blocked ? 'fa6-solid:bell' : 'fa6-solid:bell-slash'" class="display-inline mr-2" />
+            {{ t(data.is_unpaid_blocked ? 'unpaid_block.unblock' : 'unpaid_block.block') }}
           </DropdownOption>
           <DropdownOption v-if="data.status?.token != status_canceled_token"
             :name="`${$t('customer_service_block.new_incident')}`" @click="showDetail('IncidentEdit', data.id)">
@@ -887,6 +907,13 @@ const handleRefactor = async () => {
 
       <div v-if="data" id="item_data" :data-rel=id>
         <InvoicePaymentMethodAlert :alert="data.payment_method_alert" />
+        <div v-if="data.is_unpaid_blocked" class="mb-2 rounded bg-orange-50 border border-orange-200 p-2 text-sm text-slate-700">
+          {{ t('unpaid_block.blocked_on', { date: formatDate(data.unpaid_blocked_at) }) }}
+          <span v-if="data.unpaid_blocked_by_username">{{ t('unpaid_block.by', { user: data.unpaid_blocked_by_username }) }}</span>
+          <p v-if="data.unpaid_block_reason" class="whitespace-pre-line">{{ data.unpaid_block_reason }}</p>
+        </div>
+        <InvoiceUnpaidBlockModal v-model:open="unpaidBlockOpen" :invoice-ids="[data.id]" :blocking="!data.is_unpaid_blocked"
+          @done="onUnpaidBlockDone" />
         <InvoiceDetail @show-detail="showDetail" :id="invoiceId" :data="data" :isSubRegion="isSubRegion"
           :isBudget="isBudget" :commitmentDeposit="commitmentDeposit"></InvoiceDetail>
         <AtomsTabs class="py-2">

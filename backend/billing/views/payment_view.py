@@ -513,6 +513,9 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 if invoice.parent_invoice:
                     while invoice.parent_invoice:
                         invoice = invoice.parent_invoice
+                # El retorn queda registrat, però una factura bloquejada per a impagats no genera despeses
+                if invoice.is_unpaid_blocked or return_instance.invoice.is_unpaid_blocked:
+                    continue
                 if invoice.id in processed_invoice_ids:
                     continue
                 processed_invoice_ids.add(invoice.id)
@@ -526,6 +529,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         #TODO: CLAIMS
         
+        # Les factures bloquejades per a impagats no obren cap gestió
+        claim_instances = claim_instances.exclude(invoice__is_unpaid_blocked=True)
         if claim_instances.exists():
             from claimrequest.serializers.claim_request_save_serializer import generate_claim_id
             

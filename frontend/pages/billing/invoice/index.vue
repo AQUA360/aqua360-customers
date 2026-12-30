@@ -13,6 +13,7 @@ import { useToast } from 'vue-toastification';
 import ManageInvoicesPaidRegion from '~/components/organisms/ManageInvoicesPaidRegion.vue';
 import DataTable from '~/components/organisms/DataTable.vue';
 import { paymentSummaryText } from '~/utils/invoice-payment-summary';
+import InvoiceUnpaidBlockModal from '~/components/molecules/InvoiceUnpaidBlockModal.vue';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -41,6 +42,21 @@ const toggleRegion = (force, isReload = false) => {
 }
 
 const openIndexDropdown = ref(false)
+// El menú d'operacions es tanca en clicar fora o amb Esc
+const operationsMenu = ref(null)
+const closeIndexDropdownOutside = (event) => {
+  if (event.key === 'Escape' || (event.type === 'click' && !operationsMenu.value?.contains(event.target))) {
+    openIndexDropdown.value = false
+  }
+}
+onMounted(() => {
+  document.addEventListener('click', closeIndexDropdownOutside)
+  document.addEventListener('keydown', closeIndexDropdownOutside)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', closeIndexDropdownOutside)
+  document.removeEventListener('keydown', closeIndexDropdownOutside)
+})
 // Operació «Despeses d'impagat»: només si el projecte la té activada (ConfigProject).
 const unpaidFeesEnabled = ref(false)
 
@@ -87,6 +103,63 @@ const filtersExtra = ref([]);
 
 const selectedCustomInvoice = ref(null);
 
+// Bloqueig d'impagats: filtre i selecció de files de la pàgina per bloquejar en bloc
+const unpaidBlocked = ref(null);
+const selectedRows = ref([]);
+// Les caselles només es veuen en activar-les amb el botó «Bloquejar factures»
+const selectionMode = ref(false);
+const blockModalOpen = ref(false);
+const blockModalBlocking = ref(true);
+
+const selectedUnpaidBlocked = ref([]);
+const unpaidBlockedOptions = computed(() => [
+  { id: 'all', name: t('unpaid_block.filter_every') },
+  { id: true, name: t('unpaid_block.filter_blocked') },
+  { id: false, name: t('unpaid_block.filter_not_blocked') },
+]);
+
+const handleUnpaidBlockedChange = (event) => {
+  // «Totes» treu el filtre i el desplegable torna a mostrar el seu nom
+  selectedUnpaidBlocked.value = event.filter(option => option.id !== 'all');
+  unpaidBlocked.value = selectedUnpaidBlocked.value[0]?.id ?? null;
+  pagination.value.page = 1;
+  handleSearch();
+}
+
+const stopSelection = () => {
+  selectionMode.value = false;
+  selectedRows.value = [];
+}
+
+const toggleSelection = () => {
+  if (selectionMode.value) {
+    stopSelection();
+  } else {
+    selectionMode.value = true;
+  }
+}
+
+const openBlockModal = (blocking) => {
+  blockModalBlocking.value = blocking;
+  blockModalOpen.value = true;
+}
+
+// Cada acció només s'ofereix si a la selecció hi ha alguna factura a què aplicar-la
+const selectedItems = computed(() => items.value.filter(item => selectedRows.value.includes(item.id)));
+const canBlockSelection = computed(() => selectedItems.value.some(item => !item.is_unpaid_blocked));
+const canUnblockSelection = computed(() => selectedItems.value.some(item => item.is_unpaid_blocked));
+
+const allSelected = computed(() => items.value.length > 0 && items.value.every(item => selectedRows.value.includes(item.id)));
+
+const toggleAll = () => {
+  selectedRows.value = allSelected.value ? [] : items.value.map(item => item.id);
+}
+
+const onBlockDone = () => {
+  stopSelection();
+  refresh();
+}
+
 const pagination = ref({
   page: 1,
   perPage: 50,
@@ -122,9 +195,11 @@ const getData = async (searchQuery = '', filters = [], page = 1, sort = null, de
   pending.value = true;
   error.value = null;
   try {
-    const data = await $InvoiceApiService.getAll(searchQuery, filters, page, sort, desc, contract, is_invoice, origin, billing, issue_date, due_date, serie, total_query, payment_types, line_item);
+    const data = await $InvoiceApiService.getAll(searchQuery, filters, page, sort, desc, contract, is_invoice, origin, billing, issue_date, due_date, serie, total_query, payment_types, line_item, null, null, [], null, unpaidBlocked.value);
 
     items.value = data.results;
+    // La selecció és de les files que es veuen
+    selectedRows.value = selectedRows.value.filter(id => data.results.some(item => item.id === id));
     Object.assign(pagination.value, {
       total: data.count,
       totalPages: Math.ceil(data.count / pagination.value.perPage),
@@ -250,7 +325,7 @@ const exportInvoices = (columns) => $InvoiceApiService.exportData(
   searchInput.value, statuses.value, sortBy.value, sortDesc.value, null, true,
   origin.value, billing.value, issue_date.value, due_date.value, serie.value,
   searchInputTotalFinal.value, payment_types.value, searchInputLineItem.value,
-  null, null, columns,
+  null, null, columns, unpaidBlocked.value,
 );
 
 /**
@@ -310,6 +385,8 @@ const resetFilters = () => {
   payment_types.value = [];
   selectedPaymentTypes.value = [];
   // filtersExtra.value = [];
+  unpaidBlocked.value = null;
+  selectedUnpaidBlocked.value = [];
   getData();
 };
 
@@ -535,7 +612,7 @@ watch(() => route.query, () => {
       <div class="flex items-center gap-2">
         <AtomsDownloadXlsxButton :rows="items" :columns="exportColumns" file-name="factures"
           :total-pages="pagination.totalPages" :server-export-fn="exportInvoices" :sheet-name="$t('invoices')" />
-        <div class="relative inline-block">
+        <div ref="operationsMenu" class="relative inline-block">
           <button v-if="permissions?.can_add" class="button-default flex items-center gap-3 relative" @click="toggleIndexDropdown()">
             <Icon name="fa6-solid:bars" class="p-1" />
             {{ t('common.operations') }}
@@ -574,7 +651,7 @@ watch(() => route.query, () => {
       class="mb-3 text-base border-b border-gray-400 flex flex-start gap-4 justify-start items-center"
       @submit.prevent="handleSearch">
 
-      <span class="input-group flex flex-start items-center gap-2 w-60">
+      <span class="input-group flex flex-start items-center gap-2 w-60 min-w-0">
         <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
         <input v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
           :placeholder="$t('dashboard.search')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
@@ -583,7 +660,7 @@ watch(() => route.query, () => {
 
       <div class="h-8 w-px bg-gray-300"></div>
 
-      <span class="input-group flex flex-start items-center gap-2 w-60">
+      <span class="input-group flex flex-start items-center gap-2 w-60 min-w-0">
         <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
         <input v-model="searchInputTotalFinal" @input="handleTotalFinalInput" id="searchInputTotalFinal" type="text" name="search"
           :placeholder="$t('search_block.search_total_final')"
@@ -592,7 +669,7 @@ watch(() => route.query, () => {
 
       <div class="h-8 w-px bg-gray-300"></div>
 
-      <span class="input-group flex flex-start items-center gap-2 w-60">
+      <span class="input-group flex flex-start items-center gap-2 w-60 min-w-0">
         <Icon name="fa6-solid:file-lines" class="text-slate-500" />
         <input v-model="searchInputLineItem" @input="handleSearch" id="searchInputLineItem" type="text" name="search"
           :placeholder="$t('search_block.search_line_item')"
@@ -613,6 +690,13 @@ watch(() => route.query, () => {
         </template>
       </FilterSelect>
 
+      <FilterSelect class="shrink-0 whitespace-nowrap" :plain="true" :options="unpaidBlockedOptions" :filters="selectedUnpaidBlocked" :multiple="false"
+        :placeholder="t('unpaid_block.filter_all')" @update:modelValue="handleUnpaidBlockedChange($event)">
+        <template #icon>
+          <Icon name="fa6-solid:bell-slash" class="text-md ml-2 mr-1" size="10px" />
+        </template>
+      </FilterSelect>
+
       <span>
         <button id="filterShow" name="form_filter" type="button" class="px-2 py-1 hover:bg-slate-300 rounded"
           @click="isFilterOpen = !isFilterOpen" title="show">
@@ -624,6 +708,14 @@ watch(() => route.query, () => {
         <button id="filterReset" name="form_filter" type="button" class="px-2 py-1 hover:bg-slate-300 rounded"
           @click="resetFilters" title="reset">
           <Icon name="fa6-solid:rotate-right" class="text-slate-500" />
+        </button>
+      </span>
+
+      <span v-if="permissions?.can_change">
+        <button type="button" class="px-2 py-1 rounded hover:bg-slate-300" :class="{ 'bg-sky-100': selectionMode }"
+          :aria-pressed="selectionMode" :aria-label="$t('unpaid_block.enable_multiselect')"
+          :title="$t('unpaid_block.enable_multiselect')" @click="toggleSelection">
+          <Icon name="fa6-regular:square" :class="selectionMode ? 'text-sky-600' : 'text-slate-500'" />
         </button>
       </span>
     </form>
@@ -687,6 +779,21 @@ watch(() => route.query, () => {
 
     </div>
 
+    <div v-if="selectionMode && items.length" class="px-2 mb-2 flex items-center gap-3 text-sm">
+      <label class="flex items-center gap-2 cursor-pointer text-slate-600">
+        <input type="checkbox" :checked="allSelected" @change="toggleAll" />
+        {{ $t('unpaid_block.selected', { count: selectedRows.length }) }}
+      </label>
+      <button v-if="canBlockSelection" type="button" class="button-default" @click="openBlockModal(true)">
+        <Icon name="fa6-solid:bell-slash" class="mr-1" /> {{ $t('unpaid_block.block') }}
+      </button>
+      <button v-if="canUnblockSelection" type="button" class="button-default" @click="openBlockModal(false)">
+        <Icon name="fa6-solid:bell" class="mr-1" /> {{ $t('unpaid_block.unblock') }}
+      </button>
+    </div>
+    <InvoiceUnpaidBlockModal v-model:open="blockModalOpen" :invoice-ids="selectedRows" :blocking="blockModalBlocking"
+      @done="onBlockDone" />
+
     <DataTable
       table-key="invoices"
       :columns="tableColumns"
@@ -694,16 +801,24 @@ watch(() => route.query, () => {
       :row-class="rowClass"
       :current-sort-by="sortBy"
       :sort-desc="sortDesc"
-      :height-offset="240"
+      :height-offset="selectionMode ? 290 : 240"
       :pending="pending"
       :error="error"
       :is-empty="items.length === 0"
       @sort="handleSort"
+      :pin-column="selectionMode"
+      pin-column-width="20px"
       @retry="getData">
+      <!-- El slot només existeix amb la columna activada: si no, desplaçaria les cel·les -->
+      <template v-if="selectionMode" #pin="{ item }">
+        <input v-model="selectedRows" type="checkbox" :value="item.id" class="self-center" :aria-label="item.serie_final" />
+      </template>
       <template #cell-serie="{ item }">
         <button class="group flex justify-between w-full items-center text-sky-500 text-nowrap text-left"
           @click="showDetail(item.id, 'InvoiceRegion');">
           <abbr :title="item.id" class="no-underline truncate">{{ item.serie_final }}</abbr>
+          <Icon v-if="item.is_unpaid_blocked" name="fa6-solid:bell-slash" class="text-orange-500 shrink-0 mx-1"
+            :title="$t('unpaid_block.badge')" />
           <Icon name="fa6-solid:eye"
             class="opacity-0 group-hover:opacity-100 text-slate-500 mr-1 transition-opacity duration-200 ease-in-out" />
         </button>
@@ -765,7 +880,7 @@ watch(() => route.query, () => {
         :isSubRegion="false" :individual="true" :selectedCustom="null"
         @show-subregion="handleSubRegionEvent" @change="refresh" @close-subregion="toggleRegion(false)" />
       <ManageInvoicesPaidRegion v-if="regionComponent === 'ManageInvoicesPaidRegion'" 
-        :filters="{ origin, billing, issue_date, due_date, serie, statuses, searchInput, searchInputTotalFinal, payment_types, line_item: searchInputLineItem }"
+        :filters="{ origin, billing, issue_date, due_date, serie, statuses, searchInput, searchInputTotalFinal, payment_types, line_item: searchInputLineItem, unpaid_blocked: unpaidBlocked }"
         @changed="refresh" @close="toggleRegion(false)" />
     </div>
   </div>

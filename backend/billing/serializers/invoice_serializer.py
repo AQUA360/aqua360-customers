@@ -363,10 +363,15 @@ class InvoiceMinimalListSerializer(serializers.ModelSerializer):
     def get_has_readings(self, obj):
         return obj.readings.filter(is_control=False).exists()
 
+# El bloqueig d'impagats només es canvia amb l'acció `unpaid-block`
+UNPAID_BLOCK_FIELDS = ('is_unpaid_blocked', 'unpaid_block_reason', 'unpaid_blocked_by', 'unpaid_blocked_at')
+
+
 class InvoiceSaveSerializer(PdfPageCountMixin, serializers.ModelSerializer):
     class Meta:
         model = Invoice
         fields = '__all__'
+        read_only_fields = UNPAID_BLOCK_FIELDS
 
 class InvoiceElectronicTotalsSerializer(serializers.BaseSerializer):
     """Només els imports que necessita l'XML de factura electrònica (Facturae):
@@ -408,6 +413,7 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
     reject = RejectMotiveSerializer(read_only=True, required=False, allow_null=True)
     suppression_reason = InvoiceSuppressionReasonSerializer(read_only=True, required=False, allow_null=True)
     suppressed_by_username = serializers.CharField(read_only=True, source='suppressed_by.username')
+    unpaid_blocked_by_username = serializers.CharField(read_only=True, source='unpaid_blocked_by.username')
     parent_invoice = serializers.SerializerMethodField()
     general_contracts = serializers.SerializerMethodField()
     verifactu_notification = VerifactuNotificationSerializer(read_only=True, required=False, allow_null=True)
@@ -436,6 +442,7 @@ class InvoiceFullSerializer(PdfPageCountMixin, PiggyBankBalanceMixin, serializer
     class Meta:
         model = Invoice
         fields = '__all__'
+        read_only_fields = UNPAID_BLOCK_FIELDS
  
 
     def get_verification_code(self, obj):

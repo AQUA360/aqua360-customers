@@ -1287,7 +1287,7 @@ watch(() => selectedZones.value, () => {
                       <Icon :name="getHolderContracts(contract.holder_id).every(isContractExcluded) ? 'fa6-solid:user-check' : 'fa6-solid:user-slash'" />
                     </button>
                     <button @click="removeContract(contract)" class="text-red-600 hover:text-red-900 text-lg"
-                      :title="`${$t('billing_block.exclude')} ${$t('contract')}`">
+                      :title="isContractExcluded(contract) ? $t('claim_block.include_contract') : `${$t('billing_block.exclude')} ${$t('contract')}`">
                       <Icon :name="isContractExcluded(contract) ? 'fa6-regular:circle-down' : 'fa6-solid:ban'" />
                     </button>
                   </div>
@@ -1351,7 +1351,7 @@ watch(() => selectedZones.value, () => {
                         </td>
                         <td class="px-3 py-1 whitespace-nowrap">
                           <button @click="removePayment(payment)" class="text-red-600 hover:text-red-900 text-lg"
-                            :title="`${$t('common.delete')} ${$t('billing_block.payment')}`">
+                            :title="isPaymentExcluded(payment) ? $t('claim_block.include_payment') : `${$t('billing_block.exclude')} ${$t('billing_block.payment').toLowerCase()}`">
                             <Icon :name="isPaymentExcluded(payment) ? 'fa6-regular:circle-down' : 'fa6-solid:ban'" />
                           </button>
                         </td>

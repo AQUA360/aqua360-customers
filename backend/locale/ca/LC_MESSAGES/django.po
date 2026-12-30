@@ -6673,6 +6673,11 @@ msgstr "Reposició del subministrament després del pagament d'una factura impag
 msgid "Invoice %(invoice)s cancelled"
 msgstr "Factura %(invoice)s anul·lada"
 
+#: billing/utils/invoice_unpaid_block_service.py
+#, python-format
+msgid "Invoice %(invoice)s blocked for unpaid management"
+msgstr "Factura %(invoice)s bloquejada per a la gestió d'impagats"
+
 #: billing/serializers/payment_commitment_serializer.py
 msgid "The selected payment is not a pending requested payment of this commitment."
 msgstr "El pagament seleccionat no és un pagament sol·licitat pendent d'aquest compromís."
