@@ -10,7 +10,7 @@ import ContractStatusBadges from '~/components/molecules/ContractStatusBadges.vu
 import FieldDetail from '~/components/atoms/FieldDetail.vue';
 import { useToast } from 'vue-toastification';
 import { checkPermission } from '~/middleware/permission';
-import { openAuthenticatedFileUrl } from '~/utils/open-authenticated-file';
+import { openAuthenticatedFileUrl, openDocumentBlob } from '~/utils/open-authenticated-file';
 
 const { t } = useI18n();
 
@@ -262,8 +262,7 @@ const uploadDocument = async (event) => {
 const showDocument = async () => {
   try {
     const file = await $DocumentManagerApiService.viewDocument(terminationData.value.termination_file);
-    window.open(file.file_url, '_blank');
-
+    openDocumentBlob(file, uploadedFile.value?.document_name || '');
   } catch (error) {
     console.error(error)
   }
