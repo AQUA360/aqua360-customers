@@ -139,6 +139,67 @@ def payment_multi_filter_q(billing_ids=None, remittance_ids=None, person_ids=Non
     return q
 
 
+def _covered_deposits(invoices):
+    """Compromisos amb factures i totes dins de la selecció."""
+    from django.db.models import Exists, OuterRef
+    from billing.models import CommitmentDeposit
+
+    links = CommitmentDeposit.invoices.through.objects.filter(commitmentdeposit_id=OuterRef('pk'))
+    return CommitmentDeposit.objects.filter(Exists(links), ~Exists(links.exclude(invoice_id__in=invoices)))
+
+
+def _commitment_links(deposits, quotas):
+    """Enllaços compromís-factura dels compromisos amb algun d'aquests rebuts de quota."""
+    from django.db.models import Exists, OuterRef
+    from billing.models import CommitmentDeposit
+
+    quotas = quotas.filter(commitment_deposit_id=OuterRef('commitmentdeposit_id'), invoice__isnull=True)
+    return CommitmentDeposit.invoices.through.objects.filter(Exists(quotas), commitmentdeposit_id__in=deposits.values('pk'))
+
+
+def apply_payment_multi_filter(payments, billing_ids=None, remittance_ids=None, person_ids=None,
+                               contract_ids=None, company_ids=None, hide_in_commitment=False):
+    """Filtres múltiples sobre rebuts, sense repetits i amb els diners d'un compromís una sola vegada.
+
+    Les quotes surten si totes les factures del compromís passen els filtres, i llavors substitueixen els
+    originals: els liquidats si alguna quota s'ha cobrat, i amb `hide_in_commitment` els que encara són en
+    compromís. Si es filtra per remesa no s'amaga res: la remesa mana sobre el rebut."""
+    from billing.models import CommitmentDeposit, Invoice, Payment
+    from billing.utils.commitment_close_service import settled_by_commitment
+    from coredata.models import ConfigProject
+
+    def config(token):
+        return ConfigProject.objects.filter(token=token).values_list('value', flat=True).first()
+
+    invoice_q = invoice_multi_filter_q(billing_ids=billing_ids, person_ids=person_ids,
+                                       contract_ids=contract_ids, company_ids=company_ids)
+    if remittance_ids:
+        payments = payments.filter(remittances__id__in=remittance_ids)
+    deposits = CommitmentDeposit.objects.all()
+    if invoice_q is not None:
+        invoices = Invoice.objects.filter(invoice_q).values('pk')
+        deposits = _covered_deposits(invoices)
+        payments = payments.filter(
+            Q(invoice_id__in=invoices) | Q(invoice__isnull=True, commitment_deposit_id__in=deposits.values('pk')))
+    if not remittance_ids:
+        cancelled = config('commitment_deposit_status_cancelled_token') or '-1'
+        live = CommitmentDeposit.objects.exclude(status__token=cancelled)
+        collected = _commitment_links(
+            deposits, Payment.objects.filter(status__token=config('payment_status_paid_token')))
+        # Un compromís anul·lat només compta si la factura no és en cap altre: si hi és, mana el vigent
+        live_invoices = CommitmentDeposit.invoices.through.objects.filter(
+            commitmentdeposit_id__in=live.values('pk')).values('invoice_id')
+        collected = collected.filter(Q(commitmentdeposit_id__in=live.values('pk')) | ~Q(invoice_id__in=live_invoices))
+        payments = payments.exclude(
+            id__in=settled_by_commitment().filter(invoice_id__in=collected.values('invoice_id')).values('id'))
+        commitment_token = hide_in_commitment and config('payment_status_commitment_token')
+        if commitment_token:
+            requested = _commitment_links(deposits.filter(pk__in=live.values('pk')), Payment.objects.all())
+            payments = payments.exclude(id__in=Payment.objects.filter(
+                status__token=commitment_token, invoice_id__in=requested.values('invoice_id')).values('id'))
+    return payments.distinct()
+
+
 def contract_multi_filter_q(person_ids=None, contract_ids=None):
     q = None
     if contract_ids:

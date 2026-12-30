@@ -134,11 +134,13 @@ class CommitmentCloseReportTests(Fixtures, TestCase):
         self.assertFalse(_exclude_movement_twins(logs).exists())
 
 
-    def test_cash_summary_filtered_by_contract_keeps_the_settled_original(self):
-        Invoice.objects.filter(id=self.invoice.id).update(contract=self.contract)
+    def test_cash_summary_filtered_by_contract_lists_the_quota_receipts(self):
+        Invoice.objects.filter(id=self.invoice.id).update(contract=self.contract, serie_final='F-1')
 
         book = self.saved_book(report_wallet_service, report_wallet_service.generate_wallet_cash_detailed_summary,
                                contract_ids=[self.contract.id])
 
-        cells = [cell for row in book.worksheets[0].iter_rows(values_only=True) for cell in row]
-        self.assertIn('300.0 €', cells)
+        # Columnes factura (o compromís) i import: hi són les tres quotes i no l'original liquidat
+        rows = [(row[2], row[4]) for row in book.worksheets[0].iter_rows(values_only=True)
+                if row[2] in (self.deposit.token, 'F-1')]
+        self.assertEqual(rows, [(self.deposit.token, 100)] * 3)
