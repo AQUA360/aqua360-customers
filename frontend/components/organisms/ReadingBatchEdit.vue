@@ -486,6 +486,8 @@ const revertTargetStep = ref(null);
 const showBlockedRevertModal = ref(false);
 const blockedRevertReadingIds = ref([]);
 const blockedRevertMessage = ref('');
+// Pre-factures que s'esborraran en revertir, pendents que l'usuari ho confirmi
+const preInvoicesToDelete = ref(null);
 
 /** Pas 3 amb 0 lectures assignades: torna al pas 2 i deixa el lot en «Pendent». */
 const backToSetup = async () => {
@@ -525,9 +527,21 @@ const previousStep = async () => {
     return;
   }
   revertTargetStep.value = currentStep.value - 1;
+  await revertBatch();
+};
+
+const confirmDeletePreInvoices = async () => {
+  preInvoicesToDelete.value = null;
+  await revertBatch(true);
+};
+
+const revertBatch = async (deletePreInvoices = false) => {
   previousStepLoading.value = true;
   try {
-    const res = await $ReadingBatchApiService.revert(batch_id.value);
+    const res = await $ReadingBatchApiService.revert(batch_id.value, deletePreInvoices);
+    if (res?.deleted_pre_invoices > 0) {
+      toast.warning(t('billing_block.revert_deleted_pre_invoices', { count: res.deleted_pre_invoices }));
+    }
     if (res?.unlinked_draft_invoice_ids?.length > 0) {
       toast.warning(t('billing_block.revert_unlinked_draft_invoices', { count: res.unlinked_draft_invoice_ids.length }) || `${res.unlinked_draft_invoice_ids.length} factures esborrany desvinculades`);
     }
@@ -540,7 +554,13 @@ const previousStep = async () => {
     console.error(error);
     const status = error?.response?.status;
     const data = error?.response?._data;
-    if (status === 409) {
+    if (data?.requires_confirmation) {
+      preInvoicesToDelete.value = data;
+    } else if (data?.code === 'billing_in_progress') {
+      toast.error(t('billing_block.revert_billing_in_progress'));
+    } else if (data?.code === 'pre_invoices_not_allowed') {
+      toast.error(t('billing_block.revert_pre_invoices_not_allowed'));
+    } else if (status === 409) {
       blockedRevertReadingIds.value = data?.blocked_reading_ids || [];
       blockedRevertMessage.value = data?.error || t('billing_block.revert_blocked_final_invoice');
       showBlockedRevertModal.value = true;
@@ -694,6 +714,35 @@ watch(() => props.activeStatus, (newVal) => {
       @close="handleEstimateAllClose"
       @confirm="handleEstimateAllConfirm"
     />
+
+    <!-- Avís: revertir el lot esborra les pre-factures fetes amb les seves lectures -->
+    <div v-if="preInvoicesToDelete">
+      <div class="fixed inset-0 bg-black bg-opacity-50 z-40" @click="preInvoicesToDelete = null"></div>
+      <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto pointer-events-none">
+        <div class="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4 my-auto relative pointer-events-auto">
+          <button @click="preInvoicesToDelete = null" class="absolute top-4 right-4 text-gray-500 hover:text-gray-700">
+            <Icon name="fa6-solid:xmark" class="text-xl" />
+          </button>
+          <div class="flex items-center gap-2 mb-4 text-amber-600">
+            <Icon name="fa6-solid:triangle-exclamation" class="text-xl" />
+            <h3 class="text-lg font-bold">{{ $t('billing_block.revert_pre_invoices_title') }}</h3>
+          </div>
+          <p class="text-slate-600 text-sm mb-3">
+            {{ $t('billing_block.revert_pre_invoices_message', { count: preInvoicesToDelete.pre_invoice_count }) }}
+          </p>
+          <ul class="text-slate-600 text-sm list-disc pl-5 mb-3">
+            <li v-for="billing in preInvoicesToDelete.billings" :key="billing.name">
+              {{ $t(billing.returns_to_start ? 'billing_block.revert_billing_returns' : 'billing_block.revert_billing_recalculate', { name: billing.name }) }}
+            </li>
+          </ul>
+          <p class="text-slate-600 text-sm">{{ $t('billing_block.revert_pre_invoices_warning') }}</p>
+          <div class="flex justify-end gap-2 mt-6">
+            <button @click="preInvoicesToDelete = null" class="button-secondary">{{ $t('common.cancel') }}</button>
+            <button @click="confirmDeletePreInvoices" class="button-primary">{{ $t('billing_block.revert_pre_invoices_confirm') }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Modal d'error: revert bloquejat per factura definitiva vinculada -->
     <div v-if="showBlockedRevertModal">
