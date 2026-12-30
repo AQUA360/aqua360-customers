@@ -324,10 +324,11 @@ export default defineNuxtPlugin(nuxtApp => {
     return response;
   }
 
-  const revert = async (id) => {
+  const revert = async (id, deletePreInvoices = false) => {
     const apiUrl = apiHost + entity + id + '/revert/';
     // suppressToast: the caller handles 404/409/500 messages explicitly
-    return await $apiManager.fetch(apiUrl, 'POST', null, { 'Content-Type': 'application/json' }, true);
+    const body = JSON.stringify({ delete_pre_invoices: deletePreInvoices });
+    return await $apiManager.fetch(apiUrl, 'POST', body, { 'Content-Type': 'application/json' }, true);
   }
 
   const returnToPending = async (id) => {

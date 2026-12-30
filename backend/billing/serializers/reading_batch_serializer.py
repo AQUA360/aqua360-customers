@@ -495,9 +495,8 @@ class ReadingBatchSaveSerializer(serializers.ModelSerializer):
         if has_final_invoice:
             raise serializers.ValidationError({
                 'status_token': (
-                    "No es pot canviar l'estat del lot: hi ha lectures amb factura "
-                    "definitiva (type_final='F') vinculades. Cal gestionar aquestes "
-                    "factures abans de reobrir el lot."
+                    "No es pot canviar l'estat del lot: hi ha lectures amb factures o "
+                    "pre-factures vinculades. Fes servir «Anterior» al lot."
                 )
             })
     

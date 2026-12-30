@@ -22,6 +22,10 @@ from billing.utils.reading_batch_return import (
     ReturnToPendingError, estimation_in_progress, return_reading_batch_to_pending,
     _task_in_progress as task_in_progress,
 )
+from billing.utils.reading_batch_revert import (
+    delete_pre_invoices, final_invoiced_reading_ids, has_billing_in_progress, pre_invoices_to_delete,
+    returns_to_start,
+)
 from billing.utils.reading_date_normalization import (
     DEFAULT_MARGIN_DAYS, apply_reading_date_plan, clamp_margin_days, plan_batch_reading_dates,
     serialize_plan_item,
@@ -491,11 +495,12 @@ class ReadingBatchRevertView(views.APIView):
     A diferencia de ReadingBatchRegenerateView (que esborra TOTES les Reading
     del lot sense mirar cap factura ni preservar el que no ha canviat), aquesta
     vista NO esborra cap Reading:
-    - Bloqueja el revert si alguna Reading del lot te una factura definitiva
-      (Invoice.type_final='F') vinculada -> cal gestionar-les manualment abans.
-    - Desvincula (invoice.readings.remove) les Reading amb factura esborrany
-      (type_final='P'), ja que el seu valor pot canviar en el reprocessament
-      i la factura esborrany quedaria desactualitzada.
+    - Bloqueja el revert si alguna Reading del lot te una factura que ja ha passat
+      de pre-factura -> cal gestionar-les manualment abans.
+    - Si hi ha pre-factures, respon 409 amb `requires_confirmation`; amb
+      `delete_pre_invoices` les esborra i torna la facturacio a «Pendent».
+    - Desvincula (invoice.readings.remove) les Reading amb pressupost
+      (type_final='P'), ja que el seu valor pot canviar en el reprocessament.
     - Reseteja processed_at/is_processed i torna a encolar process_reading_batch,
       que ara recalcula cada Reading in-place (get_reading_minimal_object):
       nomes escriu els camps que realment canvien (update_fields) i, si el
@@ -512,22 +517,48 @@ class ReadingBatchRevertView(views.APIView):
             return Response({"error": "Reading batch not found"}, status=status.HTTP_404_NOT_FOUND)
 
         try:
-            final_invoiced_readings = Reading.objects.filter(
-                batch=reading_batch,
-                invoices__type_final='F',
-            ).distinct()
-
-            if final_invoiced_readings.exists():
+            blocked_reading_ids = final_invoiced_reading_ids(reading_batch)
+            if blocked_reading_ids:
                 return Response(
                     {
                         "error": (
                             "No es pot revertir el lot: hi ha lectures amb factura "
                             "definitiva vinculada. Cal gestionar-les manualment abans."
                         ),
-                        "blocked_reading_ids": list(final_invoiced_readings.values_list('id', flat=True)),
+                        "blocked_reading_ids": blocked_reading_ids,
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
+
+            pre_invoices, billings = pre_invoices_to_delete(reading_batch)
+            deleted_pre_invoices = 0
+            if pre_invoices.exists():
+                if has_billing_in_progress(billings):
+                    return Response(
+                        {"error": "A billing of this batch is being processed.", "code": "billing_in_progress"},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                # Esborrar pre-factures demana el mateix permís que recalcular-les
+                if not request.user.has_perm('billing.add_billing'):
+                    return Response(
+                        {"error": "Not allowed to delete pre-invoices.", "code": "pre_invoices_not_allowed"},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                if request.data.get('delete_pre_invoices') is not True:
+                    return Response(
+                        {
+                            "requires_confirmation": True,
+                            "pre_invoice_count": pre_invoices.count(),
+                            "billings": [
+                                {"name": billing.name, "returns_to_start": returns_to_start(billing)}
+                                for billing in billings
+                            ],
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                deleted_pre_invoices = pre_invoices.count()
+                with transaction.atomic():
+                    delete_pre_invoices(pre_invoices, billings)
 
             draft_invoiced_readings = Reading.objects.filter(
                 batch=reading_batch,
@@ -563,6 +594,7 @@ class ReadingBatchRevertView(views.APIView):
                     "task_id": task.id,
                     "reverted_reading_ids": reverted_reading_ids,
                     "unlinked_draft_invoice_ids": list(unlinked_draft_invoice_ids),
+                    "deleted_pre_invoices": deleted_pre_invoices,
                 },
                 status=status.HTTP_202_ACCEPTED,
             )
