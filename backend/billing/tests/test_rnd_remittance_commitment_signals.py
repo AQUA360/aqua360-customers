@@ -76,7 +76,7 @@ class CommitmentSignalsRndRemittanceTests(TestCase):
         self.assert_collected_once()
 
     def test_rnd_failed_collection_does_not_show_the_row_as_paid(self):
-        with mock.patch('billing.signals.wallet_payment_deposit_update', side_effect=RuntimeError('boom')):
+        with mock.patch('billing.utils.commitment_deposit_service.wallet_payment_deposit_update', side_effect=RuntimeError('boom')):
             response = self.put_bank_return()
 
         self.assertEqual(response.status_code, 200)

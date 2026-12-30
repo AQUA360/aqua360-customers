@@ -18,6 +18,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from billing.models import Payment, PaymentCommitment
+from billing.utils.commitment_deposit_service import lock_receipt_deposits
 from billing.utils.remittance_mark_service import payment_in_pending_remittance
 from contract.models import PaymentType
 from coredata.models import ConfigProject, PersonBank
@@ -173,6 +174,7 @@ def change_commitment_payment_method(payment_id, payment_type_id, user,
     Retorna el rebut actualitzat.
     """
     with transaction.atomic():
+        lock_receipt_deposits([payment_id])
         payment = Payment.objects.select_for_update().get(id=payment_id)
         check_commitment_payment_changeable(payment)
 

@@ -440,8 +440,10 @@ def mark_payments_as_paid(joined_payment, user, payment_origin = None):
         payment.status = payment_paid_status
         payment.payment_type = joined_payment.payment_type.name
         payment.payment_type_token = joined_payment.payment_type.token
-        payment.payment_date = joined_payment.payment_date
-        payment.paid_at = joined_payment.payment_date
+        # Repetir un cobrament sense data no esborra la que el rebut ja té desada
+        if joined_payment.payment_date or og_status != payment_paid_status:
+            payment.payment_date = joined_payment.payment_date
+            payment.paid_at = joined_payment.payment_date
         payment.payment_origin_choice = payment_origin
         payment.save()
         

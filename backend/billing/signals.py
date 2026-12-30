@@ -15,7 +15,7 @@ from faker import Faker
 from billing.models import Billing, ReadingBatch, CommitmentDeposit, EstimatedBag, EstimatedBagMovement, Invoice, InvoiceLog, InvoiceSerie, InvoiceStatus, InvoiceType, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentStatus, Reading
 from billing.utils.metrics_snapshot_service import sync_billing_snapshot, sync_reading_batch_snapshot
 from billing.utils.commitment_close_service import clear_notifications_if_settled
-from billing.utils.commitment_deposit_service import update_deposit, wallet_payment_deposit_update
+from billing.utils.commitment_deposit_service import update_deposit
 from billing.utils.payment_service import *
 from contract.models import Bail, BailStatus, Contract, PaymentType, PiggyBank, PiggyBankMovement
 from notification.models import Notification
@@ -296,15 +296,8 @@ def update_payment(sender, instance, created, **kwargs):
             payment_date = timezone.now().date()
             instance.payment_date = payment_date
     
-        if not instance.invoice or instance.invoice == None:
-            if not instance.commitment_deposit or instance.commitment_deposit == None or instance.status != status:
-                return
-            # Només quan el pagament passa a pagat: si ja ho estava (p. ex. se n'edita la data),
-            # el cobrament ja s'havia descomptat del compromís i no s'ha de tornar a comptar.
-            previous_status_id = getattr(instance, '_previous_status_id', None)
-            if previous_status_id is not None and previous_status_id == status.id:
-                return
-            wallet_payment_deposit_update(instance, user)
+        # Els rebuts de quota de compromís (sense factura) es cobren a Payment.save
+        if not instance.invoice:
             return
 
         #
@@ -415,16 +408,6 @@ def surcharge_invoice(sender, instance, **kwargs):
                 while invoice.parent_invoice:
                     invoice = invoice.parent_invoice
             surcharge = invoice_return_charge(invoice, 'RECLAMACIÓ DE SERVEI') """
-
-@receiver(pre_save, sender=Payment)
-def remember_commitment_payment_status(sender, instance, **kwargs):
-    """Desa l'estat anterior dels pagaments de compromís (sense factura) perquè
-    update_payment només descompti el cobrament quan el pagament passa a pagat."""
-    if kwargs.get('raw', False):
-        return
-    if not instance.pk or instance.invoice_id or not instance.commitment_deposit_id:
-        return
-    instance._previous_status_id = sender.objects.filter(pk=instance.pk).values_list('status_id', flat=True).first()
 
 @receiver(pre_save, sender=Payment)
 def update_contract_debt(sender, instance, **kwargs):
