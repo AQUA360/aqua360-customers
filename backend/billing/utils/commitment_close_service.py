@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
+from rest_framework.exceptions import ValidationError
 
 from billing.models import (
     CommitmentDeposit, Invoice, InvoiceStatus, Payment, PaymentCommitment, PaymentMovement, PaymentStatus,
@@ -183,7 +184,7 @@ def liquidate_original_payments(deposit, payment_ids=None):
     paid_status = get_configured_status(PaymentStatus, 'payment_status_paid_token')
     # Bloqueig abans de llegir els originals: dues liquidacions alhora (doble clic, o el botó mentre es tanca
     # sol) descomptarien dues vegades els mateixos rebuts del saldo del compromís
-    CommitmentDeposit.objects.select_for_update().get(pk=deposit.pk)
+    locked = CommitmentDeposit.objects.select_for_update().get(pk=deposit.pk)
     # Sense carregar la factura: el signal de cada rebut l'ha de llegir amb els canvis dels anteriors
     payments = _original_payments(deposit)
     if payment_ids is not None:
@@ -191,6 +192,10 @@ def liquidate_original_payments(deposit, payment_ids=None):
     payments = list(payments)
     if not payments:
         return 0
+    # Triats a mà: el saldo que va carregar la pantalla pot ser d'abans d'una altra liquidació
+    if payment_ids is not None and (
+            sum((Decimal(p.amount or 0) for p in payments), Decimal('0')) > Decimal(locked.remaining_to_share or 0)):
+        raise ValidationError({'detail': _("The pending invoices exceed the balance available to share.")})
 
     last_collection = _quota_payments(deposit).filter(
         status=paid_status, payment_date__isnull=False,

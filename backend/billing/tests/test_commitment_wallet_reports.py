@@ -594,6 +594,26 @@ class LiquidatePaymentTests(ReportFixtures):
             ['IS_commitment', 'IS_paid', 'IS_commitment'])
         self.assertFalse(PaymentMovement.objects.filter(payment__in=self.originals).exists())
 
+    def test_button_cannot_liquidate_more_than_the_balance(self):
+        """Una quota cobrada (100) i dues pestanyes amb el mateix saldo carregat: el segon original no hi cap."""
+        self.build(paid=1, confirmed=True)
+        self.liquidate_button(0)
+        response = self.client.put(f'/billing/payment/{self.originals[1].id}/', {'status_token': '0'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('detail', response.data)
+        self.assertEqual(self.statuses(), ['0', '4', '4'])
+        self.assertEqual(Invoice.objects.get(id=self.invoices[1].id).status.token, 'IS_commitment')
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.remaining_to_share, Decimal('0.00'))
+
+    def test_button_keeps_the_excluded_mark(self):
+        self.build(paid=1, confirmed=True)
+        response = self.client.put(f'/billing/payment/{self.originals[0].id}/',
+                                   {'status_token': '0', 'is_excluded': True}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        original = Payment.objects.get(id=self.originals[0].id)
+        self.assertEqual((original.status.token, original.is_excluded), ('0', True))
+
     def test_button_on_every_original_counts_the_quotas_once(self):
         self.build(liquidate=False, confirmed=True)
         for index in range(3):

@@ -138,6 +138,9 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
                 # moviment de cobrament, com «Liquidar tot». Els cobraments van per `manual-payment` o remesa
                 deposit = commitment_to_liquidate(instance) if status_token == paid_token else None
                 if deposit:
+                    # La data i la forma de pagament les decideix la liquidació
+                    if validated_data.get('is_excluded') is not None:
+                        Payment.objects.filter(pk=instance.pk).update(is_excluded=validated_data['is_excluded'])
                     liquidate_original_payments(deposit, [instance.pk])
                     instance.refresh_from_db()
                     update_deposit(instance)
