@@ -25,7 +25,12 @@ from rest_framework.filters import OrderingFilter
 from billing.utils.commitment_return_service import (
     CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return
 )
-from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token, lock_receipt_deposits
+from billing.utils.commitment_deposit_service import (
+    get_configured_status, get_configured_token, lock_receipt_deposits)
+from billing.utils.payment_remittance_lock_service import (
+    already_sent_error_message, is_remittance_sent, open_joined_payment_receipt_message,
+    quota_receipt_in_open_joined_payment, quota_receipt_in_unsent_remittance, sent_without_outcome,
+    unsent_remittance_receipt_message)
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, invoice_return_charge
 from billing.utils.late_payment_service import has_other_pending_payments, is_late_payment_amount, split_late_payment_surcharge
 from billing.utils.payment_return_warnings import is_rectified_invoice
@@ -153,6 +158,10 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 {"error": _("The payment is already in a remittance pending to be sent.")},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if (str(request.data.get('is_marked_for_remittance')).upper() == 'TRUE'
+                and not instance.is_marked_for_remittance
+                and sent_without_outcome(Payment.objects.filter(pk=instance.pk)).exists()):
+            return Response({"error": already_sent_error_message()}, status=status.HTTP_400_BAD_REQUEST)
         # Només es poden marcar per remesar els pagaments amb domiciliació bancària (SEPA).
         if (str(request.data.get('is_marked_for_remittance')).upper() == 'TRUE'
                 and not instance.is_marked_for_remittance
@@ -168,6 +177,41 @@ class PaymentViewSet(viewsets.ModelViewSet):
         read_serializer = PaymentSerializer(instance, context=self.get_serializer_context())
         return Response(read_serializer.data, status=status.HTTP_200_OK, content_type='application/json')
     
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        with transaction.atomic():
+            # Compromís abans que rebut, com els cobraments i els retorns
+            lock_receipt_deposits([instance.pk])
+            payment = Payment.objects.select_for_update().get(pk=instance.pk)
+            blocker = self._delete_blocker(payment)
+            if blocker:
+                return Response({"detail": blocker}, status=status.HTTP_409_CONFLICT)
+            self.perform_destroy(payment)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def _delete_blocker(self, payment):
+        """Motiu pel qual el rebut no es pot esborrar, o None."""
+        config = dict(ConfigProject.objects.filter(token__in=[
+            'payment_status_paid_token', 'payment_status_piggy_token', 'payment_status_payoff_token',
+            'payment_status_returned_token',
+        ]).values_list('token', 'value'))
+        returned_token = config.pop('payment_status_returned_token', None)
+        status_token = payment.status.token if payment.status else None
+        # També els moviments: esborrar el rebut se'ls enduria, encara que ara estigui anul·lat o pendent
+        moved_to = set(payment.movements.filter(is_active=True).values_list('current_status__token', flat=True))
+        was_returned = returned_token and returned_token in {status_token, *moved_to}
+        if was_returned or payment.remittances_returns.exists():
+            return _("A returned receipt cannot be deleted.")
+        if set(config.values()) & {status_token, *moved_to}:
+            return _("A collected or settled receipt cannot be deleted.")
+        if any(is_remittance_sent(remittance) for remittance in payment.remittances.all()):
+            return _("A receipt included in a remittance sent to the bank cannot be deleted.")
+        if quota_receipt_in_unsent_remittance(payment):
+            return unsent_remittance_receipt_message()
+        if quota_receipt_in_open_joined_payment(payment):
+            return open_joined_payment_receipt_message()
+        return None
+
     def _parse_multipart_json_field(self, value, default=None):
         if default is None:
             default = []

@@ -107,6 +107,16 @@ class PaymentRemittanceViewSet(viewsets.ModelViewSet):
                 {"detail": sent_remittance_error_message(), "ids": already_sent},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        # El fitxer ja no correspon als rebuts de la remesa: cal regenerar-lo abans d'enviar-la
+        pending = PaymentRemittance.objects.filter(id__in=ids, pending_changes=True).order_by('id')
+        if pending:
+            return Response(
+                {"detail": _("These remittances have changes that are not in their file yet. Regenerate the file "
+                             "before sending them: %(remittances)s")
+                    % {'remittances': ', '.join(str(remittance.token or remittance.id) for remittance in pending)},
+                 "ids": [remittance.id for remittance in pending]},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         # Perform bulk update - this is already optimized
         updated_count = PaymentRemittance.objects.filter(id__in=ids).update(
             status=status_sent, 

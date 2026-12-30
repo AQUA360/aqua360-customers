@@ -1,5 +1,8 @@
+from django.db.models import Exists, OuterRef, Q
+from django.db.models.functions import Coalesce
 from django.utils.translation import gettext as _
 
+from billing.models import PaymentMovement, PaymentRemittance, PaymentRemittanceReturn
 from coredata.models import ConfigProject
 
 
@@ -27,3 +30,60 @@ def is_remittance_sent(remittance, sent_status_token=None):
 
 def sent_remittance_error_message():
     return _("This remittance has already been sent and can no longer be modified.")
+
+
+def quota_receipt_in_unsent_remittance(payment):
+    """Rebut de quota que és al fitxer d'una remesa generada i no enviada: esborrar-lo no marca canvis pendents,
+    i el fitxer es podria enviar amb un rebut que ja no existeix i cobrar uns diners que res no recolliria."""
+    if not payment.commitment_deposit_id or payment.invoice_id:
+        return False
+    sent_status_token = get_sent_status_token()
+    return any(not is_remittance_sent(remittance, sent_status_token)
+               for remittance in payment.remittances.select_related('status'))
+
+
+def unsent_remittance_receipt_message():
+    return _("This receipt is in a remittance that has not been sent yet and cannot be deleted: "
+             "delete the remittance or remove the receipt from it first.")
+
+
+def quota_receipt_in_open_joined_payment(payment):
+    """Rebut de quota d'un cobrament agrupat sense cobrar ni anul·lar: el total de l'agrupat l'inclou, i si
+    s'esborra es cobrarien uns diners que cap rebut recolliria."""
+    if not payment.commitment_deposit_id or payment.invoice_id:
+        return False
+    closed_tokens = ConfigProject.objects.filter(
+        token__in=['joined_payment_status_paid_token', 'joined_payment_status_cancelled_token']).values('value')
+    return payment.joined_payments.filter(is_active=True).exclude(status__token__in=closed_tokens).exists()
+
+
+def open_joined_payment_receipt_message():
+    return _("This receipt is in a joined payment that has not been collected or cancelled and cannot be "
+             "deleted: cancel the joined payment first.")
+
+
+def unresolved_in_sent_remittance():
+    """Condició sobre `Payment`: rebuts que són al fitxer d'una remesa enviada i que des d'aleshores no tenen cap cobrament ni retorn:
+    el banc encara els pot cobrar, o sigui que no es tornen a remesar i s'han de cobrar a mà."""
+    outcome_tokens = ConfigProject.objects.filter(
+        token__in=['payment_status_paid_token', 'payment_status_returned_token']).values('value')
+    # Des que es genera la remesa: `sent_at` és una data posada a mà, sense hora
+    since = Coalesce(OuterRef('created_at'), OuterRef('sent_at'))
+    movement = PaymentMovement.objects.filter(
+        payment=OuterRef(OuterRef('pk')), is_active=True, current_status__token__in=outcome_tokens,
+        timestamp__gte=since)
+    # El retorn del banc d'un rebut sense cobrar no deixa cap moviment, només el fitxer de retorns
+    bank_return = PaymentRemittanceReturn.objects.filter(
+        payments=OuterRef(OuterRef('pk')), created_at__gte=since)
+    # També les remeses de transferències de retorn: tornar-les a enviar pagaria dos cops
+    unresolved = Exists(PaymentRemittance.objects.filter(
+        ~Exists(movement), ~Exists(bank_return), payments=OuterRef('pk'), sent_at__isnull=False))
+    return Q(unresolved)
+
+
+def sent_without_outcome(payments):
+    return payments.filter(unresolved_in_sent_remittance())
+
+
+def already_sent_error_message():
+    return _("The receipt is already in a file sent to the bank and cannot be remitted again: handle it by hand.")

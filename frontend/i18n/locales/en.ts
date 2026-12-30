@@ -3097,6 +3097,7 @@ export default {
     routing_warning_payment_from_other_company: 'payments from a company you have not selected.',
     routing_warning_payment_without_company: 'payments with no issuing company: they could not be routed.',
     routing_warning_company_without_bank: 'payments from a company with no active account: they are left out of the remittance.',
+    routing_warning_payment_already_sent: 'receipts already in the file of a sent remittance: they are left out and must be handled by hand.',
     manual_bank_override: 'Account changed manually (not the routed one)',
     info_routing_after_save: 'Remittance routing can be configured once the company is saved.',
     info_bank_routing: 'For each customer bank, which company account collects the remittances and which one sends the refund transfers. Anything left unassigned goes to the default account.',
