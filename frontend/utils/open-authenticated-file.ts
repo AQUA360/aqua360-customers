@@ -7,10 +7,11 @@ class FileNotFoundError extends Error {
   }
 }
 
-export function openBlobInNewTab(blob: Blob, reservedWindow?: Window | null): void {
+function openBlobInNewTab(blob: Blob, reservedWindow?: Window | null): void {
   // Les imatges (p. ex. un plànol en JPG) es mostren amb el seu tipus; la resta, com a PDF.
   // Un SVG no: pot portar scripts, i la URL blob: té l'origen del frontend (i el token).
-  const isRasterImage = blob.type.startsWith('image/') && blob.type !== 'image/svg+xml';
+  const mimeType = blob.type.split(';')[0].trim().toLowerCase();
+  const isRasterImage = mimeType.startsWith('image/') && mimeType !== 'image/svg+xml';
   const typedBlob = blob.type === 'application/pdf' || isRasterImage
     ? blob
     : new Blob([blob], { type: 'application/pdf' });
@@ -60,6 +61,25 @@ function filenameFromResponse(res: Response, url: string): string {
     /* ignore */
   }
   return 'download';
+}
+
+// Obre un document del gestor documental. El servidor no sempre n'indica el tipus (en disc envia
+// `application/octet-stream`), així que es dedueix del nom: PDF i imatges es mostren; la resta es descarrega.
+export function openDocumentBlob(file: Blob, filename: string): void {
+  const types: Record<string, string> = {
+    pdf: 'application/pdf',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+  };
+  const type = types[filename.split('.').pop()?.toLowerCase() || ''];
+  if (type) {
+    openBlobInNewTab(new Blob([file], { type }));
+  } else {
+    downloadBlob(file, filename || 'document');
+  }
 }
 
 // El PDF definitiu d'una factura només es desa al gestor documental (`invoice_file`);
