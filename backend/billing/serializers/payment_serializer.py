@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 from django.db import transaction
 from django.utils.translation import gettext as _
 from rest_framework import serializers
@@ -8,7 +10,7 @@ from billing.serializers.invoice_serializer import InvoiceMinimalSerializer
 from billing.serializers.value_objects_serializer import PaymentStatusSerializer, PaymentStatusMinimalSerializer, RejectMotiveSerializer
 from billing.utils.commitment_close_service import commitment_to_liquidate, liquidate_original_payments
 from billing.utils.commitment_deposit_service import get_configured_token, update_deposit
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import muted_payment_signals
 from contract.serializers.contract_minimal_serializer import ContractMinimalSerializer
 from coredata.models import ConfigProject
 from documentmanager.serializers import DocumentSerializer
@@ -129,9 +131,8 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
                 'payment_type_token': "No es pot canviar el mètode de pagament d'un pagament cobrat: primer cal fer-ne el retorn i tornar-lo a pagar."
             })
         due_date = validated_data.pop('due_date', None)
-        if 'is_excluded' in validated_data and not status_token:
-            disconnect_payment_signals()
-        try:
+        mutes_signals = 'is_excluded' in validated_data and not status_token
+        with muted_payment_signals() if mutes_signals else nullcontext():
             # Atòmic: si falta un estat configurat (400), el pagament no es queda mig desat
             with transaction.atomic():
                 # Marcar pagat un original en compromís és liquidar-lo amb els diners de les quotes: sense
@@ -169,9 +170,6 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
                 instance.save()
 
                 update_deposit(instance)
-        finally:
-            # Sempre es tornen a connectar els signals, encara que hi hagi hagut un error
-            reconnect_payment_signals()
         return instance
 
 class PaymentMinimalSerializer(serializers.ModelSerializer):

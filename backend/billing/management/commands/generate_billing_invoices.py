@@ -23,10 +23,9 @@ from billing.tasks import process_billing_batch, process_invoice_documents
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point
 from billing.utils.payment_service import (
     check_claim_payments_for_paid_invoice,
-    disconnect_payment_signals,
     get_status_map,
     log_invoice_status,
-    reconnect_payment_signals,
+    muted_payment_signals,
 )
 from coredata.models import ConfigProject
 from billing.utils.reading_filters import PENDING_READING_FILTER
@@ -314,9 +313,8 @@ class Command(BaseCommand):
         )
         user = get_user_model().objects.filter(is_superuser=True).first()
 
-        disconnect_payment_signals()
         marked = 0
-        try:
+        with muted_payment_signals():
             for invoice in billing.invoices.prefetch_related('payments'):
                 for payment in invoice.payments.all():
                     if payment.status_id == paid_payment_status.id:
@@ -333,8 +331,6 @@ class Command(BaseCommand):
                     marked += 1
                 check_claim_payments_for_paid_invoice(invoice, user)
                 check_paid_invoice_cut_supply_point(invoice, user)
-        finally:
-            reconnect_payment_signals()
 
         return marked
 

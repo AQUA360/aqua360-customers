@@ -13,10 +13,9 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
-from billing.models import Invoice, InvoiceClass, InvoiceLineItem, InvoiceSerie, InvoiceStatus, Message, Payment, PaymentStatus
+from billing.models import InvoiceClass, InvoiceLineItem, InvoiceSerie, InvoiceStatus, Message, Payment, PaymentStatus
 from billing.serializers.invoice_serializer import InvoiceElectronicTotalsSerializer, InvoiceFullSerializer
 from billing.serializers.payment_serializer import PaymentSEPASerializer
-from billing.signals import create_payment_invoice
 from billing.utils.payment_service import get_payment_SEPA_data
 from billing.utils.aca_company_service import use_multiple_companies
 from django.db.models import Sum
@@ -35,7 +34,6 @@ from documentmanager.utils.hdd_service import upload_to_hdd
 from service.models import Company, CompanyBank, Exploitation
 from billing.tasks import generate_and_upload_xml, generate_invoice_pdf
 from billing.utils.invoice_service import find_person_for_invoice_customer
-from django.db.models.signals import post_save
 from faker import Faker
 from django.db.models import Q
 fake = Faker()
@@ -98,7 +96,6 @@ class EPaymentDocumentGenerateViewSet(APIView):
         #raise Exception("exclude payment ids")
         bank_id = request.data["bank_id"]
 
-        post_save.disconnect(create_payment_invoice, Invoice)
         start_time = timeit.default_timer()
         
         xml_tasks = group(generate_and_upload_xml.s(payment_id, bank_id, request.data) for payment_id in payment_ids)()
@@ -117,7 +114,6 @@ class EPaymentDocumentGenerateViewSet(APIView):
 
         end_time = timeit.default_timer()
         elapsed_time = end_time - start_time
-        post_save.connect(create_payment_invoice, Invoice)
 
         response_data = {
             "document_files": document_file_ids,

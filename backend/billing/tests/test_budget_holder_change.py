@@ -132,8 +132,6 @@ class GenerateInvoiceBudgetHolderViewTest(TestCase):
         with ExitStack() as stack:
             mocks = {}
             stack.enter_context(patch(f'{VIEW}.ConfigProject.objects.get'))
-            stack.enter_context(patch(f'{VIEW}.disconnect_payment_signals'))
-            stack.enter_context(patch(f'{VIEW}.reconnect_payment_signals'))
             serializer = stack.enter_context(patch(f'{VIEW}.InvoiceFullSerializer'))
             serializer.return_value.data = {'id': 1}
             people = stack.enter_context(patch(f'{VIEW}.Person.objects'))

@@ -3,6 +3,7 @@ from decouple import config
 from billing.views.invoice_pdf_view import generate_report_invoice_pdf
 from django.db.models.signals import post_save, pre_save, pre_delete
 from django.dispatch import receiver
+from coredata.utils.muted_receivers import mutable_receiver, muted_receivers
 from django.utils import translation
 from django.utils.translation import gettext as _
 from rest_framework.exceptions import ValidationError
@@ -65,6 +66,7 @@ def invoice_pre_save(sender, instance, **kwargs):
 
 
 @receiver(post_save, sender=Invoice)
+@mutable_receiver
 def create_payment_invoice(sender, instance, created, **kwargs):
     if created:
         try:
@@ -251,6 +253,7 @@ def create_payment_invoice(sender, instance, created, **kwargs):
         Payment.objects.filter(invoice=instance).update(status=payment_status_cancelled) """
             
 @receiver(post_save, sender=Payment)
+@mutable_receiver
 def update_payment(sender, instance, created, **kwargs):
     # No executar durant la càrrega de fixtures
     if kwargs.get('raw', False):
@@ -268,8 +271,7 @@ def update_payment(sender, instance, created, **kwargs):
     if not instance.id or hasattr(instance, "_skip_signal") or created:
         return
 
-    disconnected = pre_save.disconnect(payment_status_changed, Payment)
-    try:
+    with muted_receivers('payment_status_changed'):
         user = get_current_user()
         print(f"Payment {instance.id} is updated")
         try:
@@ -325,7 +327,7 @@ def update_payment(sender, instance, created, **kwargs):
                 invoice.status = get_invoice_status("invoice_status_paid_token")
                 invoice.save()
                 # PAID real (no piggy): sincronitza reclamacions encara que
-                # check_paid_invoice estigui desconnectat en altres fluxos.
+                # check_paid_invoice estigui apagat en altres fluxos.
                 if instance.status == status:
                     check_claim_payments_for_paid_invoice(invoice, user)
                 check_paid_invoice_cut_supply_point(invoice, user)
@@ -386,10 +388,6 @@ def update_payment(sender, instance, created, **kwargs):
             log_invoice_status(invoice, get_invoice_status("invoice_status_cancelled_token"), user)
             invoice.status = get_invoice_status("invoice_status_cancelled_token")
             invoice.save()
-    finally:
-        if disconnected:
-            pre_save.connect(payment_status_changed, Payment)
-
 
     
 """ @receiver(post_save, sender=Payment)
@@ -410,6 +408,7 @@ def surcharge_invoice(sender, instance, **kwargs):
             surcharge = invoice_return_charge(invoice, 'RECLAMACIÓ DE SERVEI') """
 
 @receiver(pre_save, sender=Payment)
+@mutable_receiver
 def update_contract_debt(sender, instance, **kwargs):
     # No executar durant la càrrega de fixtures
     if kwargs.get('raw', False):
@@ -443,6 +442,7 @@ def update_contract_debt(sender, instance, **kwargs):
             pass
 
 @receiver(post_save, sender=Invoice)
+@mutable_receiver
 def check_paid_invoice(sender, instance, **kwargs):
     """
     Signal que s'executa quan es guarda una factura.
@@ -480,6 +480,7 @@ def check_paid_invoice(sender, instance, **kwargs):
             check_paid_invoice_cut_supply_point(instance, user)
 
 @receiver(post_save, sender=Invoice)
+@mutable_receiver
 def check_cancel_invoice(sender, instance, **kwargs):
     # No executar durant la càrrega de fixtures
     if kwargs.get('raw', False):
@@ -489,8 +490,8 @@ def check_cancel_invoice(sender, instance, **kwargs):
         return
 
     # El token d'anul·lació de factura es llegeix una sola vegada i es reutilitza. L'estat de pagament
-    # «cancel·lat» es resol abans de desconnectar els signals i de tocar res: si falta, error de validació
-    # (400) i no queden signals desconnectats ni abonaments a mitges. Si hi ha pagaments a anul·lar,
+    # «cancel·lat» es resol abans d'apagar els receptors i de tocar res: si falta, error de validació
+    # (400) i no queden abonaments a mitges. Si hi ha pagaments a anul·lar,
     # el bucle sempre té un estat resolt (mai None).
     status_cancelled_token = ConfigProject.objects.get(token='invoice_status_cancelled_token').value if instance.id else None
     cancels_invoice = bool(instance.id and instance.status and instance.status.token == status_cancelled_token)
@@ -500,12 +501,8 @@ def check_cancel_invoice(sender, instance, **kwargs):
         from billing.utils.commitment_deposit_service import get_configured_status
         payment_cancelled_status = get_configured_status(PaymentStatus, 'payment_status_cancelled_token')
 
-    post_save.disconnect(check_paid_invoice, sender=Invoice)
-    post_save.disconnect(create_payment_invoice, sender=Invoice)
-    post_save.disconnect(update_payment, sender=Payment)
-    pre_save.disconnect(update_contract_debt, sender=Payment)
     if cancels_invoice:
-        if True:
+        with muted_receivers('check_paid_invoice', 'create_payment_invoice', 'update_payment', 'update_contract_debt'):
             status_payment_paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
             for payment in invoice_payments:
                 if payment.status.token == status_payment_paid_token:
@@ -551,13 +548,8 @@ def check_cancel_invoice(sender, instance, **kwargs):
                 payment.status = payment_cancelled_status
                 payment.save()
 
-    post_save.connect(check_paid_invoice, sender=Invoice)
-    post_save.connect(update_payment, sender=Payment)
-    pre_save.connect(update_contract_debt, sender=Payment)
-    post_save.connect(create_payment_invoice, sender=Invoice)
-
-
 @receiver(pre_save, sender=Payment)
+@mutable_receiver
 def payment_status_changed(sender, instance, **kwargs):
     # No executar durant la càrrega de fixtures
     if kwargs.get('raw', False):

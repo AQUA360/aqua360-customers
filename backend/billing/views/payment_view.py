@@ -33,7 +33,7 @@ from billing.utils.remittance_mark_service import payment_in_pending_remittance
 from billing.utils.sepa_accumulated_returns_service import add_return_candidate, apply_accumulated_returns
 from billing.utils.sepa_invalid_account_service import get_invalid_account_reject_tokens, handle_invalid_account_return, invalid_account_return_has_changes, is_invalid_account_reject_token
 from billing.utils.late_payment_service import has_other_pending_payments, is_late_payment_amount, split_late_payment_surcharge
-from billing.utils.payment_service import check_claim_payments_for_paid_invoice, check_paid_claim_requests_for_payments, disconnect_payment_signals, generate_method_change_rejection_movements, generate_payment_movement, get_sii_invoices, is_paid_by_direct_debit_with_other_method, log_invoice_status, log_payment_status, reconnect_payment_signals, settle_negative_payment_to_piggy
+from billing.utils.payment_service import check_claim_payments_for_paid_invoice, check_paid_claim_requests_for_payments, generate_method_change_rejection_movements, generate_payment_movement, get_sii_invoices, is_paid_by_direct_debit_with_other_method, log_invoice_status, log_payment_status, muted_payment_signals, settle_negative_payment_to_piggy
 from coredata.utils.name_utils import generate_token
 from documentmanager.utils.main_utils import upload_document
 from claimrequest.models import ClaimRequest, ClaimRequestPayment, ClaimRequestStatus, ClaimRequestStep, ClaimRequestTemplate
@@ -386,9 +386,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
 
                 returned_now = False
                 if not skip_return and ((payment.status.token == payment_paid_token and ((payment.invoice and payment.invoice.status and payment.invoice.status.token == invoice_paid_token) or payment.commitment_deposit)) or (payment.status.token == payment_cancelled_token)):
-                    # Els senyals són globals del procés: es reconnecten sempre (finally), també si hi ha un error
-                    disconnect_payment_signals()
-                    try:
+                    with muted_payment_signals():
                         today = timezone.now().date()
                         if is_paid_by_direct_debit_with_other_method(payment, rjt_date):
                             # Cobrat per domiciliació i després canviat de mètode sense retorn: es retorna
@@ -440,8 +438,6 @@ class PaymentViewSet(viewsets.ModelViewSet):
                                 # Un retorn manual concurrent ja l'ha retornat: no es torna a aplicar
                                 returned_payment_ids.discard(payment.id)
                                 returned_now = False
-                    finally:
-                        reconnect_payment_signals()
 
                 returned_iban = (
                     direct_debit_movement.payment_bank
@@ -707,8 +703,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 return Response({"error": "Unable to process payment."}, status=status.HTTP_400_BAD_REQUEST)
             if payment.invoice:
                 # Reforcem factura pagada: abonar l'import negatiu al saldo liquida la factura.
-                disconnect_payment_signals()
-                try:
+                with muted_payment_signals():
                     invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
                     paid_invoice_status = get_configured_status(InvoiceStatus, 'invoice_status_paid_token')
                     paid_invoice_token = paid_invoice_status.token
@@ -720,8 +715,6 @@ class PaymentViewSet(viewsets.ModelViewSet):
                     invoice.payment_type_final = pay_method.name
                     invoice.payment_type_token_final = pay_method.token
                     invoice.save(update_fields=update_fields)
-                finally:
-                    reconnect_payment_signals()
             serialized_invoices = PaymentSerializer(payment)
             return Response({"payment": serialized_invoices.data}, status=status.HTTP_200_OK)
         elif amount and float(amount) > 0:
@@ -824,8 +817,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 payment, request.data.get('amount', None), payment.payment_date,
                 pay_method.name, pay_method.token, user)
         if payment.invoice:
-            disconnect_payment_signals()
-            try:
+            with muted_payment_signals():
                 payment.invoice.payment_type_final = pay_method.name
                 payment.invoice.payment_type_token_final = pay_method.token
                 payment.invoice.save()
@@ -833,8 +825,6 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 if used_token == paid_status_token:
                     check_claim_payments_for_paid_invoice(payment.invoice, user)
                     check_paid_invoice_cut_supply_point(payment.invoice, user)
-            finally:
-                reconnect_payment_signals()
         if used_token == paid_status_token:
             check_paid_claim_requests_for_payments([payment])
         serialized_invoices = PaymentSerializer(payment)

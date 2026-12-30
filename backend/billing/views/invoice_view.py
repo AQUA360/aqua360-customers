@@ -23,7 +23,7 @@ from auth.permissions import PermissionManager
 from billing.filter.invoice_filter import InvoiceFilter
 from billing.models import Invoice, InvoiceLog, InvoiceStatus, InvoiceSuppressionReason, Payment, PaymentStatus, PaymentType, RejectMotive, PaymentMovement
 from billing.serializers.invoice_serializer import InvoiceFullSerializer, InvoiceLogSerializer, InvoiceMinimalSerializer
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals, log_payment_status, generate_payment_movement, save_negative_invoice_to_piggy_bank
+from billing.utils.payment_service import muted_payment_signals, log_payment_status, generate_payment_movement, save_negative_invoice_to_piggy_bank
 from billing.utils.invoice_service import apply_invoice_payment_method, get_electronic_invoices_data, return_invoice, log_invoice_data_change, change_status_logger
 from billing.utils.sepa_accumulated_returns_service import add_return_candidate, apply_accumulated_returns
 from billing.utils.invoice_list_queryset import invoice_list_queryset
@@ -219,11 +219,8 @@ class InvoiceViewSet(viewsets.ModelViewSet):
 
     # Sense comptes a l'empresa, a les transferències no es pot quedar el compte d'empresa que tenia abans
     extra = {'company_bank': company_bank} if payment_type.token == 'BANK_TRANSFER' else {}
-    disconnect_payment_signals()
-    try:
+    with muted_payment_signals():
       apply_invoice_payment_method(user, invoice, payment_type, payment_bank_final, payment_swift_final, **extra)
-    finally:
-      reconnect_payment_signals()
     return Response({'message': 'Invoice updated successfully'}, status=status.HTTP_200_OK)
    
   @action(detail=True, methods=['put'], url_path='change-dates')
@@ -233,54 +230,53 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     due_date = request.data.get('due_date', None)
     send_date = request.data.get('send_date', None)
     
-    disconnect_payment_signals()
+    with muted_payment_signals():
     
-    remittance_date = invoice.contract.remittance_date if invoice.contract else invoice.contract_request.remittance_date if invoice.contract_request else None
-    send_date_parsed = self._parse_date(send_date)
-    due_date_parsed = self._parse_date(due_date)
+      remittance_date = invoice.contract.remittance_date if invoice.contract else invoice.contract_request.remittance_date if invoice.contract_request else None
+      send_date_parsed = self._parse_date(send_date)
+      due_date_parsed = self._parse_date(due_date)
     
-    if remittance_date:
-        last_day_of_month = calendar.monthrange(due_date_parsed.year, due_date_parsed.month)[1]
-        last_day_of_month_send = calendar.monthrange(send_date_parsed.year, send_date_parsed.month)[1]
-        remittance_day = min(remittance_date, last_day_of_month)
-        remittance_day_send = min(remittance_date, last_day_of_month_send)
-        if remittance_day > due_date_parsed.day:
-            due_date = datetime.date(due_date_parsed.year, due_date_parsed.month, remittance_day)
-        if send_date_parsed and send_date_parsed.day < remittance_day_send:
-            send_date = datetime.date(send_date_parsed.year, send_date_parsed.month, remittance_day_send)
+      if remittance_date:
+          last_day_of_month = calendar.monthrange(due_date_parsed.year, due_date_parsed.month)[1]
+          last_day_of_month_send = calendar.monthrange(send_date_parsed.year, send_date_parsed.month)[1]
+          remittance_day = min(remittance_date, last_day_of_month)
+          remittance_day_send = min(remittance_date, last_day_of_month_send)
+          if remittance_day > due_date_parsed.day:
+              due_date = datetime.date(due_date_parsed.year, due_date_parsed.month, remittance_day)
+          if send_date_parsed and send_date_parsed.day < remittance_day_send:
+              send_date = datetime.date(send_date_parsed.year, send_date_parsed.month, remittance_day_send)
     
-    if invoice.due_date != due_date:
-        InvoiceLog.objects.create(
-            invoice=invoice,
-            user=user,
-            operation_token="change_due_date",
-            field_name="due_date",
-            old_value=invoice.due_date,
-            new_value=due_date,
-        )
-    if invoice.send_at != send_date:
-        InvoiceLog.objects.create(
-            invoice=invoice,
-            user=user,
-            operation_token="change_send_date",
-            field_name="send_date",
-            old_value=invoice.send_at,
-            new_value=send_date,
-        )
+      if invoice.due_date != due_date:
+          InvoiceLog.objects.create(
+              invoice=invoice,
+              user=user,
+              operation_token="change_due_date",
+              field_name="due_date",
+              old_value=invoice.due_date,
+              new_value=due_date,
+          )
+      if invoice.send_at != send_date:
+          InvoiceLog.objects.create(
+              invoice=invoice,
+              user=user,
+              operation_token="change_send_date",
+              field_name="send_date",
+              old_value=invoice.send_at,
+              new_value=send_date,
+          )
     
-    invoice.due_date = due_date
-    invoice.send_at = send_date
-    invoice.save()
-    # El termini tardà (recàrrec) segueix el nou venciment, amb el percentatge i l'import ja fixats
-    invoice.refresh_from_db(fields=['due_date'])
-    refresh_late_payment_due_date(invoice)
-    invoice.save(update_fields=['late_payment_due_date'])
-    payments = invoice.payments.all()
-    payments.update(
-        due_date=due_date,
-    )
+      invoice.due_date = due_date
+      invoice.send_at = send_date
+      invoice.save()
+      # El termini tardà (recàrrec) segueix el nou venciment, amb el percentatge i l'import ja fixats
+      invoice.refresh_from_db(fields=['due_date'])
+      refresh_late_payment_due_date(invoice)
+      invoice.save(update_fields=['late_payment_due_date'])
+      payments = invoice.payments.all()
+      payments.update(
+          due_date=due_date,
+      )
 
-    reconnect_payment_signals()
     return Response({'message': 'Invoice updated successfully'}, status=status.HTTP_200_OK)
   
   @action(detail=True, methods=['put'], url_path='change-address')
@@ -316,16 +312,15 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         invoice.province_final = get_address_province_name(address.address)
         invoice.country_final = address.address.country.iso_code if address.address.country else None
     
-    disconnect_payment_signals()
+    with muted_payment_signals():
 
-    invoice.save()
+      invoice.save()
     
-    payments = invoice.payments.all()
-    payments.update(
-        address_final=invoice.address_final, 
-        location_final=invoice.location_final, 
-        )
-    reconnect_payment_signals()
+      payments = invoice.payments.all()
+      payments.update(
+          address_final=invoice.address_final, 
+          location_final=invoice.location_final, 
+          )
     return Response({'message': 'Invoice updated successfully'}, status=status.HTTP_200_OK)
   
   @action(detail=True, methods=['put'], url_path='pass-to-pending')
@@ -352,58 +347,58 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         accumulated_candidates = {}
         # Devolució manual: mateix criteri que SEPA (pagament Retornat; factura Confirmada/Vençuda).
         if has_return:
-            disconnect_payment_signals()
-            invoice_confirmed_token = ConfigProject.objects.get(token='invoice_status_confirmed_token').value
-            invoice_expired_token = ConfigProject.objects.get(token='invoice_status_expired_token').value
-            payment_paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
-            payment_return_token = ConfigProject.objects.get(token='payment_status_returned_token').value
-            payment_return = PaymentStatus.objects.get(token=payment_return_token)
-            invoice_confirmed = InvoiceStatus.objects.get(token=invoice_confirmed_token)
-            invoice_expired = InvoiceStatus.objects.get(token=invoice_expired_token)
-            invoice_new_status = invoice_confirmed if invoice.due_date > today else invoice_expired
-            log_invoice_status(invoice, invoice_new_status, user)
-            payments = invoice.payments.all()
-            for payment in payments:
-                is_balance = payment.payment_type_token == balance_token
-                if is_balance and not return_all:
-                    continue
-                if payment.status.token != payment_paid_token:
-                    continue
-                payment_invoice = payment.invoice
-                refund_to_piggy = is_balance or return_sepa_to_piggy
-                if refund_to_piggy:
-                    self._refund_payment_to_piggy(payment, payment_invoice, return_date)
-                payment.reject = rejc_reason
-                payment.reject_date = return_date
-                log_payment_status(payment, payment_return, user)
-                movement = generate_payment_movement(
-                    payment, payment_return, return_date,
-                    payment.payment_type_token, payment.payment_bank, user,
-                    rejc_reason,
-                    payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first())
-                if movement and movement.payment_type and movement.payment_type.token == sepa_type.token:
-                    try:
-                        add_return_candidate(accumulated_candidates, payment, payment.payment_bank, rejc_reason)
-                    except Exception:
-                        logger.exception("Error en recollir un retorn per als retorns acumulats")
-                if is_balance:
-                    payment.payment_type = invoice.payment_type_final
-                    payment.payment_bank = invoice.payment_bank_final
-                    payment.payment_swift = invoice.payment_swift_final
-                    payment.payment_token = invoice.payment_token_final
-                payment.status = payment_return
-                payment.save()
-            if return_all:
-                invoice.left_to_pay = invoice.total_final
-            else:
-                total_still_paid = sum(
-                    float(payment.amount or 0)
-                    for payment in invoice.payments.filter(status__token=payment_paid_token)
-                )
-                invoice.left_to_pay = float(invoice.total_final or 0) - total_still_paid
-            invoice.status = invoice_new_status
-            refresh_late_payment_amount(invoice)
-            invoice.save()
+            with muted_payment_signals():
+                invoice_confirmed_token = ConfigProject.objects.get(token='invoice_status_confirmed_token').value
+                invoice_expired_token = ConfigProject.objects.get(token='invoice_status_expired_token').value
+                payment_paid_token = ConfigProject.objects.get(token='payment_status_paid_token').value
+                payment_return_token = ConfigProject.objects.get(token='payment_status_returned_token').value
+                payment_return = PaymentStatus.objects.get(token=payment_return_token)
+                invoice_confirmed = InvoiceStatus.objects.get(token=invoice_confirmed_token)
+                invoice_expired = InvoiceStatus.objects.get(token=invoice_expired_token)
+                invoice_new_status = invoice_confirmed if invoice.due_date > today else invoice_expired
+                log_invoice_status(invoice, invoice_new_status, user)
+                payments = invoice.payments.all()
+                for payment in payments:
+                    is_balance = payment.payment_type_token == balance_token
+                    if is_balance and not return_all:
+                        continue
+                    if payment.status.token != payment_paid_token:
+                        continue
+                    payment_invoice = payment.invoice
+                    refund_to_piggy = is_balance or return_sepa_to_piggy
+                    if refund_to_piggy:
+                        self._refund_payment_to_piggy(payment, payment_invoice, return_date)
+                    payment.reject = rejc_reason
+                    payment.reject_date = return_date
+                    log_payment_status(payment, payment_return, user)
+                    movement = generate_payment_movement(
+                        payment, payment_return, return_date,
+                        payment.payment_type_token, payment.payment_bank, user,
+                        rejc_reason,
+                        payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first())
+                    if movement and movement.payment_type and movement.payment_type.token == sepa_type.token:
+                        try:
+                            add_return_candidate(accumulated_candidates, payment, payment.payment_bank, rejc_reason)
+                        except Exception:
+                            logger.exception("Error en recollir un retorn per als retorns acumulats")
+                    if is_balance:
+                        payment.payment_type = invoice.payment_type_final
+                        payment.payment_bank = invoice.payment_bank_final
+                        payment.payment_swift = invoice.payment_swift_final
+                        payment.payment_token = invoice.payment_token_final
+                    payment.status = payment_return
+                    payment.save()
+                if return_all:
+                    invoice.left_to_pay = invoice.total_final
+                else:
+                    total_still_paid = sum(
+                        float(payment.amount or 0)
+                        for payment in invoice.payments.filter(status__token=payment_paid_token)
+                    )
+                    invoice.left_to_pay = float(invoice.total_final or 0) - total_still_paid
+                invoice.status = invoice_new_status
+                refresh_late_payment_amount(invoice)
+                invoice.save()
         elif invoice.due_date < today:
             invoice_expired_token = ConfigProject.objects.get(token='invoice_status_expired_token').value
             payment_expired_token = ConfigProject.objects.get(token='payment_status_expired_token').value
@@ -448,101 +443,100 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 
                         
                 payment.save()
-            disconnect_payment_signals()
-            invoice.left_to_pay = invoice.total_final
-            refresh_late_payment_amount(invoice)
-            invoice.save()
+            with muted_payment_signals():
+                invoice.left_to_pay = invoice.total_final
+                refresh_late_payment_amount(invoice)
+                invoice.save()
         else:
-            disconnect_payment_signals()
-            invoice_confirmed_token = ConfigProject.objects.get(token='invoice_status_confirmed_token').value
-            payment_pending_token = ConfigProject.objects.get(token='payment_status_pending_token').value
-            payment_return_token = ConfigProject.objects.get(token='payment_status_returned_token').value
-            payment_return = PaymentStatus.objects.get(token=payment_return_token)
-            invoice_confirmed = InvoiceStatus.objects.get(token=invoice_confirmed_token)
-            payment_pending = PaymentStatus.objects.get(token=payment_pending_token)
-            log_invoice_status(invoice, invoice_confirmed, user)
-            payments = invoice.payments.all()
-            for payment in payments:
-                new_status = payment_pending if not returned or returned == '' or returned == 'null' else payment_return
-                contract = payment.contract
-                invoice = payment.invoice
-                if payment.payment_type_token == balance_token:
-                    if contract and contract.piggy_bank:
-                        PiggyBankMovement.objects.create(
-                            token=generate_token(PiggyBankMovement),
-                            piggy_bank=contract.piggy_bank,
-                            amount=payment.amount,
-                            is_positive=True,
-                            movement_date=timezone.now(),
-                            payment=payment,
-                        )
-                        contract.piggy_bank.amount += payment.amount
-                        contract.piggy_bank.save()
-                    elif invoice and (invoice.connection_request or invoice.contract_request):
-                        person = invoice.connection_request.person if invoice.connection_request else invoice.contract_request.person if invoice.contract_request else None
-                        if person and person.piggy_bank:
-                            PersonPiggyBankMovement.objects.create(
-                                token=generate_token(PersonPiggyBankMovement),
-                                person_piggy_bank=person.piggy_bank,
+            with muted_payment_signals():
+                invoice_confirmed_token = ConfigProject.objects.get(token='invoice_status_confirmed_token').value
+                payment_pending_token = ConfigProject.objects.get(token='payment_status_pending_token').value
+                payment_return_token = ConfigProject.objects.get(token='payment_status_returned_token').value
+                payment_return = PaymentStatus.objects.get(token=payment_return_token)
+                invoice_confirmed = InvoiceStatus.objects.get(token=invoice_confirmed_token)
+                payment_pending = PaymentStatus.objects.get(token=payment_pending_token)
+                log_invoice_status(invoice, invoice_confirmed, user)
+                payments = invoice.payments.all()
+                for payment in payments:
+                    new_status = payment_pending if not returned or returned == '' or returned == 'null' else payment_return
+                    contract = payment.contract
+                    invoice = payment.invoice
+                    if payment.payment_type_token == balance_token:
+                        if contract and contract.piggy_bank:
+                            PiggyBankMovement.objects.create(
+                                token=generate_token(PiggyBankMovement),
+                                piggy_bank=contract.piggy_bank,
                                 amount=payment.amount,
                                 is_positive=True,
                                 movement_date=timezone.now(),
                                 payment=payment,
                             )
-                            person.piggy_bank.amount += payment.amount
-                            person.piggy_bank.save()
-                log_payment_status(payment, new_status, user)
-                movement_date = timezone.now()
-                generate_payment_movement(
-                    payment, new_status, movement_date, 
-                    payment.payment_type_token, payment.payment_bank, user,
-                    rejc_reason, 
-                    payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first())
-                payment.status = new_status
-                payment.save()
-            invoice.left_to_pay = invoice.total_final
-            invoice.status = invoice_confirmed
-            refresh_late_payment_amount(invoice)
-            invoice.save()
+                            contract.piggy_bank.amount += payment.amount
+                            contract.piggy_bank.save()
+                        elif invoice and (invoice.connection_request or invoice.contract_request):
+                            person = invoice.connection_request.person if invoice.connection_request else invoice.contract_request.person if invoice.contract_request else None
+                            if person and person.piggy_bank:
+                                PersonPiggyBankMovement.objects.create(
+                                    token=generate_token(PersonPiggyBankMovement),
+                                    person_piggy_bank=person.piggy_bank,
+                                    amount=payment.amount,
+                                    is_positive=True,
+                                    movement_date=timezone.now(),
+                                    payment=payment,
+                                )
+                                person.piggy_bank.amount += payment.amount
+                                person.piggy_bank.save()
+                    log_payment_status(payment, new_status, user)
+                    movement_date = timezone.now()
+                    generate_payment_movement(
+                        payment, new_status, movement_date, 
+                        payment.payment_type_token, payment.payment_bank, user,
+                        rejc_reason, 
+                        payment.remittances.filter(sent_at__isnull=False).order_by('-sent_at').first())
+                    payment.status = new_status
+                    payment.save()
+                invoice.left_to_pay = invoice.total_final
+                invoice.status = invoice_confirmed
+                refresh_late_payment_amount(invoice)
+                invoice.save()
         
         if invoice.payment_type_token_final == balance_token:
-            disconnect_payment_signals()
-            invoice.payment_type_final = bank_type.name
-            invoice.payment_type_token_final = bank_type.token
-            contract = None
-            if invoice.contract:
-                contract = invoice.contract
-            if invoice.contract_request:
-                try:
-                    contract = Contract.objects.get(contract_request=invoice.contract_request)
-                except:
-                    pass
-            if not contract:
-                if invoice.person:
-                    person_bank = PersonBank.objects.filter(person=invoice.person, is_default=True, is_active=True).first()
-                    if not person_bank:
-                        person_bank = PersonBank.objects.filter(person=invoice.person, is_active=True).first()
-                    if person_bank:
-                        invoice.payment_type_final = sepa_type.name
-                        invoice.payment_type_token_final = sepa_type.token
-                        invoice.payment_bank_final = person_bank.iban
-                        invoice.payment_swift_final = person_bank.swift
-            else:
-                if contract.payment:
-                    invoice.payment_type_final = contract.payment.type.name
-                    invoice.payment_type_token_final = contract.payment.type.token
-                    invoice.payment_bank_final = contract.payment.IBAN.iban if contract.payment.IBAN else None
-                    invoice.payment_swift_final = contract.payment.IBAN.swift if contract.payment.IBAN else None
-            invoice.save()
-            invoice.payments.update(
-                payment_type=invoice.payment_type_final,
-                payment_type_token=invoice.payment_type_token_final,
-                payment_bank=invoice.payment_bank_final,
-                payment_swift=invoice.payment_swift_final,
-            )
+            with muted_payment_signals():
+                invoice.payment_type_final = bank_type.name
+                invoice.payment_type_token_final = bank_type.token
+                contract = None
+                if invoice.contract:
+                    contract = invoice.contract
+                if invoice.contract_request:
+                    try:
+                        contract = Contract.objects.get(contract_request=invoice.contract_request)
+                    except:
+                        pass
+                if not contract:
+                    if invoice.person:
+                        person_bank = PersonBank.objects.filter(person=invoice.person, is_default=True, is_active=True).first()
+                        if not person_bank:
+                            person_bank = PersonBank.objects.filter(person=invoice.person, is_active=True).first()
+                        if person_bank:
+                            invoice.payment_type_final = sepa_type.name
+                            invoice.payment_type_token_final = sepa_type.token
+                            invoice.payment_bank_final = person_bank.iban
+                            invoice.payment_swift_final = person_bank.swift
+                else:
+                    if contract.payment:
+                        invoice.payment_type_final = contract.payment.type.name
+                        invoice.payment_type_token_final = contract.payment.type.token
+                        invoice.payment_bank_final = contract.payment.IBAN.iban if contract.payment.IBAN else None
+                        invoice.payment_swift_final = contract.payment.IBAN.swift if contract.payment.IBAN else None
+                invoice.save()
+                invoice.payments.update(
+                    payment_type=invoice.payment_type_final,
+                    payment_type_token=invoice.payment_type_token_final,
+                    payment_bank=invoice.payment_bank_final,
+                    payment_swift=invoice.payment_swift_final,
+                )
                         
         
-        reconnect_payment_signals()
         # Després de l'últim desat de pagaments i factura
         accumulated_returns_changes = apply_accumulated_returns(accumulated_candidates, user)
         return Response({

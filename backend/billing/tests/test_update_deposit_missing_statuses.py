@@ -2,16 +2,15 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models.signals import post_save
 from django.test import TestCase
 from rest_framework.exceptions import ValidationError
 
 from billing.models import CommitmentDeposit, CommitmentDepositStatus, Invoice, Payment, PaymentStatus
 from billing.serializers.payment_serializer import PaymentSaveSerializer
-from billing.signals import update_payment
 from billing.utils.commitment_deposit_service import update_deposit
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
 from contract.models import Contract
+from coredata.utils.muted_receivers import is_receiver_muted
 from coredata.models import ConfigProject
 
 
@@ -151,9 +150,7 @@ class UpdateDepositMissingStatusesTests(TestCase):
         self.assertFalse(self.payment.is_excluded)
         deposit.refresh_from_db()
         self.assertEqual(deposit.status, self.deposit_status['CD_PENDING'])
-        # disconnect() torna True només si el receptor estava connectat; després es deixa com estava
-        self.assertTrue(post_save.disconnect(update_payment, sender=Payment))
-        post_save.connect(update_payment, sender=Payment)
+        self.assertFalse(is_receiver_muted('update_payment'))
 
     def test_serializer_with_a_missing_payment_status_row_is_a_validation_error_and_changes_nothing(self):
         """Config present però sense la fila de l'estat pagat: 400 en lloc d'un 500, res desat i signals reconnectats."""
@@ -171,5 +168,4 @@ class UpdateDepositMissingStatusesTests(TestCase):
         self.assertEqual(self.payment.status, self.pending)
         deposit.refresh_from_db()
         self.assertEqual(deposit.status, self.deposit_status['CD_PENDING'])
-        self.assertTrue(post_save.disconnect(update_payment, sender=Payment))
-        post_save.connect(update_payment, sender=Payment)
+        self.assertFalse(is_receiver_muted('update_payment'))

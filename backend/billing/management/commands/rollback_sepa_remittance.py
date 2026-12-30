@@ -45,7 +45,7 @@ class Command(BaseCommand):
             CommitmentReturnConflict, find_commitment_collections, remittance_rollback_blockers,
             revert_commitment_collection,
         )
-        from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+        from billing.utils.payment_service import muted_payment_signals
         from coredata.models import ConfigProject
 
         token = options["token"]
@@ -137,43 +137,41 @@ class Command(BaseCommand):
             if quota_payments:
                 self.stdout.write(f"  ✓ {len(quota_payments)} cobraments de compromís desfets")
 
-            disconnect_payment_signals()
+            with muted_payment_signals():
 
-            # 1. Revertir pagaments
-            Payment.objects.filter(id__in=payment_ids).update(
-                status=payment_status_pending,
-                paid_at=None,
-                payment_date=None,
-            )
-            self.stdout.write(f"  ✓ {len(payment_ids)} pagaments revertits a Pendent")
+                # 1. Revertir pagaments
+                Payment.objects.filter(id__in=payment_ids).update(
+                    status=payment_status_pending,
+                    paid_at=None,
+                    payment_date=None,
+                )
+                self.stdout.write(f"  ✓ {len(payment_ids)} pagaments revertits a Pendent")
 
-            # 2. Actualitzar factures a Confirmada
-            from billing.models import Invoice
-            Invoice.objects.filter(id__in=invoice_ids).update(
-                status=invoice_status_confirmed,
-            )
-            self.stdout.write(f"  ✓ {len(invoice_ids)} factures tornades a Confirmada")
+                # 2. Actualitzar factures a Confirmada
+                from billing.models import Invoice
+                Invoice.objects.filter(id__in=invoice_ids).update(
+                    status=invoice_status_confirmed,
+                )
+                self.stdout.write(f"  ✓ {len(invoice_ids)} factures tornades a Confirmada")
 
-            # 3. Eliminar moviments de pagament lligats a la remesa
-            deleted_count, _ = PaymentMovement.objects.filter(id__in=movement_ids).delete()
-            self.stdout.write(f"  ✓ {deleted_count} moviments de pagament eliminats")
+                # 3. Eliminar moviments de pagament lligats a la remesa
+                deleted_count, _ = PaymentMovement.objects.filter(id__in=movement_ids).delete()
+                self.stdout.write(f"  ✓ {deleted_count} moviments de pagament eliminats")
 
-            # 4. Desvinc ular pagaments de la remesa
-            remittance.payments.clear()
-            self.stdout.write(f"  ✓ Pagaments desvinculats de la remesa")
+                # 4. Desvinc ular pagaments de la remesa
+                remittance.payments.clear()
+                self.stdout.write(f"  ✓ Pagaments desvinculats de la remesa")
 
-            # 5. Restablir o eliminar la remesa
-            if delete_remittance:
-                remittance.delete()
-                self.stdout.write(f"  ✓ Remesa eliminada")
-            else:
-                remittance.sent_at = None
-                remittance.sent_by = None
-                remittance.status = remittance_status_pending
-                remittance.save(update_fields=["sent_at", "sent_by", "status"])
-                self.stdout.write(f"  ✓ Remesa restablerta a Pendent d'enviament")
-
-            reconnect_payment_signals()
+                # 5. Restablir o eliminar la remesa
+                if delete_remittance:
+                    remittance.delete()
+                    self.stdout.write(f"  ✓ Remesa eliminada")
+                else:
+                    remittance.sent_at = None
+                    remittance.sent_by = None
+                    remittance.status = remittance_status_pending
+                    remittance.save(update_fields=["sent_at", "sent_by", "status"])
+                    self.stdout.write(f"  ✓ Remesa restablerta a Pendent d'enviament")
 
         self.stdout.write(self.style.SUCCESS(
             f"\nRemesa '{token}' revertida correctament. "

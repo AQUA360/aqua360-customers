@@ -1,21 +1,16 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.db.models.signals import pre_save
 from django.test import SimpleTestCase
 
 from billing.models import Payment
-from billing.signals import payment_status_changed, update_payment
+from billing.signals import update_payment
+from coredata.utils.muted_receivers import is_receiver_muted, muted_receivers
 
 
 class PaymentSignalConnectionTests(SimpleTestCase):
-    def setUp(self):
-        pre_save.connect(payment_status_changed, sender=Payment)
-        self.addCleanup(pre_save.connect, payment_status_changed, sender=Payment)
-
     def assert_status_signal_connected(self):
-        self.assertTrue(pre_save.disconnect(payment_status_changed, sender=Payment))
-        pre_save.connect(payment_status_changed, sender=Payment)
+        self.assertFalse(is_receiver_muted('payment_status_changed'))
 
     def test_early_guards_keep_status_signal_connected(self):
         for instance, kwargs in (
@@ -51,6 +46,6 @@ class PaymentSignalConnectionTests(SimpleTestCase):
         self.assert_status_signal_connected()
 
     def test_skipped_nested_update_does_not_reconnect_status_signal(self):
-        pre_save.disconnect(payment_status_changed, sender=Payment)
-        update_payment(Payment, SimpleNamespace(id=1, _skip_signal=True), created=False)
-        self.assertFalse(pre_save.disconnect(payment_status_changed, sender=Payment))
+        with muted_receivers('payment_status_changed'):
+            update_payment(Payment, SimpleNamespace(id=1, _skip_signal=True), created=False)
+            self.assertTrue(is_receiver_muted('payment_status_changed'))

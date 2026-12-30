@@ -2,7 +2,6 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth.models import User
-from django.db.models.signals import pre_save
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -10,7 +9,7 @@ from rest_framework.test import APIClient
 from billing.models import (
     CommitmentDeposit, CommitmentDepositStatus, Payment, PaymentCommitment, PaymentCommitmentStatus, PaymentMovement, PaymentStatus,
 )
-from billing.signals import payment_status_changed
+from coredata.utils.muted_receivers import is_receiver_muted
 
 CONFIG = {
     'payment_status_returned_token': ('PAY_RETURNED', PaymentStatus),
@@ -63,8 +62,7 @@ class ReturnCommitmentPaymentTests(TestCase):
         self.assertEqual(self.payment.status, self.pending)
         self.assertEqual(self.deposit.remaining, Decimal('0.00'))
         self.assertEqual(PaymentCommitment.objects.filter(commitment_deposit=self.deposit).count(), 1)
-        self.assertTrue(pre_save.disconnect(payment_status_changed, sender=Payment))
-        pre_save.connect(payment_status_changed, sender=Payment)
+        self.assertFalse(is_receiver_muted('payment_status_changed'))
 
     def test_sense_configuracio_409_i_cap_escriptura(self):
         self.ConfigProject.objects.filter(token='payment_commitment_status_pending_token').delete()
@@ -103,8 +101,7 @@ class ReturnCommitmentPaymentTests(TestCase):
         with mock.patch('billing.views.payment_commitment_view.log_payment_status', side_effect=RuntimeError('boom')):
             response = self.post()
         self.assertEqual(response.status_code, 500)
-        self.assertTrue(pre_save.disconnect(payment_status_changed, sender=Payment))
-        pre_save.connect(payment_status_changed, sender=Payment)
+        self.assertFalse(is_receiver_muted('payment_status_changed'))
         self.payment.refresh_from_db()
         self.assertEqual(self.payment.status, self.pending)
 
@@ -134,5 +131,4 @@ class ReturnCommitmentPaymentTests(TestCase):
         self.assertEqual(self.deposit.remaining, Decimal('0.00'))
         self.assertEqual(self.deposit.status, self.objs['commitment_deposit_status_paid_token'])
         self.assertEqual(self.guide.currently_paid, Decimal('50.00'))
-        self.assertTrue(pre_save.disconnect(payment_status_changed, sender=Payment))
-        pre_save.connect(payment_status_changed, sender=Payment)
+        self.assertFalse(is_receiver_muted('payment_status_changed'))

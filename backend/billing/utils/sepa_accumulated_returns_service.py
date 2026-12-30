@@ -24,7 +24,7 @@ from django.utils import timezone
 
 from billing.models import GeneralPayment, PaymentMovement
 from billing.utils.invoice_service import apply_invoice_payment_method
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import muted_payment_signals
 from billing.utils.sepa_invalid_account_service import (
     DIRECT_DEBIT_TOKEN, _bank_payment_type, _config_value, _eligible_invoices, _normalized,
     normalize_iban, resolve_payment_contract,
@@ -184,15 +184,12 @@ def _apply_candidate(contract_id, iban, candidate, config, user):
         _switch_contract_payment(contract, payment_type, user, candidate['motive'])
 
     invoices = list(_eligible_invoices([contract], list(candidate['invoice_ids']), iban))
-    disconnect_payment_signals()
-    try:
+    with muted_payment_signals():
         for invoice in invoices:
             apply_invoice_payment_method(
                 user, invoice, payment_type, None, None,
                 auto_reason=LogInvoiceDataChange.AUTO_REASON_ACCUMULATED_RETURNS,
                 reject_motive=candidate['motive'])
-    finally:
-        reconnect_payment_signals()
 
     if not contract_changed and not invoices:
         return None

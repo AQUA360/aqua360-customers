@@ -13,11 +13,10 @@ from billing.permissions import PaymentPermission
 from billing.utils.invoice_service import check_paid_invoice_cut_supply_point, get_invoice_status
 from billing.utils.payment_service import (
     check_claim_payments_for_paid_invoice,
-    disconnect_payment_signals,
     generate_payment_movement,
     log_invoice_status,
     log_payment_status,
-    reconnect_payment_signals,
+    muted_payment_signals,
 )
 from coredata.models import ConfigProject
 
@@ -197,9 +196,8 @@ class InvoiceManageMassivelyViewSet(APIView):
         updated_count = 0
         error_count = 0
 
-        # Senyals desconnectats: els moviments i les reclamacions es generen a mà
-        disconnect_payment_signals()
-        try:
+        # Senyals apagats: els moviments i les reclamacions es generen a mà
+        with muted_payment_signals():
             for invoice_id in selected_ids:
                 try:
                     with transaction.atomic():
@@ -221,8 +219,6 @@ class InvoiceManageMassivelyViewSet(APIView):
                 except Exception:
                     logger.exception('Error marcant com a pagada la factura %s en massa', invoice_id)
                     error_count += 1
-        finally:
-            reconnect_payment_signals()
 
         return Response({
             'updated_count': updated_count,

@@ -28,7 +28,7 @@ from billing.utils.confirm_invoice_service import (
     get_payment_status_token_for_invoice_status,
 )
 from billing.utils.invoice_service import check_piggy_bank, generate_consumption_invoice_multiple
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import muted_payment_signals
 from billing.utils.recalculate_invoice_service import _get_invoice_warning, _get_period_months
 from contract.models import PaymentType
 from coredata.models import ConfigProject
@@ -403,8 +403,7 @@ class Command(BaseCommand):
     skipped = 0
     errors = []
 
-    disconnect_payment_signals()
-    try:
+    with muted_payment_signals():
       for invoice_id in invoice_id_list:
         invoice = Invoice.objects.filter(id=invoice_id).prefetch_related("readings").first()
         if not invoice or not invoice.readings.exists() or not invoice.contract_id:
@@ -435,8 +434,6 @@ class Command(BaseCommand):
         except Exception as exc:
           errors.append({"invoice_id": invoice_id, "error": str(exc)})
           self.stdout.write(self.style.ERROR(f"  ERROR id={invoice_id}: {exc}"))
-    finally:
-      reconnect_payment_signals()
 
     self.stdout.write("")
     self.stdout.write(self.style.SUCCESS(f"Recalculades: {ok}"))
