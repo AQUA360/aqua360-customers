@@ -7,7 +7,7 @@ class FileNotFoundError extends Error {
   }
 }
 
-function openBlobInNewTab(blob: Blob, reservedWindow?: Window | null): void {
+export function openBlobInNewTab(blob: Blob, reservedWindow?: Window | null): void {
   // Les imatges (p. ex. un plànol en JPG) es mostren amb el seu tipus; la resta, com a PDF.
   // Un SVG no: pot portar scripts, i la URL blob: té l'origen del frontend (i el token).
   const isRasterImage = blob.type.startsWith('image/') && blob.type !== 'image/svg+xml';

@@ -5,6 +5,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import { formatDate, formatDateTime } from '~/utils/date';
+import { openBlobInNewTab } from '~/utils/open-authenticated-file';
 import H1Region from '~/components/atoms/H1Region.vue';
 import FieldDetail from '~/components/atoms/FieldDetail.vue';
 import OptionsDropdown from '~/components/molecules/OptionsDropdown.vue';
@@ -159,7 +160,7 @@ const uploadDocument = async (event) => {
 const showDocument = async (document) => {
   try {
     const file = await $DocumentManagerApiService.viewDocument(document.id);
-    window.open(file.file_url, '_blank');
+    openBlobInNewTab(file);
   } catch (err) {
     console.error(err);
   }
