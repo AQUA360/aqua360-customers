@@ -1072,6 +1072,7 @@ class SupplyPointMinimalContractsSerializer(serializers.ModelSerializer):
         if instance.meter:
             representation['is_telecontrol'] = instance.meter.has_remote_reading if instance.meter else False
         representation['meter_id'] = instance.meter.id if instance.meter else None
+        representation['meter_code'] = instance.meter.code if instance.meter else None
         
         contracts = []
         
@@ -1120,12 +1121,14 @@ class SupplyPointMinimalContractsSerializer(serializers.ModelSerializer):
                             'contract_id': reading.contract.id,
                             'reading_value': reading.reading_value,
                             'reading_date': reading.reading_date,
+                            'calculated_value': reading.calculated_value,
                             'meter_code': reading.meter.code if reading.meter else None,
                             'reader_alert': reading.reader_alert.name if reading.reader_alert else None,
                             'remote_alert': reading.remote_alert.name if reading.remote_alert else None,
                             'remote_alert_object': RemoteReadingAlertSerializer(reading.remote_alert).data if reading.remote_alert else None,
                             'previous_reading_value': reading.previous_reading.reading_value if reading.previous_reading else None,
                             'previous_reading_date': reading.previous_reading.reading_date if reading.previous_reading else None,
+                            'previous_calculated_value': reading.previous_reading.calculated_value if reading.previous_reading else None,
                             'photo': self._encode_photo_to_base64(reading.photo) if reading.photo else None
                         })
             
@@ -1137,11 +1140,13 @@ class SupplyPointMinimalContractsSerializer(serializers.ModelSerializer):
         first_reading = representation['last_readings_by_contract'][0] if representation['last_readings_by_contract'] else None
         representation['last_reading_value'] = first_reading['reading_value'] if first_reading else 0
         representation['last_reading_date'] = first_reading['reading_date'] if first_reading else None
+        representation['last_calculated_value'] = first_reading['calculated_value'] if first_reading else None
         representation['last_meter_code'] = first_reading['meter_code'] if first_reading else None
         representation['last_reader_alert'] = first_reading['reader_alert'] if first_reading else None
         representation['last_remote_alert'] = first_reading['remote_alert'] if first_reading else None
         representation['last_previous_reading_value'] = first_reading['previous_reading_value'] if first_reading else None
         representation['last_previous_reading_date'] = first_reading['previous_reading_date'] if first_reading else None
+        representation['last_previous_calculated_value'] = first_reading['previous_calculated_value'] if first_reading else None
         representation['last_remote_alert_object'] = first_reading['remote_alert_object'] if first_reading else None
         representation['supply_status_name'] = instance.status.name if instance.status else None
         representation['supply_status_color'] = instance.status.color if instance.status else None

@@ -9,6 +9,7 @@
       }">
       <div class="p-3 flex items-center gap-1">
         <div v-if="supply.contracts && supply.contracts.length > 0" class="flex items-center gap-1">
+          <AtomsColorDot :color="supply.contracts[0].status_color" :title="`${t('contract')}: ${supply.contracts[0].status_name}`" />
           <a href="#" class="text-sky-600 font-bold hover:underline" @click.prevent="openRegion('contract', supply.contracts[0].id)">
             {{ supply.contracts[0].token }}
           </a>
@@ -23,18 +24,29 @@
         <span>{{ supply.contracts && supply.contracts.length > 0 ? supply.contracts[0].holder : '-' }}</span>
       </div>
       <div class="p-3 pt-2 truncate grid grid-rows-2">
-        <abbr :title="supply.address_complete" class="truncate">
-          <span>{{ supply.address_complete }}</span>
-        </abbr>
+        <div class="flex items-center gap-1 min-w-0">
+          <AtomsColorDot v-if="supply.supply_status_name" :color="supply.supply_status_color" :title="`${t('supply_point')}: ${supply.supply_status_name}`" />
+          <abbr :title="supply.address_complete" class="truncate">
+            <span>{{ supply.address_complete }}</span>
+          </abbr>
+        </div>
         <div class="flex items-center gap-2">
-          <AtomsColorBadge :color="supply.supply_status_color" :value="supply.supply_status_name" />
+          <span class="text-xs" data-testid="supply-meter">
+            <AtomsMeterCode :code="supply.meter_code" crossed-when-empty />
+          </span>
           <span v-if="supply.usage_type_name" class="text-xs font-semibold text-slate-500">
             ({{ supply.usage_type_name }})
           </span>
         </div>
       </div>
       <div class="p-3">
-        <span>{{ props.readerAlert || props.remoteAlert ? supply.last_previous_reading_value : supply.last_reading_value }}</span>
+        <div>{{ lastReading.value }}</div>
+        <div v-if="lastReading.date" class="text-xs text-slate-500">
+          <AtomsDate :date="lastReading.date" />
+        </div>
+        <div v-if="lastReading.consumption != null" class="text-xs text-slate-500" :title="t('billing_block.consumption')">
+          {{ Number(lastReading.consumption) }} m³
+        </div>
       </div>
       <div class="p-3">
         <input :disabled="disableAll || props.disableAll || props.remoteAlert" type="date" v-model="reading_date" class="input"/>
@@ -151,6 +163,14 @@ const props = defineProps({
     type: Object,
     default: null
   }
+});
+
+// Als apartats d'alertes la lectura del lot és la nova: l'«última» és l'anterior.
+const lastReading = computed(() => {
+  const s = props.supply;
+  return props.readerAlert || props.remoteAlert
+    ? { value: s.last_previous_reading_value, date: s.last_previous_reading_date, consumption: s.last_previous_calculated_value }
+    : { value: s.last_reading_value, date: s.last_reading_date, consumption: s.last_calculated_value };
 });
 
 const emit = defineEmits(['refresh', 'openRegion']);
