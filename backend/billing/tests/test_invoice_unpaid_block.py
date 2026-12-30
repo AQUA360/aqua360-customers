@@ -101,6 +101,13 @@ class InvoiceUnpaidBlockTests(TestCase):
         from rest_framework.exceptions import ValidationError
         from claimrequest.models import ClaimRequest
         from claimrequest.serializers.claim_request_save_serializer import ClaimRequestSaveSerializer
+        from claimrequest.utils.claim_request_service import is_claimable_contract
+        from contract.models import ContractStatus
+
+        # Sense bloqueig el contracte es pot reclamar: el rebuig és només pel bloqueig
+        self.contract.status = ContractStatus.objects.create(token='ACTIVE', name='Alta')
+        self.contract.save()
+        self.assertTrue(is_claimable_contract(self.contract, 'ACTIVE'))
 
         self._block()
 
@@ -135,5 +142,7 @@ class InvoiceUnpaidBlockTests(TestCase):
         self.assertNotIn('is_unpaid_blocked', serializer.validated_data)
 
         self._block()
-        filtered = InvoiceFilter({'is_unpaid_blocked': 'true'}, queryset=Invoice.objects.all()).qs
-        self.assertEqual(list(filtered), [self.invoice])
+        free = Invoice.objects.create(contract=self.contract, token='INV-FREE')
+        for value, expected in (('true', self.invoice), ('false', free)):
+            filtered = InvoiceFilter({'is_unpaid_blocked': value}, queryset=Invoice.objects.all()).qs
+            self.assertEqual(list(filtered), [expected])

@@ -2611,7 +2611,7 @@ export default {
     block_and_remove: "Bloquear y sacar",
     blocked_done: "Facturas bloqueadas: {count}",
     unblocked_done: "Facturas desbloqueadas: {count}",
-    block_invoices: "Bloquear facturas",
+    enable_multiselect: "Activar multiselección",
     filter_all: "Bloqueo de impagados",
     filter_every: "Todas",
     filter_blocked: "Solo bloqueadas",

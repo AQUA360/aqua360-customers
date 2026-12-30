@@ -2,6 +2,8 @@ from datetime import datetime, timedelta
 import uuid
 from rest_framework import serializers
 from django.utils import timezone
+from django.utils.translation import gettext as _
+from django.db import transaction
 from django.db.models import Sum, Count, Q
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
@@ -10,7 +12,8 @@ from contract.models import Contract, ContractClientType, ContractDebtManagement
 from notification.models import CalendarTask
 from service.models import RouteZone
 from ..models import ClaimRequest, ClaimRequestStatus, ClaimRequestPayment
-from billing.models import Payment
+from billing.models import Invoice, Payment
+from ..utils.claim_invoice_exclusion_service import remove_invoice_from_joined_payments
 
 class ClaimRequestSaveSerializer(serializers.ModelSerializer):
     contract_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False, allow_null=True)
@@ -108,31 +111,39 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
 
         if payment_ids and not claimable_payments:
             raise serializers.ValidationError(
-                "Cap dels pagaments triats es pot reclamar: el contracte no està d'alta (ni és un canvi de nom finalitzat), no existeix "
+                "Cap dels pagaments triats es pot reclamar: el contracte no està d'alta (ni és un canvi de nom finalitzat) o no existeix, "
                 "el titular té un procés d'insolvència obert o la factura està bloquejada per a impagats."
             )
 
         claim_request = super(ClaimRequestSaveSerializer, self).create(validated_data)
 
-        claim_payments = [
-            ClaimRequestPayment(
-                claim_request=claim_request,
-                payment=payment,
-                contract=contract,
-                is_paid=payment.status and payment.status.token == payment_status_paid_token,
-                is_vulnerable=False,
-            )
-            for payment, contract in claimable_payments
-        ]
-        ClaimRequestPayment.objects.bulk_create(claim_payments)
+        # Les factures es bloquegen a la base de dades i es tornen a comprovar: un bloqueig
+        # per a impagats simultani espera que els rebuts siguin desats i els pot excloure
+        with transaction.atomic():
+            invoices = Invoice.objects.select_for_update(of=('self',)).filter(
+                id__in=[payment.invoice_id for payment, _ in claimable_payments]).order_by('id')
+            blocked_invoice_ids = {invoice.id for invoice in invoices if invoice.is_unpaid_blocked}
 
-        if claim_payments:
-            from claimrequest.tasks import (
-                claim_request_groups_payments_without_rates,
-                create_joined_payments_for_claim_request,
-            )
-            if claim_request_groups_payments_without_rates(claim_request):
-                create_joined_payments_for_claim_request(claim_request)
+            claim_payments = [
+                ClaimRequestPayment(
+                    claim_request=claim_request,
+                    payment=payment,
+                    contract=contract,
+                    is_paid=payment.status and payment.status.token == payment_status_paid_token,
+                    is_vulnerable=False,
+                )
+                for payment, contract in claimable_payments
+                if payment.invoice_id not in blocked_invoice_ids
+            ]
+            ClaimRequestPayment.objects.bulk_create(claim_payments)
+
+            if claim_payments:
+                from claimrequest.tasks import (
+                    claim_request_groups_payments_without_rates,
+                    create_joined_payments_for_claim_request,
+                )
+                if claim_request_groups_payments_without_rates(claim_request):
+                    create_joined_payments_for_claim_request(claim_request)
         
         return claim_request
     
@@ -167,7 +178,13 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
                 )
             instance.status = new_status
             # Una gestió que es reobre no recupera les factures bloquejades mentre estava tancada
-            instance.payments.filter(payment__invoice__is_unpaid_blocked=True).update(is_excluded=True)
+            blocked_payments = instance.payments.filter(payment__invoice__is_unpaid_blocked=True)
+            blocked_payments.update(is_excluded=True)
+            for invoice in Invoice.objects.filter(id__in=blocked_payments.values('payment__invoice_id')):
+                remove_invoice_from_joined_payments(
+                    invoice, [instance.id], user,
+                    _("Invoice %(invoice)s blocked for unpaid management") % {
+                        'invoice': invoice.serie_final or invoice.token})
 
         if end_step_date:
             instance.current_step.end_step_date = end_step_date

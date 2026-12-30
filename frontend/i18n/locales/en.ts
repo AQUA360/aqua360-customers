@@ -2603,7 +2603,7 @@ export default {
     block_and_remove: "Block and remove",
     blocked_done: "Blocked invoices: {count}",
     unblocked_done: "Unblocked invoices: {count}",
-    block_invoices: "Block invoices",
+    enable_multiselect: "Enable multi-selection",
     filter_all: "Unpaid block",
     filter_every: "All",
     filter_blocked: "Blocked only",

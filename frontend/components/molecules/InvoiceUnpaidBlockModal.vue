@@ -61,7 +61,7 @@ const submit = async () => {
     <div v-if="open">
       <div class="fixed inset-0 bg-black bg-opacity-50 z-[120]" />
       <div class="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto p-4" role="dialog"
-        aria-modal="true" @click="open = false">
+        aria-modal="true" @click="saving || (open = false)">
         <div class="bg-white rounded-lg shadow-xl p-6 max-w-lg w-full" @click.stop>
           <p class="font-medium text-slate-700">
             {{ t(blocking ? 'unpaid_block.block_title' : 'unpaid_block.unblock_title', { count: invoiceIds.length }) }}
@@ -92,7 +92,7 @@ const submit = async () => {
             <button type="button" class="button-default" :disabled="saving" @click="submit">
               {{ claims.length ? t('unpaid_block.block_and_remove') : t('common.confirm') }}
             </button>
-            <button type="button" class="button-primary" @click="open = false">{{ t('common.cancel') }}</button>
+            <button type="button" class="button-primary" :disabled="saving" @click="open = false">{{ t('common.cancel') }}</button>
           </div>
         </div>
       </div>

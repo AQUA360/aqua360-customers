@@ -90,6 +90,12 @@ const showDetail = (component, id) => {
   emit('show-detail', true);
 };
 
+// Des del detall es pot bloquejar la factura: es recarrega la llista i la gestió
+const handleInvoiceChanged = async () => {
+  await loadContracts();
+  emit('change', false);
+};
+
 const loadContracts = async () => {
   loading.value = true;
   try {
@@ -640,7 +646,7 @@ onMounted(async () => {
       <div class="pl-10 flex-1 overflow-y-auto pb-24 pr-2">
         <ContractRegion v-if="showRegionDetailComponent === 'ContractRegion'" :id="regionDetailId"
           :isSubRegion="true" />
-        <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'" :id="regionDetailId" :isSubRegion="true" />
+        <InvoiceRegion v-if="showRegionDetailComponent === 'InvoiceRegion'" :id="regionDetailId" :isSubRegion="true" @changed="handleInvoiceChanged" />
       </div>
     </div>
   </div>

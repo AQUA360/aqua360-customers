@@ -713,9 +713,9 @@ watch(() => route.query, () => {
 
       <span v-if="permissions?.can_change">
         <button type="button" class="px-2 py-1 rounded hover:bg-slate-300" :class="{ 'bg-sky-100': selectionMode }"
-          :aria-pressed="selectionMode" :aria-label="$t('unpaid_block.block_invoices')"
-          :title="$t('unpaid_block.block_invoices')" @click="toggleSelection">
-          <Icon name="fa6-solid:bell-slash" :class="selectionMode ? 'text-sky-600' : 'text-slate-500'" />
+          :aria-pressed="selectionMode" :aria-label="$t('unpaid_block.enable_multiselect')"
+          :title="$t('unpaid_block.enable_multiselect')" @click="toggleSelection">
+          <Icon name="fa6-regular:square" :class="selectionMode ? 'text-sky-600' : 'text-slate-500'" />
         </button>
       </span>
     </form>

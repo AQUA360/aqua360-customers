@@ -81,7 +81,7 @@ def invoice_open_claims(invoice):
     return result
 
 
-def _remove_invoice_from_joined_payments(invoice, claim_ids, user, observation=None):
+def remove_invoice_from_joined_payments(invoice, claim_ids, user, observation=None):
     """
     Treu els pagaments de la factura dels pagaments agrupats oberts de les gestions:
     si l'agrupat queda buit es cancel·la, i si no, se'n recalcula l'import.
@@ -158,7 +158,7 @@ def exclude_invoice_from_open_claims(invoice, user=None, observation=None):
             )
 
         claim_ids = {claim_payment.claim_request_id for claim_payment in claim_payments}
-        _remove_invoice_from_joined_payments(invoice, claim_ids, user, observation)
+        remove_invoice_from_joined_payments(invoice, claim_ids, user, observation)
 
         paid_payment_token = _config_value('payment_status_paid_token')
         for claim_request in ClaimRequest.objects.filter(id__in=claim_ids):

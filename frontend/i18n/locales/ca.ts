@@ -2611,7 +2611,7 @@ export default {
     block_and_remove: "Bloquejar i treure",
     blocked_done: "Factures bloquejades: {count}",
     unblocked_done: "Factures desbloquejades: {count}",
-    block_invoices: "Bloquejar factures",
+    enable_multiselect: "Activar multiselecció",
     filter_all: "Bloqueig d'impagats",
     filter_every: "Totes",
     filter_blocked: "Només bloquejades",

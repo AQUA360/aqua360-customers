@@ -825,7 +825,7 @@ const handleFinishStep = async () => {
         <ClaimRequestContractListRegion v-if="showContractList" :key="listKey" :request="requestData" :contracts="contracts"
           @show-detail="handleSubRegionEvent" @close="toggleRegion(false)" @change="handleContractChange" />
         <ClaimRequestInvoiceListRegion v-if="showInvoiceList" :key="listKey" :request="requestData"
-          @show-detail="handleSubRegionEvent" @close="toggleRegion(false)" />
+          @show-detail="handleSubRegionEvent" @close="toggleRegion(false)" @change="handleContractChange" />
         <ClaimRequestOrdersRegion v-if="showRegionDetailComponent === 'OrdersRegion'"
           @show-subregion="handleSubRegionEvent" :request="requestData" :orderType="currentOrderType"
           @close="toggleRegion(false)" />

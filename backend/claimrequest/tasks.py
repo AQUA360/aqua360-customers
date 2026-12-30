@@ -612,12 +612,19 @@ def generate_claim_expenses(self, claim_request_id, claim_request_step_id, contr
         invoices = []
         billing_type = claim_request_step.step_template.billing_type
         
-        contract_invoices = Invoice.objects.filter(payments__claim_requests__claim_request=claim_request, payments__claim_requests__claim_step__isnull=True, is_active=True, is_unpaid_blocked=False).filter(
+        contract_invoices = Invoice.objects.filter(payments__claim_requests__claim_request=claim_request, payments__claim_requests__claim_step__isnull=True, payments__claim_requests__is_excluded=False, is_active=True, is_unpaid_blocked=False).filter(
             Q(contract__in=contracts) |
             Q(contract_request__contract__in=contracts) |
             Q(contract_termination__contract__in=contracts)
         )
         if billing_type == 'contract':
+            # Un contracte amb tots els rebuts exclosos o bloquejats no genera despeses
+            initial_payments = claim_request.payments.filter(claim_step__isnull=True)
+            claimable_payments = initial_payments.filter(is_excluded=False).exclude(payment__invoice__is_unpaid_blocked=True)
+            contracts = contracts.exclude(
+                id__in=set(initial_payments.values_list('contract_id', flat=True))
+                - set(claimable_payments.values_list('contract_id', flat=True)))
+            total_contracts = contracts.count()
             for contract in contracts:
                 invoices, progress_recorder, _ = _generate_claim_expenses_invoice(invoices, progress_recorder, contract, price_rates, confirmed_status, total_contracts)
         elif billing_type == 'invoice':
@@ -704,7 +711,7 @@ def _upsert_joined_payment_for_claim_invoice(
         Q(invoice=original_invoice) |
         Q(invoice=expense_invoice) |
         Q(invoice__parent_invoice=original_invoice)
-    ).distinct()
+    ).exclude(invoice__is_unpaid_blocked=True).distinct()
     if not payments.exists():
         return None
 
