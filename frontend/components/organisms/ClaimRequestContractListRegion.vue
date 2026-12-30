@@ -244,7 +244,7 @@ const sendExclusion = async (data, spinnerContractId = null) => {
   try {
     const response = await $ClaimRequestApiService.excludeContract({ request_id: props.request.id, ...data });
     if (data.include && !response?.updated_count) {
-      toast.info(t('claim_block.info_nothing_to_include'));
+      toast.warning(t('claim_block.info_nothing_to_include'));
     } else {
       toast.success(t(data.include ? 'claim_block.info_include_correct' : 'informative_block.info_exclude_correct'));
     }
@@ -601,6 +601,8 @@ onMounted(async () => {
                           :title="`${$t('common.show')} ${$t('common.details')}`">
                           {{ claimPayment.payment ? claimPayment.payment.invoice_serie_final : '-' }}
                         </button>
+                        <Icon v-if="claimPayment.payment?.invoice_is_unpaid_blocked" name="fa6-solid:bell-slash"
+                          class="ml-1 text-orange-500" :title="$t('unpaid_block.badge')" />
                       </td>
                       <td class="px-3 py-1 whitespace-nowrap">
                         <Date v-if="claimPayment.payment" :date="claimPayment.payment.due_date" />

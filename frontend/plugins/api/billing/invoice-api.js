@@ -17,6 +17,7 @@ export default defineNuxtPlugin(nuxtApp => {
       issue_date = null, due_date = null, serie = [],
       total_final = null, payment_type_tokens = [], line_item = null,
       total_final_range = null, person_id = null, invoice_kinds = [], person_any_id = null,
+      unpaid_blocked = null,
     ) => {
       let query = 'search=' + encodeURIComponent(searchQuery);
 
@@ -101,6 +102,10 @@ export default defineNuxtPlugin(nuxtApp => {
         query += `&line_item=${encodeURIComponent(line_item)}`;
       }
 
+      if (unpaid_blocked != null) {
+        query += `&is_unpaid_blocked=${unpaid_blocked}`;
+      }
+
       const exploitation_id = localStorage.getItem('exploitation');
       if (exploitation_id) {
         query += `&exploitation=${exploitation_id}`;
@@ -116,11 +121,12 @@ export default defineNuxtPlugin(nuxtApp => {
       issue_date = null, due_date = null, serie = [],
       total_final = null, payment_type_tokens = [], line_item = null,
       total_final_range = null, person_id = null, invoice_kinds = [], person_any_id = null,
+      unpaid_blocked = null,
       ) => {
       let apiUrl = apiHost + entity + '?' + buildInvoiceFilterQuery(
         searchQuery, filters, contract, is_invoice, origin, billing,
         issue_date, due_date, serie, total_final, payment_type_tokens,
-        line_item, total_final_range, person_id, invoice_kinds, person_any_id,
+        line_item, total_final_range, person_id, invoice_kinds, person_any_id, unpaid_blocked,
       );
 
       apiUrl += `&page=${page}`;
@@ -259,7 +265,7 @@ export default defineNuxtPlugin(nuxtApp => {
       is_invoice = null, origin = null, billing = null,
       issue_date = null, due_date = null, serie = [],
       total_final = null, payment_type_tokens = [], line_item = null,
-      total_final_range = null, person_id = null, columns = [],
+      total_final_range = null, person_id = null, columns = [], unpaid_blocked = null,
     ) => {
       const exploitation_id = localStorage.getItem('exploitation');
       const extraParams = {
@@ -274,6 +280,7 @@ export default defineNuxtPlugin(nuxtApp => {
         payment_type_tokens,
         person: person_id,
         line_item: line_item && line_item !== '' ? line_item : null,
+        is_unpaid_blocked: unpaid_blocked,
         exploitation: exploitation_id || null,
       };
       if (issue_date && issue_date.start_date && issue_date.end_date) {
@@ -479,6 +486,14 @@ export default defineNuxtPlugin(nuxtApp => {
       } catch (error) {
         throw error;
       }
+    }
+
+    // Bloqueig per a la gestió d'impagats (una factura o en bloc). El 409 avisa que
+    // alguna és en una gestió oberta: el tracta el diàleg, sense toast d'error.
+    const setUnpaidBlock = async (invoiceIds, blocked, reason = '', excludeFromClaims = false) => {
+      return await $apiManager.fetch(`${apiHost}${entity}unpaid-block/`, 'PUT', {
+        invoice_ids: invoiceIds, blocked, reason, exclude_from_claims: excludeFromClaims,
+      }, { 'Content-Type': 'application/json' }, true);
     }
 
     const recalculateSmart = async (id, recalculationStrategy = 'original') => {
@@ -1044,6 +1059,7 @@ export default defineNuxtPlugin(nuxtApp => {
       returnInvoice,
       getReturnStatus,
       getOpenClaims,
+      setUnpaidBlock,
       passToPending,
       saveToPiggyBank,
       markForRemittance,

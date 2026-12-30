@@ -196,7 +196,10 @@ const openClaimRequest = () => {
               'text-gray-400 line-through': claimPayment.is_excluded,
               'text-slate-800': !claimPayment.is_excluded,
             }">
-              <td class="px-3 py-1.5 whitespace-nowrap">{{ claimPayment.payment?.invoice_serie_final || '-' }}</td>
+              <td class="px-3 py-1.5 whitespace-nowrap">{{ claimPayment.payment?.invoice_serie_final || '-' }}
+                <Icon v-if="claimPayment.payment?.invoice_is_unpaid_blocked" name="fa6-solid:bell-slash"
+                  class="ml-1 text-orange-500" :title="$t('unpaid_block.badge')" />
+              </td>
               <td class="px-3 py-1.5 whitespace-nowrap">
                 {{ claimPayment.payment?.due_date ? formatDate(claimPayment.payment.due_date) : '-' }}
               </td>

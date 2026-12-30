@@ -1460,7 +1460,7 @@ class ContractWithPaymentsSerializer(serializers.ModelSerializer):
             invoice_filters |= Q(id__in=extra_invoice_ids)
 
         # Mateix criteri que la cerca: vençudes i confirmades amb el rebut retornat
-        invoices = Invoice.objects.filter(invoice_filters).filter(claimable_invoice_status_q()).distinct()
+        invoices = Invoice.objects.filter(invoice_filters, is_unpaid_blocked=False).filter(claimable_invoice_status_q()).distinct()
 
         return_fee_invoice_ids = self.context.get('exclude_return_fee_invoice_ids')
         if return_fee_invoice_ids:

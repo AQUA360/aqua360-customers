@@ -68,6 +68,7 @@ const invoices = computed(() =>
         amount: parseFloat(claimPayment.payment.amount) || 0,
         status: claimPayment.payment.status,
         is_excluded: claimPayment.is_excluded,
+        is_unpaid_blocked: claimPayment.payment.invoice_is_unpaid_blocked,
         is_paid: isClaimPaymentPaid(claimPayment),
         contract
       }))
@@ -366,6 +367,8 @@ onMounted(async () => {
                     {{ invoice.serie_final || '-' }}
                   </button>
                   <span v-else>-</span>
+                  <Icon v-if="invoice.is_unpaid_blocked" name="fa6-solid:bell-slash" class="text-orange-500 shrink-0"
+                    :title="$t('unpaid_block.badge')" />
                   <Icon v-if="invoice.is_excluded" name="fa6-solid:ban" class="text-red-600 shrink-0"
                     :title="$t('billing_block.excluded')" />
                 </div>

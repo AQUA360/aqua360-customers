@@ -73,8 +73,11 @@ const closeDropdown = () => {
     dropdownTrigger.value?.focus();
 };
 
+const container = ref(null);
+
+// Fora d'aquest desplegable, no de qualsevol: obrir-ne un altre ha de tancar aquest
 const handleClickOutside = (event) => {
-    if (!event.target.closest('.dropdown-container')) {
+    if (!container.value?.contains(event.target)) {
         isDropdownVisible.value = false;
     }
 };
@@ -153,7 +156,7 @@ watch(
 </script>
 
 <template>
-    <div class="relative dropdown-container" @keydown.esc.stop.prevent="closeDropdown">
+    <div ref="container" class="relative dropdown-container" @keydown.esc.stop.prevent="closeDropdown">
         <button ref="dropdownTrigger" type="button" :aria-expanded="isDropdownVisible" @click="toggleDropdown"
             class="w-full text-left bg-whiterounded focus:outline-none focus:ring focus:ring-blue-300 mx-1 flex items-center gap-2"
             :class="{

@@ -526,6 +526,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         #TODO: CLAIMS
         
+        # Les factures bloquejades per a impagats no obren cap gestió
+        claim_instances = claim_instances.exclude(invoice__is_unpaid_blocked=True)
         if claim_instances.exists():
             from claimrequest.serializers.claim_request_save_serializer import generate_claim_id
             

@@ -84,6 +84,7 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
             payments = Payment.objects.filter(
                 id__in=payment_ids).exclude(
                     id__in=ignore_payment_ids).exclude(
+                    invoice__is_unpaid_blocked=True).exclude(
                         invoice__contract__id__in=ignore_contract_ids).select_related(
                             'status', 'invoice', 'invoice__contract', 'invoice__contract__status')
             ignored_contract_ids = set(ignore_contract_ids or [])
@@ -108,7 +109,7 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
         if payment_ids and not claimable_payments:
             raise serializers.ValidationError(
                 "Cap dels pagaments triats es pot reclamar: el contracte no està d'alta (ni és un canvi de nom finalitzat), no existeix "
-                "o el titular té un procés d'insolvència obert."
+                "el titular té un procés d'insolvència obert o la factura està bloquejada per a impagats."
             )
 
         claim_request = super(ClaimRequestSaveSerializer, self).create(validated_data)
@@ -165,6 +166,8 @@ class ClaimRequestSaveSerializer(serializers.ModelSerializer):
                     user=user,
                 )
             instance.status = new_status
+            # Una gestió que es reobre no recupera les factures bloquejades mentre estava tancada
+            instance.payments.filter(payment__invoice__is_unpaid_blocked=True).update(is_excluded=True)
 
         if end_step_date:
             instance.current_step.end_step_date = end_step_date

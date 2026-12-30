@@ -78,6 +78,7 @@ def eligible_q(kinds=UNPAID_STATUSES):
         token__in=['origin_reading_token', 'origin_contract_token']).values_list('value', flat=True))
     return query & Q(
         is_active=True,
+        is_unpaid_blocked=False,
         left_to_pay__gt=0,
         origin__token__in=origin_tokens,
     ) & (Q(contract__isnull=False) | Q(contract_request__isnull=False))
