@@ -6167,3 +6167,7 @@ msgstr "Non cobrado: o cobro agrupado inclúe un recibo de compromiso anulado."
 #: billing/views/bank_rnd_view.py
 msgid "Not collected: the joined payment could not be saved."
 msgstr "Non cobrado: non se puido gardar o cobro agrupado."
+
+#: billing/views/joined_payment_view.py
+msgid "A joined payment with commitment receipts cannot be deleted: cancel it instead."
+msgstr "Non se pode borrar un cobro agrupado con recibos de compromiso: anúleo."

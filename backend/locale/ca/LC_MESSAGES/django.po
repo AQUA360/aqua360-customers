@@ -7563,3 +7563,7 @@ msgstr "No cobrat: el cobrament agrupat inclou un rebut de compromís anul·lat.
 #: billing/views/bank_rnd_view.py
 msgid "Not collected: the joined payment could not be saved."
 msgstr "No cobrat: no s'ha pogut desar el cobrament agrupat."
+
+#: billing/views/joined_payment_view.py
+msgid "A joined payment with commitment receipts cannot be deleted: cancel it instead."
+msgstr "No es pot esborrar un cobrament agrupat amb rebuts de compromís: anul·leu-lo."

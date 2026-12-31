@@ -5563,3 +5563,7 @@ msgstr "Not collected: the joined payment includes a cancelled commitment receip
 #: billing/views/bank_rnd_view.py
 msgid "Not collected: the joined payment could not be saved."
 msgstr "Not collected: the joined payment could not be saved."
+
+#: billing/views/joined_payment_view.py
+msgid "A joined payment with commitment receipts cannot be deleted: cancel it instead."
+msgstr "A joined payment with commitment receipts cannot be deleted: cancel it instead."

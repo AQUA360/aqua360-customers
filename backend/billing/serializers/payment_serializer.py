@@ -195,7 +195,10 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
             token='payment_status_cancelled_token').values_list('value', flat=True))
         was_cancelled = bool(instance.status and instance.status.token in cancelled_tokens)
         is_cancelled = bool(new_status and new_status.token in cancelled_tokens)
-        if was_cancelled and not is_cancelled:
+        # Sense compromís deixaria de ser un rebut de quota i se saltaria aquesta comprovació
+        detached = any(field in validated_data and validated_data[field] != getattr(instance, field)
+                       for field in ('commitment_deposit', 'invoice'))
+        if (was_cancelled and not is_cancelled) or (is_cancelled and detached):
             raise CommitmentReturnConflict(_(
                 "A cancelled receipt cannot be reactivated: request the installment again."))
 

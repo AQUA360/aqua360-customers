@@ -573,20 +573,25 @@ class BankRNDDocumentView(APIView):
                                                 is_positive=True,
                                                 payment_origin=payment_origin
                                             ) """
-                            payment.status = status_paid
-                            payment.paid_at = datetime.datetime.strptime(line[30:36], "%d%m%y").date()
-                            payment.payment_date = datetime.datetime.strptime(line[30:36], "%d%m%y").date()
-                            if line_saving and payment_previous_status != status_paid and payment_previous_status != status_cancelled:
-                                payment_previous_status = payment.status
-                                payment.payment_type = payment_type.name
-                                payment.payment_type_token = payment_type.token
-                                payment.payment_origin_choice = payment_origin
-                                payment.save()
-                                if payment_origin:
-                                    last_movement = PaymentMovement.objects.filter(payment=payment, is_positive=True, payment_type__token=payment_type.token).order_by('-timestamp').first()
-                                    if last_movement:
-                                        last_movement.payment_origin = payment_origin
-                                        last_movement.save()
+                            # Que no s'anul·li entre la lectura i el cobrament: es rellegeix amb el rebut bloquejat
+                            with locked_quota_receipts([payment.id] if line_saving else []) as locked:
+                                if locked:
+                                    payment = Payment.objects.select_related('status').get(pk=payment.pk)
+                                    payment_previous_status = payment.status
+                                payment.status = status_paid
+                                payment.paid_at = datetime.datetime.strptime(line[30:36], "%d%m%y").date()
+                                payment.payment_date = datetime.datetime.strptime(line[30:36], "%d%m%y").date()
+                                if line_saving and payment_previous_status != status_paid and payment_previous_status != status_cancelled:
+                                    payment_previous_status = payment.status
+                                    payment.payment_type = payment_type.name
+                                    payment.payment_type_token = payment_type.token
+                                    payment.payment_origin_choice = payment_origin
+                                    payment.save()
+                                    if payment_origin:
+                                        last_movement = PaymentMovement.objects.filter(payment=payment, is_positive=True, payment_type__token=payment_type.token).order_by('-timestamp').first()
+                                        if last_movement:
+                                            last_movement.payment_origin = payment_origin
+                                            last_movement.save()
                             commitment_deposit_data = {
                                 'id': commitment_deposit.id,
                                 'token': commitment_deposit.token,

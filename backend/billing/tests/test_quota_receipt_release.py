@@ -72,8 +72,23 @@ class QuotaReceiptReleaseTests(protection.Base):
         self.assertEqual(self.status_token(receipt), PENDING)
         self.assert_quota(0, 'PC_CONFIRMED', '0')
 
+    def test_a_receipt_of_a_remittance_sent_without_date_is_not_cancelled(self):
+        receipt = self.request(0)
+        ConfigProject.objects.update_or_create(token='payment_remittance_status_sent_token', defaults={'value': 'SENT'})
+        sent = PaymentRemittanceStatus.objects.create(token='SENT', name='Enviada')
+        PaymentRemittance.objects.create(token='REM-SENT', status=sent).payments.add(receipt)
+
+        response = self.patch(receipt, CANCELLED)
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertIn('sent to the bank', str(response.data['detail']))
+        self.assert_quota(0, 'PC_CONFIRMED', '0')
+
     def test_a_cancelled_receipt_is_not_reactivated(self):
         receipt = self.cancelled(0)
+        # Sense compromís deixaria de ser un rebut de quota i ja es podria reactivar
+        response = self.client.patch(f'/billing/payment/{receipt.id}/', {'commitment_deposit': None}, format='json')
+        self.assertEqual(response.status_code, 409, response.data)
 
         for status in (PENDING, PAID):
             self.assertEqual(self.patch(receipt, status).status_code, 409, status)
@@ -92,6 +107,7 @@ class QuotaReceiptReleaseTests(protection.Base):
         response = self.client.patch(
             f'/billing/joined-payment/{joined.id}/', {'status_token': 'JP_paid'}, format='json')
         self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(self.client.delete(f'/billing/joined-payment/{joined.id}/').status_code, 409)
 
         line = [' '] * 100
         line[30:36] = '111126'

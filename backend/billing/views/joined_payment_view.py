@@ -9,9 +9,10 @@ from rest_framework.decorators import action
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.translation import gettext as _
 
 from coredata.models import ConfigProject
-from billing.utils.commitment_deposit_service import lock_receipt_deposits
+from billing.utils.commitment_deposit_service import has_quota_receipts, lock_receipt_deposits
 from billing.utils.commitment_return_service import (
     CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return)
 from billing.filter.joined_payment_filter import JoinedPaymentFilter, JoinedPaymentOrderingFilter
@@ -57,6 +58,16 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
     context['request'] = self.request
     return context
   
+  def destroy(self, request, *args, **kwargs):
+    joined_payment = self.get_object()
+    # El paper es pot pagar més tard, encara que s'anul·li: ha de continuar constant quins rebuts de quota hi havia
+    if has_quota_receipts(joined_payment.payments.values_list('id', flat=True)):
+      return Response(
+        {'detail': _("A joined payment with commitment receipts cannot be deleted: cancel it instead.")},
+        status=status.HTTP_409_CONFLICT)
+    self.perform_destroy(joined_payment)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
   @action(detail=False, methods=['post'], url_path='pending-client-data')
   def obtain_pending_client_data(self, request):
       data = request.data

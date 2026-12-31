@@ -62,7 +62,7 @@ def open_joined_payment_receipt_message():
              "cancelled or deleted: cancel the joined payment first.")
 
 
-def unresolved_in_sent_remittance():
+def unresolved_in_sent_remittance(sent=Q(sent_at__isnull=False)):
     """Condició sobre `Payment`: rebuts que són al fitxer d'una remesa enviada i que des d'aleshores no tenen cap cobrament ni retorn:
     el banc encara els pot cobrar, o sigui que no es tornen a remesar i s'han de cobrar a mà."""
     outcome_tokens = ConfigProject.objects.filter(
@@ -80,7 +80,7 @@ def unresolved_in_sent_remittance():
         ~Exists(other_remittance), payments=OuterRef(OuterRef('pk')), created_at__gte=since)
     # També les remeses de transferències de retorn: tornar-les a enviar pagaria dos cops
     unresolved = Exists(PaymentRemittance.objects.filter(
-        ~Exists(movement), ~Exists(bank_return), payments=OuterRef('pk'), sent_at__isnull=False))
+        sent, ~Exists(movement), ~Exists(bank_return), payments=OuterRef('pk')))
     return Q(unresolved)
 
 
@@ -98,7 +98,9 @@ def quota_receipt_collectable_reason(payment):
         return None
     if quota_receipt_in_unsent_remittance(payment):
         return unsent_remittance_receipt_message()
-    if sent_without_outcome(Payment.objects.filter(pk=payment.pk)).exists():
+    # Mateix criteri que `is_remittance_sent`: també les que només tenen l'estat, sense data d'enviament
+    sent = Q(sent_at__isnull=False) | Q(status__isnull=False, status__token=get_sent_status_token())
+    if Payment.objects.filter(unresolved_in_sent_remittance(sent), pk=payment.pk).exists():
         return _("This receipt is in a file sent to the bank and its result is not known yet: "
                  "it cannot be cancelled or deleted.")
     if quota_receipt_in_open_joined_payment(payment):
