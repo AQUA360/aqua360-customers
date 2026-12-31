@@ -324,6 +324,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     return Response({'message': 'Invoice updated successfully'}, status=status.HTTP_200_OK)
   
   @action(detail=True, methods=['put'], url_path='pass-to-pending')
+  @transaction.atomic
   def pass_to_pending(self, request, pk=None):
         today = timezone.now().date()
         return_date = self._parse_date(request.data.get('return_date'))
@@ -385,7 +386,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                         payment.payment_type = invoice.payment_type_final
                         payment.payment_bank = invoice.payment_bank_final
                         payment.payment_swift = invoice.payment_swift_final
-                        payment.payment_token = invoice.payment_token_final
+                        payment.payment_type_token = invoice.payment_type_token_final
                     payment.status = payment_return
                     payment.save()
                 if return_all:
@@ -439,7 +440,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                     payment.payment_type = invoice.payment_type_final
                     payment.payment_bank = invoice.payment_bank_final
                     payment.payment_swift = invoice.payment_swift_final
-                    payment.payment_token = invoice.payment_token_final
+                    payment.payment_type_token = invoice.payment_type_token_final
                 
                         
                 payment.save()
