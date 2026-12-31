@@ -5506,8 +5506,8 @@ msgid "A receipt included in a remittance sent to the bank cannot be deleted."
 msgstr "A receipt included in a remittance sent to the bank cannot be deleted."
 
 #: billing/utils/payment_remittance_lock_service.py
-msgid "This receipt is in a remittance that has not been sent yet and cannot be deleted: delete the remittance or remove the receipt from it first."
-msgstr "This receipt is in a remittance that has not been sent yet and cannot be deleted: delete the remittance or remove the receipt from it first."
+msgid "This receipt is in a remittance that has not been sent yet and cannot be cancelled or deleted: delete the remittance or remove the receipt from it first."
+msgstr "This receipt is in a remittance that has not been sent yet and cannot be cancelled or deleted: delete the remittance or remove the receipt from it first."
 
 #: billing/tasks.py
 #, python-format
@@ -5520,5 +5520,50 @@ msgid "These remittances have changes that are not in their file yet. Regenerate
 msgstr "These remittances have changes that are not in their file yet. Regenerate the file before sending them: %(remittances)s"
 
 #: billing/utils/payment_remittance_lock_service.py
-msgid "This receipt is in a joined payment that has not been collected or cancelled and cannot be deleted: cancel the joined payment first."
-msgstr "This receipt is in a joined payment that has not been collected or cancelled and cannot be deleted: cancel the joined payment first."
+msgid "This receipt is in a joined payment that has not been collected or cancelled and cannot be cancelled or deleted: cancel the joined payment first."
+msgstr "This receipt is in a joined payment that has not been collected or cancelled and cannot be cancelled or deleted: cancel the joined payment first."
+
+#: billing/utils/payment_remittance_lock_service.py
+msgid "This receipt is in a file sent to the bank and its result is not known yet: it cannot be cancelled or deleted."
+msgstr "This receipt is in a file sent to the bank and its result is not known yet: it cannot be cancelled or deleted."
+
+#: billing/utils/payment_remittance_lock_service.py
+msgid "A collected or settled receipt cannot be cancelled or deleted."
+msgstr "A collected or settled receipt cannot be cancelled or deleted."
+
+#: billing/utils/commitment_deposit_service.py
+#, python-format
+msgid "The installment due on %(date)s has a cancelled receipt that can still be collected through a remittance or a joined payment."
+msgstr "The installment due on %(date)s has a cancelled receipt that can still be collected through a remittance or a joined payment."
+
+#: billing/serializers/payment_serializer.py
+msgid "A cancelled receipt cannot be reactivated: request the installment again."
+msgstr "A cancelled receipt cannot be reactivated: request the installment again."
+
+#: billing/views/payment_view.py
+msgid "A receipt that has a document or has been in a remittance or a joined payment cannot be deleted: cancel it instead."
+msgstr "A receipt that has a document or has been in a remittance or a joined payment cannot be deleted: cancel it instead."
+
+#: billing/views/payment_commitment_view.py
+msgid "A cancelled receipt that was never collected cannot be returned."
+msgstr "A cancelled receipt that was never collected cannot be returned."
+
+#: billing/serializers/joined_payment_serializer.py
+msgid "A joined payment cannot include cancelled commitment receipts."
+msgstr "A joined payment cannot include cancelled commitment receipts."
+
+#: billing/views/bank_rnd_view.py
+msgid "A cancelled commitment receipt cannot be moved to the balance."
+msgstr "A cancelled commitment receipt cannot be moved to the balance."
+
+#: billing/views/bank_rnd_view.py
+msgid "Not collected: the joined payment includes a cancelled commitment receipt."
+msgstr "Not collected: the joined payment includes a cancelled commitment receipt."
+
+#: billing/views/bank_rnd_view.py
+msgid "Not collected: the joined payment could not be saved."
+msgstr "Not collected: the joined payment could not be saved."
+
+#: billing/views/joined_payment_view.py
+msgid "A joined payment with commitment receipts cannot be deleted: cancel it instead."
+msgstr "A joined payment with commitment receipts cannot be deleted: cancel it instead."

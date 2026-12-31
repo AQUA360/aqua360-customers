@@ -3,6 +3,7 @@ from billing.utils.commitment_deposit_resolvers import get_deposit_holder
 from django.utils.translation import gettext
 import datetime
 from decimal import Decimal
+from django.db import transaction
 from django.db.models import Q
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -10,8 +11,10 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from service.models import Exploitation
 from billing.models import BankRNDDocument, CommitmentDeposit, Invoice, InvoiceStatus, JoinedPayment, JoinedPaymentStatus, Payment, PaymentMovement, PaymentStatus
+from billing.utils.commitment_deposit_service import has_quota_receipts, locked_quota_receipts
 from billing.utils.invoice_service import generate_payment_id, get_use_exploitation_token_for_payment
 from billing.utils.joined_payment_service import mark_payments_as_paid, register_joined_payment_log
+from billing.utils.payment_remittance_lock_service import cancelled_quota_receipts
 from contract.models import Contract, PaymentType, PiggyBankMovement
 from coredata.models import ConfigProject
 from coredata.utils.name_utils import generate_token
@@ -160,6 +163,82 @@ class BankRNDDocumentView(APIView):
         payment = invoice.payments.order_by("-created_at").first()
         return contract, invoice, payment
 
+    def _add_joined_line(
+        self, *, data, line, total, joined_payment, line_saving, contract, payment_origin, user, status_paid,
+        joined_payment_status_paid, not_collected_reason=None,
+    ):
+        """Afegeix a `data` les files d'un cobrament agrupat i, si `line_saving`, el cobra."""
+        # Amb un rebut de quota anul·lat l'agrupat no es cobra, i la línia ho ha de dir
+        payments = joined_payment.payments.all()
+        if (joined_payment.status != joined_payment_status_paid
+                and cancelled_quota_receipts(payments).exists()):
+            line_saving = False
+            not_collected_reason = gettext(
+                "Not collected: the joined payment includes a cancelled commitment receipt.")
+        if joined_payment.contract:
+            contract = {
+                'id': joined_payment.contract.id,
+                'token': joined_payment.contract.token,
+                'holder': joined_payment.contract.holder.token,
+            }
+        data.append(self._build_register_data(
+            line=line, amount=total, contract=contract,
+            status_name=joined_payment.status.name if not line_saving else joined_payment_status_paid.name,
+            status_color=joined_payment.status.color if not line_saving else joined_payment_status_paid.color,
+            is_paid=False, payment_id=None,
+            joined_payment_id=joined_payment.id,
+            is_joined=True,
+            payment_token=joined_payment.token,
+            payment_amount=total,
+        ))
+        if not_collected_reason:
+            data[-1]['not_collected_reason'] = not_collected_reason
+        for payment in payments:
+            invoice = payment.invoice
+            commitment_deposit = payment.commitment_deposit
+            invoice_data = None
+            commitment_deposit_data = None
+            if invoice:
+                invoice_data = {
+                    'id': invoice.id,
+                    'token': invoice.token,
+                }
+            if commitment_deposit:
+                commitment_deposit_data = {
+                    'id': commitment_deposit.id,
+                    'token': commitment_deposit.token,
+                }
+
+            try:
+                already_in_balance = PiggyBankMovement.objects.filter(payment=payment).exists()
+            except:
+                already_in_balance = False
+
+            if already_in_balance or line_saving:
+                is_paid = False
+            else:
+                is_paid = payment.status == status_paid if payment else None
+
+            register_data = self._build_register_data(
+                line=line, amount=payment.amount, contract=contract,
+                status_name=payment.status.name if not line_saving else status_paid.name,
+                status_color=payment.status.color if not line_saving else status_paid.color,
+                is_paid=is_paid,
+                payment_id=payment.id if payment else None,
+                joined_payment_id=joined_payment.id,
+                is_joined=False,
+                invoice=invoice_data,
+                commitment_deposit=commitment_deposit_data,
+                payment=payment,
+            )
+            data.append(register_data)
+
+        if line_saving and joined_payment.status != joined_payment_status_paid:
+            register_joined_payment_log(joined_payment, joined_payment.status, joined_payment_status_paid, None, user)
+            mark_payments_as_paid(joined_payment, user, payment_origin)
+            joined_payment.status = joined_payment_status_paid
+            joined_payment.save()
+
     def _apply_rnd_paid_state(
         self,
         *,
@@ -220,12 +299,22 @@ class BankRNDDocumentView(APIView):
         return payment_previous_status, contract, contract_request, invoice_data
 
     def post(self, request, *args, **kwargs):
+        # Amb rebuts de quota: que no s'anul·lin entre la comprovació i el desat
+        with locked_quota_receipts(request.data.get('payments') or []):
+            return self._move_to_balance(request)
+
+    def _move_to_balance(self, request):
         payment_ids = request.data.get('payments')
         payment_origin = request.data.get('payment_origin')
         try:
             status_piggy_bank = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_piggy_token').value)
             balance_payment_type = PaymentType.objects.get(token="BALANCE")
             payments = Payment.objects.filter(id__in=payment_ids)
+            # Es comprova tot el lot abans d'escriure res
+            if cancelled_quota_receipts(payments).exists():
+                return Response(
+                    {'error': gettext("A cancelled commitment receipt cannot be moved to the balance.")},
+                    status=status.HTTP_409_CONFLICT)
             
             payments_without_contract = []
             for payment in payments:
@@ -278,31 +367,33 @@ class BankRNDDocumentView(APIView):
                     payment=payment,
                 )
                 try:
-                    new_payment = Payment.objects.create(
-                        token=generate_payment_id(payment.token[:2], exploitation_token=contract.supply_point_default.connection.exploitation.token if contract.supply_point_default and contract.supply_point_default.connection and contract.supply_point_default.connection.exploitation else '0'),
-                        name=contract.token,
-                        status=status_piggy_bank,
-                        contract=contract,
-                        amount=payment.amount,
-                        due_date=datetime.datetime.now().date() + datetime.timedelta(days=30),
-                        payment_date=datetime.datetime.now().date(),
-                        payment_type=balance_payment_type.name,
-                        payment_type_token=balance_payment_type.token,
-                        address_final=payment.address_final,
-                        location_final=payment.location_final,
-                        customer_final=payment.customer_final,
-                        customer_token_final=payment.customer_token_final,
-                        payer_final=payment.payer_final,
-                        payer_token_final=payment.payer_token_final,
-                    )
-                    PaymentMovement.objects.create(
-                        user=request.user,
-                        payment=new_payment,
-                        movement_date=datetime.datetime.now().date(),
-                        current_status=status_piggy_bank,
-                        is_positive=True,
-                        payment_origin=payment_origin
-                    )
+                    # El punt de desat evita que un error aquí invalidi la transacció dels rebuts de quota
+                    with transaction.atomic():
+                        new_payment = Payment.objects.create(
+                            token=generate_payment_id(payment.token[:2], exploitation_token=contract.supply_point_default.connection.exploitation.token if contract.supply_point_default and contract.supply_point_default.connection and contract.supply_point_default.connection.exploitation else '0'),
+                            name=contract.token,
+                            status=status_piggy_bank,
+                            contract=contract,
+                            amount=payment.amount,
+                            due_date=datetime.datetime.now().date() + datetime.timedelta(days=30),
+                            payment_date=datetime.datetime.now().date(),
+                            payment_type=balance_payment_type.name,
+                            payment_type_token=balance_payment_type.token,
+                            address_final=payment.address_final,
+                            location_final=payment.location_final,
+                            customer_final=payment.customer_final,
+                            customer_token_final=payment.customer_token_final,
+                            payer_final=payment.payer_final,
+                            payer_token_final=payment.payer_token_final,
+                        )
+                        PaymentMovement.objects.create(
+                            user=request.user,
+                            payment=new_payment,
+                            movement_date=datetime.datetime.now().date(),
+                            current_status=status_piggy_bank,
+                            is_positive=True,
+                            payment_origin=payment_origin
+                        )
                 except Exception as e:
                     print("COULD NOT CREATE PAYMENT: ", e)
                     
@@ -482,20 +573,25 @@ class BankRNDDocumentView(APIView):
                                                 is_positive=True,
                                                 payment_origin=payment_origin
                                             ) """
-                            payment.status = status_paid
-                            payment.paid_at = datetime.datetime.strptime(line[30:36], "%d%m%y").date()
-                            payment.payment_date = datetime.datetime.strptime(line[30:36], "%d%m%y").date()
-                            if line_saving and payment_previous_status != status_paid and payment_previous_status != status_cancelled:
-                                payment_previous_status = payment.status
-                                payment.payment_type = payment_type.name
-                                payment.payment_type_token = payment_type.token
-                                payment.payment_origin_choice = payment_origin
-                                payment.save()
-                                if payment_origin:
-                                    last_movement = PaymentMovement.objects.filter(payment=payment, is_positive=True, payment_type__token=payment_type.token).order_by('-timestamp').first()
-                                    if last_movement:
-                                        last_movement.payment_origin = payment_origin
-                                        last_movement.save()
+                            # Que no s'anul·li entre la lectura i el cobrament: es rellegeix amb el rebut bloquejat
+                            with locked_quota_receipts([payment.id] if line_saving else []) as locked:
+                                if locked:
+                                    payment = Payment.objects.select_related('status').get(pk=payment.pk)
+                                    payment_previous_status = payment.status
+                                payment.status = status_paid
+                                payment.paid_at = datetime.datetime.strptime(line[30:36], "%d%m%y").date()
+                                payment.payment_date = datetime.datetime.strptime(line[30:36], "%d%m%y").date()
+                                if line_saving and payment_previous_status != status_paid and payment_previous_status != status_cancelled:
+                                    payment_previous_status = payment.status
+                                    payment.payment_type = payment_type.name
+                                    payment.payment_type_token = payment_type.token
+                                    payment.payment_origin_choice = payment_origin
+                                    payment.save()
+                                    if payment_origin:
+                                        last_movement = PaymentMovement.objects.filter(payment=payment, is_positive=True, payment_type__token=payment_type.token).order_by('-timestamp').first()
+                                        if last_movement:
+                                            last_movement.payment_origin = payment_origin
+                                            last_movement.save()
                             commitment_deposit_data = {
                                 'id': commitment_deposit.id,
                                 'token': commitment_deposit.token,
@@ -517,67 +613,30 @@ class BankRNDDocumentView(APIView):
                                     excluded_ids=excluded_payment_ids,
                                 ):
                                     line_saving = False
-                                if joined_payment.contract:
-                                    contract = {
-                                        'id': joined_payment.contract.id,
-                                        'token': joined_payment.contract.token,
-                                        'holder': joined_payment.contract.holder.token,
-                                    }
-                                data.append(self._build_register_data(
-                                    line=line, amount=total, contract=contract,
-                                    status_name=joined_payment.status.name if not line_saving else joined_payment_status_paid.name,
-                                    status_color=joined_payment.status.color if not line_saving else joined_payment_status_paid.color,
-                                    is_paid=False, payment_id=None,
-                                    joined_payment_id=joined_payment.id,
-                                    is_joined=True,
-                                    payment_token=joined_payment.token,
-                                    payment_amount=total,
-                                ))
-                                for payment in payments:
-                                    invoice = payment.invoice
-                                    commitment_deposit = payment.commitment_deposit
-                                    invoice_data = None
-                                    commitment_deposit_data = None
-                                    if invoice:
-                                        invoice_data = {
-                                            'id': invoice.id,
-                                            'token': invoice.token,
-                                        }
-                                    if commitment_deposit:
-                                        commitment_deposit_data = {
-                                            'id': commitment_deposit.id,
-                                            'token': commitment_deposit.token,
-                                        }
-                                    
-                                    try:
-                                        already_in_balance = PiggyBankMovement.objects.filter(payment=payment).exists()
-                                    except:
-                                        already_in_balance = False
-                                    
-                                    if already_in_balance or line_saving:
-                                        is_paid = False
-                                    else:
-                                        is_paid = payment.status == status_paid if payment else None
-                                    
-                                    register_data = self._build_register_data(
-                                        line=line, amount=payment.amount, contract=contract,
-                                        status_name=payment.status.name if not line_saving else status_paid.name,
-                                        status_color=payment.status.color if not line_saving else status_paid.color,
-                                        is_paid=is_paid,
-                                        payment_id=payment.id if payment else None,
-                                        joined_payment_id=joined_payment.id,
-                                        is_joined=False,
-                                        invoice=invoice_data,
-                                        commitment_deposit=commitment_deposit_data,
-                                        payment=payment,
-                                    )
-                                    data.append(register_data)
-                                
-                                if line_saving and joined_payment.status != joined_payment_status_paid:
-                                    register_joined_payment_log(joined_payment, joined_payment.status, joined_payment_status_paid, None, user)
-                                    mark_payments_as_paid(joined_payment, user, payment_origin)
-                                    joined_payment.status = joined_payment_status_paid
-                                    joined_payment.save()
+                                saves_quota = line_saving and has_quota_receipts(child_payment_ids)
+                                start = len(data)
+                                try:
+                                    with locked_quota_receipts(child_payment_ids if line_saving else []) as locked:
+                                        if locked:
+                                            joined_payment.refresh_from_db()
+                                        self._add_joined_line(
+                                            data=data, line=line, total=total, joined_payment=joined_payment,
+                                            payment_origin=payment_origin, user=user, status_paid=status_paid,
+                                            joined_payment_status_paid=joined_payment_status_paid,
+                                            line_saving=line_saving, contract=contract)
+                                except Exception:
+                                    if not saves_quota:
+                                        raise
+                                    # S'ha desfet tot: la línia s'ha de veure, i com a no cobrada
+                                    logger.exception("Error cobrant un agrupat amb rebuts de quota")
+                                    del data[start:]
+                                    joined_payment.refresh_from_db()
+                                    self._add_joined_line(
+                                        data=data, line=line, total=total, joined_payment=joined_payment,
+                                        payment_origin=payment_origin, user=user, status_paid=status_paid,
+                                        joined_payment_status_paid=joined_payment_status_paid,
+                                        line_saving=False, contract=contract, not_collected_reason=gettext(
+                                            "Not collected: the joined payment could not be saved."))
                                 continue    
                             except Exception as e:
                                 print("error 05: ", e)

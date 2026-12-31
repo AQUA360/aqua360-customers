@@ -1,10 +1,14 @@
 from billing.utils.commitment_deposit_resolvers import get_deposit_exploitation
+from django.db import transaction
 from rest_framework import serializers
 from django_filters import rest_framework as filters
 
 from auth.serializers import UserMinimalSerializer
 from billing.utils.joined_payment_service import generate_joined_payment_id, mark_payments_as_paid, register_joined_payment_log
-from billing.utils.commitment_deposit_service import get_configured_status, get_configured_token
+from billing.utils.commitment_deposit_service import (
+    get_configured_status, get_configured_token, lock_quota_receipts, locked_quota_receipts)
+from billing.utils.commitment_return_service import CommitmentReturnConflict
+from billing.utils.payment_remittance_lock_service import cancelled_quota_receipts
 from claimrequest.serializers.claim_request_list_serializer import ClaimRequestListSerializer
 from contract.models import Contract, PaymentType
 from contract.serializers.contract_serializer import ContractMinimalSerializer
@@ -37,6 +41,14 @@ class JoinedPaymentSerializer(serializers.ModelSerializer):
         from service.serializers.supply_point_serializer import SupplyPointMinimalSerializer
         return SupplyPointMinimalSerializer(obj.supply_point).data
 
+def _reject_cancelled_quota_receipts(payments):
+    """Un cobrament agrupat no pot incloure ni cobrar rebuts de quota anul·lats. Cal cridar-ho amb els
+    rebuts bloquejats."""
+    ids = [payment.pk for payment in payments]
+    if cancelled_quota_receipts(Payment.objects.filter(pk__in=ids)).exists():
+        raise CommitmentReturnConflict(_("A joined payment cannot include cancelled commitment receipts."))
+
+
 class JoinedPaymentSaveSerializer(serializers.ModelSerializer):
     
     contract_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
@@ -52,6 +64,7 @@ class JoinedPaymentSaveSerializer(serializers.ModelSerializer):
         model = JoinedPayment
         fields = '__all__'
         
+    @transaction.atomic
     def create(self, validated_data):
         contract_id = validated_data.pop('contract_id', None)
         person_id = validated_data.pop('person_id', None)
@@ -94,6 +107,9 @@ class JoinedPaymentSaveSerializer(serializers.ModelSerializer):
             validated_data['payments'] = payments
             validated_data['total_final'] = sum(payment.amount for payment in payments)
         
+        payments = validated_data.get('payments') or []
+        lock_quota_receipts([payment.pk for payment in payments])
+        _reject_cancelled_quota_receipts(payments)
         validated_data['status'] = JoinedPaymentStatus.objects.get(is_default=True)
             
             
@@ -107,6 +123,14 @@ class JoinedPaymentSaveSerializer(serializers.ModelSerializer):
         return object
     
     def update(self, instance, validated_data):
+        ids = [payment.pk for payment in [*instance.payments.all(), *validated_data.get('payments', [])]]
+        # Amb rebuts de quota, comprovar i cobrar van a la mateixa transacció, amb ells bloquejats
+        with locked_quota_receipts(ids) as locked:
+            if locked:
+                instance.refresh_from_db()
+            return self._update(instance, validated_data)
+
+    def _update(self, instance, validated_data):
         status_token = validated_data.pop('status_token', None)
         # Acció d'escriptura: si falta la configuració, 400 abans de desar res (no es pot decidir si cal marcar com a pagats)
         status_paid_token = get_configured_token("joined_payment_status_paid_token") if status_token else None
@@ -115,6 +139,15 @@ class JoinedPaymentSaveSerializer(serializers.ModelSerializer):
             get_configured_status(PaymentStatus, 'payment_status_paid_token')
         payment_method_id = validated_data.pop('payment_method_id', None)
         user = self.context['request'].user
+        # Abans del log i de desar res: ni cobrar ni afegir rebuts de quota anul·lats
+        new_status_obj = validated_data.get('status')
+        marks_paid = (status_token and status_token == status_paid_token) or bool(
+            new_status_obj and ConfigProject.objects.filter(
+                token='joined_payment_status_paid_token', value=new_status_obj.token).exists())
+        if marks_paid:
+            # El que es cobra són els rebuts que ja té
+            _reject_cancelled_quota_receipts(instance.payments.all())
+        _reject_cancelled_quota_receipts(validated_data.get('payments', []))
         
         if payment_method_id:
             payment_method = PaymentType.objects.get(id=payment_method_id)

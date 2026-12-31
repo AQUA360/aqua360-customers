@@ -20,6 +20,7 @@ from logger.models import LogCommitmentDepositMovement
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
 from django.db import transaction
 from billing.utils.commitment_deposit_service import add_wallet_payment, lock_quotas
+from billing.utils.payment_remittance_lock_service import is_cancelled_without_money
 from billing.utils.commitment_return_service import (
     CommitmentReturnConflict, apply_commitment_return, lock_payment_for_return
 )
@@ -64,6 +65,9 @@ class PaymentCommitmentViewSet(viewsets.ModelViewSet):
           # Bloqueja pagament i compromís i en rellegeix l'estat; si no es pot retornar (configuració
           # incompleta, compromís cancel·lat, pagament ja retornat...) respon 409 sense escriure res.
           commitment_deposit, statuses = lock_payment_for_return(payment)
+          if is_cancelled_without_money(payment):
+            raise CommitmentReturnConflict(_(
+              "A cancelled receipt that was never collected cannot be returned."))
           payment_status_returned = statuses['payment_status_returned_token']
           now = timezone.now()
           log_payment_status(

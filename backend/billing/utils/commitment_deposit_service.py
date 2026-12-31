@@ -7,7 +7,9 @@ from django.utils import translation
 from django.utils.translation import gettext as _
 from decimal import Decimal
 from collections import Counter
+from contextlib import contextmanager
 from functools import partial
+import logging
 import uuid
 from rest_framework.exceptions import ValidationError
 from billing.models import (
@@ -22,6 +24,10 @@ from notification.models import Notification
 from billing.utils.payment_service import log_payment_status, generate_payment_movement
 from billing.utils.commitment_close_service import (
     LIQUIDABLE_NOTIFICATION_NAME, close_settled_commitment, has_liquidable_payments)
+from billing.utils.payment_remittance_lock_service import (
+    cancelled_quota_receipts, quota_receipt_collectable_reason)
+
+logger = logging.getLogger(__name__)
 
 def get_configured_token(config_token):
     """Valor (token d'estat) configurat al ConfigProject. Si falta, és buit o està duplicat, error de validació (400) en lloc d'un 500."""
@@ -132,6 +138,46 @@ def lock_receipt_deposits(payment_ids):
             CommitmentDeposit.objects.select_for_update().filter(id__in=deposit_ids).order_by('id')}
 
 
+def _quota_receipts(payment_ids):
+    return Payment.objects.filter(id__in=payment_ids, commitment_deposit__isnull=False, invoice__isnull=True)
+
+
+def has_quota_receipts(payment_ids):
+    return _quota_receipts(payment_ids).exists()
+
+
+def lock_quota_receipts(payment_ids):
+    """Bloqueja els compromisos i després els rebuts de quota, fins al final de la transacció oberta."""
+    lock_receipt_deposits(payment_ids)
+    list(_quota_receipts(payment_ids).select_for_update().order_by('id'))
+
+
+@contextmanager
+def locked_quota_receipts(payment_ids):
+    """Si hi ha rebuts de quota, el bloc va en una transacció amb ells bloquejats: comprovar i escriure sense que
+    s'anul·lin entremig. Sense cap, no canvia res (i el valor és False). Si és True, cal rellegir el que s'hagués
+    llegit abans."""
+    payment_ids = list(payment_ids)
+    if not has_quota_receipts(payment_ids):
+        yield False
+        return
+    with transaction.atomic():
+        lock_quota_receipts(payment_ids)
+        yield True
+
+
+def _unlinked_cancelled_receipts(quota_id):
+    """Rebuts antics anul·lats, sense quota enllaçada, que poden ser d'aquesta: mateix criteri que
+    `annotate_live_receipt`."""
+    quota = PaymentCommitment.objects.select_related('status').get(id=quota_id)
+    same_quota = {'commitment_deposit': quota.commitment_deposit_id, 'due_date': quota.due_date, 'amount': quota.amount}
+    is_confirmed = bool(quota.status and quota.status.token in _config_values(
+        'payment_commitment_status_confirmed_token'))
+    if not is_confirmed and get_unlinked_confirmed_quotas().filter(**same_quota).exists():
+        return Payment.objects.none()
+    return Payment.objects.filter(payment_commitment__isnull=True, **same_quota)
+
+
 def check_quota_requestable(quota_id):
     """Rebutja sol·licitar una quota sense res pendent o que ja té un rebut viu. Cal una transacció oberta."""
     lock_quotas([quota_id])
@@ -139,6 +185,14 @@ def check_quota_requestable(quota_id):
     if quota.has_live_receipt:
         raise ValidationError({'detail': _(
             "The installment due on %(date)s already has a requested receipt pending collection.")
+            % {'date': quota.due_date.strftime('%d/%m/%Y') if quota.due_date else '-'}})
+    # Un rebut anul·lat d'abans que encara es pot cobrar: en demanar-ne un altre es cobraria dos cops
+    receipts = [*cancelled_quota_receipts(Payment.objects.filter(payment_commitment_id=quota_id)),
+                *cancelled_quota_receipts(_unlinked_cancelled_receipts(quota_id))]
+    if any(quota_receipt_collectable_reason(receipt) for receipt in receipts):
+        raise ValidationError({'detail': _(
+            "The installment due on %(date)s has a cancelled receipt that can still be collected "
+            "through a remittance or a joined payment.")
             % {'date': quota.due_date.strftime('%d/%m/%Y') if quota.due_date else '-'}})
     if quota.left_to_pay <= 0:
         raise ValidationError({'detail': _("The installment due on %(date)s has nothing left to pay.")
@@ -187,6 +241,34 @@ def get_requested_payment_quota(payment):
     if len(matches) != 1 or others.filter(payment_commitment=matches[0]).exists():
         return None
     return matches[0]
+
+
+def prepare_quota_release(payment):
+    """Quota que ha de tornar a quedar lliure en anul·lar o esborrar el rebut, amb l'estat que ha de tenir,
+    o None. Cal cridar-ho amb el compromís bloquejat i abans d'escriure res."""
+    quota = get_requested_payment_quota(payment)
+    if quota is None:
+        logger.warning("Quota of receipt %s cannot be identified: no installment is freed", payment.pk)
+        return None
+    quota = PaymentCommitment.objects.select_for_update().get(pk=quota.pk)
+    if not quota.status or quota.status.token not in _config_values('payment_commitment_status_confirmed_token'):
+        return None
+    deposit = payment.commitment_deposit
+    if deposit.status and deposit.status.token in _config_values('commitment_deposit_status_cancelled_token'):
+        return None
+    status_key = 'partially_paid' if (quota.currently_paid or 0) > 0 else 'pending'
+    return quota, get_configured_status(PaymentCommitmentStatus, f'payment_commitment_status_{status_key}_token')
+
+
+def release_quota(release):
+    """Allibera la quota de `prepare_quota_release`, un cop el rebut ja no és viu."""
+    if not release:
+        return
+    quota, status = release
+    if annotate_live_receipt(PaymentCommitment.objects.filter(pk=quota.pk)).get().has_live_receipt:
+        return
+    quota.status = status
+    quota.save()
 
 
 def get_unrequested_amount(deposit):

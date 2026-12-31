@@ -9,7 +9,10 @@ from billing.serializers.commitment_deposit_serializer import CommitmentDepositS
 from billing.serializers.invoice_serializer import InvoiceMinimalSerializer
 from billing.serializers.value_objects_serializer import PaymentStatusSerializer, PaymentStatusMinimalSerializer, RejectMotiveSerializer
 from billing.utils.commitment_close_service import commitment_to_liquidate, liquidate_original_payments
-from billing.utils.commitment_deposit_service import get_configured_token, update_deposit
+from billing.utils.commitment_deposit_service import (
+    get_configured_token, lock_receipt_deposits, prepare_quota_release, release_quota, update_deposit)
+from billing.utils.commitment_return_service import CommitmentReturnConflict
+from billing.utils.payment_remittance_lock_service import quota_receipt_release_blocker
 from billing.utils.payment_service import muted_payment_signals
 from contract.serializers.contract_minimal_serializer import ContractMinimalSerializer
 from coredata.models import ConfigProject
@@ -135,6 +138,7 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
         with muted_payment_signals() if mutes_signals else nullcontext():
             # Atòmic: si falta un estat configurat (400), el pagament no es queda mig desat
             with transaction.atomic():
+                release = self._check_quota_receipt_change(instance, status_token, validated_data)
                 # Marcar pagat un original en compromís és liquidar-lo amb els diners de les quotes: sense
                 # moviment de cobrament, com «Liquidar tot». Els cobraments van per `manual-payment` o remesa
                 deposit = commitment_to_liquidate(instance) if status_token == paid_token else None
@@ -168,9 +172,43 @@ class PaymentSaveSerializer(serializers.ModelSerializer):
                 for attr, value in validated_data.items():
                     setattr(instance, attr, value)
                 instance.save()
+                release_quota(release)
 
                 update_deposit(instance)
         return instance
+
+    def _check_quota_receipt_change(self, instance, status_token, validated_data):
+        """En un rebut de quota, rebutja (409) les anul·lacions que no es poden fer i retorna la quota que
+        s'ha d'alliberar, o None. Bloqueja compromís i rebut i rellegeix `instance`."""
+        if not instance.commitment_deposit_id or instance.invoice_id:
+            return None
+        lock_receipt_deposits([instance.pk])
+        Payment.objects.select_for_update().filter(pk=instance.pk).values('pk').get()
+        instance.refresh_from_db()
+
+        # L'estat que quedarà desat: el camp `status` s'aplica després de `status_token`
+        new_status = instance.status
+        if status_token:
+            new_status = PaymentStatus.objects.filter(token=status_token).first() or new_status
+        new_status = validated_data.get('status', new_status)
+        cancelled_tokens = set(ConfigProject.objects.filter(
+            token='payment_status_cancelled_token').values_list('value', flat=True))
+        was_cancelled = bool(instance.status and instance.status.token in cancelled_tokens)
+        is_cancelled = bool(new_status and new_status.token in cancelled_tokens)
+        # Sense compromís deixaria de ser un rebut de quota i se saltaria aquesta comprovació
+        detached = any(field in validated_data and validated_data[field] != getattr(instance, field)
+                       for field in ('commitment_deposit', 'invoice'))
+        if (was_cancelled and not is_cancelled) or (is_cancelled and detached):
+            raise CommitmentReturnConflict(_(
+                "A cancelled receipt cannot be reactivated: request the installment again."))
+
+        cancels = is_cancelled and not was_cancelled
+        deactivates = instance.is_active and validated_data.get('is_active') is False
+        if cancels or deactivates:
+            blocker = quota_receipt_release_blocker(instance)
+            if blocker:
+                raise CommitmentReturnConflict(blocker)
+        return prepare_quota_release(instance) if cancels else None
 
 class PaymentMinimalSerializer(serializers.ModelSerializer):
     

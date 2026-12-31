@@ -9,9 +9,10 @@ from rest_framework.decorators import action
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.translation import gettext as _
 
 from coredata.models import ConfigProject
-from billing.utils.commitment_deposit_service import lock_receipt_deposits
+from billing.utils.commitment_deposit_service import has_quota_receipts, lock_receipt_deposits
 from billing.utils.commitment_return_service import (
     CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return)
 from billing.filter.joined_payment_filter import JoinedPaymentFilter, JoinedPaymentOrderingFilter
@@ -19,6 +20,7 @@ from billing.models import JoinedPayment, JoinedPaymentStatus, PaymentStatus
 from billing.permissions import PaymentPermission, PaymentViewPermission
 from billing.serializers.joined_payment_serializer import JoinedPaymentListSerializer, JoinedPaymentSerializer, JoinedPaymentSaveSerializer
 from billing.utils.joined_payment_service import get_contract_debt_detail, get_contract_payments_overview, get_pending_client_data, register_joined_payment_log, generate_report_joined_payment_pdf
+from billing.utils.payment_remittance_lock_service import is_cancelled_without_money
 from billing.utils.payment_service import log_payment_status
 from billing.utils.payment_proof_service import get_payments_from_request_data, render_payment_proof_pdf
 from statistics.utils.report_service import delete_file_later
@@ -56,6 +58,16 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
     context['request'] = self.request
     return context
   
+  def destroy(self, request, *args, **kwargs):
+    joined_payment = self.get_object()
+    # El paper es pot pagar més tard, encara que s'anul·li: ha de continuar constant quins rebuts de quota hi havia
+    if has_quota_receipts(joined_payment.payments.values_list('id', flat=True)):
+      return Response(
+        {'detail': _("A joined payment with commitment receipts cannot be deleted: cancel it instead.")},
+        status=status.HTTP_409_CONFLICT)
+    self.perform_destroy(joined_payment)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
   @action(detail=False, methods=['post'], url_path='pending-client-data')
   def obtain_pending_client_data(self, request):
       data = request.data
@@ -98,6 +110,9 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
           lock_receipt_deposits(joined_payment.payments.values_list('id', flat=True))
           for payment in joined_payment.payments.select_related('status'):
             #   log_payment_status(payment, payment_status_returned, user)
+              # Rebut de quota anul·lat sense cobrar: no hi ha res a retornar i continua anul·lat
+              if is_cancelled_without_money(payment):
+                  continue
               commitment_deposit = None
               # Rebut de quota cobrat: el retorn també ha de reobrir el compromís
               if (payment.commitment_deposit_id and not payment.invoice_id

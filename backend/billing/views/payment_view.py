@@ -26,7 +26,7 @@ from billing.utils.commitment_return_service import (
     CommitmentCancelledError, PaymentAlreadyReturnedError, apply_commitment_return, lock_payment_for_return
 )
 from billing.utils.commitment_deposit_service import (
-    get_configured_status, get_configured_token, lock_receipt_deposits)
+    get_configured_status, get_configured_token, lock_receipt_deposits, prepare_quota_release, release_quota)
 from billing.utils.payment_remittance_lock_service import (
     already_sent_error_message, is_remittance_sent, open_joined_payment_receipt_message,
     quota_receipt_in_open_joined_payment, quota_receipt_in_unsent_remittance, sent_without_outcome,
@@ -187,7 +187,10 @@ class PaymentViewSet(viewsets.ModelViewSet):
             blocker = self._delete_blocker(payment)
             if blocker:
                 return Response({"detail": blocker}, status=status.HTTP_409_CONFLICT)
+            release = (prepare_quota_release(payment)
+                       if payment.commitment_deposit_id and not payment.invoice_id else None)
             self.perform_destroy(payment)
+            release_quota(release)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def _delete_blocker(self, payment):
@@ -211,6 +214,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
             return unsent_remittance_receipt_message()
         if quota_receipt_in_open_joined_payment(payment):
             return open_joined_payment_receipt_message()
+        # Un rebut nou heretaria el número, i un retorn del banc podria anar al rebut equivocat. El paper d'un
+        # agrupat, encara que estigui anul·lat, es pot pagar més tard: cal que el rebut hi continuï constant
+        if (payment.commitment_deposit_id and not payment.invoice_id
+                and (payment.document_id or payment.remittances.exists() or payment.joined_payments.exists()
+                     or payment.movements.filter(payment_remittance__isnull=False).exists())):
+            return _("A receipt that has a document or has been in a remittance or a joined payment cannot be "
+                     "deleted: cancel it instead.")
         return None
 
     def _parse_multipart_json_field(self, value, default=None):

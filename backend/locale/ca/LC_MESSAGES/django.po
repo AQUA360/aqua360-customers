@@ -7506,8 +7506,8 @@ msgid "A receipt included in a remittance sent to the bank cannot be deleted."
 msgstr "No es pot esborrar un rebut inclòs en una remesa enviada al banc."
 
 #: billing/utils/payment_remittance_lock_service.py
-msgid "This receipt is in a remittance that has not been sent yet and cannot be deleted: delete the remittance or remove the receipt from it first."
-msgstr "Aquest rebut és en una remesa que encara no s'ha enviat i no es pot esborrar: esborreu la remesa o traieu-ne el rebut primer."
+msgid "This receipt is in a remittance that has not been sent yet and cannot be cancelled or deleted: delete the remittance or remove the receipt from it first."
+msgstr "Aquest rebut és en una remesa que encara no s'ha enviat i no es pot anul·lar ni esborrar: esborreu la remesa o traieu-ne el rebut primer."
 
 #: billing/tasks.py
 #, python-format
@@ -7520,5 +7520,50 @@ msgid "These remittances have changes that are not in their file yet. Regenerate
 msgstr "Aquestes remeses tenen canvis que encara no són al fitxer. Regenereu el fitxer abans d'enviar-les: %(remittances)s"
 
 #: billing/utils/payment_remittance_lock_service.py
-msgid "This receipt is in a joined payment that has not been collected or cancelled and cannot be deleted: cancel the joined payment first."
-msgstr "Aquest rebut és en un cobrament agrupat que no s'ha cobrat ni anul·lat i no es pot esborrar: anul·leu primer el cobrament agrupat."
+msgid "This receipt is in a joined payment that has not been collected or cancelled and cannot be cancelled or deleted: cancel the joined payment first."
+msgstr "Aquest rebut és en un cobrament agrupat que no s'ha cobrat ni anul·lat i no es pot anul·lar ni esborrar: anul·leu primer el cobrament agrupat."
+
+#: billing/utils/payment_remittance_lock_service.py
+msgid "This receipt is in a file sent to the bank and its result is not known yet: it cannot be cancelled or deleted."
+msgstr "Aquest rebut és en un fitxer enviat al banc i encara no se'n sap el resultat: no es pot anul·lar ni esborrar."
+
+#: billing/utils/payment_remittance_lock_service.py
+msgid "A collected or settled receipt cannot be cancelled or deleted."
+msgstr "No es pot anul·lar ni esborrar un rebut cobrat o liquidat."
+
+#: billing/utils/commitment_deposit_service.py
+#, python-format
+msgid "The installment due on %(date)s has a cancelled receipt that can still be collected through a remittance or a joined payment."
+msgstr "La quota amb venciment %(date)s té un rebut anul·lat que encara es pot cobrar per remesa o per cobrament agrupat."
+
+#: billing/serializers/payment_serializer.py
+msgid "A cancelled receipt cannot be reactivated: request the installment again."
+msgstr "Un rebut anul·lat no es pot tornar a activar: torneu a sol·licitar la quota."
+
+#: billing/views/payment_view.py
+msgid "A receipt that has a document or has been in a remittance or a joined payment cannot be deleted: cancel it instead."
+msgstr "No es pot esborrar un rebut que té document o que ha estat en una remesa o en un cobrament agrupat: anul·leu-lo."
+
+#: billing/views/payment_commitment_view.py
+msgid "A cancelled receipt that was never collected cannot be returned."
+msgstr "No es pot retornar un rebut anul·lat que no s'ha cobrat mai."
+
+#: billing/serializers/joined_payment_serializer.py
+msgid "A joined payment cannot include cancelled commitment receipts."
+msgstr "Un cobrament agrupat no pot incloure rebuts de compromís anul·lats."
+
+#: billing/views/bank_rnd_view.py
+msgid "A cancelled commitment receipt cannot be moved to the balance."
+msgstr "No es pot passar a saldo un rebut de compromís anul·lat."
+
+#: billing/views/bank_rnd_view.py
+msgid "Not collected: the joined payment includes a cancelled commitment receipt."
+msgstr "No cobrat: el cobrament agrupat inclou un rebut de compromís anul·lat."
+
+#: billing/views/bank_rnd_view.py
+msgid "Not collected: the joined payment could not be saved."
+msgstr "No cobrat: no s'ha pogut desar el cobrament agrupat."
+
+#: billing/views/joined_payment_view.py
+msgid "A joined payment with commitment receipts cannot be deleted: cancel it instead."
+msgstr "No es pot esborrar un cobrament agrupat amb rebuts de compromís: anul·leu-lo."
