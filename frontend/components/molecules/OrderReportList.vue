@@ -32,6 +32,7 @@ const exportColumns = computed(() => [
   { header: `${t('common.dedicated')}(min)`, value: (row) => row.time_dedicated, key: 'time_dedicated' },
   { header: t('common.docs'), value: (row) => row?.active_documents || 0, key: 'active_documents' },
   { header: t('operator'), value: (row) => row.operator_full_name ? row.operator_full_name : row?.operator?.token },
+  { header: t('common.observation'), value: (row) => row.observation || '', key: 'observation' },
 ]);
 
 const loading = ref(false);
