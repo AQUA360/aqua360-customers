@@ -451,7 +451,9 @@ class CompanyBankRouting(models.Model):
     seus comptes (`company_bank`) s'ha de remesar cada rebut segons l'entitat
     bancària del PAGADOR.
 
-    Cada empresa té el seu mapa. La precedència no es configura, és implícita i
+    Cada empresa té el seu mapa general (`exploitation` buit) i, opcionalment, un
+    de propi per explotació, que es mira abans; el que el propi no resol segueix
+    el general. Dins de cada mapa la precedència no es configura, és implícita i
     va de més concret a més general (veure
     `billing/utils/remittance_routing.py::resolve_payment_banks`):
 
@@ -459,6 +461,8 @@ class CompanyBankRouting(models.Model):
                          `coredata.Bank.token`) és aquest `bank`.
       2. `foreign`     — l'IBAN del pagador no és espanyol.
       3. `default`     — la resta, i també els rebuts sense IBAN.
+
+    Per tant, el `default` d'una explotació mana sobre les entitats del general.
 
     Sense cap fila configurada el comportament no canvia: es remesa tot al
     compte que l'usuari triï a la pantalla de remeses.
@@ -491,6 +495,9 @@ class CompanyBankRouting(models.Model):
     company_bank = models.ForeignKey(CompanyBank, on_delete=models.CASCADE, related_name='routings')
     # Només a `payer_bank`: a `foreign` i `default` no hi ha entitat pagadora.
     bank = models.ForeignKey(Bank, on_delete=models.CASCADE, null=True, blank=True, related_name='company_routings')
+    # Buit: mapa general de l'empresa.
+    exploitation = models.ForeignKey(
+        'service.Exploitation', on_delete=models.CASCADE, null=True, blank=True, related_name='bank_routings')
     match_type = models.CharField(max_length=32, choices=MATCH_TYPE_CHOICES, default=MATCH_PAYER_BANK)
     operation = models.CharField(max_length=16, choices=OPERATION_CHOICES, default=OPERATION_COLLECTION)
     is_active = models.BooleanField(default=True)
@@ -505,13 +512,23 @@ class CompanyBankRouting(models.Model):
             # amb un UNIQUE normal: per això la condició separada).
             models.UniqueConstraint(
                 fields=['company', 'operation', 'bank'],
-                condition=models.Q(match_type='payer_bank'),
+                condition=models.Q(match_type='payer_bank', exploitation__isnull=True),
                 name='unique_company_payer_bank_routing',
             ),
             models.UniqueConstraint(
                 fields=['company', 'operation', 'match_type'],
-                condition=~models.Q(match_type='payer_bank'),
+                condition=~models.Q(match_type='payer_bank') & models.Q(exploitation__isnull=True),
                 name='unique_company_special_routing',
+            ),
+            models.UniqueConstraint(
+                fields=['company', 'operation', 'exploitation', 'bank'],
+                condition=models.Q(match_type='payer_bank', exploitation__isnull=False),
+                name='unique_exploitation_payer_bank_routing',
+            ),
+            models.UniqueConstraint(
+                fields=['company', 'operation', 'exploitation', 'match_type'],
+                condition=~models.Q(match_type='payer_bank') & models.Q(exploitation__isnull=False),
+                name='unique_exploitation_special_routing',
             ),
         ]
 
