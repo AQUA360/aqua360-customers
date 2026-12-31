@@ -76,13 +76,24 @@ def get_payment_company_id(payment_row):
 
 def get_payment_exploitation_id(payment_row):
     """Explotació d'un rebut, amb els mateixos camins que `get_payment_company_id()`."""
-    return (
+    exploitation_id = (
         payment_row.get('invoice__exploitation_id')
         or payment_row.get('invoice__contract__supply_point_default__connection__exploitation_id')
         or payment_row.get('commitment_deposit__contract__supply_point_default__connection__exploitation_id')
         or payment_row.get('deposit_invoice_exploitation_id')
         or payment_row.get('contract__supply_point_default__connection__exploitation_id')
     )
+    if exploitation_id:
+        return exploitation_id
+    # Compromís per persona: contractes de les factures, adreça, titular...
+    deposit_id = payment_row.get('commitment_deposit_id')
+    if deposit_id:
+        from billing.models import CommitmentDeposit
+        from billing.utils.commitment_deposit_resolvers import get_deposit_exploitation
+        deposit = CommitmentDeposit.objects.filter(id=deposit_id).first()
+        exploitation = get_deposit_exploitation(deposit) if deposit else None
+        return exploitation.id if exploitation else None
+    return None
 
 
 def build_payments_values(payments):
@@ -276,7 +287,9 @@ def resolve_payment_banks(payments, manual_assignments=None, companies=None, is_
 
         company_map = routing_maps[company_id]
         entity_bank_id = bank_by_entity.get(entity) if entity else None
-        exploitation_map = company_map['exploitations'].get(get_payment_exploitation_id(row))
+        # Sense cap mapa propi no cal esbrinar l'explotació del rebut.
+        exploitation_map = company_map['exploitations'] and company_map['exploitations'].get(
+            get_payment_exploitation_id(row))
 
         bank_id = match_routing_map(exploitation_map, entity_bank_id, country) if exploitation_map else None
         if not bank_id:

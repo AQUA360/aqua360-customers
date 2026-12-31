@@ -31,6 +31,8 @@ const toast = useToast();
 const { $ExploitationApiService } = useNuxtApp();
 
 const shownOperations = computed(() => OPERATIONS.filter(operation => props.operations.includes(operation)));
+// A la pestanya d'una explotació, deixar una opció buida vol dir heretar el general.
+const emptyLabel = (generalKey) => t(exploitationId.value ? 'billing_block.same_as_general' : generalKey);
 const operationLabel = (operation) => t(operation === 'transfer' ? 'billing_block.transfer_from' : 'billing_block.remit_to');
 
 const emptySpecial = () => ({ foreign: {}, default: {} });
@@ -41,6 +43,11 @@ const loading = ref(false);
 const exploitationId = ref(null);
 const exploitations = ref([]);
 let loadSequence = 0;
+// De quina empresa i explotació són les dades carregades. Mentre no coincideixi
+// amb la pestanya triada no s'ensenya res editable: es desaria a la que no toca.
+const loadedScope = ref(null);
+const currentScope = computed(() => `${props.company_id}:${exploitationId.value}`);
+const scopeReady = computed(() => loadedScope.value === currentScope.value);
 const saving = ref(false);
 // Cada fila porta `routes`: `{collection: id_compte|null, transfer: id_compte|null}`.
 const rows = ref([]);
@@ -67,6 +74,7 @@ const load = async () => {
   loading.value = true;
   // Canviant d'explotació de pressa, només val la resposta de la darrera.
   const sequence = ++loadSequence;
+  const scope = currentScope.value;
   try {
     const result = await $ExploitationApiService.getBankRoutingMatrix(props.company_id, {
       only_used: onlyUsed.value,
@@ -92,11 +100,13 @@ const load = async () => {
       };
     });
     selected.value = new Set();
+    loadedScope.value = scope;
   } catch (error) {
+    if (sequence !== loadSequence) return;
     console.error(error);
     toast.error(t('common.error'));
   } finally {
-    loading.value = false;
+    if (sequence === loadSequence) loading.value = false;
   }
 };
 
@@ -262,7 +272,7 @@ onMounted(load);
         <h3 class="text-base font-semibold text-slate-700">{{ t('billing_block.bank_routing') }}</h3>
         <p class="text-xs text-slate-500 mt-0.5 max-w-xl">{{ t('billing_block.info_bank_routing') }}</p>
       </div>
-      <span class="text-xs text-slate-500 whitespace-nowrap">
+      <span v-if="scopeReady" class="text-xs text-slate-500 whitespace-nowrap">
         {{ assignedCount }} / {{ rows.length }} {{ t('billing_block.assigned_entities') }}
       </span>
     </div>
@@ -272,7 +282,7 @@ onMounted(load);
       <div role="tablist" class="flex overflow-x-auto border-b border-slate-200">
         <button v-for="item in [{ id: null, name: t('billing_block.general_routing') }, ...exploitations]"
           :key="item.id ?? 'general'" type="button" role="tab" :aria-selected="exploitationId === item.id"
-          :disabled="saving" @click="exploitationId = item.id"
+          :disabled="saving" @click="exploitationId === item.id ? load() : (exploitationId = item.id)"
           class="-mb-px px-4 py-2 text-sm whitespace-nowrap border-b-2 transition-colors"
           :class="exploitationId === item.id
             ? 'border-sky-500 text-sky-600 font-semibold'
@@ -296,6 +306,11 @@ onMounted(load);
 
     <template v-else>
 
+    <div v-if="!scopeReady" class="flex justify-center py-10">
+      <AppLoading v-if="loading" :size="32" />
+    </div>
+    <template v-else>
+
     <!-- Files especials: manen menys que una entitat concreta i més que res més -->
     <div class="mb-4 border border-slate-200 rounded bg-white divide-y divide-slate-100">
       <div v-if="shownOperations.length > 1" class="grid items-center gap-2 px-3 py-1.5 bg-slate-100"
@@ -313,7 +328,7 @@ onMounted(load);
         <select v-for="operation in shownOperations" :key="operation" class="input py-1 text-sm"
           :value="special[operation].foreign?.company_bank || ''" :title="operationLabel(operation)"
           @change="setSpecial(operation, 'foreign', $event.target.value ? Number($event.target.value) : null)">
-          <option value="">{{ t('billing_block.use_default_routing') }}</option>
+          <option value="">{{ emptyLabel('billing_block.use_default_routing') }}</option>
           <option v-for="companyBank in companyBanks" :key="companyBank.id" :value="companyBank.id">
             {{ bankLabel(companyBank) }}
           </option>
@@ -327,7 +342,7 @@ onMounted(load);
         <select v-for="operation in shownOperations" :key="operation" class="input py-1 text-sm"
           :value="special[operation].default?.company_bank || ''" :title="operationLabel(operation)"
           @change="setSpecial(operation, 'default', $event.target.value ? Number($event.target.value) : null)">
-          <option value="">{{ t('billing_block.company_default_bank') }}</option>
+          <option value="">{{ emptyLabel('billing_block.company_default_bank') }}</option>
           <option v-for="companyBank in companyBanks" :key="companyBank.id" :value="companyBank.id">
             {{ bankLabel(companyBank) }}
           </option>
@@ -356,7 +371,7 @@ onMounted(load);
           </option>
         </select>
         <select v-model="bulkBank" class="input py-1 text-sm max-w-[200px]">
-          <option value="">{{ t('billing_block.use_default_routing') }}</option>
+          <option value="">{{ emptyLabel('billing_block.use_default_routing') }}</option>
           <option v-for="companyBank in companyBanks" :key="companyBank.id" :value="companyBank.id">
             {{ bankLabel(companyBank) }}
           </option>
@@ -407,7 +422,7 @@ onMounted(load);
               <td v-for="operation in shownOperations" :key="operation" class="py-1 px-2">
                 <select class="input py-0.5 text-sm w-full" :value="row.routes[operation] || ''" :disabled="saving"
                   @change="setRowBank(row, operation, $event.target.value ? Number($event.target.value) : null)">
-                  <option value="">{{ t('billing_block.use_default_routing') }}</option>
+                  <option value="">{{ emptyLabel('billing_block.use_default_routing') }}</option>
                   <option v-for="companyBank in companyBanks" :key="companyBank.id" :value="companyBank.id">
                     {{ bankLabel(companyBank) }}
                   </option>
@@ -447,6 +462,7 @@ onMounted(load);
         <template v-if="shownOperations.length > 1">{{ operationLabel(warning.operation) }}: </template>{{ warning.text }}
       </p>
     </div>
+    </template>
     </template>
   </div>
 </template>

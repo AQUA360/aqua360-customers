@@ -3,11 +3,14 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from billing.models import Payment
+from billing.models import CommitmentDeposit, Payment
 from billing.utils.remittance_routing import resolve_payment_banks
-from coredata.models import Bank
+from contract.models import Contract
+from coredata.models import Bank, Person
 from billing.models import Invoice
-from service.models import Company, CompanyBank, CompanyBankRouting, Exploitation
+from service.models import (
+    Company, CompanyBank, CompanyBankRouting, Connection, Exploitation, SupplyPoint,
+)
 
 SPANISH_IBAN = 'ES9121000418450200051332'
 FOREIGN_IBAN = 'DE89370400440532013000'
@@ -128,6 +131,21 @@ class TestRemittanceRoutingByExploitation(TestCase):
         self.add_routing(CompanyBankRouting.MATCH_PAYER_BANK, self.bank_x,
                          bank=self.entity, exploitation=self.own)
         self.assertEqual(self.resolve(), (self.bank_x.id, self.bank_z.id))
+
+    def test_compromis_per_persona_amb_l_explotacio_al_contracte_de_la_factura(self):
+        # Sense contracte al compromís ni explotació a la factura: només la dona
+        # el contracte facturat.
+        supply_point = SupplyPoint.objects.create(connection=Connection.objects.create(exploitation=self.own))
+        contract = Contract.objects.create(token='CT-OWN', supply_point_default=supply_point)
+        deposit = CommitmentDeposit.objects.create(token='CD', person=Person.objects.create(token='P'))
+        invoice = Invoice.objects.bulk_create([Invoice(company=self.company, contract=contract)])[0]
+        invoice.payment_commitments.add(deposit)
+        self.add_routing(CompanyBankRouting.MATCH_DEFAULT, self.bank_y, exploitation=self.own)
+        payment = Payment.objects.create(payment_bank=SPANISH_IBAN, commitment_deposit=deposit)
+
+        assignments, _ = resolve_payment_banks(Payment.objects.filter(id=payment.id))
+
+        self.assertEqual(assignments[str(payment.id)], self.bank_y.id)
 
     def test_els_retorns_no_hereten_el_mapa_de_cobraments(self):
         self.add_routing(CompanyBankRouting.MATCH_DEFAULT, self.bank_y, exploitation=self.own)
