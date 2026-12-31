@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from coredata.models import Bank
 from service.filters.company_bank_routing_filter import CompanyBankRoutingFilter
-from service.models import CompanyBank, CompanyBankRouting
+from service.models import CompanyBank, CompanyBankRouting, Exploitation
 from service.permissions import CompanyPermission
 from service.serializers.company_bank_routing_serializer import CompanyBankRoutingSerializer
 
@@ -30,6 +30,23 @@ def invalid_operation_response():
         {"error": f"`operation` must be one of {', '.join(OPERATIONS)}"},
         status=status.HTTP_400_BAD_REQUEST,
     )
+
+
+def get_exploitation_id(data):
+    """
+    Explotació del mapa sobre el qual actua una petició; None és el general.
+    Llança ValueError si no existeix.
+    """
+    value = data.get('exploitation')
+    if value in (None, ''):
+        return None
+    if not str(value).isdigit() or not Exploitation.objects.filter(id=value).exists():
+        raise ValueError(value)
+    return int(value)
+
+
+def invalid_exploitation_response():
+    return Response({"error": "Unknown `exploitation`"}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
@@ -63,6 +80,9 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
 
         Paràmetres:
           - `company` (obligatori)
+          - `exploitation`: el mapa propi d'aquesta explotació en lloc del
+            general. Cada fila porta llavors a `inherited` el compte on va
+            l'entitat si aquest mapa no en diu res.
           - `only_used` (per defecte `true`): només les entitats que algun client
             fa servir de debò. De 572 entitats del catàleg, a la pràctica se'n
             fan servir unes desenes, i llistar-les totes fa la pantalla inservible.
@@ -74,6 +94,11 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
                 {"error": "Missing required parameter `company`"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        try:
+            exploitation_id = get_exploitation_id(request.query_params)
+        except ValueError:
+            return invalid_exploitation_response()
 
         only_used = str(request.query_params.get('only_used', 'true')).upper() != 'FALSE'
         search = request.query_params.get('search') or ''
@@ -98,15 +123,33 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
 
         routings = {operation: {} for operation in OPERATIONS}
         special_routings = {operation: {} for operation in OPERATIONS}
-        for routing in CompanyBankRouting.objects.filter(company_id=company_id):
+        for routing in CompanyBankRouting.objects.filter(company_id=company_id, exploitation_id=exploitation_id):
             if routing.match_type == CompanyBankRouting.MATCH_PAYER_BANK:
                 routings[routing.operation][routing.bank_id] = routing
             else:
                 special_routings[routing.operation][routing.match_type] = routing
 
+        from billing.utils.remittance_routing import (
+            get_company_fallback_banks, get_company_routing_maps, match_routing_map,
+        )
+
+        fallback_bank_id, fallback_is_explicit = get_company_fallback_banks(
+            [int(company_id)]
+        ).get(int(company_id), (None, False))
+        general_maps = {
+            operation: get_company_routing_maps([int(company_id)], operation=operation)[int(company_id)]
+            for operation in OPERATIONS
+        }
+
+        def inherited(operation, bank_id):
+            if not exploitation_id:
+                return None
+            return match_routing_map(general_maps[operation], bank_id, 'ES') or fallback_bank_id
+
         rows = []
         for bank in banks:
             rows.append({
+                'inherited': {operation: inherited(operation, bank.id) for operation in OPERATIONS},
                 'bank': bank.id,
                 'token': bank.token,
                 'name': bank.name,
@@ -131,14 +174,10 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
         # Compte on acabarà tot el que no estigui assignat. Es demana a la
         # mateixa funció que fa servir la generació de la remesa, perquè el
         # comptador de la pantalla i el repartiment real no puguin divergir.
-        from billing.utils.remittance_routing import get_company_fallback_banks
-
-        fallback_bank_id, fallback_is_explicit = get_company_fallback_banks(
-            [int(company_id)]
-        ).get(int(company_id), (None, False))
-
         def default_summary(operation):
             default_bank_id = special[operation][CompanyBankRouting.MATCH_DEFAULT]['company_bank']
+            if not default_bank_id and exploitation_id:
+                default_bank_id = general_maps[operation]['default']
             return {
                 'special': special[operation],
                 'effective_default': default_bank_id or fallback_bank_id,
@@ -148,7 +187,17 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
                 'effective_default_is_explicit': bool(default_bank_id) or fallback_is_explicit,
             }
 
+        # Totes les explotacions de l'empresa, per triar de quina es veu el mapa.
+        exploitations = Exploitation.objects.filter(
+            Q(company_id=company_id) | Q(companies__id=company_id), is_active=True
+        ).distinct().order_by('name', 'id')
+
         return Response({
+            'exploitation': exploitation_id,
+            'exploitations': [
+                {'id': item.id, 'name': str(item)}
+                for item in exploitations
+            ],
             'company': int(company_id),
             'count': len(rows),
             'banks': rows,
@@ -171,7 +220,7 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
         """
         Assigna en bloc unes quantes entitats a un compte, o les desassigna.
 
-        Cos: `{company, company_bank, banks: [ids], operation}`. Amb
+        Cos: `{company, company_bank, banks: [ids], operation, exploitation}`. Amb
         `company_bank` a null s'esborren les files d'aquelles entitats (tornen al
         compte per defecte). Sense això, configurar 70 entitats vol dir 70
         peticions. `operation` és `collection` (per defecte) o `transfer`.
@@ -195,9 +244,15 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        try:
+            exploitation_id = get_exploitation_id(request.data)
+        except ValueError:
+            return invalid_exploitation_response()
+
         if not company_bank_id:
             deleted, _ = CompanyBankRouting.objects.filter(
                 company_id=company_id,
+                exploitation_id=exploitation_id,
                 bank_id__in=bank_ids,
                 match_type=CompanyBankRouting.MATCH_PAYER_BANK,
                 operation=operation,
@@ -215,6 +270,7 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
         for bank_id in bank_ids:
             _, was_created = CompanyBankRouting.objects.update_or_create(
                 company_id=company_id,
+                exploitation_id=exploitation_id,
                 bank_id=bank_id,
                 match_type=CompanyBankRouting.MATCH_PAYER_BANK,
                 operation=operation,
@@ -265,7 +321,7 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
         Desa les dues files especials del mapa: `foreign` (IBAN no espanyol) i
         `default` (la resta, i els rebuts sense IBAN).
 
-        Cos: `{company, match_type, company_bank, operation}`. Amb
+        Cos: `{company, match_type, company_bank, operation, exploitation}`. Amb
         `company_bank` a null s'esborra la fila. `operation` és `collection`
         (per defecte) o `transfer`.
         """
@@ -288,14 +344,21 @@ class CompanyBankRoutingViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        try:
+            exploitation_id = get_exploitation_id(request.data)
+        except ValueError:
+            return invalid_exploitation_response()
+
         if not company_bank_id:
             deleted, _ = CompanyBankRouting.objects.filter(
-                company_id=company_id, match_type=match_type, operation=operation
+                company_id=company_id, exploitation_id=exploitation_id,
+                match_type=match_type, operation=operation
             ).delete()
             return Response({"deleted": deleted}, status=status.HTTP_200_OK)
 
         routing, created = CompanyBankRouting.objects.update_or_create(
             company_id=company_id,
+            exploitation_id=exploitation_id,
             match_type=match_type,
             operation=operation,
             defaults={'company_bank_id': company_bank_id, 'bank_id': None, 'is_active': True},

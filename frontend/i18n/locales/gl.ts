@@ -3081,6 +3081,8 @@ export default {
     info_no_default_bank: 'Ningunha conta marcada por defecto: os recibos sen encamiñamento irán á primeira conta activa, que non a escolleu ninguén.',
     info_routing_single_bank: 'Esta empresa só ten unha conta activa: todos os recibos van alí e non cómpre configurar ningún encamiñamento.',
     review_bank_routing: 'Revisar o encamiñamento de remesas',
+    general_routing: 'Xeral',
+    info_exploitation_routing: 'Se non tocas nada aquí, segue a xeral. O que asignes queda gardado só para esta explotación.',
     bank_name_placeholder: 'Sen nome — escríbeo aquí',
     edit_bank_name: 'Nome da entidade no catálogo (editable)',
     info_default_not_chosen: 'A conta por defecto non a escolleu ninguén: é a primeira conta activa. Marca unha na fila «Por defecto».',

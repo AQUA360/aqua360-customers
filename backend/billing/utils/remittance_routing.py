@@ -1,6 +1,7 @@
 """
 Encaminament de remeses SEPA: decideix a quin compte de l'empresa emissora
-(`CompanyBank`) va cada rebut, segons l'entitat bancària del PAGADOR.
+(`CompanyBank`) va cada rebut, segons la seva explotació i l'entitat bancària
+del PAGADOR.
 
 El mapa el configura cada empresa a `service.models.CompanyBankRouting` (pàgina
 d'empresa, pestanya d'encaminament de remeses). Aquí només s'aplica.
@@ -73,6 +74,17 @@ def get_payment_company_id(payment_row):
     return None
 
 
+def get_payment_exploitation_id(payment_row):
+    """Explotació d'un rebut, amb els mateixos camins que `get_payment_company_id()`."""
+    return (
+        payment_row.get('invoice__exploitation_id')
+        or payment_row.get('invoice__contract__supply_point_default__connection__exploitation_id')
+        or payment_row.get('commitment_deposit__contract__supply_point_default__connection__exploitation_id')
+        or payment_row.get('deposit_invoice_exploitation_id')
+        or payment_row.get('contract__supply_point_default__connection__exploitation_id')
+    )
+
+
 def build_payments_values(payments):
     """
     Les dades mínimes per encaminar, en una sola consulta: no cal instanciar els
@@ -81,8 +93,19 @@ def build_payments_values(payments):
     deposit_invoice_company = Invoice.objects.filter(
         payment_commitments=OuterRef('commitment_deposit_id'), exploitation__company__isnull=False,
     ).order_by('id').values('exploitation__company_id')[:1]
-    return payments.annotate(deposit_invoice_company_id=Subquery(deposit_invoice_company)).values(
+    deposit_invoice_exploitation = Invoice.objects.filter(
+        payment_commitments=OuterRef('commitment_deposit_id'), exploitation__isnull=False,
+    ).order_by('id').values('exploitation_id')[:1]
+    return payments.annotate(
+        deposit_invoice_company_id=Subquery(deposit_invoice_company),
+        deposit_invoice_exploitation_id=Subquery(deposit_invoice_exploitation),
+    ).values(
         'id',
+        'deposit_invoice_exploitation_id',
+        'invoice__exploitation_id',
+        'invoice__contract__supply_point_default__connection__exploitation_id',
+        'commitment_deposit__contract__supply_point_default__connection__exploitation_id',
+        'contract__supply_point_default__connection__exploitation_id',
         'deposit_invoice_company_id',
         'commitment_deposit_id',
         'payment_bank',
@@ -93,29 +116,44 @@ def build_payments_values(payments):
     )
 
 
+def empty_routing_map():
+    return {'banks': {}, 'foreign': None, 'default': None}
+
+
 def get_company_routing_maps(company_ids, operation=CompanyBankRouting.OPERATION_COLLECTION):
     """
     Per cada empresa, el seu mapa d'encaminament de l'operació demanada ja
     resolt en diccionaris:
-    `{company_id: {'banks': {bank_id: company_bank_id}, 'foreign': id, 'default': id}}`.
+    `{company_id: {'banks': {bank_id: company_bank_id}, 'foreign': id, 'default': id,
+    'exploitations': {exploitation_id: {'banks', 'foreign', 'default'}}}}`.
     """
-    maps = defaultdict(lambda: {'banks': {}, 'foreign': None, 'default': None})
+    maps = defaultdict(lambda: {**empty_routing_map(), 'exploitations': defaultdict(empty_routing_map)})
 
     routings = CompanyBankRouting.objects.filter(
         company_id__in=company_ids, operation=operation, is_active=True
-    ).values('company_id', 'bank_id', 'company_bank_id', 'match_type')
+    ).values('company_id', 'exploitation_id', 'bank_id', 'company_bank_id', 'match_type')
 
     for routing in routings:
-        company_map = maps[routing['company_id']]
+        scope = maps[routing['company_id']]
+        if routing['exploitation_id']:
+            scope = scope['exploitations'][routing['exploitation_id']]
         if routing['match_type'] == CompanyBankRouting.MATCH_PAYER_BANK:
             if routing['bank_id']:
-                company_map['banks'][routing['bank_id']] = routing['company_bank_id']
+                scope['banks'][routing['bank_id']] = routing['company_bank_id']
         elif routing['match_type'] == CompanyBankRouting.MATCH_FOREIGN:
-            company_map['foreign'] = routing['company_bank_id']
+            scope['foreign'] = routing['company_bank_id']
         elif routing['match_type'] == CompanyBankRouting.MATCH_DEFAULT:
-            company_map['default'] = routing['company_bank_id']
+            scope['default'] = routing['company_bank_id']
 
     return maps
+
+
+def match_routing_map(routing_map, entity_bank_id, country):
+    """Compte que dona un mapa (general o d'explotació), o None si no en diu res."""
+    bank_id = routing_map['banks'].get(entity_bank_id) if entity_bank_id else None
+    if not bank_id and country and country != 'ES':
+        bank_id = routing_map['foreign']
+    return bank_id or routing_map['default']
 
 
 def get_company_fallback_banks(company_ids):
@@ -170,9 +208,10 @@ def resolve_payment_banks(payments, manual_assignments=None, companies=None, is_
 
     Precedència, de més concret a més general:
       0. assignació manual feta per l'usuari al llistat de rebuts,
-      1. entitat del pagador (`payer_bank`),
-      2. IBAN estranger (`foreign`),
-      3. `default` de l'empresa, i si no n'hi ha, el seu compte per defecte.
+      1. el mapa propi de l'explotació del rebut, si en té,
+      2. el mapa general de l'empresa,
+      3. el compte per defecte de l'empresa.
+    A cada mapa: entitat del pagador, IBAN estranger i `default`.
 
     `companies` (ids de les empreses emissores seleccionades) només serveix per
     avisar dels rebuts que són d'una altra empresa: no els deixa fora, perquè
@@ -236,23 +275,19 @@ def resolve_payment_banks(payments, manual_assignments=None, companies=None, is_
             warnings['payment_without_iban'].append(row['id'])
 
         company_map = routing_maps[company_id]
-        bank_id = None
-
         entity_bank_id = bank_by_entity.get(entity) if entity else None
-        if entity_bank_id:
-            bank_id = company_map['banks'].get(entity_bank_id)
-        if not bank_id and country and country != 'ES':
-            bank_id = company_map['foreign']
+        exploitation_map = company_map['exploitations'].get(get_payment_exploitation_id(row))
+
+        bank_id = match_routing_map(exploitation_map, entity_bank_id, country) if exploitation_map else None
         if not bank_id:
-            bank_id = company_map['default']
-            if not bank_id:
-                fallback_bank_id, is_explicit = fallback_banks.get(company_id, (None, False))
-                bank_id = fallback_bank_id
-                if bank_id and not is_explicit:
-                    # L'empresa no té ni fila `default` al mapa ni cap compte
-                    # marcat per defecte: el compte que s'hi acaba fent servir
-                    # és el primer de la llista i no l'ha triat ningú.
-                    warnings['company_without_default_bank'].append(row['id'])
+            bank_id = match_routing_map(company_map, entity_bank_id, country)
+        if not bank_id:
+            bank_id, is_explicit = fallback_banks.get(company_id, (None, False))
+            if bank_id and not is_explicit:
+                # L'empresa no té ni fila `default` al mapa ni cap compte
+                # marcat per defecte: el compte que s'hi acaba fent servir
+                # és el primer de la llista i no l'ha triat ningú.
+                warnings['company_without_default_bank'].append(row['id'])
 
         if not bank_id:
             warnings['company_without_bank'].append(row['id'])

@@ -3144,6 +3144,8 @@ export default {
     info_no_default_bank: 'Cap compte marcat per defecte: els rebuts sense encaminament aniran al primer compte actiu, que no l\'ha triat ningú.',
     info_routing_single_bank: 'Aquesta empresa només té un compte actiu: tots els rebuts hi van i no cal configurar cap encaminament.',
     review_bank_routing: 'Revisar l\'encaminament de remeses',
+    general_routing: 'General',
+    info_exploitation_routing: 'Si no toques res aquí, segueix el general. El que assignis queda desat només per a aquesta explotació.',
     bank_name_placeholder: 'Sense nom — escriu-lo aquí',
     edit_bank_name: 'Nom de l\'entitat al catàleg (editable)',
     info_default_not_chosen: 'El compte per defecte no l\'ha triat ningú: és el primer compte actiu. Marca\'n un a la fila «Per defecte».',

@@ -1038,7 +1038,7 @@ watch(selectedContracts, () => {
     </div>
     <div
       v-else
-      class="mx-auto px-4 py-4 border border-gray-300 rounded-b p-4 bg-white"
+      class="mx-auto p-4 border border-gray-300 rounded bg-white"
       :style="{ paddingBottom: (footerHeight + 40) + 'px' }"
     >
 

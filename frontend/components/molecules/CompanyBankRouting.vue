@@ -37,6 +37,10 @@ const emptySpecial = () => ({ foreign: {}, default: {} });
 const emptyByOperation = (factory) => Object.fromEntries(OPERATIONS.map(operation => [operation, factory()]));
 
 const loading = ref(false);
+// Mapa que s'està veient: null és el general; si no, el propi d'una explotació.
+const exploitationId = ref(null);
+const exploitations = ref([]);
+let loadSequence = 0;
 const saving = ref(false);
 // Cada fila porta `routes`: `{collection: id_compte|null, transfer: id_compte|null}`.
 const rows = ref([]);
@@ -61,11 +65,16 @@ const operationData = (result, operation) => (operation === 'transfer' ? result.
 const load = async () => {
   if (!props.company_id) return;
   loading.value = true;
+  // Canviant d'explotació de pressa, només val la resposta de la darrera.
+  const sequence = ++loadSequence;
   try {
     const result = await $ExploitationApiService.getBankRoutingMatrix(props.company_id, {
       only_used: onlyUsed.value,
       search: search.value,
+      exploitation: exploitationId.value,
     });
+    if (sequence !== loadSequence) return;
+    exploitations.value = result.exploitations || [];
     rows.value = (result.banks || []).map(row => ({
       ...row,
       routes: {
@@ -138,9 +147,10 @@ const setRowBank = async (row, operation, companyBankId) => {
   saving.value = true;
   try {
     await $ExploitationApiService.saveBankRoutingBulk(
-      props.company_id, companyBankId || null, [row.bank], operation
+      props.company_id, companyBankId || null, [row.bank], operation, exploitationId.value
     );
     row.routes[operation] = companyBankId || null;
+    toast.success(t('billing_block.routing_saved'));
   } catch (error) {
     console.error(error);
     toast.error(t('common.error'));
@@ -157,7 +167,7 @@ const applyBulk = async () => {
     const operations = bulkOperation.value === 'all' ? shownOperations.value : [bulkOperation.value];
     for (const operation of operations) {
       await $ExploitationApiService.saveBankRoutingBulk(
-        props.company_id, bulkBank.value || null, banks, operation
+        props.company_id, bulkBank.value || null, banks, operation, exploitationId.value
       );
       rows.value.forEach(row => {
         if (selected.value.has(row.bank)) row.routes[operation] = bulkBank.value || null;
@@ -177,12 +187,13 @@ const setSpecial = async (operation, matchType, companyBankId) => {
   saving.value = true;
   try {
     await $ExploitationApiService.saveBankRoutingSpecial(
-      props.company_id, matchType, companyBankId || null, operation
+      props.company_id, matchType, companyBankId || null, operation, exploitationId.value
     );
     special.value[operation] = {
       ...special.value[operation],
       [matchType]: { ...(special.value[operation][matchType] || {}), company_bank: companyBankId || null },
     };
+    toast.success(t('billing_block.routing_saved'));
     if (matchType === 'default') {
       // Treure la fila torna el per defecte al compte marcat a la fitxa, que
       // només sap el backend: es rellegeix en comptes d'endevinar-lo.
@@ -234,7 +245,12 @@ watch(search, () => {
   searchTimer = setTimeout(load, 350);
 });
 watch(onlyUsed, load);
-watch(() => props.company_id, load);
+watch(exploitationId, load);
+watch(() => props.company_id, () => {
+  // En canviar d'empresa es torna al general; si ja hi érem, cal carregar igual.
+  if (exploitationId.value) exploitationId.value = null;
+  else load();
+});
 
 onMounted(load);
 </script>
@@ -249,6 +265,22 @@ onMounted(load);
       <span class="text-xs text-slate-500 whitespace-nowrap">
         {{ assignedCount }} / {{ rows.length }} {{ t('billing_block.assigned_entities') }}
       </span>
+    </div>
+
+    <!-- El general val per a tot; cada explotació pot tenir el seu mapa propi. -->
+    <div v-if="exploitations.length && companyBanks.length > 1" class="mb-3">
+      <div role="tablist" class="flex overflow-x-auto border-b border-slate-200">
+        <button v-for="item in [{ id: null, name: t('billing_block.general_routing') }, ...exploitations]"
+          :key="item.id ?? 'general'" type="button" role="tab" :aria-selected="exploitationId === item.id"
+          :disabled="saving" @click="exploitationId = item.id"
+          class="-mb-px px-4 py-2 text-sm whitespace-nowrap border-b-2 transition-colors"
+          :class="exploitationId === item.id
+            ? 'border-sky-500 text-sky-600 font-semibold'
+            : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'">
+          {{ item.name }}
+        </button>
+      </div>
+      <p v-if="exploitationId" class="text-xs text-slate-500 mt-1">{{ t('billing_block.info_exploitation_routing') }}</p>
     </div>
 
     <div v-if="!companyBanks.length && !loading"
@@ -389,7 +421,7 @@ onMounted(load);
 
     <!-- Estimació amb els clients de cada entitat, per veure l'efecte del mapa
          sense haver de generar cap remesa -->
-    <div v-if="companyBanks.length" class="mt-3 border border-slate-200 rounded bg-slate-50 px-3 py-2">
+    <div v-if="companyBanks.length && !exploitationId" class="mt-3 border border-slate-200 rounded bg-slate-50 px-3 py-2">
       <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
         {{ t('billing_block.routing_estimate') }}
       </p>
