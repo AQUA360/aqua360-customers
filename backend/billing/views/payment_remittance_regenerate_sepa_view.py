@@ -84,10 +84,18 @@ class PaymentRemittanceRegenerateSepaView(APIView):
         ).value
         processing_status = PaymentRemittanceStatus.objects.get(token=processing_token)
 
-        task = regenerate_sepa_file.delay(payment_remittance.id, payment_ids, send_date)
-        payment_remittance.task_id = task.id
+        # Es desa abans d'encuar: la tasca pot acabar abans i no se n'ha de trepitjar el resultat
+        previous_status = payment_remittance.status
         payment_remittance.status = processing_status
         payment_remittance.pending_changes = True
-        payment_remittance.save(update_fields=["task_id", "status", "pending_changes"])
+        payment_remittance.save(update_fields=["status", "pending_changes"])
+        try:
+            task = regenerate_sepa_file.delay(payment_remittance.id, payment_ids, send_date)
+        except Exception:
+            # `pending_changes` es queda activat: mentrestant es pot haver tret un rebut, i cal regenerar
+            payment_remittance.status = previous_status
+            payment_remittance.save(update_fields=["status"])
+            raise
+        PaymentRemittance.objects.filter(id=payment_remittance.id).update(task_id=task.id)
 
         return JsonResponse({"task_id": task.id}, status=status.HTTP_202_ACCEPTED)

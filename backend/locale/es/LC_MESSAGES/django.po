@@ -7558,3 +7558,59 @@ msgstr "La cuota con vencimiento %(date)s no tiene nada pendiente de pago."
 #: billing/utils/recalculate_invoice_service.py
 msgid "The contract has no active rates, so the pre-invoice cannot be recalculated with the current values. It has not been changed."
 msgstr "El contrato no tiene ninguna tarifa activa: la prefactura no se puede recalcular con los valores actuales. No se ha modificado."
+
+#: billing/tasks.py
+msgid "Unexpected error."
+msgstr "Error inesperado."
+
+#: billing/tasks.py
+msgid "Receipts of a remittance not processed"
+msgstr "Recibos de una remesa sin procesar"
+
+#: billing/tasks.py
+#, python-format
+msgid "Remittance %(remittance)s: these receipts could not be processed and have not been marked as paid. They are already in the file sent to the bank, so do not remit them again. %(receipts)s"
+msgstr "Remesa %(remittance)s: estos recibos no se han podido procesar y no se han marcado como pagados. Ya están en el fichero enviado al banco: no vuelva a remesarlos. %(receipts)s"
+
+#: billing/utils/commitment_deposit_service.py
+msgid "Collection on a cancelled payment commitment"
+msgstr "Cobro de un compromiso de pago anulado"
+
+#: billing/utils/commitment_deposit_service.py
+#, python-format
+msgid "Receipt %(receipt)s of the cancelled payment commitment %(deposit)s has been collected (%(amount)s). It has not been applied to any installment: check whether it must be refunded."
+msgstr "Se ha cobrado el recibo %(receipt)s del compromiso de pago anulado %(deposit)s (%(amount)s). No se ha aplicado a ninguna cuota: compruebe si hay que devolverlo."
+
+#: billing/utils/payment_remittance_lock_service.py
+msgid "The receipt is already in a file sent to the bank and cannot be remitted again: handle it by hand."
+msgstr "El recibo ya está en un fichero enviado al banco y no se puede volver a remesar: gestiónelo a mano."
+
+#: billing/views/payment_view.py
+msgid "A collected or settled receipt cannot be deleted."
+msgstr "No se puede borrar un recibo cobrado o liquidado."
+
+#: billing/views/payment_view.py
+msgid "A returned receipt cannot be deleted."
+msgstr "No se puede borrar un recibo devuelto."
+
+#: billing/views/payment_view.py
+msgid "A receipt included in a remittance sent to the bank cannot be deleted."
+msgstr "No se puede borrar un recibo incluido en una remesa enviada al banco."
+
+#: billing/utils/payment_remittance_lock_service.py
+msgid "This receipt is in a remittance that has not been sent yet and cannot be deleted: delete the remittance or remove the receipt from it first."
+msgstr "Este recibo está en una remesa que todavía no se ha enviado y no se puede borrar: borre la remesa o quite el recibo de ella primero."
+
+#: billing/tasks.py
+#, python-format
+msgid "Remittance %(remittance)s: these receipts had already been collected or moved to the customer balance, so their status, payment method and date have not been changed. They are also in the file sent to the bank, which may process them too: check whether the amount must be corrected. %(receipts)s"
+msgstr "Remesa %(remittance)s: estos recibos ya constaban cobrados o pasados a saldo, así que no se ha cambiado su estado, su método de pago ni su fecha. También están en el fichero enviado al banco, que puede procesarlos igualmente: compruebe si hay que corregir el importe. %(receipts)s"
+
+#: billing/views/payment_remittance_view.py
+#, python-format
+msgid "These remittances have changes that are not in their file yet. Regenerate the file before sending them: %(remittances)s"
+msgstr "Estas remesas tienen cambios que todavía no están en el fichero. Regenere el fichero antes de enviarlas: %(remittances)s"
+
+#: billing/utils/payment_remittance_lock_service.py
+msgid "This receipt is in a joined payment that has not been collected or cancelled and cannot be deleted: cancel the joined payment first."
+msgstr "Este recibo está en un cobro agrupado que no se ha cobrado ni anulado y no se puede borrar: anule primero el cobro agrupado."

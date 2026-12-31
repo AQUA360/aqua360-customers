@@ -1215,6 +1215,8 @@ class PaymentRemittance(models.Model):
     task_id = models.CharField(max_length=255, null=True, blank=True)
     
     pending_changes = models.BooleanField(default=False)
+    # Quan s'ha generat el fitxer actual. Buit a les remeses anteriors a aquest camp
+    file_generated_at = models.DateTimeField(null=True, blank=True)
     def __str__(self):
         return f"Remittance {self.token} of {self.payments.count()} payments"
     

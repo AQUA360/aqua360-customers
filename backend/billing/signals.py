@@ -252,6 +252,29 @@ def create_payment_invoice(sender, instance, created, **kwargs):
         payment_status_cancelled = PaymentStatus.objects.get(token=config_values['payment_status_cancelled_token'])
         Payment.objects.filter(invoice=instance).update(status=payment_status_cancelled) """
             
+def settle_invoice_if_fully_paid(invoice, payment, user):
+    """Marca la factura com a pagada si els rebuts cobrats o passats a saldo n'arriben a l'import."""
+    payment_status_map = get_status_map()
+    status = payment_status_map["payment_status_paid_token"]
+    total_paid = sum(
+        (paid.amount or 0)
+        for paid in invoice.payments.filter(
+            status__in=[status, payment_status_map["payment_status_piggy_token"]])
+    )
+    # abs(): remaining = total - paid falla amb factures d'import negatiu
+    invoice_total = float(invoice.total_final or 0)
+    if abs(float(total_paid)) + 0.001 < abs(invoice_total):
+        return False
+    invoice.status = get_invoice_status("invoice_status_paid_token")
+    invoice.save()
+    # PAID real (no piggy): sincronitza reclamacions encara que
+    # check_paid_invoice estigui apagat en altres fluxos.
+    if payment.status == status:
+        check_claim_payments_for_paid_invoice(invoice, user)
+    check_paid_invoice_cut_supply_point(invoice, user)
+    return True
+
+
 @receiver(post_save, sender=Payment)
 @mutable_receiver
 def update_payment(sender, instance, created, **kwargs):
@@ -316,21 +339,7 @@ def update_payment(sender, instance, created, **kwargs):
             # i bloquejaria la factura per sempre. left_to_pay NO es toca aquí: només es
             # defineix a la creació/confirmació de la factura (total_final, o total_final
             # menys saldo/moneder si es generen 2 payments).
-            total_paid = sum(
-                (payment.amount or 0)
-                for payment in invoice.payments.filter(status__in=[status, payment_piggy])
-            )
-            # abs(): remaining = total - paid falla amb factures d'import negatiu
-            invoice_total = float(invoice.total_final or 0)
-            invoice_fully_paid = abs(float(total_paid)) + 0.001 >= abs(invoice_total)
-            if invoice_fully_paid:
-                invoice.status = get_invoice_status("invoice_status_paid_token")
-                invoice.save()
-                # PAID real (no piggy): sincronitza reclamacions encara que
-                # check_paid_invoice estigui apagat en altres fluxos.
-                if instance.status == status:
-                    check_claim_payments_for_paid_invoice(invoice, user)
-                check_paid_invoice_cut_supply_point(invoice, user)
+            invoice_fully_paid = settle_invoice_if_fully_paid(invoice, instance, user)
             if instance.status == status:
                 try:
                     commitment_deposit = CommitmentDeposit.objects.filter(invoices=invoice).exclude(status__token=commitment_cancelled).get()

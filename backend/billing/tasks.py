@@ -76,6 +76,7 @@ from datetime import date, datetime, timedelta
 from django.utils import timezone
 from django.utils import translation
 from django.utils.translation import gettext as _
+from rest_framework.exceptions import ValidationError
 from billing.utils.pending_termination_service import (
   contract_ids_with_open_termination,
   get_pending_termination_warning,
@@ -3627,6 +3628,7 @@ def export_wincen_task(self, billing_id, queue_item_id=None):
 @shared_task
 def send_payment_remittances(payment_remittance_ids, sent_at):
   from billing.models import PaymentRemittance
+  from billing.utils.commitment_deposit_service import lock_receipt_deposits
   today = timezone.now().date()
   
   if sent_at is not None:
@@ -3645,31 +3647,106 @@ def send_payment_remittances(payment_remittance_ids, sent_at):
   payment_remittances = PaymentRemittance.objects.filter(id__in=payment_remittance_ids)
   payment_direct_debit = PaymentType.objects.get(token="DIRECT_DEBIT")
   payment_bank_transfer = PaymentType.objects.get(token="BANK_TRANSFER")
+  # Rebuts que ja no s'han de cobrar per la remesa: cobrats o passats a saldo
+  piggy_token = ConfigProject.objects.filter(token='payment_status_piggy_token').values_list('value', flat=True).first()
+  settled_status_tokens = {payment_status_paid.token, piggy_token}
   for remittance in payment_remittances:
-    for payment in remittance.payments.all():
-      if not remittance.is_return and payment.payment_type_token != "DIRECT_DEBIT":
-        if payment.invoice:
-          with muted_payment_signals():
-            log_invoice_data_change(None, payment.invoice, None, payment_direct_debit.name)
-            payment.invoice.payment_type_final = payment_direct_debit.name
-            payment.invoice.payment_type_token_final = payment_direct_debit.token
-            payment.invoice.save(update_fields=['payment_type_final', 'payment_type_token_final'])
-        payment.payment_type_token = payment_direct_debit.token
-        payment.payment_type = payment_direct_debit.name
-      if remittance.is_return and payment.payment_type_token != "BANK_TRANSFER":
-        payment.payment_type_token = payment_bank_transfer.token
-        payment.payment_type = payment_bank_transfer.name
-      invoice_send_at = payment.invoice.send_at if payment.invoice and payment.invoice.send_at else None
-      invoice_send_at_date = invoice_send_at.date() if invoice_send_at else None
-      payment_send_date = sent_at if sent_at and not invoice_send_at_date else invoice_send_at_date if invoice_send_at_date else today
-      """ if invoice_send_at_date and sent_at:
-        if sent_at > invoice_send_at_date: """
-      payment_send_date = sent_at if sent_at else today
-      payment_date = payment_send_date
-      payment.status = payment_status_paid
-      payment.paid_at = payment_date
-      payment.payment_date = payment_date
-      payment.save()
+    failed, collected = [], []
+    for payment in remittance.payments.order_by('id'):
+      # Cada rebut en la seva transacció: si un falla, queda sense cobrar i els altres continuen
+      try:
+        with transaction.atomic():
+          # Es rellegeix bloquejat (compromís i després rebut): es pot haver cobrat a mà o passat a saldo mentre s'enviava la remesa
+          lock_receipt_deposits([payment.pk])
+          payment = Payment.objects.select_for_update().get(pk=payment.pk)
+          if payment.status and payment.status.token in settled_status_tokens:
+            collected.append(payment.token or payment.pk)
+            continue
+          if not remittance.is_return and payment.payment_type_token != "DIRECT_DEBIT":
+            if payment.invoice:
+              with muted_payment_signals():
+                log_invoice_data_change(None, payment.invoice, None, payment_direct_debit.name)
+                payment.invoice.payment_type_final = payment_direct_debit.name
+                payment.invoice.payment_type_token_final = payment_direct_debit.token
+                payment.invoice.save(update_fields=['payment_type_final', 'payment_type_token_final'])
+            payment.payment_type_token = payment_direct_debit.token
+            payment.payment_type = payment_direct_debit.name
+          if remittance.is_return and payment.payment_type_token != "BANK_TRANSFER":
+            payment.payment_type_token = payment_bank_transfer.token
+            payment.payment_type = payment_bank_transfer.name
+          invoice_send_at = payment.invoice.send_at if payment.invoice and payment.invoice.send_at else None
+          invoice_send_at_date = invoice_send_at.date() if invoice_send_at else None
+          payment_send_date = sent_at if sent_at and not invoice_send_at_date else invoice_send_at_date if invoice_send_at_date else today
+          """ if invoice_send_at_date and sent_at:
+            if sent_at > invoice_send_at_date: """
+          payment_send_date = sent_at if sent_at else today
+          payment_date = payment_send_date
+          payment.status = payment_status_paid
+          payment.paid_at = payment_date
+          payment.payment_date = payment_date
+          payment.save()
+      except Exception as e:
+        logger.exception("No s'ha pogut processar el rebut %s de la remesa %s", payment.pk, remittance.pk)
+        failed.append((payment.token or payment.pk, e))
+      else:
+        _settle_invoice_after_collection(payment)
+    if failed or collected:
+      _notify_failed_remittance_receipts(remittance, failed, collected)
+
+
+def _settle_invoice_after_collection(payment):
+  """Amb el cobrament ja confirmat: si dos rebuts de la mateixa factura es cobren alhora, cap dels dos ha sumat
+  l'altre i la factura quedaria pendent. Fora de la transacció del rebut, no s'espera la factura amb ell bloquejat."""
+  if not payment.invoice_id:
+    return
+  from billing.signals import settle_invoice_if_fully_paid
+  try:
+    with transaction.atomic():
+      invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
+      if invoice.status and invoice.status.token == ConfigProject.objects.get(token='invoice_status_paid_token').value:
+        return
+      invoice._skip_signal = True
+      settle_invoice_if_fully_paid(invoice, payment, None)
+  except Exception:
+    # El rebut ja consta cobrat: no s'ha d'avisar com a no processat
+    logger.exception("No s'ha pogut comprovar l'estat de la factura %s", payment.invoice_id)
+
+
+def _notify_failed_remittance_receipts(remittance, failed, collected):
+  """Avisa dels rebuts d'una remesa ja enviada que no s'han pogut processar, i per què, i dels que ja constaven
+  cobrats o passats a saldo i no s'han tocat."""
+
+  with translation.override(settings.LANGUAGE_CODE):
+    reasons = []
+    for token, error in failed:
+      if isinstance(error, ValidationError):
+        detail = error.detail.get('detail', error.detail) if isinstance(error.detail, dict) else error.detail
+        reason = ' '.join(str(d) for d in detail) if isinstance(detail, list) else str(detail)
+      else:
+        reason = _("Unexpected error.")
+      reasons.append(f"{token}: {reason}")
+    token = remittance.token or remittance.pk
+    descriptions = []
+    if failed:
+      descriptions.append(_(
+        "Remittance %(remittance)s: these receipts could not be processed and have not been marked as paid. "
+        "They are already in the file sent to the bank, so do not remit them again. %(receipts)s")
+        % {'remittance': token, 'receipts': '; '.join(reasons)})
+    if collected:
+      descriptions.append(_(
+        "Remittance %(remittance)s: these receipts had already been collected or moved to the customer balance, "
+        "so their status, payment method and date have not been changed. They are also in the file sent to the "
+        "bank, which may process them too: check whether the amount must be corrected. %(receipts)s")
+        % {'remittance': token, 'receipts': '; '.join(str(receipt) for receipt in collected)})
+    Notification.objects.create(
+      token=uuid.uuid4(),
+      name=_("Receipts of a remittance not processed"),
+      description=' '.join(descriptions),
+      module='billing',
+      entity='sepa',
+      object_id=None,
+      is_active=True,
+    )
 
 
 @shared_task
@@ -3887,6 +3964,24 @@ def generate_invoice_summary_report(self, invoice_ids, base_url, file_format='pd
   return {'file_url': file_url, 'status': 'ok'}
 
 
+def _receipt_states(receipts):
+  """Dades dels rebuts que, si canvien, deixen el fitxer de la remesa desfasat."""
+  return {p.id: (p.status_id, p.amount, p.is_active, p.is_excluded) for p in receipts}
+
+
+def _lock_remittance_receipts(payment_ids):
+  """Rebuts que encara existeixen, bloquejats (compromís i després rebut). Cal una transacció oberta."""
+  from billing.utils.commitment_deposit_service import lock_receipt_deposits
+  lock_receipt_deposits(payment_ids)
+  return list(Payment.objects.select_for_update().filter(id__in=payment_ids).order_by('id'))
+
+
+def _lock_remittance(remittance_id):
+  """Qui hi vulgui marcar canvis mentre es comprova, ho fa després. Cal una transacció oberta."""
+  from billing.models import PaymentRemittance
+  list(PaymentRemittance.objects.select_for_update().filter(pk=remittance_id).values_list("pk", flat=True))
+
+
 @shared_task(bind=True)
 def generate_sepa_document(self, request_data):
   """
@@ -3933,6 +4028,9 @@ def generate_sepa_document(self, request_data):
     from billing.utils.remittance_bank_check import check_company_banks
     check_company_banks(list({step[0].id: step[0] for step in plan if step[3]}.values()))
 
+    # Tal com s'han triat: els rebuts no es bloquegen mentre es generen els fitxers
+    selected_states = _receipt_states(payment for step in plan for payment in step[1])
+
     payments_counter = 0
 
     document_ids = []
@@ -3964,7 +4062,16 @@ def generate_sepa_document(self, request_data):
         document.task_id = self.request.id
         document.save(update_fields=["task_id"])
 
-        document.payments.set(batch)
+        batch_ids = [p.id for p in batch]
+        expected = {payment_id: selected_states[payment_id] for payment_id in batch_ids}
+        # Un cop desada la relació, els rebuts de quota ja no es poden esborrar
+        with transaction.atomic():
+          receipts = _lock_remittance_receipts(batch_ids)
+          document.payments.set(receipts)
+          if _receipt_states(receipts) != expected:
+            document.pending_changes = True
+            document.save(update_fields=["pending_changes"])
+
         document_file = upload_document(
           xml_file,
           "REBUTS",
@@ -3978,9 +4085,18 @@ def generate_sepa_document(self, request_data):
         document.document = document_file
         document.status = pending_status
         document.task_id = self.request.id
-        document.save()
+        fields = ["document", "status", "task_id", "file_generated_at", "updated_at"]
+        with transaction.atomic():
+          _lock_remittance(document.pk)
+          linked_ids = list(document.payments.values_list("id", flat=True))
+          # `pending_changes` només s'escriu per activar-lo: no s'ha d'esborrar el que hi hagi posat un altre
+          if _receipt_states(_lock_remittance_receipts(linked_ids)) != expected:
+            document.pending_changes = True
+            fields.append("pending_changes")
+          # En publicar el fitxer: abans no es pot haver enviat, i els resultats anteriors no en són
+          document.file_generated_at = timezone.now()
+          document.save(update_fields=fields)
 
-        batch_ids = [p.id for p in batch]
         Payment.objects.filter(id__in=batch_ids).update(document=document_file)
 
         document_ids.append(document.document.id if document.document else None)
@@ -4025,7 +4141,15 @@ def regenerate_sepa_file(self, payment_remittance_id, payment_ids, send_date):
     pending_status = PaymentRemittanceStatus.objects.get(is_default=True)
 
     payment_remittance = PaymentRemittance.objects.get(id=payment_remittance_id)
-    payments_qs = payment_remittance.payments.filter(id__in=payment_ids).order_by("-token")
+    # Els anul·lats, cobrats i passats a saldo no van al fitxer i surten de la remesa
+    left_out_tokens = ConfigProject.objects.filter(token__in=[
+      'payment_status_cancelled_token', 'payment_status_paid_token', 'payment_status_piggy_token',
+    ]).values('value')
+    left_out_ids = list(payment_remittance.payments.filter(
+      status__token__in=left_out_tokens).values_list("id", flat=True))
+    # Per estat i no pels ids d'ara: un que es cobri abans de llegir-los tampoc hi ha d'entrar
+    payments_qs = payment_remittance.payments.filter(id__in=payment_ids).exclude(
+      status__token__in=left_out_tokens).order_by("-token")
 
     if not payments_qs.exists():
       raise ValueError("No payments found to regenerate SEPA file.")
@@ -4044,6 +4168,8 @@ def regenerate_sepa_file(self, payment_remittance_id, payment_ids, send_date):
     payment_remittance.save(update_fields=["status", "task_id", "pending_changes"])
 
     bank = payment_remittance.company_bank
+    expected = _receipt_states(payments_qs)
+    file_ids = list(expected)
     xml_data, ident_msg = generate_xml_payments(payments_qs, bank, send_date_inst, is_return=payment_remittance.is_return)
 
     date_year = datetime.now().year
@@ -4069,9 +4195,16 @@ def regenerate_sepa_file(self, payment_remittance_id, payment_ids, send_date):
 
     payment_remittance.document = document_file
     payment_remittance.status = pending_status
-    payment_remittance.pending_changes = False
-    payment_remittance.save(update_fields=["token", "document", "status", "pending_changes"])
+    with transaction.atomic():
+      _lock_remittance(payment_remittance.pk)
+      payment_remittance.payments.remove(*left_out_ids)
+      linked_ids = list(payment_remittance.payments.values_list("id", flat=True))
+      # Només queda net si la remesa conté exactament, i igual que abans, el que hi ha al fitxer
+      payment_remittance.pending_changes = _receipt_states(_lock_remittance_receipts(linked_ids)) != expected
+      payment_remittance.file_generated_at = timezone.now()
+      payment_remittance.save(update_fields=["token", "document", "status", "pending_changes", "file_generated_at"])
 
+    payments_qs = Payment.objects.filter(id__in=file_ids)
     payments_qs.update(document=document_file)
 
     # A les transferències de retorn els imports negatius (abonaments) són vàlids.
@@ -4083,7 +4216,7 @@ def regenerate_sepa_file(self, payment_remittance_id, payment_ids, send_date):
     return {
       "status": "ok",
       "remittance_id": payment_remittance.id,
-      "payment_ids": list(payment_ids),
+      "payment_ids": file_ids,
       "token": ident_msg,
       "document_file_id": document_file.id if document_file else None,
       "anomalies": anomalies if anomalies else None,

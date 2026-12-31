@@ -334,7 +334,13 @@ def generate_payment_movement(payment, payment_status, payment_date, payment_typ
     is_positive = None
     if payment_status.token in [paid_status_token]:
         is_positive = True
-    if payment.status.token in [paid_status_token, cancelled_status_token] or payment_status.token in [payoff_status_token, piggy_status_token]:
+    # Un rebut de quota anul·lat amb el compromís que es cobra per remesa: són diners que entren
+    collects_cancelled_quota = (
+        is_positive and payment.status.token == cancelled_status_token
+        and payment.commitment_deposit_id and not payment.invoice_id)
+    if not collects_cancelled_quota and (
+            payment.status.token in [paid_status_token, cancelled_status_token]
+            or payment_status.token in [payoff_status_token, piggy_status_token]):
         is_positive = False
     
     if is_positive is None:

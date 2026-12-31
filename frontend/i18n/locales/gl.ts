@@ -3091,6 +3091,7 @@ export default {
     routing_warning_payment_from_other_company: 'recibos dunha empresa que non seleccionaches.',
     routing_warning_payment_without_company: 'recibos sen empresa emisora: non se puideron encamiñar.',
     routing_warning_company_without_bank: 'recibos dunha empresa sen ningunha conta activa: quedan fóra da remesa.',
+    routing_warning_payment_already_sent: 'recibos que xa están no ficheiro dunha remesa enviada: quedan fóra e deben xestionarse á man.',
     manual_bank_override: 'Conta cambiada a man (non a do mapa de encamiñamento)',
     info_routing_after_save: 'Poderase configurar o encamiñamento de remesas unha vez gardada a empresa.',
     info_bank_routing: 'Para cada entidade bancaria do cliente, en que conta da empresa se cobran as remesas e desde cal se fan as transferencias de devolución. O que non se asigna vai á conta por defecto.',

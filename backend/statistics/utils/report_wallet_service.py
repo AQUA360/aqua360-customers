@@ -12,7 +12,7 @@ from django.core.files.storage import default_storage
 from rest_framework import status
 from django.utils.translation import gettext as _
 
-from billing.models import Biller, Invoice, InvoiceLineItem, Payment, PaymentRemittance, Reading
+from billing.models import Biller, Billing, Invoice, InvoiceLineItem, Payment, PaymentRemittance, Reading
 from billing.utils.commitment_close_service import BALANCE_TOKEN
 from billing.utils.invoice_service import get_invoice_status, get_totals
 from billing.utils.payment_service import get_status_map
@@ -1696,6 +1696,38 @@ def generate_total_customers_debt_summary(request, black_fill=None, white_bold_f
     
 
     
+def _sgt_billing_start_date(billing_ids, first_issue_date):
+    """Inici del període d'IBAN nous quan l'SGTTXS es demana per facturació.
+
+    És l'inici del període de la facturació; si no en té, l'emissió de la
+    facturació anterior del mateix facturador (i empresa).
+    """
+    invoice_type = ConfigProject.objects.get(token="invoice_type_invoice_token").value
+    starts = []
+    for billing in Billing.objects.filter(id__in=billing_ids).select_related('excluded_from'):
+        # Un lot d'exclosos factura el mateix període que el lot d'origen
+        billing = billing.excluded_from or billing
+        if billing.period_start:
+            starts.append(billing.period_start)
+            continue
+        if not billing.biller_id or not first_issue_date:
+            continue
+        previous = Invoice.objects.filter(
+            type_final=invoice_type,
+            billing__biller_id=billing.biller_id,
+            billing__company_id=billing.company_id,
+            billing__excluded_from__isnull=True,
+            billing__created_at__lt=billing.created_at,
+            issue_date__lt=first_issue_date,
+        )
+        previous_id = previous.order_by('-billing__created_at').values_list('billing_id', flat=True).first()
+        if previous_id:
+            starts.append(previous.filter(billing_id=previous_id).aggregate(d=Min('issue_date'))['d'])
+    if first_issue_date:
+        starts.append(first_issue_date)
+    return min(starts, default=None)
+
+
 def generate_sgt_txt_report(request, black_fill=None, white_bold_font=None, task=None):
     try:
         print("getting sgt txt report")
@@ -1748,11 +1780,11 @@ def generate_sgt_txt_report(request, black_fill=None, white_bold_font=None, task
         if multi_q:
             invoices = invoices.filter(multi_q).distinct()
 
-        # Sense date_range (p.ex. només lot), el període per l'IBAN surt de les factures
+        # Sense date_range (p.ex. només lot), el període per l'IBAN surt del lot i de les factures
         if start_date is None or end_date is None:
             period = invoices.aggregate(min_d=Min('issue_date'), max_d=Max('issue_date'))
             if start_date is None:
-                start_date = period['min_d']
+                start_date = _sgt_billing_start_date(billing_ids, period['min_d']) if billing_ids else period['min_d']
             if end_date is None:
                 end_date = period['max_d']
 
