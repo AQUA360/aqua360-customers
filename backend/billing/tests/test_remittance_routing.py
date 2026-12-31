@@ -136,7 +136,9 @@ class TestRemittanceRoutingByExploitation(TestCase):
         # Sense contracte al compromís ni explotació a la factura: només la dona
         # el contracte facturat.
         supply_point = SupplyPoint.objects.create(connection=Connection.objects.create(exploitation=self.own))
-        contract = Contract.objects.create(token='CT-OWN', supply_point_default=supply_point)
+        # `bulk_create` també aquí: el senyal del contracte demana configuració d'estats.
+        contract = Contract.objects.bulk_create(
+            [Contract(token='CT-OWN', supply_point_default=supply_point)])[0]
         deposit = CommitmentDeposit.objects.create(token='CD', person=Person.objects.create(token='P'))
         invoice = Invoice.objects.bulk_create([Invoice(company=self.company, contract=contract)])[0]
         invoice.payment_commitments.add(deposit)
