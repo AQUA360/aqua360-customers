@@ -1,10 +1,7 @@
 <script setup>
 import { formatDate } from '~/utils/date';
-import { format } from 'date-fns';
 import FieldDetail from '~/components/atoms/FieldDetail.vue';
-import { useToast } from 'vue-toastification';
 const { t } = useI18n();
-const toast = useToast();
 
 const props = defineProps({
   reading: Object,
@@ -23,8 +20,8 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['open-region', 'exclude']);
-const { $ReadingApiService, $ReadingBatchApiService, $OrderApiService, $ConfiglistApiService, $ConfigProjectApiService } = useNuxtApp();
+const emit = defineEmits(['open-region']);
+const { $ReadingApiService } = useNuxtApp();
 
 const detail = ref({});
 const data = ref([]);
@@ -41,18 +38,10 @@ const scrollContainer = ref(null);
 // load finished) get discarded instead of appending onto the wrong list.
 let requestToken = 0;
 
-const orderStatuses = ref([]);
-const orderTypes = ref([]);
-const orderTypeReadMeter = ref(null);
-
-const disableOrderButton = ref(false);
 const showPhotoModal = ref(false);
 
 const getData = async () => {
   const token = ++requestToken;
-
-  await setupData()
-  if (token !== requestToken) return; // superseded while awaiting setupData()
 
   data.value = [];
   historyPage.value = 1;
@@ -120,53 +109,6 @@ const closePhotoModal = () => {
 // Les fotos de /media/ exigeixen el token: es carreguen només amb el modal obert.
 const photoSrc = useAuthenticatedImage(() => (showPhotoModal.value ? detail.value?.photo : ''));
 
-const setupData = async () => {
-  const order_types = await $ConfiglistApiService.getAll('order/order-type');
-  orderTypes.value = order_types.results;
-  const order_type_token = await $ConfigProjectApiService.get('order_type_read_meter_token');
-  orderTypeReadMeter.value = order_types.results.find(item => item.token == order_type_token);
-
-  // carreguem els status de orders
-  const order_statuses = await $ConfiglistApiService.getAll('order/order-status');
-  orderStatuses.value = order_statuses.results;
-};
-
-const createOrderReadMeter = async () => {
-  const defaultOrderStatus = orderStatuses.value.find(s => s.is_default == true);
-  const statusId = defaultOrderStatus?.id || orderStatuses.value?.[0]?.id;
-
-  if (!orderTypeReadMeter.value?.id) {
-    toast.error(t('warning_block.warning_order_type_not_found'));
-    return;
-  }
-  if (!statusId) {
-    toast.error(t('warning_block.warning_order_status_not_found'));
-    return;
-  }
-
-  // creem un order del tipus lectura, si cal després l'usuari l'eliminarà
-  const order_data = {
-    token: format(new Date(), 'yyyyMMddHHmmss'),
-    contract: detail.value.contract?.id,
-    supply_point: detail.value.supply_point?.id,
-    type: orderTypeReadMeter.value.id,
-    status: statusId,
-    requested_at: format(new Date(), 'yyyy-MM-dd HH:mm:ss')
-  }
-
-  if (confirm(t("confirmation_text_block.confirm_gen_order_reading_check"))) {
-    const order_saved = await $OrderApiService.save(order_data);
-    disableOrderButton.value = true;
-  }
-}
-
-const excludeFromBatch = () => {
-  if (confirm(t("confirmation_text_block.confirm_exclude_reading_long"))) {
-    const exclude = $ReadingBatchApiService.excludeReading({ id: props.reading.id });
-    emit('exclude')
-  }
-}
-
 const openRegion = (entity, id) => {
   emit('open-region', { entity: entity, id: id });
 }
@@ -228,10 +170,7 @@ watch(() => props.show, (newValue) => {
           </AtomsFieldDetail>
         </div>
         <div>
-          <button @click="createOrderReadMeter" :disabled="disableOrderButton" class="button-primary mr-2">
-            {{ t('common.generate') }} {{ t('common.work_order') }}</button>
-          <button @click="excludeFromBatch" class="button-warning"> {{ t('billing_block.exclude') }}</button>
-          <button v-if="detail?.photo" @click="openPhotoModal" class="button-default ml-2"> 
+          <button v-if="detail?.photo" @click="openPhotoModal" class="button-default"> 
             <div class="flex items-center gap-x-2">
               <Icon name="fa6-solid:images" />
                 {{ t('common.view') }}

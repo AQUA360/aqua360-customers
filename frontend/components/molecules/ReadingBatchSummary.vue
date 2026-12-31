@@ -65,6 +65,7 @@ const showReadings = ref([])
 const allowChange = ref(false)
 
 const searchInput = ref('');
+const minConsumption = ref('');
 const sortBy = ref('calculated_value');
 const sortDesc = ref(false);
 const search_filter = ref('')
@@ -255,7 +256,7 @@ const toggleSubRegion = (force) => {
 const getData = async (page = 1, filter = '', showLeak = false, showLeakCurrent = false) => {
   loadingReadings.value = true;
   try {
-    const result = await $ReadingApiService.getReadingsByBatchMinimal(batch_id.value, page, filter, showLeak, showLeakCurrent, sortBy.value, sortDesc.value, searchInput.value);
+    const result = await $ReadingApiService.getReadingsByBatchMinimal(batch_id.value, page, filter, showLeak, showLeakCurrent, sortBy.value, sortDesc.value, searchInput.value, minConsumption.value);
     showReadings.value = result.results || [];
 
     if (result.date_range_median) medianDuration.value = result.date_range_median;
@@ -293,7 +294,7 @@ const sortReadingsBy = (field) => {
 
 // Exporta a Excel les lectures del detall obert, amb els mateixos filtres.
 const exportShownReadings = () => $ReadingApiService.exportReadingsByBatchMinimal(
-  batch_id.value, search_filter.value, showLeak.value, showLeakCurrent.value, sortBy.value, sortDesc.value, searchInput.value
+  batch_id.value, search_filter.value, showLeak.value, showLeakCurrent.value, sortBy.value, sortDesc.value, searchInput.value, minConsumption.value
 );
 
 const exportCheckReadings = () => {
@@ -310,6 +311,7 @@ const openDetail = (filter, warningName) => {
   title.value = '';
   showLeak.value = false;
   showLeakCurrent.value = false;
+  minConsumption.value = '';
   switch (filter) {
     case 'all':
       // showReadings.value = readings.value;
@@ -760,22 +762,33 @@ watch(() => props.batch_id, (newVal) => {
 
       <div v-if="showRegionComponent == 'readings'" class="px-10 flex flex-col flex-1 min-h-0">
         <h1 class="text-2xl font-bold mb-4">{{ t('readings') }} {{ translateWarningAlert(title) }}</h1>
-        <div class="flex justify-between items-center gap-2">
-          <span class="input-group flex flex-start items-center gap-2 w-80">
-            <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
-            <input v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
-              :placeholder="$t('contract_block.search_by_token')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
-              autocomplete="off" />
-          </span>
+        <div class="flex justify-between items-center gap-4 mb-2 pb-1 border-b border-gray-400">
+          <div class="flex items-center gap-4">
+            <span class="input-group flex flex-start items-center gap-2 w-60">
+              <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
+              <input v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
+                :placeholder="$t('contract_block.search_by_token')" class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0"
+                autocomplete="off" />
+            </span>
+            <div class="h-8 w-px bg-gray-300"></div>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" v-model="showLeak" @change="leakFilter()">
+              {{ t('billing_block.prev_leaks') }}
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" v-model="showLeakCurrent" @change="leakCurrentFilter()">
+              {{ t('billing_block.current_leaks') }}
+            </label>
+            <div class="h-8 w-px bg-gray-300"></div>
+            <label class="flex items-center gap-2">
+              {{ t('billing_block.min_consumption') }}
+              <input v-model="minConsumption" @input="handleSearch" type="number" min="0" name="min_consumption"
+                class="w-24 p-1 rounded-md focus:outline-none focus-visible:border-0" placeholder="m³" />
+            </label>
+          </div>
           <AtomsDownloadXlsxButton :columns="[]" :server-export-fn="exportShownReadings"
             :disabled="loadingReadings || !pagination.total"
             :export-name="`${t('readings')} ${translateWarningAlert(title)}`.trim()" />
-        </div>
-        <div class="flex items-center gap-2 mt-3">
-          <input type="checkbox" v-model="showLeak" @change="leakFilter()">
-          <label>{{ t('billing_block.prev_leaks') }}</label>
-          <input type="checkbox" v-model="showLeakCurrent" @change="leakCurrentFilter()">
-          <label>{{ t('billing_block.current_leaks') }}</label>
         </div>
         <div class="flex items-center gap-3 mb-2 min-h-[36px]">
           <template v-if="selectedReadingIds.length > 0">
@@ -799,27 +812,27 @@ watch(() => props.batch_id, (newVal) => {
           <div
             class="sticky top-0 z-10 grid grid-cols-[24px,1.2fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,2fr,80px,40px,100px] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-200 items-center bg-white">
             <span class="p-2"></span>
-            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.contracts')" sortKey="contract__token" :currentSortBy="sortBy"
+            <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('common.contracts')" sortKey="contract__token" :currentSortBy="sortBy"
               :sortDesc="sortDesc" @sort="sortReadingsBy" />
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('common.type') }}</span>
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.prev_leak') }}</span>
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.previous_reading') }}</span>
-            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('reading')" sortKey="reading_value" :currentSortBy="sortBy"
+            <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('common.type') }}</span>
+            <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('billing_block.prev_leak') }}</span>
+            <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('billing_block.previous_reading') }}</span>
+            <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('reading')" sortKey="reading_value" :currentSortBy="sortBy"
               :sortDesc="sortDesc" @sort="sortReadingsBy" />
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0 flex items-center gap-2">
+            <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0 flex items-center gap-2">
               {{ t('billing_block.leak') }}
               <abbr :title="t('informative_block.info_leak_consumption')">
                 <Icon name="fa6-solid:circle-info" class="text-slate-400" />
               </abbr>
             </span>
-            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.consumption')" sortKey="calculated_value"
+            <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('billing_block.consumption')" sortKey="calculated_value"
               :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="sortReadingsBy" />
-            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('service_block.is_general')" sortKey="meter__is_general" :currentSortBy="sortBy"
+            <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('service_block.is_general')" sortKey="meter__is_general" :currentSortBy="sortBy"
               :sortDesc="sortDesc" @sort="sortReadingsBy" />
-            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy"
+            <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy"
               :sortDesc="sortDesc" @sort="sortReadingsBy" />
-            <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.alerts') }}</span>
-            <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.days')" sortKey="consumption_days" :currentSortBy="sortBy"
+            <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('billing_block.alerts') }}</span>
+            <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('common.days')" sortKey="consumption_days" :currentSortBy="sortBy"
               :sortDesc="sortDesc" @sort="sortReadingsBy" />
             <span class="p-4"></span>
             <span class="p-3"></span>
@@ -850,9 +863,9 @@ watch(() => props.batch_id, (newVal) => {
         </button>
       </div>
       <div class="px-10">
-        <OrganismsPersonRegion v-if="subRegionEntity == 'person'" :id="subRegionId" :isSubRegion="true"/>
-        <OrganismsContractRegion v-if="subRegionEntity == 'contract'" :id="subRegionId" :isSubRegion="true"/>
-        <OrganismsSupplyPointRegion v-if="subRegionEntity == 'supply_point'" :id="subRegionId" :isSubRegion="true"/>
+        <OrganismsPersonRegion v-if="subRegionEntity == 'person'" :key="subRegionId" :id="subRegionId" :isSubRegion="true"/>
+        <OrganismsContractRegion v-if="subRegionEntity == 'contract'" :key="subRegionId" :id="subRegionId" :isSubRegion="true"/>
+        <OrganismsSupplyPointRegion v-if="subRegionEntity == 'supply_point'" :key="subRegionId" :id="subRegionId" :isSubRegion="true"/>
       </div>
     </div>
   </div>

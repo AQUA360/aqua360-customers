@@ -784,7 +784,7 @@ export default defineNuxtPlugin(nuxtApp => {
     }
 
     // Filtres del llistat de factures d'una facturació (compartits amb l'exportació).
-    const batchInvoicesParams = (query = '', filter = null, sort = null, desc = false, hasPossibleLeakComm = false) => {
+    const batchInvoicesParams = (query = '', filter = null, sort = null, desc = false, hasPossibleLeakComm = false, minConsumption = null) => {
       let params = `search=${encodeURIComponent(query || '')}`;
       if (filter) {
         params += `&${filter}`;
@@ -795,12 +795,15 @@ export default defineNuxtPlugin(nuxtApp => {
       if (hasPossibleLeakComm) {
         params += `&has_possible_leak_comm=true`;
       }
+      if (minConsumption !== null && minConsumption !== '') {
+        params += `&min_consumption=${encodeURIComponent(minConsumption)}`;
+      }
       return params;
     }
 
-    const getBatchInvoices = async (id, query = '', page = 1, filter = null, sort = null, desc = false, hasPossibleLeakComm = false) => {
+    const getBatchInvoices = async (id, query = '', page = 1, filter = null, sort = null, desc = false, hasPossibleLeakComm = false, minConsumption = null) => {
       let apiUrl =  `${apiHost}/billing/billing/${id}/invoices`;
-      apiUrl += `?${batchInvoicesParams(query, filter, sort, desc, hasPossibleLeakComm)}&page=${page}`;
+      apiUrl += `?${batchInvoicesParams(query, filter, sort, desc, hasPossibleLeakComm, minConsumption)}&page=${page}`;
       try {
         const response = await $apiManager.fetch(apiUrl,'GET');
         
@@ -815,9 +818,9 @@ export default defineNuxtPlugin(nuxtApp => {
     }
 
     // Exporta a Excel les factures del llistat amb els mateixos filtres (va a la cua de descàrregues).
-    const exportBatchInvoices = async (id, query = '', filter = null, sort = null, desc = false, hasPossibleLeakComm = false) => {
+    const exportBatchInvoices = async (id, query = '', filter = null, sort = null, desc = false, hasPossibleLeakComm = false, minConsumption = null) => {
       let apiUrl = `${apiHost}/billing/billing/${id}/invoices/export`;
-      apiUrl += `?${batchInvoicesParams(query, filter, sort, desc, hasPossibleLeakComm)}`;
+      apiUrl += `?${batchInvoicesParams(query, filter, sort, desc, hasPossibleLeakComm, minConsumption)}`;
       // Name for the downloads queue (set by useServerExport).
       if ($apiManager.pendingExportName) apiUrl += `&export_name=${encodeURIComponent($apiManager.pendingExportName)}`;
       return await $apiManager.fetch(apiUrl, 'POST');

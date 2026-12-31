@@ -234,7 +234,7 @@ export default defineNuxtPlugin(nuxtApp => {
     }
 
     // Filtres del llistat de lectures d'un lot (compartits amb l'exportació).
-    const byBatchMinimalParams = (batch_id, filter = null, previous_leak = false, leak = false, sort = null, desc = false, search = null) => {
+    const byBatchMinimalParams = (batch_id, filter = null, previous_leak = false, leak = false, sort = null, desc = false, search = null, min_consumption = null) => {
       let params = '';
       if (batch_id) {
         params += `?batch=${batch_id}`;
@@ -254,13 +254,16 @@ export default defineNuxtPlugin(nuxtApp => {
       if (search && search != '') {
         params += `&search=${encodeURIComponent(search)}`;
       }
+      if (min_consumption !== null && min_consumption !== '') {
+        params += `&min_consumption=${encodeURIComponent(min_consumption)}`;
+      }
       return params;
     }
 
-    const getReadingsByBatchMinimal = async (batch_id, page, filter = null, previous_leak = false, leak = false, sort = null, desc = false, search = null) => {
+    const getReadingsByBatchMinimal = async (batch_id, page, filter = null, previous_leak = false, leak = false, sort = null, desc = false, search = null, min_consumption = null) => {
 
       let apiUrl = `${apiHost}${entity}by-batch-minimal/`
-      apiUrl += byBatchMinimalParams(batch_id, filter, previous_leak, leak, sort, desc, search);
+      apiUrl += byBatchMinimalParams(batch_id, filter, previous_leak, leak, sort, desc, search, min_consumption);
       apiUrl += `&page=${page}`;
       try {
         const response = await $apiManager.fetch(apiUrl,'GET');
@@ -287,9 +290,9 @@ export default defineNuxtPlugin(nuxtApp => {
     }
 
     // Exporta a Excel les lectures del llistat del lot amb els mateixos filtres (va a la cua de descàrregues).
-    const exportReadingsByBatchMinimal = async (batch_id, filter = null, previous_leak = false, leak = false, sort = null, desc = false, search = null) => {
+    const exportReadingsByBatchMinimal = async (batch_id, filter = null, previous_leak = false, leak = false, sort = null, desc = false, search = null, min_consumption = null) => {
       let apiUrl = `${apiHost}${entity}by-batch-minimal/export/`;
-      apiUrl += byBatchMinimalParams(batch_id, filter, previous_leak, leak, sort, desc, search);
+      apiUrl += byBatchMinimalParams(batch_id, filter, previous_leak, leak, sort, desc, search, min_consumption);
       // Name for the downloads queue (set by useServerExport).
       if ($apiManager.pendingExportName) apiUrl += `&export_name=${encodeURIComponent($apiManager.pendingExportName)}`;
       return await $apiManager.fetch(apiUrl, 'POST');

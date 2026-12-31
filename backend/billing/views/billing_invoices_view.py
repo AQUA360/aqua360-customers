@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.filters import OrderingFilter, SearchFilter
 import itertools
+from decimal import Decimal, InvalidOperation
 
 from billing.filter.invoice_filter import InvoiceFilter
 from billing.models import Billing, Invoice, Reading
@@ -101,6 +102,14 @@ class BillingInvoicesViewSet(generics.ListAPIView):  # Changed to generics.ListA
             margin_low = median * 0.75
             queryset = queryset.filter(Q(consumption_days__gt=margin_high) | Q(consumption_days__lt=margin_low))
         
+        # Consum mínim: les factures amb aquest consum o més
+        try:
+            min_consumption = Decimal(request.query_params.get('min_consumption', ''))
+        except InvalidOperation:
+            min_consumption = None
+        if min_consumption is not None and min_consumption.is_finite():
+            queryset = queryset.filter(consumption__gte=min_consumption)
+
         if has_possible_leak_comm:
             readings_with_active_process = filter_readings_by_active_process(
                 Reading.objects.filter(invoices=OuterRef('pk'), is_control=False)
