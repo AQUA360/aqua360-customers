@@ -31,8 +31,6 @@ const toast = useToast();
 const { $ExploitationApiService } = useNuxtApp();
 
 const shownOperations = computed(() => OPERATIONS.filter(operation => props.operations.includes(operation)));
-// A la pestanya d'una explotació, deixar una opció buida vol dir heretar el general.
-const emptyLabel = (generalKey) => t(exploitationId.value ? 'billing_block.same_as_general' : generalKey);
 const operationLabel = (operation) => t(operation === 'transfer' ? 'billing_block.transfer_from' : 'billing_block.remit_to');
 
 const emptySpecial = () => ({ foreign: {}, default: {} });
@@ -110,6 +108,17 @@ const load = async () => {
   }
 };
 
+// A la pestanya d'una explotació, deixar el per defecte buit hereta el general.
+const emptyLabel = (generalKey) => t(exploitationId.value ? 'billing_block.same_as_general' : generalKey);
+// Una regla buida (entitat o IBAN estranger) cau al per defecte propi de
+// l'explotació, si en té, abans que al general.
+const emptyRuleLabel = (operations) => {
+  if (exploitationId.value && operations.some(operation => special.value[operation]?.default?.company_bank)) {
+    return t('billing_block.exploitation_default');
+  }
+  return emptyLabel('billing_block.use_default_routing');
+};
+
 const bankLabel = (companyBank) => {
   const name = companyBank.bank_name || t('common.bank');
   const tail = companyBank.iban ? ' ···' + companyBank.iban.slice(-4) : '';
@@ -175,12 +184,15 @@ const applyBulk = async () => {
   try {
     const banks = Array.from(selected.value);
     const operations = bulkOperation.value === 'all' ? shownOperations.value : [bulkOperation.value];
+    // Fixats abans del bucle: totes les operacions van al mateix lloc.
+    const exploitation = exploitationId.value;
+    const companyBank = bulkBank.value || null;
     for (const operation of operations) {
       await $ExploitationApiService.saveBankRoutingBulk(
-        props.company_id, bulkBank.value || null, banks, operation, exploitationId.value
+        props.company_id, companyBank, banks, operation, exploitation
       );
       rows.value.forEach(row => {
-        if (selected.value.has(row.bank)) row.routes[operation] = bulkBank.value || null;
+        if (selected.value.has(row.bank)) row.routes[operation] = companyBank;
       });
     }
     selected.value = new Set();
@@ -326,9 +338,9 @@ onMounted(load);
           <p class="text-xs text-slate-500">{{ t('billing_block.info_foreign_iban') }}</p>
         </div>
         <select v-for="operation in shownOperations" :key="operation" class="input py-1 text-sm"
-          :value="special[operation].foreign?.company_bank || ''" :title="operationLabel(operation)"
+          :value="special[operation].foreign?.company_bank || ''" :title="operationLabel(operation)" :disabled="saving"
           @change="setSpecial(operation, 'foreign', $event.target.value ? Number($event.target.value) : null)">
-          <option value="">{{ emptyLabel('billing_block.use_default_routing') }}</option>
+          <option value="">{{ emptyRuleLabel([operation]) }}</option>
           <option v-for="companyBank in companyBanks" :key="companyBank.id" :value="companyBank.id">
             {{ bankLabel(companyBank) }}
           </option>
@@ -340,7 +352,7 @@ onMounted(load);
           <p class="text-xs text-slate-500">{{ t('billing_block.info_default_routing') }}</p>
         </div>
         <select v-for="operation in shownOperations" :key="operation" class="input py-1 text-sm"
-          :value="special[operation].default?.company_bank || ''" :title="operationLabel(operation)"
+          :value="special[operation].default?.company_bank || ''" :title="operationLabel(operation)" :disabled="saving"
           @change="setSpecial(operation, 'default', $event.target.value ? Number($event.target.value) : null)">
           <option value="">{{ emptyLabel('billing_block.company_default_bank') }}</option>
           <option v-for="companyBank in companyBanks" :key="companyBank.id" :value="companyBank.id">
@@ -371,7 +383,7 @@ onMounted(load);
           </option>
         </select>
         <select v-model="bulkBank" class="input py-1 text-sm max-w-[200px]">
-          <option value="">{{ emptyLabel('billing_block.use_default_routing') }}</option>
+          <option value="">{{ emptyRuleLabel(bulkOperation === 'all' ? shownOperations : [bulkOperation]) }}</option>
           <option v-for="companyBank in companyBanks" :key="companyBank.id" :value="companyBank.id">
             {{ bankLabel(companyBank) }}
           </option>
@@ -422,7 +434,7 @@ onMounted(load);
               <td v-for="operation in shownOperations" :key="operation" class="py-1 px-2">
                 <select class="input py-0.5 text-sm w-full" :value="row.routes[operation] || ''" :disabled="saving"
                   @change="setRowBank(row, operation, $event.target.value ? Number($event.target.value) : null)">
-                  <option value="">{{ emptyLabel('billing_block.use_default_routing') }}</option>
+                  <option value="">{{ emptyRuleLabel([operation]) }}</option>
                   <option v-for="companyBank in companyBanks" :key="companyBank.id" :value="companyBank.id">
                     {{ bankLabel(companyBank) }}
                   </option>

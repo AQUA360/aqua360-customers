@@ -3145,6 +3145,7 @@ export default {
     info_routing_single_bank: 'Aquesta empresa només té un compte actiu: tots els rebuts hi van i no cal configurar cap encaminament.',
     review_bank_routing: 'Revisar l\'encaminament de remeses',
     general_routing: 'General',
+    exploitation_default: '— per defecte d\'aquesta explotació —',
     same_as_general: '— com el general —',
     info_exploitation_routing: 'El que assignis aquí passa per davant del general, també el compte per defecte. El general només s\'aplica si cap regla d\'aquesta explotació serveix per al rebut.',
     bank_name_placeholder: 'Sense nom — escriu-lo aquí',

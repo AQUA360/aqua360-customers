@@ -3082,6 +3082,7 @@ export default {
     info_routing_single_bank: 'Esta empresa só ten unha conta activa: todos os recibos van alí e non cómpre configurar ningún encamiñamento.',
     review_bank_routing: 'Revisar o encamiñamento de remesas',
     general_routing: 'Xeral',
+    exploitation_default: '— por defecto desta explotación —',
     same_as_general: '— como a xeral —',
     info_exploitation_routing: 'O que asignes aquí vai por diante da xeral, tamén a conta por defecto. A xeral só se aplica se ningunha regra desta explotación serve para o recibo.',
     bank_name_placeholder: 'Sen nome — escríbeo aquí',

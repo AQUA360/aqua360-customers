@@ -3088,6 +3088,7 @@ export default {
     info_routing_single_bank: 'This company has a single active account: every payment goes there and no routing needs to be configured.',
     review_bank_routing: 'Review remittance routing',
     general_routing: 'General',
+    exploitation_default: '— default of this operating area —',
     same_as_general: '— same as general —',
     info_exploitation_routing: 'What you assign here takes precedence over the general setup, including the default account. The general setup only applies when no rule of this operating area matches the receipt.',
     bank_name_placeholder: 'No name — type it here',
