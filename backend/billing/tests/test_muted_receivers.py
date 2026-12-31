@@ -361,6 +361,48 @@ class OperationZonesTests(PaidReceiptMixin, TestCase):
         self.assert_result(invoice, 'IS_CONFIRMED', payment, '1')
         self.assertEqual(self.payment_of(payment).movements.count(), 1)
 
+    def paid_with_balance(self, due_date):
+        invoice, payment = self.paid_receipt(due_date)
+        wallet = PiggyBank.objects.create(token='PB-A', amount=Decimal('0.00'))
+        with muted_payment_signals():
+            Contract.objects.filter(pk=invoice.contract_id).update(piggy_bank=wallet)
+            Invoice.objects.filter(pk=invoice.pk).update(
+                payment_type_final='BANK_PAYMENT', payment_type_token_final='BANK_PAYMENT')
+            Payment.objects.filter(pk=payment.pk).update(payment_type_token='BALANCE')
+        return Invoice.objects.get(pk=invoice.pk), self.payment_of(payment), wallet
+
+    def assert_refunded_once(self, payment, wallet):
+        wallet.refresh_from_db()
+        self.assertEqual(wallet.amount, Decimal('10.00'))
+        self.assertEqual(wallet.movements.count(), 1)
+        self.assertEqual(self.payment_of(payment).payment_type_token, 'BANK_PAYMENT')
+
+    def test_pass_to_pending_of_an_overdue_invoice_paid_with_balance(self):
+        invoice, payment, wallet = self.paid_with_balance(date(2026, 1, 1))
+        self.pass_to_pending(invoice)
+        self.assert_result(invoice, 'IS_EXPIRED', payment, '-1')
+        self.assert_refunded_once(payment, wallet)
+
+    def test_pass_to_pending_with_a_return_of_an_invoice_paid_with_balance(self):
+        invoice, payment, wallet = self.paid_with_balance(date(2030, 1, 1))
+        motive = RejectMotive.objects.create(token='AM04', name='Fons insuficients')
+        self.pass_to_pending(invoice, return_reason=motive.pk, return_date='2026-12-01', return_all=True)
+        self.assert_result(invoice, 'IS_CONFIRMED', payment, '-2')
+        self.assert_refunded_once(payment, wallet)
+
+    def test_failed_pass_to_pending_does_not_refund_the_balance(self):
+        invoice, payment, wallet = self.paid_with_balance(date(2026, 1, 1))
+        client = APIClient(raise_request_exception=False)
+        client.force_authenticate(self.user)
+        with mock.patch('billing.views.invoice_view.refresh_late_payment_amount', side_effect=RuntimeError):
+            response = client.put(reverse('invoice-pass-to-pending', args=[invoice.pk]), {}, format='json')
+
+        self.assertEqual(response.status_code, 500)
+        wallet.refresh_from_db()
+        self.assertEqual(wallet.amount, Decimal('0.00'))
+        self.assertEqual(wallet.movements.count(), 0)
+        self.assert_invoice_status(invoice, self.invoice_paid)
+
     def test_suppressing_an_invoice_creates_the_credit_note(self):
         invoice, payment = self.create_receipt('A')
         invoice = Invoice.objects.get(pk=invoice.pk)
