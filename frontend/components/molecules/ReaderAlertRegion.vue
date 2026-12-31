@@ -155,22 +155,22 @@ const closeSubRegion = () => {
       <div
         class="grid grid-cols-[24px,1.2fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,2fr,80px,40px,100px] gap-2 px-4 divide-x divide-gray-200 border-b border-gray-200 items-center bg-white">
         <span class="p-2"></span>
-        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.contracts')" sortKey="contract__token" :currentSortBy="sortBy"
+        <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('common.contracts')" sortKey="contract__token" :currentSortBy="sortBy"
           :sortDesc="sortDesc" @sort="handleSort" />
-        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('common.type') }}</span>
-        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.prev_leak') }}</span>
-        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.previous_reading') }}</span>
-        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('reading')" sortKey="reading_value" :currentSortBy="sortBy"
+        <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('common.type') }}</span>
+        <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('billing_block.prev_leak') }}</span>
+        <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('billing_block.previous_reading') }}</span>
+        <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('reading')" sortKey="reading_value" :currentSortBy="sortBy"
           :sortDesc="sortDesc" @sort="handleSort" />
-        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.leak') }}</span>
-        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.consumption')" sortKey="calculated_value"
+        <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('billing_block.leak') }}</span>
+        <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('billing_block.consumption')" sortKey="calculated_value"
           :currentSortBy="sortBy" :sortDesc="sortDesc" @sort="handleSort" />
-        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('service_block.is_general')" sortKey="meter__is_general" :currentSortBy="sortBy"
+        <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('service_block.is_general')" sortKey="meter__is_general" :currentSortBy="sortBy"
           :sortDesc="sortDesc" @sort="handleSort" />
-        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy"
+        <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('billing_block.estimated')" sortKey="is_estimated" :currentSortBy="sortBy"
           :sortDesc="sortDesc" @sort="handleSort" />
-        <span class="p-3 text-xs font-medium uppercase tracking-wider text-gray-400 truncate min-w-0">{{ t('billing_block.alerts') }}</span>
-        <TableHeader class="p-3 text-xs font-medium uppercase tracking-wider" :label="t('common.days')" sortKey="consumption_days" :currentSortBy="sortBy"
+        <span class="px-1.5 py-2 text-xs font-medium text-gray-400 break-words min-w-0">{{ t('billing_block.alerts') }}</span>
+        <TableHeader wrap class="px-1.5 py-2 text-xs font-medium" :label="t('common.days')" sortKey="consumption_days" :currentSortBy="sortBy"
           :sortDesc="sortDesc" @sort="handleSort" />
         <span class="p-4"></span>
         <span class="p-3"></span>
@@ -196,9 +196,9 @@ const closeSubRegion = () => {
         </button>
       </div>
       <div class="px-10">
-        <OrganismsContractRegion v-if="subRegionEntity === 'contract'" :id="subRegionId" :isSubRegion="true" />
-        <OrganismsPersonRegion v-if="subRegionEntity === 'person'" :id="subRegionId" :isSubRegion="true" />
-        <OrganismsSupplyPointRegion v-if="subRegionEntity === 'supply_point'" :id="subRegionId" :isSubRegion="true" />
+        <OrganismsContractRegion v-if="subRegionEntity === 'contract'" :key="subRegionId" :id="subRegionId" :isSubRegion="true" />
+        <OrganismsPersonRegion v-if="subRegionEntity === 'person'" :key="subRegionId" :id="subRegionId" :isSubRegion="true" />
+        <OrganismsSupplyPointRegion v-if="subRegionEntity === 'supply_point'" :key="subRegionId" :id="subRegionId" :isSubRegion="true" />
       </div>
     </div>
   </div>

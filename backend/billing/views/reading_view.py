@@ -282,6 +282,14 @@ class ReadingViewSet(viewsets.ModelViewSet):
     if route_position and route_position.isdigit():
         queryset = queryset.filter(supply_point__route_position_id=int(route_position))
 
+    # Consum mínim: les lectures amb aquest consum o més
+    try:
+        min_consumption = Decimal(request.query_params.get('min_consumption', ''))
+    except InvalidOperation:
+        min_consumption = None
+    if min_consumption is not None and min_consumption.is_finite():
+        queryset = queryset.filter(calculated_value__gte=min_consumption)
+
     # Manually filter by date range if requested
     alert_val = request.query_params.get('alert')
     if alert_val == 'warning_date_range' and n_all > 0:

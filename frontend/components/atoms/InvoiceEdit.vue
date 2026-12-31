@@ -46,49 +46,19 @@
         <span v-else>-</span>
       </div>
       <div class="p-1 flex gap-1 items-center relative">
-        <!-- Info popover (fixed, escapes overflow containers) -->
-        <div class="relative">
-          <button
-            class="w-8 h-8 rounded-full flex flex-shrink-0 items-center justify-center transition-all duration-200 ml-1 bg-slate-100 text-slate-500 hover:bg-slate-200"
-            :title="t('common.details')"
-            @mouseenter="showInfoPopover"
-            @mouseleave="hideInfoPopover">
-            <Icon name="fa6-solid:circle-info" />
-          </button>
-          <Teleport to="body">
-            <div v-if="showInfo"
-              class="fixed z-[9999] w-72 rounded-lg border border-slate-200 bg-white shadow-lg text-sm pointer-events-none"
-              :style="{ top: infoPos.y + 'px', left: infoPos.x + 'px' }">
-              <div class="px-3 py-2 border-b border-slate-100 font-semibold text-slate-700 flex items-center gap-2">
-                <Icon name="fa6-solid:circle-info" class="text-slate-400" />
-                {{ t('common.details') }}
-              </div>
-              <div class="px-3 py-2 space-y-1.5">
-                <div class="flex gap-2">
-                  <span class="text-slate-400 shrink-0 w-28">{{ t('contract_block.billing_address') }}:</span>
-                  <span class="text-slate-700 font-medium">{{ invoice.address_final || '-' }}</span>
-                </div>
-                <div class="flex gap-2">
-                  <span class="text-slate-400 shrink-0 w-28">{{ t('address_block.location') }}:</span>
-                  <span class="text-slate-700 font-medium">{{ invoice.location_final || '-' }}</span>
-                </div>
-              </div>
-            </div>
-          </Teleport>
-        </div>
         <button
           class="w-8 h-8 bg-sky-400 text-white rounded-full flex flex-shrink-0 items-center justify-center enabled:hover:bg-sky-500 transition-all duration-200 disabled:opacity-30 ml-1"
           @click="invoicePDF()" :title="t('common.download')">
           <Icon :name="loadingPdf ? 'fa6-solid:spinner' : 'fa6-solid:file-pdf'" :class="{ 'animate-spin': loadingPdf }" />
         </button>
-        <button :disabled="!props.allowEdit"
-          class="w-8 h-8 rounded-full flex flex-shrink-0 items-center justify-center enabled:hover:bg-sky-500 transition-all duration-200 disabled:opacity-30 ml-1"
+        <button
+          class="w-8 h-8 rounded-full flex flex-shrink-0 items-center justify-center hover:bg-sky-500 transition-all duration-200 ml-1"
           :class="{
             'border border-sky-500 bg-white text-sky-500': props.showDetail,
             'bg-sky-400 text-white': !props.showDetail
             }"
-          @click="toggleDetail" :title="t('common.edit')">
-          <Icon name="fa6-solid:pencil" />
+          @click="toggleDetail" :title="props.showDetail ? t('common.hide_detail') : t('common.show_detail')">
+          <Icon :name="props.showDetail ? 'fa6-solid:eye-slash' : 'fa6-solid:eye'" />
         </button>
         <button
           class="w-8 h-8 rounded-full flex flex-shrink-0 items-center justify-center transition-all duration-200 ml-1"
@@ -108,18 +78,18 @@
         <button v-if="!props.finalized" :disabled="isInvoiceProcessed || loadingExclude"
           class="w-8 h-8 rounded-full flex flex-shrink-0 items-center justify-center transition-all duration-200 disabled:opacity-30 ml-1"
           :class="excluded ? 'bg-emerald-500 text-white enabled:hover:bg-emerald-600' : 'bg-rose-500 text-white enabled:hover:bg-rose-600'"
-          @click="exclude" :title="isInvoiceProcessed ? t('billing_block.invoice_already_processed') : (excluded ? t('common.include') : t('common.exclude'))">
+          @click="exclude" :title="isInvoiceProcessed ? t('billing_block.invoice_processed_no_delete') : (excluded ? t('common.include') : t('common.exclude'))">
           <Icon :name="loadingExclude ? 'fa6-solid:spinner' : (excluded ? 'fa6-solid:plus' : 'fa6-solid:trash-can')" :class="{ 'animate-spin': loadingExclude }" />
         </button>
         <button v-if="!props.finalized" :disabled="isInvoiceProcessed || loadingRecalculate"
           class="w-8 h-8 bg-emerald-500 text-white rounded-full flex flex-shrink-0 items-center justify-center enabled:hover:bg-emerald-600 transition-all duration-200 disabled:opacity-30 ml-1"
-          @click="recalculateSmart" :title="isInvoiceProcessed ? t('billing_block.invoice_already_processed') : t('common.recalculate')">
+          @click="recalculateSmart" :title="isInvoiceProcessed ? t('billing_block.invoice_processed_no_recalculate') : t('common.recalculate')">
           <Icon :name="loadingRecalculate ? 'fa6-solid:spinner' : 'fa6-solid:arrows-rotate'" :class="{ 'animate-spin': loadingRecalculate }" />
         </button>
         <button v-if="!props.finalized && invoice.pending_termination_new_contract" :disabled="isInvoiceProcessed || loadingBillToNewContract"
           class="w-8 h-8 bg-red-500 text-white rounded-full flex flex-shrink-0 items-center justify-center enabled:hover:bg-red-600 transition-all duration-200 disabled:opacity-30 ml-1"
           @click="billToNewContract"
-          :title="isInvoiceProcessed ? t('billing_block.invoice_already_processed') : t('billing_block.bill_to_new_contract', { token: invoice.pending_termination_new_contract.token })">
+          :title="isInvoiceProcessed ? t('billing_block.invoice_processed_no_new_contract') : t('billing_block.bill_to_new_contract', { token: invoice.pending_termination_new_contract.token })">
           <Icon :name="loadingBillToNewContract ? 'fa6-solid:spinner' : 'fa6-solid:right-left'" :class="{ 'animate-spin': loadingBillToNewContract }" />
         </button>
       </div>
@@ -161,10 +131,6 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  allowEdit: {
-    type: Boolean,
-    default: true
-  },
   medianDuration: {
     type: Number,
     default: 0
@@ -191,16 +157,6 @@ const loadingPdf = ref(false);
 const loadingRecalculate = ref(false);
 const loadingExclude = ref(false);
 const showHistorical = ref(false);
-const showInfo = ref(false);
-const infoPos = ref({ x: 0, y: 0 });
-
-const showInfoPopover = (event) => {
-  const rect = event.currentTarget.getBoundingClientRect();
-  infoPos.value = { x: rect.right - 288, y: rect.top - 8 };
-  showInfo.value = true;
-};
-const hideInfoPopover = () => { showInfo.value = false; };
-
 // `type_final === 'F'` indica que la factura ja és definitiva/processada (no un
 // pressupost), i per tant no s'ha de poder tornar a eliminar ni recalcular.
 const isInvoiceProcessed = computed(() => invoice.value.serie_token_final === 'FC');

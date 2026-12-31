@@ -8,7 +8,9 @@
           class="w-4 h-4 rounded border-slate-300 accent-amber-500 cursor-pointer" />
       </div>
       <div class="p-3 truncate flex items-center gap-1">
-        <span>{{ reading.contract }}</span>
+        <a v-if="reading.contract_id" href="#" class="text-sky-600 font-bold hover:underline truncate"
+          @click.prevent="openRegion({ entity: 'contract', id: reading.contract_id })">{{ reading.contract }}</a>
+        <span v-else>{{ reading.contract }}</span>
         <Icon v-if="reading.is_fire" name="mdi:fire-hydrant" class="text-red-500" :title="t('common.fire_hydrant')" />
       </div>
       <div class="p-3 min-w-0">
@@ -92,11 +94,6 @@
         <Icon v-if="hasWarning" name="fa6-solid:calendar-day" class="text-orange-500 w-5 h-5" :title="t('warning_block.warning_date_range')" />
       </div>
       <div class="pt-1 flex gap-x-1">
-        <button :disabled="reading.in_communication_process" :title="t('common.send_individual_communication')"
-          class="w-8 h-8 bg-amber-500 text-white rounded-full flex items-center justify-center enabled:hover:bg-amber-600 transition-all duration-200 disabled:opacity-30"
-          @click="addToCommunicationProcess">
-          <Icon name="fa6-solid:message" />
-        </button>
         <button :disabled="excluded || !isDirty" :title="t('common.save')"
           class="w-8 h-8 bg-sky-500 text-white rounded-full flex items-center justify-center enabled:hover:bg-sky-600 transition-all duration-200 disabled:opacity-30"
           @click="save">
@@ -108,6 +105,23 @@
           <Icon v-show="!props.showDetail" name="fa6-solid:eye" />
           <Icon v-show="props.showDetail" name="fa6-solid:eye-slash" />
         </button>
+        <div class="relative w-8 h-8 focus-within:z-30">
+          <OptionsDropdown :id="'Reading' + reading.id" :label="t('common.actions')">
+            <DropdownOption :disabled="reading.in_communication_process" :name="t('billing_block.leak_notice')"
+              @click="addToCommunicationProcess">
+              <Icon name="fa6-solid:message" class="display-inline mr-2" /> {{ t('billing_block.leak_notice') }}
+            </DropdownOption>
+            <DropdownOption :disabled="excluded || orderCreated || creatingOrder" :name="`${t('common.generate')} ${t('common.work_order')}`"
+              @click="createOrderReadMeter">
+              <Icon name="fa6-solid:screwdriver-wrench" class="display-inline mr-2" />
+              {{ t('common.generate') }} {{ t('common.work_order') }}
+            </DropdownOption>
+            <DropdownOption :disabled="excluded" :name="t('billing_block.exclude_reading_from_batch')"
+              @click="excludeFromBatch">
+              <Icon name="fa6-solid:ban" class="display-inline mr-2" /> {{ t('billing_block.exclude_reading_from_batch') }}
+            </DropdownOption>
+          </OptionsDropdown>
+        </div>
       </div>
     </div>
     <div v-if="showLinkedReadingsWarning"
@@ -115,17 +129,20 @@
       <Icon name="fa6-solid:triangle-exclamation" class="shrink-0" />
       {{ t('warning_block.warning_linked_readings_modified', { count: reading.copies_count }) }}
     </div>
-    <ReadingListDetail @exclude="onExcluded" @open-region="openRegion" :show="props.showDetail" :reading="reading" />
+    <ReadingListDetail @open-region="openRegion" :show="props.showDetail" :reading="reading" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue';
+import { format } from 'date-fns';
 import ReadingListDetail from '../molecules/ReadingListDetail.vue';
+import OptionsDropdown from '~/components/molecules/OptionsDropdown.vue';
+import DropdownOption from '~/components/atoms/DropdownOption.vue';
 import { getReadingDuration, hasDateRangeWarning } from '~/utils/stats';
 import { useToast } from 'vue-toastification';
 const { t } = useI18n();
-const { $ReadingApiService } = useNuxtApp();
+const { $ReadingApiService, $ReadingBatchApiService, $OrderApiService, $ConfiglistApiService, $ConfigProjectApiService } = useNuxtApp();
 
 const props = defineProps({
   reading: {
@@ -263,8 +280,54 @@ const openRegion = (e) => {
   emit('open-region', e);
 }
 
-const onExcluded = () => {
-  emit('show-edit', 0);
+const orderCreated = ref(false);
+
+const generateOrderReadMeter = async () => {
+  const orderTypes = await $ConfiglistApiService.getAll('order/order-type');
+  const orderTypeToken = await $ConfigProjectApiService.get('order_type_read_meter_token');
+  const orderType = orderTypes.results.find(item => item.token == orderTypeToken);
+  if (!orderType?.id) {
+    toast.error(t('warning_block.warning_order_type_not_found'));
+    return;
+  }
+  const orderStatuses = await $ConfiglistApiService.getAll('order/order-status');
+  const status = orderStatuses.results.find(s => s.is_default == true) || orderStatuses.results[0];
+  if (!status?.id) {
+    toast.error(t('warning_block.warning_order_status_not_found'));
+    return;
+  }
+
+  if (!confirm(t('confirmation_text_block.confirm_gen_order_reading_check'))) return;
+
+  // creem un order del tipus lectura, si cal després l'usuari l'eliminarà
+  await $OrderApiService.save({
+    token: format(new Date(), 'yyyyMMddHHmmss'),
+    contract: reading.value.contract_id,
+    supply_point: reading.value.supply_point,
+    type: orderType.id,
+    status: status.id,
+    requested_at: format(new Date(), 'yyyy-MM-dd HH:mm:ss')
+  });
+  orderCreated.value = true;
+  toast.success(t('common.correct_creation'));
+}
+
+const creatingOrder = ref(false);
+
+const createOrderReadMeter = async () => {
+  if (creatingOrder.value) return;
+  creatingOrder.value = true;
+  try {
+    await generateOrderReadMeter();
+  } finally {
+    creatingOrder.value = false;
+  }
+}
+
+const excludeFromBatch = async () => {
+  if (!confirm(t('confirmation_text_block.confirm_exclude_reading_long'))) return;
+  await $ReadingBatchApiService.excludeReading({ id: reading.value.id });
+  if (props.showDetail) emit('show-edit', 0);
   excluded.value = true;
 }
 

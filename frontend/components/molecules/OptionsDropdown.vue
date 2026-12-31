@@ -4,6 +4,11 @@ const { $apiService } = useNuxtApp();
 
 const props = defineProps({
   id: String,
+  // Nom del botó (només mostra una icona)
+  label: {
+    type: String,
+    default: undefined
+  },
   position: {
     type: String,
     default: 'right'
@@ -74,7 +79,7 @@ provide('closeOptionsDropdown', closeDropdown);
 <template>
   <div ref="dropdownWrapper" :class="['absolute top-0 z-20 flex flex-col', positionClasses]">
     <button :id="'dropdown' + id + 'Button'" :data-dropdown-toggle="'dropdown' + id" type="button"
-      @click="toggleDropdown"
+      :aria-label="props.label" :title="props.label" @click="toggleDropdown"
       :class="'inline-flex items-center px-2 py-1 text-sm font-medium text-center text-gray-500 bg-'+props.bg+' rounded-lg hover:bg-'+props.bgHover+' focus:ring-4 focus:outline-none focus:ring-gray-50'">
       <svg class="w-4 h-4" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 16 3">
         <path

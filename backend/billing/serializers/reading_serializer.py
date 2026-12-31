@@ -440,6 +440,7 @@ class ReadingByBatchMinimalSerializer(serializers.ModelSerializer):
         representation['period_to'] = instance.reading_date
         representation['is_fire'] = instance.is_fire
         representation['in_communication_process'] = existing_reading['in_communication_process']
+        representation['contract_id'] = instance.contract_id
         representation['copies_count'] = get_reading_copy_group(instance).count()
         alert_notes = representation['alert_notes']
         reader_alert = representation['reader_alert']

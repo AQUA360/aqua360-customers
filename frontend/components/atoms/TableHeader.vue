@@ -7,7 +7,7 @@
     @keydown.enter.prevent="sortable && handleSort()"
     @keydown.space.prevent="sortable && handleSort()"
     :class="{'cursor-pointer': sortable, 'cursor-default text-slate-400': !sortable, 'text-black': isActive, 'text-slate-400': !isActive }">
-    <span class="truncate">{{ label }}</span>
+    <span :class="wrap ? 'break-words min-w-0' : 'truncate'">{{ label }}</span>
     <Icon
       v-if="sortable"
       :name="icon"
@@ -40,6 +40,11 @@
     sortable: {
         type: Boolean,
         default: true
+    },
+    // El títol passa a la línia següent en lloc de tallar-se
+    wrap: {
+        type: Boolean,
+        default: false
     }
   });
 

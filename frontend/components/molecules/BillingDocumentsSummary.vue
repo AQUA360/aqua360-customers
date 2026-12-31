@@ -835,7 +835,7 @@ watch(() => props.load_invoices, (newValue) => {
             <AtomsInvoiceEdit @show-edit="onShowDetail" @show-history="onShowHistory" @open-region="openRegion"
               :invoice="invoice" :rowIndex="index + 1" :showCheckbox="false"
               :showDetail="showingDetailId == invoice.id"
-              :showHistory="showingHistoryId == invoice.id" :finalized="true" :allowEdit="false" />
+              :showHistory="showingHistoryId == invoice.id" :finalized="true" />
           </div>
           <div v-if="loadingInvoices && showInvoices.length > 0" class="py-4 text-center text-slate-500">
             {{ t('common.loading') }}...

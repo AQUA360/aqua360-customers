@@ -43,6 +43,7 @@ const pagination = ref({
   isFiltered: false
 });
 const searchInput = ref('');
+const minConsumption = ref('');
 
 const error = ref(false);
 const loadingInvoices = ref(false);
@@ -176,6 +177,7 @@ const openDetail = (filter, warningName) => {
   searchInput.value = '';
   title.value = '';
   filterPossibleLeakComm.value = false;
+  minConsumption.value = '';
   switch (filter) {
     case 'all':
       // showReadings.value = readings.value;
@@ -263,7 +265,8 @@ const getData = async (query = null, page = 1) => {
       search_filter.value,
       sortBy.value,
       sortDesc.value,
-      filterPossibleLeakComm.value
+      filterPossibleLeakComm.value,
+      minConsumption.value
     );
     if (requestId !== listRequest) return;
 
@@ -292,7 +295,7 @@ const getData = async (query = null, page = 1) => {
 
 // Exporta a Excel les factures del detall obert, amb els mateixos filtres.
 const exportShownInvoices = () => $InvoiceApiService.exportBatchInvoices(
-  props.billing_id, searchInput.value, search_filter.value, sortBy.value, sortDesc.value, filterPossibleLeakComm.value
+  props.billing_id, searchInput.value, search_filter.value, sortBy.value, sortDesc.value, filterPossibleLeakComm.value, minConsumption.value
 );
 
 const loadMore = async () => {
@@ -304,11 +307,14 @@ const loadMore = async () => {
 
 const handleSearch = () => {
   pagination.value.page = 1;
+  // Mentre no arriba la cerca nova, no es carreguen més pàgines ni s'hi afegeix la que estava en curs
+  pagination.value.next = null;
+  listRequest++;
   debouncedGetData(searchInput.value);
 }
 
 const debouncedGetData = debounce((query) => {
-  getData(query, pagination.value.page);
+  getData(query, 1);
 }, 300);
 
 
@@ -672,7 +678,7 @@ const handleInvoiceRecalculated = async (oldId) => {
 
   const requestId = ++listRequest;
   const pages = pagination.value.page;
-  const filters = [search_filter.value, sortBy.value, sortDesc.value, filterPossibleLeakComm.value];
+  const filters = [search_filter.value, sortBy.value, sortDesc.value, filterPossibleLeakComm.value, minConsumption.value];
   const query = searchInput.value;
   loadingInvoices.value = true;
   try {
@@ -947,13 +953,31 @@ watch(() => props.load_invoices, (newValue) => {
       <div v-if="showRegionComponent === 'BillingSummary'" class="px-10 flex flex-col h-full">
         <!-- Added h-full here -->
         <H1>{{ t('invoices') }} {{ title }}</H1>
-        <div class="flex justify-between items-center gap-2">
-          <span class="input-group flex flex-start items-center gap-2 w-80">
-            <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
-            <input v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
-              :placeholder="$t('dashboard.search')"
-              class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0" autocomplete="off" />
-          </span>
+        <div class="flex justify-between items-center gap-4 pb-1 border-b border-gray-400">
+          <div class="flex items-center gap-4">
+            <span class="input-group flex flex-start items-center gap-2 w-60">
+              <Icon name="fa6-solid:magnifying-glass" class="text-slate-500" />
+              <input v-model="searchInput" @input="handleSearch" id="searchInput" type="text" name="search"
+                :placeholder="$t('dashboard.search')"
+                class="w-full p-1 rounded-md focus:outline-none focus-visible:border-0" autocomplete="off" />
+            </span>
+            <div class="h-8 w-px bg-gray-300"></div>
+            <button type="button" @click="togglePossibleLeakCommFilter"
+              class="inline-flex items-center gap-2 rounded-md border px-2 py-1 text-xs font-medium transition-colors"
+              :class="filterPossibleLeakComm
+                ? 'border-orange-400 bg-orange-100 text-orange-800'
+                : 'border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100'">
+              <input type="checkbox" :checked="filterPossibleLeakComm" tabindex="-1"
+                class="pointer-events-none w-3.5 h-3.5 rounded border-orange-300 text-orange-500 focus:ring-0" />
+              {{ t('billing_block.legend_possible_leak_comm') }}
+            </button>
+            <div class="h-8 w-px bg-gray-300"></div>
+            <label class="flex items-center gap-2">
+              {{ t('billing_block.min_consumption') }}
+              <input v-model="minConsumption" @input="handleSearch" type="number" min="0" name="min_consumption"
+                class="w-24 p-1 rounded-md focus:outline-none focus-visible:border-0" placeholder="m³" />
+            </label>
+          </div>
           <AtomsDownloadXlsxButton :columns="[]" :server-export-fn="exportShownInvoices"
             :disabled="loadingInvoices || !pagination.total"
             :export-name="`${t('invoices')} ${title}`.trim()" />
@@ -971,17 +995,6 @@ watch(() => props.load_invoices, (newValue) => {
               {{ t('common.exclude') }} ({{ selectedInvoices.length }})
             </button>
           </div>
-        </div>
-        <div class="my-2">
-          <button type="button" @click="togglePossibleLeakCommFilter"
-            class="inline-flex items-center gap-2 rounded-md border px-2 py-1 text-xs font-medium transition-colors"
-            :class="filterPossibleLeakComm
-              ? 'border-orange-400 bg-orange-100 text-orange-800'
-              : 'border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100'">
-            <input type="checkbox" :checked="filterPossibleLeakComm" tabindex="-1"
-              class="pointer-events-none w-3.5 h-3.5 rounded border-orange-300 text-orange-500 focus:ring-0" />
-            {{ t('billing_block.legend_possible_leak_comm') }}
-          </button>
         </div>
         <div
           class="grid grid-cols-[40px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_100px_300px] gap-2 px-4 border-b border-gray-400 items-center shrink-0 overflow-y-hidden [scrollbar-gutter:stable]">
