@@ -24,10 +24,10 @@ export default defineNuxtPlugin(nuxtApp => {
         }
       }
 
-    const viewDocument = async (id) => {
+    const viewDocument = async (id, suppressToast = false) => {
       const apiUrl = `${apiHost}${entity}view-document/${id}/`;
       try {
-        const response = await $apiManager.fetch(apiUrl, 'GET')
+        const response = await $apiManager.fetch(apiUrl, 'GET', null, null, suppressToast)
         if (response) {
           return response;
         } else {

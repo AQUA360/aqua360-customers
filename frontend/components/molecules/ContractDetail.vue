@@ -949,26 +949,6 @@ watch(() => props.data, (newValue) => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* Caixes de Pagament i Comunicació: mateix format que les caixes de resum de la gestió
-   d'impagats (ClaimRequestRegion): vores arrodonides i títol en un requadre blanc */
-.cd-box {
-  min-width: 0;
-  border: 1px solid rgb(226 232 240);
-  border-radius: 0.75rem;
-  background-color: rgb(240 249 255);
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  padding: 0.25rem 1rem 0.75rem;
-}
-
-.cd-box > legend {
-  padding: 0.125rem 0.625rem;
-  font-weight: 500;
-  background-color: #fff;
-  border: 1px solid rgb(226 232 240);
-  border-radius: 0.5rem;
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-}
-
 /* Els valors llargs (codis, noms, adreces) salten de línia en lloc de sortir de la seva columna */
 .cd-row-3 > *,
 .cd-row-2 > * {
