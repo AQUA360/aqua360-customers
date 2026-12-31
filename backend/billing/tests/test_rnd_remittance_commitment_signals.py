@@ -97,10 +97,10 @@ class CommitmentSignalsRndRemittanceTests(TestCase):
 
         from billing.tasks import send_payment_remittances
         with mock.patch('billing.tasks.log_invoice_data_change', side_effect=RuntimeError('boom')):
-            with self.assertRaises(RuntimeError):
-                send_payment_remittances([remittance.id], None)
+            send_payment_remittances([remittance.id], None)
 
         self.assertTrue(update_payment_connected())
+        self.assertEqual(Payment.objects.get(id=invoice_payment.id).status, self.payment_status['1'])
 
     def test_rnd_invoice_payment_row_is_not_reread_after_a_failure(self):
         # Pagament amb factura (branca per token sense prefix 1/2/3/5): si falla l'actualització de factures

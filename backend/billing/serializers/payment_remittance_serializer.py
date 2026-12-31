@@ -33,6 +33,7 @@ class PaymentRemittanceSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentRemittance
         fields = '__all__'
+        read_only_fields = ['file_generated_at']
     
     def get_fields(self):
         fields = super().get_fields()

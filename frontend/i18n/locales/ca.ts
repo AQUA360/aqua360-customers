@@ -3154,6 +3154,7 @@ export default {
     routing_warning_payment_from_other_company: 'rebuts d\'una empresa que no has seleccionat.',
     routing_warning_payment_without_company: 'rebuts sense empresa emissora: no s\'han pogut encaminar.',
     routing_warning_company_without_bank: 'rebuts d\'una empresa sense cap compte actiu: queden fora de la remesa.',
+    routing_warning_payment_already_sent: 'rebuts que ja són al fitxer d\'una remesa enviada: queden fora i s\'han de gestionar a mà.',
     manual_bank_override: 'Compte canviat a mà (no el del mapa d\'encaminament)',
     info_routing_after_save: 'Es podrà configurar l\'encaminament de remeses un cop desada l\'empresa.',
     info_bank_routing: 'Per cada entitat bancària del client, a quin compte de l\'empresa es cobren les remeses i des de quin es fan les transferències de retorn. El que no s\'assigna va al compte per defecte.',

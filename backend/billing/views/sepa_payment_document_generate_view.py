@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from billing.models import Invoice, InvoiceStatus, Payment, PaymentRemittance, PaymentRemittanceStatus, PaymentStatus
 from billing.serializers.payment_serializer import PaymentSEPASerializer, PaymentSerializer
+from billing.utils.payment_remittance_lock_service import unresolved_in_sent_remittance
 from billing.utils.payment_service import get_payment_SEPA_data, log_payment_status
 from django.db.models import Sum
 from django.core.files.base import ContentFile
@@ -196,7 +197,7 @@ class RequestData:
         self.data = data
 
 
-def get_sepa_payments_and_batches(request):
+def get_sepa_payments_and_batches(request, only_already_sent=False):
     exploitation = request.data.get('exploitation', None)
     billing = request.data.get('billing', None)
     origin = request.data.get('origin', None)
@@ -434,6 +435,10 @@ def get_sepa_payments_and_batches(request):
         .distinct()
         .order_by("-token")
     )
+    # Els que ja són al fitxer d'una remesa enviada i no s'han resolt no es tornen a remesar.
+    # `only_already_sent` els torna per poder-ne avisar (argument intern, mai del payload).
+    already_sent = unresolved_in_sent_remittance()
+    payments = payments.filter(already_sent if only_already_sent else ~already_sent)
     
     if str(exclude_contracts_with_pending_invoices).upper() == "TRUE":
         payments = filter_payments_by_contracts_with_pending_invoices(payments)
@@ -765,6 +770,12 @@ class SEPAPaymentDocumentGenerateViewSet(APIView):
                 "total_amount": sum(get_remittance_amount(payment, is_return) for payment in bank_payments),
                 "total_sepa_files": len(bank_batches),
             })
+
+        already_sent, _, _ = get_sepa_payments_and_batches(request, only_already_sent=True)
+        already_sent_ids = list(already_sent.values_list('id', flat=True))
+        if already_sent_ids:
+            routing_warnings = [*routing_warnings, {
+                'code': 'payment_already_sent', 'count': len(already_sent_ids), 'payments': already_sent_ids[:20]}]
 
         bank_issues = get_company_banks_issues(company_banks.values()) if is_return else []
         insolvent_holders, total_insolvent = get_insolvent_holders(payments)

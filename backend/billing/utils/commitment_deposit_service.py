@@ -1,7 +1,9 @@
 from billing.utils.commitment_deposit_resolvers import get_deposit_holder
+from django.conf import settings
 from django.db import transaction
 from django.db.models import BooleanField, DecimalField, Exists, ExpressionWrapper, F, OuterRef, Value
 from django.db.models.functions import Coalesce
+from django.utils import translation
 from django.utils.translation import gettext as _
 from decimal import Decimal
 from collections import Counter
@@ -223,6 +225,9 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
     commitment_deposit_cancelled = get_configured_token('commitment_deposit_status_cancelled_token')
     
     if deposit.status and deposit.status.token == commitment_deposit_cancelled:
+        # El cobrament ja consta, però no es reparteix a les quotes anul·lades: cal revisar-lo
+        if is_wallet and source_payment is not None:
+            _notify_cancelled_collection(deposit, source_payment, payment.currently_paid)
         return
     
     log_data ={
@@ -325,6 +330,22 @@ def add_new_payment_deposit(payment, user, is_wallet=False, company_bank=None, n
         )
     
     
+
+
+def _notify_cancelled_collection(deposit, payment, amount):
+    with translation.override(settings.LANGUAGE_CODE):
+        Notification.objects.create(
+            token=uuid.uuid4(),
+            name=_("Collection on a cancelled payment commitment"),
+            description=_(
+                "Receipt %(receipt)s of the cancelled payment commitment %(deposit)s has been collected "
+                "(%(amount)s). It has not been applied to any installment: check whether it must be refunded.")
+                % {'receipt': payment.token or payment.pk, 'deposit': deposit.token, 'amount': amount},
+            module='billing',
+            entity='commitment-deposits',
+            object_id=deposit.id,
+            is_active=True,
+        )
 
 
 def add_wallet_payment(commitment_payment, user, is_paid, wallet_payment_date=None, company_bank=None, new_payer_name=None, new_payer_nif=None):

@@ -9,6 +9,7 @@ limitar-se només als pagaments marcats (`only_marked_for_remittance`).
 from django.utils import timezone
 
 from billing.models import Payment
+from billing.utils.payment_remittance_lock_service import sent_without_outcome
 from coredata.models import ConfigProject
 
 
@@ -35,7 +36,8 @@ def markable_invoice_payments(invoice):
         payment_type_token='DIRECT_DEBIT',
         status__token=pending_token,
     )
-    return payments.exclude(id__in=in_pending_remittance(payments).values('id'))
+    return (payments.exclude(id__in=in_pending_remittance(payments).values('id'))
+            .exclude(id__in=sent_without_outcome(payments).values('id')))
 
 
 def invoice_remittance_mark_summary(invoice):
