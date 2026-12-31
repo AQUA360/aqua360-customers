@@ -485,6 +485,9 @@ onMounted(async () => {
                                 </td>
                                 <td class="px-2 py-1.5 align-middle">
                                     <AtomsColorBadge :value="element.status_name" :color="element.status_color" />
+                                    <p v-if="element.not_collected_reason" class="mt-1 text-xs font-medium text-red-700">
+                                        {{ element.not_collected_reason }}
+                                    </p>
                                 </td>
                                 <td class="px-2 py-1.5 text-sm text-slate-700 max-w-[10rem] truncate"
                                     :title="element?.contract?.holder || undefined">

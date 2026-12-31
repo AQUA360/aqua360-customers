@@ -19,6 +19,7 @@ from billing.models import JoinedPayment, JoinedPaymentStatus, PaymentStatus
 from billing.permissions import PaymentPermission, PaymentViewPermission
 from billing.serializers.joined_payment_serializer import JoinedPaymentListSerializer, JoinedPaymentSerializer, JoinedPaymentSaveSerializer
 from billing.utils.joined_payment_service import get_contract_debt_detail, get_contract_payments_overview, get_pending_client_data, register_joined_payment_log, generate_report_joined_payment_pdf
+from billing.utils.payment_remittance_lock_service import is_cancelled_without_money
 from billing.utils.payment_service import log_payment_status
 from billing.utils.payment_proof_service import get_payments_from_request_data, render_payment_proof_pdf
 from statistics.utils.report_service import delete_file_later
@@ -98,6 +99,9 @@ class JoinedPaymentViewSet(viewsets.ModelViewSet):
           lock_receipt_deposits(joined_payment.payments.values_list('id', flat=True))
           for payment in joined_payment.payments.select_related('status'):
             #   log_payment_status(payment, payment_status_returned, user)
+              # Rebut de quota anul·lat sense cobrar: no hi ha res a retornar i continua anul·lat
+              if is_cancelled_without_money(payment):
+                  continue
               commitment_deposit = None
               # Rebut de quota cobrat: el retorn també ha de reobrir el compromís
               if (payment.commitment_deposit_id and not payment.invoice_id

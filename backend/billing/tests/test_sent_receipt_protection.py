@@ -388,7 +388,9 @@ class JoinedReceiptTests(Base):
                                      format='json')
         self.assertEqual(response.status_code, 200, response.data)
 
-        self.assertEqual(self.delete(receipt).status_code, 204)
+        # Amb el paper de l'agrupat potser ja lliurat, el rebut s'anul·la però no s'esborra
+        self.assertEqual(self.delete(receipt).status_code, 409)
+        self.patch_status(receipt, CANCELLED)
 
     def test_an_invoice_receipt_of_a_joined_payment_is_not_affected(self):
         invoice = Invoice.objects.bulk_create([Invoice(
@@ -485,10 +487,15 @@ class GenerationRaceTests(GenerationBase):
 
         self.assertTrue(self.generate().pending_changes)
 
-    def test_a_receipt_cancelled_while_uploading_leaves_pending_changes(self):
-        self.during_upload = lambda: self.patch_status(self.first, CANCELLED)
+    def test_a_receipt_cannot_be_cancelled_while_uploading(self):
+        responses = []
+        self.during_upload = lambda: responses.append(self.client.patch(
+            f'/billing/payment/{self.first.id}/', {'status_token': CANCELLED}, format='json').status_code)
 
-        self.assertTrue(self.generate().pending_changes)
+        remittance = self.generate()
+
+        self.assertEqual(responses, [409])
+        self.assertFalse(remittance.pending_changes)
 
     def test_a_receipt_cannot_be_deleted_while_uploading(self):
         responses = []
