@@ -45,6 +45,29 @@ const loadingInvoice = ref(null)
 
 const loading_file = ref(false)
 const uploadedFile = ref(null)
+const fileSize = ref(null)
+// El registre del document hi és però el fitxer no: compta com si no n'hi hagués
+const fileMissing = ref(false)
+const hasDocument = computed(() => !!uploadedFile.value && !fileMissing.value)
+const generating = ref(false)
+
+const formatFileSize = (bytes) => bytes < 1024 * 1024
+  ? `${Math.ceil(bytes / 1024)} KB`
+  : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+// El gestor documental no desa la mida: es calcula a partir del fitxer
+const loadDocument = async (documentId) => {
+  fileSize.value = null;
+  fileMissing.value = false;
+  try {
+    uploadedFile.value = await $DocumentManagerApiService.getDetail(documentId);
+    const file = await $DocumentManagerApiService.viewDocument(documentId, true);
+    fileSize.value = new Blob([file]).size;
+  } catch (error) {
+    fileMissing.value = error?.response?.status === 404;
+    console.error(error)
+  }
+}
 
 const invoicePermissions = ref(null);
 const ignoreInvoice = ref(false)
@@ -180,11 +203,7 @@ const getData = async () => {
   ignoreInvoice.value = terminationData.value.ignore_invoice
 
   if (terminationData.value.termination_file) {
-    try {
-      uploadedFile.value = await $DocumentManagerApiService.getDetail(terminationData.value.termination_file);
-    } catch (error) {
-      console.error(error)
-    }
+    await loadDocument(terminationData.value.termination_file);
   }
   await loadPreviousReadings();
 }
@@ -196,7 +215,7 @@ const fetchData = async () => {
     finalInvoice.value = findFinalInvoice(terminationData.value.invoices)
     ignoreInvoice.value = terminationData.value.ignore_invoice
     if (terminationData.value.termination_file) {
-      uploadedFile.value = await $DocumentManagerApiService.getDetail(terminationData.value.termination_file);
+      await loadDocument(terminationData.value.termination_file);
     }
     await loadPreviousReadings();
   } catch (error) {
@@ -236,8 +255,18 @@ const downloadInvoice = async (invoice) => {
 }
 
 const generateDocument = async () => {
-  const contract = await $ContractTerminationApiService.getDocument(props.termination.id);
-  await openAuthenticatedFileUrl(contract.pdf_url);
+  if (hasDocument.value && !confirm(t('confirmation_text_block.confirm_regenerate_termination_document'))) return;
+  generating.value = true
+  try {
+    terminationData.value = await $ContractTerminationApiService.generateDocument(props.termination.id);
+    await loadDocument(terminationData.value.termination_file);
+    await showDocument();
+  } catch (error) {
+    console.error(error)
+    toast.error(t('contract_block.unexpected_error'));
+  } finally {
+    generating.value = false
+  }
 }
 
 const uploadDocument = async (event) => {
@@ -248,7 +277,7 @@ const uploadDocument = async (event) => {
       file: event.target.files[0]
     }
     terminationData.value = await $ContractTerminationApiService.save(data_file)
-    uploadedFile.value = await $DocumentManagerApiService.getDetail(terminationData.value.termination_file);
+    await loadDocument(terminationData.value.termination_file);
     if (uploadedFile.value) {
       toast.success(t("common.doc_correct_upload"))
     }
@@ -306,8 +335,8 @@ const showDetail = function (component, id) {
           t('informative_block.info_meter_deactivation_no_contracts')
           }}</span>
       </div>
-      <fieldset id="solicitant__box" v-if="terminationData.person" class="mb-3 border px-3 py-2 bg-sky-50">
-        <legend class="px-3 font-semibold bg-white shadow">{{ t("common.request") }}</legend>
+      <fieldset id="solicitant__box" v-if="terminationData.person" class="cd-box mb-3">
+        <legend>{{ t("common.request") }}</legend>
         <div class=" grid grid-cols-2 gap-4">
           <FieldDetail :label="t('common.requester')" :value="terminationData.person?.full_name || ''"></FieldDetail>
           <FieldDetail :label="t('common.identification')" :value="terminationData.person?.token || ''"></FieldDetail>
@@ -320,8 +349,8 @@ const showDetail = function (component, id) {
       </fieldset>
 
       <fieldset id="contract__box" v-if="terminationData.contract && typeof terminationData.contract === 'object'"
-        class="mb-3 border px-3 py-2 bg-sky-50">
-        <legend class="px-3 font-semibold bg-white shadow">{{ t('contract') }}</legend>
+        class="cd-box mb-3">
+        <legend>{{ t('contract') }}</legend>
         <div class="grid grid-cols-2 gap-x-4">
           <FieldDetail :label="t('common.identification')" :value="terminationData.contract.token || ''">
             <button v-if="!isSubRegion && terminationData.contract.id" type="button"
@@ -353,14 +382,33 @@ const showDetail = function (component, id) {
       </fieldset>
 
       <fieldset id="contract__box" v-if="terminationData.contract && typeof terminationData.contract === 'object'"
-        class="mb-3 border px-3 py-2 bg-sky-50">
-        <legend class="px-3 font-semibold bg-white shadow">{{ t('common.documentation') }}</legend>
-        <div v-if="canChange" class="flex gap-4">
-          <button class="button-default" @click="generateDocument">
-            <Icon name="fa6-solid:file-pdf" class="mr-2" />
-            {{ t('common.generate') }} {{ t('common.doc') }}
+        class="cd-box mb-3">
+        <legend>{{ t('common.documentation') }}</legend>
+        <div v-if="fileMissing" class="mb-3 text-sm text-amber-700">
+          {{ t('common.document_file_missing') }}: {{ uploadedFile?.document_name }}
+        </div>
+        <div v-else-if="uploadedFile" class="flex flex-wrap items-center gap-2 mb-3">
+          <span class="text-slate-600">{{ t('common.document_exists') }}:</span>
+          <button type="button" class="text-sky-500 hover:underline break-all text-left" @click="showDocument">
+            {{ uploadedFile.document_name }}
           </button>
-          <button v-if="uploadedFile && !loading_file" class="button-default" @click="$refs.file.click()">
+          <span v-if="fileSize" class="text-sm text-slate-400">({{ formatFileSize(fileSize) }})</span>
+        </div>
+        <div v-else-if="!terminationData.termination_file"
+          class="mb-3 py-1 px-3 text-sm rounded-md border w-fit bg-orange-50 text-orange-600 border-orange-600">
+          {{ t('common.no_document_uploaded') }}
+        </div>
+        <div v-if="canChange" class="flex gap-4">
+          <button class="button-default" :disabled="generating" @click="generateDocument">
+            <Icon :name="generating ? 'fa-solid:spinner' : 'fa6-solid:file-pdf'" class="mr-2"
+              :class="{ 'animate-spin': generating }" />
+            {{ hasDocument ? t('common.regenerate') : t('common.generate') }} {{ t('common.doc') }}
+          </button>
+          <button v-if="hasDocument && !loading_file" class="button-default" @click="showDocument">
+            <Icon v-show="uploadedFile" name="fa6-regular:file-pdf" class="text-slate-500 mr-1" />
+            {{ t('common.show') }} {{ t('common.doc') }}
+          </button>
+          <button v-if="hasDocument && !loading_file" class="button-default" @click="$refs.file.click()">
             <Icon v-show="uploadedFile" name="fa6-solid:arrow-right-arrow-left" class="text-slate-500 mr-1" />
             {{ t('common.change') }}
           </button>
@@ -373,27 +421,34 @@ const showDetail = function (component, id) {
             {{ t('common.upload_doc') }}
           </button>
           <input type="file" @change="uploadDocument" ref="file" style="display: none" />
-          <button v-if="uploadedFile && !loading_file" class="button-default" @click="showDocument">
-            <Icon v-show="uploadedFile" name="fa6-regular:file-pdf" class="text-slate-500 mr-1" />
-            {{ t('common.show') }} {{ t('common.doc') }}
-          </button>
         </div>
         <div v-else>
-          <button v-if="uploadedFile && !loading_file" class="button-default" @click="showDocument">
+          <button v-if="hasDocument && !loading_file" class="button-default" @click="showDocument">
             <Icon v-show="uploadedFile" name="fa6-regular:file-pdf" class="text-slate-500 mr-1" />
             {{ t('common.show') }} {{ t('common.doc') }}
           </button>
-          <div v-else>
-            {{ t('common.no_doc') }}
-          </div>
         </div>
       </fieldset>
 
 
 
       <fieldset id="contract__box" v-if="terminationData.contract && typeof terminationData.contract === 'object'"
-        class="mb-3 border px-3 py-2 bg-sky-50">
-        <legend class="px-3 font-semibold bg-white shadow">{{ t('billing_block.final_invoice') }}</legend>
+        class="cd-box mb-3">
+        <legend>{{ t('billing_block.final_invoice') }}</legend>
+        <div v-if="!ignoreInvoice" class="py-1 px-3 text-sm rounded-md border w-fit mb-3" :class="{
+          'bg-green-50 text-green-600 border-green-600': finalInvoice,
+          'bg-orange-50 text-orange-600 border-orange-600': !finalInvoice,
+        }">
+          <span v-if="terminationData.invoices.length == 0">
+            {{ $t('billing_block.budget_invoice_not_generated') }}
+          </span>
+          <span v-else-if="terminationData.invoices.length > 0 && !finalInvoice">
+            {{ $t('billing_block.budget_invoice_generated') }}
+          </span>
+          <span v-else>
+            {{ $t('billing_block.generated_invoice') }}
+          </span>
+        </div>
         <div v-if="lastReadingsWithInvoice.length > 0" class="mb-3 flex items-start gap-2 text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-300 rounded px-3 py-2">
           <Icon name="fa6-solid:triangle-exclamation" class="text-amber-500 mt-0.5 shrink-0" />
           <div>
@@ -423,20 +478,6 @@ const showDetail = function (component, id) {
               {{ t('common.show') }} {{ t('invoice') }}
             </span>
           </ButtonOutline>
-        </div>
-        <div v-if="!ignoreInvoice" class="py-1 px-3 text-sm rounded-md border w-fit mb-5" :class="{
-          'bg-green-50 text-green-600 border-green-600': finalInvoice,
-          'bg-orange-50 text-orange-600 border-orange-600': !finalInvoice,
-        }">
-          <span v-if="terminationData.invoices.length == 0">
-            {{ $t('billing_block.budget_invoice_not_generated') }}
-          </span>
-          <span v-else-if="terminationData.invoices.length > 0 && !finalInvoice">
-            {{ $t('billing_block.budget_invoice_generated') }}
-          </span>
-          <span v-else>
-            {{ $t('billing_block.generated_invoice') }}
-          </span>
         </div>
         <div v-for="invoice in terminationData.invoices" :key="invoice.id" class="flex items-center gap-4 ">
           <AtomsFieldDetail :label="finalInvoice?.id == invoice.id ? t('billing_block.final_invoice') :

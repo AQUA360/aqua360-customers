@@ -195,6 +195,15 @@ export default defineNuxtPlugin(nuxtApp => {
     }
   }
 
+  const generateDocument = async (id) => {
+    const apiUrl = `${apiHost}${entity}${id}/generate-document/`;
+    const response = await $apiManager.fetch(apiUrl, 'PUT');
+    if (!response) {
+      throw new Error('Error no trobat');
+    }
+    return response;
+  }
+
   const getPermissions = async () => {
     const apiUrl = `${apiHost}${entity}permissions/`;
     try {
@@ -219,6 +228,7 @@ export default defineNuxtPlugin(nuxtApp => {
     cancelTermination,
     getFilterStatus,
     getDocument,
+    generateDocument,
     getPermissions
   };
 

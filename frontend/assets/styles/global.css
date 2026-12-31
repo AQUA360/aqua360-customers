@@ -83,6 +83,16 @@
   .button-success {
     @apply px-4 py-2 bg-green-500 text-white rounded disabled:opacity-75 enabled:hover:bg-green-600 transition-all duration-200
   }
+  /* Caixes amb el títol en un requadre blanc (fitxa de contracte i baixa de contracte) */
+  .cd-box {
+    min-width: 0;
+    @apply border border-slate-200 rounded-xl bg-sky-50 shadow-sm px-4 pt-1 pb-3;
+  }
+
+  .cd-box > legend {
+    @apply px-2.5 py-0.5 font-medium bg-white border border-slate-200 rounded-lg shadow-sm;
+  }
+
   .button-default {
     @apply px-4 py-2 bg-white text-gray-700 border disabled:opacity-75 border-gray-300 rounded shadow-sm hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-sky-500 transition-all duration-200;
   }

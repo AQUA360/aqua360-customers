@@ -1,5 +1,6 @@
 from django.utils.translation import gettext
 from django.conf import settings
+from django.core.files.base import ContentFile
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
@@ -81,6 +82,23 @@ class ContractTerminationRequestViewSet(viewsets.ModelViewSet):
         return JsonResponse({"pdf_url": file_url})
     
     
+    @action(detail=True, methods=['put'], url_path='generate-document')
+    def generate_document(self, request, pk=None):
+        """Genera el document de la baixa i el desa: les versions anteriors es conserven."""
+        instance = self.get_object()
+        with forced_document_language(get_requested_language(request)):
+            pdf = getTerminationDocument(instance, request, as_bytes=True)
+        if not isinstance(pdf, bytes):
+            return pdf  # error en generar el PDF
+        filename = f"{instance.contract.token}_BAIXA.pdf".replace('/', '_').replace(' ', '_')
+        service = settings.DOCUMENT_MANAGER_SERVICES.get("contract")
+        instance.termination_file = upload_document(
+            ContentFile(pdf, name=filename), 'CONTRACT', 'CONTRACT', instance.contract.id,
+            instance.contract.token, '', service, filename, instance.created_at)
+        instance.save(update_fields=['termination_file'])
+        read_serializer = ContractTerminationRequestSerializer(instance, context=self.get_serializer_context())
+        return Response(read_serializer.data, status=status.HTTP_200_OK)
+
     @action(detail=True, methods=['put'], url_path='cancel')
     def cancel_termination(self, request, pk=None):
         instance = self.get_object()

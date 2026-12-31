@@ -20,14 +20,14 @@ from service.serializers.company_serializer import CompanySerializer
 from coredata.utils.template_utils import build_template_candidates, document_language, resolve_document_language
 
 
-def getTerminationDocument(instance, request=None):
+def getTerminationDocument(instance, request=None, as_bytes=False):
     # La baixa no té idioma propi: s'usa el del contracte. Tot el render es fa en aquest idioma.
     contract = getattr(instance, 'contract', None)
     with document_language(getattr(contract, 'language', None)):
-        return _getTerminationDocument(instance, request=request)
+        return _getTerminationDocument(instance, request=request, as_bytes=as_bytes)
 
 
-def _getTerminationDocument(instance, request=None):
+def _getTerminationDocument(instance, request=None, as_bytes=False):
     print("getTerminationDocument")
     
     base_url = ''
@@ -120,7 +120,7 @@ def _getTerminationDocument(instance, request=None):
     
     pdf_filename = f"{instance.contract.token}_BAIXA.pdf"
     
-    if request:
+    if request and not as_bytes:
         unique_filename = f"temp_{pdf_filename}"
         temp_path = f"temp_termination_docs/{unique_filename.replace('/', '_')}"
         
