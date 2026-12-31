@@ -127,13 +127,18 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
                 payment_commitment_paid = get_configured_status(PaymentCommitmentStatus, 'payment_commitment_status_paid_token')
                 validated_data['status'] = payment_commitment_paid
         
+        # El rebut ja cobrat que arriba des de Payment.save
+        source_payment = Payment.objects.filter(id=payment_id).first() if is_wallet and payment_id else None
+
         if payment_type_id:
             payment_type_instance = PaymentType.objects.get(id=payment_type_id)
             validated_data['payment_type'] = payment_type_instance
             # En un pagament vinculat el saldo el descompta el signal en desar el pagament: aquí no, o es
             # descomptaria dues vegades.
             if payment_type_instance.token == "BALANCE" and not linked_payment:
-                debit_deposit_balance(commitment_deposit, validated_data['currently_paid'], validated_data['payment_date'])
+                debit_deposit_balance(
+                    commitment_deposit, validated_data['currently_paid'], validated_data['payment_date'],
+                    payment=source_payment)
         try:
             company_bank_id = self.initial_data.get('company_iban') or self.initial_data.get('company_bank')
             company_bank = None
@@ -160,7 +165,7 @@ class PaymentCommitmentSaveSerializer(serializers.ModelSerializer):
             user = self.context.get('user') or (request.user if request else None)
             add_new_payment_deposit(
                 payment, user, is_wallet, company_bank, new_payer_name, new_payer_nif,
-                source_payment=Payment.objects.filter(id=payment_id).first() if is_wallet and payment_id else None,
+                source_payment=source_payment,
                 introduced_by_hand=introduced_by_hand)
         
         return payment

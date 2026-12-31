@@ -701,8 +701,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
             return Response({"error": "Payment date is required."}, status=status.HTTP_400_BAD_REQUEST)
         used_token = status_cancelled_token if payment.invoice and payment.invoice.return_token else paid_status_token
         used_status = cancelled_status if used_token == status_cancelled_token else paid_status
+        # Rebut de quota d'un compromís (sense factura): el saldo el descompta Payment.save, no la vista
+        is_quota_receipt = bool(payment.commitment_deposit_id and not payment.invoice_id)
         
-        if amount == None:
+        # Amb saldo, d'un rebut de quota sempre es cobra l'import del rebut, no el que envia el client
+        if amount == None or (is_quota_receipt and pay_method.token == 'BALANCE'):
             amount = payment.amount
         elif (used_token == paid_status_token and pay_method.token != 'BALANCE'
               and is_late_payment_amount(payment, amount) and has_other_pending_payments(payment)):
@@ -792,18 +795,9 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 if pay_method.token == 'BALANCE' and Decimal(str(amount)) > get_available_balance(payment, contract):
                     return Response({"error": "Insufficient balance."}, status=status.HTTP_400_BAD_REQUEST)
 
-                if pay_method.token == 'BALANCE' and payment.commitment_deposit_id and not payment.invoice_id and not contract:
-                    
-                    # Compromís sense contracte (per persona): descompta del moneder de la persona
-                    # try:
-                    #     debit_deposit_balance(payment.commitment_deposit, amount, payment_date, payment=payment)
-                    # except Exception as e:
-                    #     print(e)
-
-                    
-                    # Compromís sense contracte (per persona): el moneder de la persona el descompta el
-                    # signal en desar el pagament (PaymentCommitmentSaveSerializer). Aquí no, o es
-                    # descomptaria dues vegades.
+                if pay_method.token == 'BALANCE' and is_quota_receipt:
+                    # El moneder (del contracte o de la persona) el descompta Payment.save
+                    # (via PaymentCommitmentSaveSerializer). Aquí no, o es descomptaria dues vegades.
                     pass
                 elif contract and contract.piggy_bank and pay_method.token == 'BALANCE':
                     try:
