@@ -618,14 +618,14 @@ watch(() => props.activeStatus, (newVal) => {
 
     <!-- Contingut del Pas Actual -->
     <div v-if="loading">
-      <div class="border border-gray-300 rounded-b p-4 bg-white">
+      <div class="border border-gray-300 rounded p-4 bg-white">
         <div class="flex justify-center items-center">
           <Icon name="fa6-solid:spinner" class="animate-spin text-2xl text-slate-500" />
           <span class="ml-2">{{ $t('common.loading') }}...</span>
         </div>
       </div>
     </div>
-    <div v-else class="border border-gray-300 rounded-b p-4 bg-white">
+    <div v-else class="border border-gray-300 rounded p-4 bg-white">
 
       <div v-if="currentStep === 0" class="tab-content mb-6">
         <div v-if="loadingCreationData" class="flex justify-center items-center py-6">

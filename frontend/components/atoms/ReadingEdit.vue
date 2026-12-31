@@ -106,12 +106,12 @@
           <Icon v-show="props.showDetail" name="fa6-solid:eye-slash" />
         </button>
         <div class="relative w-8 h-8 focus-within:z-30">
-          <OptionsDropdown :id="'Reading' + reading.id">
+          <OptionsDropdown :id="'Reading' + reading.id" :label="t('common.actions')">
             <DropdownOption :disabled="reading.in_communication_process" :name="t('billing_block.leak_notice')"
               @click="addToCommunicationProcess">
               <Icon name="fa6-solid:message" class="display-inline mr-2" /> {{ t('billing_block.leak_notice') }}
             </DropdownOption>
-            <DropdownOption :disabled="excluded || orderCreated" :name="`${t('common.generate')} ${t('common.work_order')}`"
+            <DropdownOption :disabled="excluded || orderCreated || creatingOrder" :name="`${t('common.generate')} ${t('common.work_order')}`"
               @click="createOrderReadMeter">
               <Icon name="fa6-solid:screwdriver-wrench" class="display-inline mr-2" />
               {{ t('common.generate') }} {{ t('common.work_order') }}
@@ -282,7 +282,7 @@ const openRegion = (e) => {
 
 const orderCreated = ref(false);
 
-const createOrderReadMeter = async () => {
+const generateOrderReadMeter = async () => {
   const orderTypes = await $ConfiglistApiService.getAll('order/order-type');
   const orderTypeToken = await $ConfigProjectApiService.get('order_type_read_meter_token');
   const orderType = orderTypes.results.find(item => item.token == orderTypeToken);
@@ -310,6 +310,18 @@ const createOrderReadMeter = async () => {
   });
   orderCreated.value = true;
   toast.success(t('common.correct_creation'));
+}
+
+const creatingOrder = ref(false);
+
+const createOrderReadMeter = async () => {
+  if (creatingOrder.value) return;
+  creatingOrder.value = true;
+  try {
+    await generateOrderReadMeter();
+  } finally {
+    creatingOrder.value = false;
+  }
 }
 
 const excludeFromBatch = async () => {

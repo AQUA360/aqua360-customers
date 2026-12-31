@@ -37,7 +37,10 @@ const data = ref(null);
 const loaded = ref(false);
 
 const getData = async () => {
-  data.value = await $InvoiceApiService.getDetail(props.id);
+  const detail = await $InvoiceApiService.getDetail(props.id);
+  // S'ha tancat mentre carregava: no es torna a mostrar
+  if (!props.show) return;
+  data.value = detail;
   loaded.value = true;
 };
 
@@ -74,8 +77,8 @@ watch( () => props.show, (newValue) => {
 </script>
 
 <template>
-  <div class="overflow-hidden transition-all duration-300 ease-in-out"
-  :style="{ height: loaded ? '350px' : '0px', opacity: loaded ? '1' : '0', marginBottom: loaded ? '1rem' : '0', padding: loaded ? '1rem' : '0' }">
+  <div class="transition-all duration-300 ease-in-out" :class="loaded ? 'overflow-y-auto' : 'overflow-hidden'"
+  :style="{ maxHeight: loaded ? '600px' : '0px', opacity: loaded ? '1' : '0', marginBottom: loaded ? '1rem' : '0', padding: loaded ? '1rem' : '0' }">
     <div role="row" class="grid grid-cols-2">
       <FieldDetail :label='$t("common.code")' :value="data ? data.token : ''"></FieldDetail>
       <FieldDetail :label='$t("common.date")' :value="data ? formatDate(data.issue_date) : ''"></FieldDetail>

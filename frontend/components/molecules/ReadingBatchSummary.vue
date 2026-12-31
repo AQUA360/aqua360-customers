@@ -253,10 +253,15 @@ const toggleSubRegion = (force) => {
   emit('show-subregion', showSubRegion.value);
 }
 
+// Les respostes d'una cerca o filtre anterior no s'apliquen
+let listRequest = 0;
+
 const getData = async (page = 1, filter = '', showLeak = false, showLeakCurrent = false) => {
+  const requestId = ++listRequest;
   loadingReadings.value = true;
   try {
     const result = await $ReadingApiService.getReadingsByBatchMinimal(batch_id.value, page, filter, showLeak, showLeakCurrent, sortBy.value, sortDesc.value, searchInput.value, minConsumption.value);
+    if (requestId !== listRequest) return;
     showReadings.value = result.results || [];
 
     if (result.date_range_median) medianDuration.value = result.date_range_median;
@@ -273,7 +278,7 @@ const getData = async (page = 1, filter = '', showLeak = false, showLeakCurrent 
   } catch (err) {
     console.error(err);
   } finally {
-    loadingReadings.value = false;
+    if (requestId === listRequest) loadingReadings.value = false;
   }
 }
 

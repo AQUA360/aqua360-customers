@@ -427,7 +427,7 @@ const cancelBilling = async () => {
     <div v-if="loading">
       <AppLoading :text="$t('common.loading')" />
     </div>
-    <div v-else class="border border-gray-300 rounded-b p-4 bg-white">
+    <div v-else class="border border-gray-300 rounded p-4 bg-white">
 
       <!-- Cua de Processos de Facturació -->
       <div v-if="fullQueueList.length > 0" class="mb-6 border border-slate-200 rounded-md bg-slate-50 p-4">

@@ -307,11 +307,14 @@ const loadMore = async () => {
 
 const handleSearch = () => {
   pagination.value.page = 1;
+  // Mentre no arriba la cerca nova, no es carreguen més pàgines ni s'hi afegeix la que estava en curs
+  pagination.value.next = null;
+  listRequest++;
   debouncedGetData(searchInput.value);
 }
 
 const debouncedGetData = debounce((query) => {
-  getData(query, pagination.value.page);
+  getData(query, 1);
 }, 300);
 
 
