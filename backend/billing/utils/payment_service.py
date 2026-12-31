@@ -7,12 +7,12 @@ from billing.models import CommitmentDeposit, DocumentSEPA, DocumentSEPALine, In
 from billing.utils.invoice_service import change_status_logger, check_paid_invoice_cut_supply_point
 from contract.models import Contract, PaymentType, PiggyBank, PiggyBankMovement
 from coredata.models import ConfigProject
+from coredata.utils.muted_receivers import mute, muted_receivers, unmute
 from coredata.utils.name_utils import generate_token
 from logger.models import LogPaymentStatusChange
 from pricing.models import ProductOrigin
 from django.db import transaction
 from django.db.models import F, Q
-from django.db.models.signals import post_save, pre_save
 
 logger = logging.getLogger(__name__)
 
@@ -470,7 +470,7 @@ def settle_negative_payment_to_piggy(payment, user, payment_date=None):
     """
     Abona un pagament negatiu al saldo i el marca amb payment_status_piggy_token
     (igual que el retorn de fiança), generant el moviment BALANCE corresponent.
-    Desconnecta els signals de pagament perquè no es dupliquin log i moviment.
+    Apaga els signals de pagament perquè no es dupliquin log i moviment.
     """
     if payment.amount is None or payment.amount >= 0:
         raise ValueError("Payment amount must be negative")
@@ -489,8 +489,7 @@ def settle_negative_payment_to_piggy(payment, user, payment_date=None):
     if payment.remittances.filter(sent_at__isnull=True).exists():
         raise ValueError("Payment belongs to a pending remittance.")
 
-    disconnect_payment_signals()
-    try:
+    with muted_payment_signals():
         add_negative_payment_to_balance(payment, payment_date)
         log_payment_status(payment, piggy_status, user, payment_date, balance_type.token)
         generate_payment_movement(
@@ -527,8 +526,6 @@ def settle_negative_payment_to_piggy(payment, user, payment_date=None):
                 invoice.payment_type_token_final = balance_type.token
                 invoice.save()
                 check_paid_invoice_cut_supply_point(invoice, user)
-    finally:
-        reconnect_payment_signals()
 
     payment.refresh_from_db()
     return payment
@@ -572,10 +569,9 @@ def save_negative_invoice_to_piggy_bank(invoice, user, payment_date=None):
 
     invoice.refresh_from_db()
     paid_status = InvoiceStatus.objects.get(token=paid_token)
-    disconnect_payment_signals()
-    try:
+    with muted_payment_signals():
         # El signal de pagament ja hauria de deixar la factura pagada; reforcem
-        # estat, mètode BALANCE per si els signals estaven desconnectats.
+        # estat, mètode BALANCE per si els signals estaven apagats.
         if not invoice.status or invoice.status.token != paid_token:
             log_invoice_status(invoice, paid_status, user)
             invoice.status = paid_status
@@ -583,8 +579,6 @@ def save_negative_invoice_to_piggy_bank(invoice, user, payment_date=None):
         invoice.payment_type_token_final = balance_type.token
         invoice.save()
         check_paid_invoice_cut_supply_point(invoice, user)
-    finally:
-        reconnect_payment_signals()
     return invoice
 
 
@@ -597,7 +591,7 @@ def check_claim_payments_for_paid_invoice(invoice, user=None):
     Quan una factura queda pagada amb almenys un pagament en estat PAID
     (no només piggy), actualitza els ClaimRequestPayment associats i, si
     tots els del contracte dins la reclamació estan pagats, els marca
-    com a exclosos. Es pot cridar amb els signals desconnectats.
+    com a exclosos. Es pot cridar amb els signals apagats.
     """
     if not invoice or not invoice.status:
         return
@@ -691,7 +685,7 @@ def check_paid_claim_request(claim_request, paid_payment_token):
     Actualitza l'estat de la reclamació després d'un cobrament o exclusió:
     - finalitzada si tots els pagaments estan exclosos
     - finalitzada si tots els no exclosos estan pagats
-    Es pot cridar amb els signals desconnectats.
+    Es pot cridar amb els signals apagats.
     """
     if not claim_request or not claim_request.status or not paid_payment_token:
         return
@@ -722,20 +716,26 @@ def check_paid_claim_request(claim_request, paid_payment_token):
         logger.error("Error checking paid claim request")
 
 
+PAYMENT_RECEIVERS = (
+    'check_paid_invoice',
+    'create_payment_invoice',
+    'check_cancel_invoice',
+    'update_payment',
+    'payment_status_changed',
+    'update_contract_debt',
+)
+
+
+def muted_payment_signals():
+    """Apaga els automatismes de cobraments només dins del bloc i al context actual."""
+    return muted_receivers(*PAYMENT_RECEIVERS)
+
+
 def disconnect_payment_signals():
-    from billing.signals import check_cancel_invoice, check_paid_invoice, create_payment_invoice, payment_status_changed, update_payment, update_contract_debt
-    post_save.disconnect(check_paid_invoice, sender=Invoice)
-    post_save.disconnect(create_payment_invoice, sender=Invoice)
-    post_save.disconnect(check_cancel_invoice, sender=Invoice)
-    post_save.disconnect(update_payment, sender=Payment)
-    pre_save.disconnect(payment_status_changed, sender=Payment)
-    pre_save.disconnect(update_contract_debt, sender=Payment)
+    """Es manté per a plugins externs i tests; el codi nou ha de fer servir muted_payment_signals()."""
+    mute(PAYMENT_RECEIVERS)
+
 
 def reconnect_payment_signals():
-    from billing.signals import check_cancel_invoice, check_paid_invoice, create_payment_invoice, payment_status_changed, update_payment, update_contract_debt
-    post_save.connect(update_payment, sender=Payment)
-    pre_save.connect(update_contract_debt, sender=Payment)
-    post_save.connect(check_paid_invoice, sender=Invoice)
-    post_save.connect(create_payment_invoice, sender=Invoice)
-    pre_save.connect(payment_status_changed, sender=Payment)
-    post_save.connect(check_cancel_invoice, sender=Invoice)
+    """Es manté per a plugins externs i tests; el codi nou ha de fer servir muted_payment_signals()."""
+    unmute(PAYMENT_RECEIVERS)

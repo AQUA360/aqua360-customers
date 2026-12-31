@@ -9,7 +9,7 @@ from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_d
 from billing.utils.invoice_serie_origin import get_bail_origin
 from coredata.utils.other_utils import round_ceil
 from django.conf import settings
-from django.db.models.signals import post_save, pre_save
+from coredata.utils.muted_receivers import muted_receivers
 from django.db.models import Sum, F
 from django.db import transaction, connection
 from django.utils import timezone, translation
@@ -1978,9 +1978,6 @@ def invoice_return_charge(invoice, title, return_reason=None, fee_price_rates=No
 
 
 def return_invoice(invoice, payment_type_id):
-    from billing.signals import check_paid_invoice, create_payment_invoice
-    post_save.disconnect(check_paid_invoice, Invoice)
-    post_save.disconnect(create_payment_invoice, Invoice)
     # payment_status_cancelled = PaymentStatus.objects.get(token=ConfigProject.objects.get(token='payment_status_cancelled_token').value)
     # status_cancelled = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_cancelled_token').value)
     status_confirmed = InvoiceStatus.objects.get(token=ConfigProject.objects.get(token='invoice_status_confirmed_token').value)
@@ -2056,7 +2053,8 @@ def return_invoice(invoice, payment_type_id):
             'real_consumption': invoice.real_consumption,
         }
     
-    new_invoice = Invoice.objects.create(**data)
+    with muted_receivers('check_paid_invoice', 'create_payment_invoice'):
+        new_invoice = Invoice.objects.create(**data)
     new_invoice.readings.set(invoice.readings.all())
     new_invoice.save()
     """ invoice_payments = Payment.objects.filter(invoice=invoice)
@@ -2104,7 +2102,6 @@ def return_invoice(invoice, payment_type_id):
         }
         line_item = InvoiceLineItem.objects.create(**line_item_data)
         line_item.adjustments.set(invoice_line.adjustments.all())
-    post_save.connect(create_payment_invoice, Invoice)
     serie_final = f"{serie.token}/{new_invoice.id}" if serie else f"{new_invoice.id}"
     new_invoice.serie_final = serie_final
     new_invoice.status = status_payoff

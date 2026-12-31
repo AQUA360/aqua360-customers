@@ -3,28 +3,23 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db.models.signals import post_save
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from billing.models import (
     Invoice, InvoiceStatus, InvoiceType, JoinedPaymentStatus, Payment, PaymentRemittance,
 )
-from billing.signals import update_payment
 from billing.tests.test_commitment_paid_payment_edit import CommitmentDepositPaymentCollectionTests as Base
 from contract.models import PaymentType
 from coredata.models import ConfigProject, Person
+from coredata.utils.muted_receivers import is_receiver_muted
 
 PAYMENT_TOKEN = '03000000001'
 
 
-def update_payment_connected():
-    return any(getattr(receiver, '__name__', '') == 'update_payment' for receiver in post_save._live_receivers(Payment)[0])
-
-
 class CommitmentSignalsRndRemittanceTests(TestCase):
     """Retorn bancari i remeses amb pagaments de compromís: un error en cobrar-los no pot
-    deixar la fila com a pagada ni els signals de pagament desconnectats."""
+    deixar la fila com a pagada ni els signals de pagament apagats."""
 
     collections = Base.collections
     assert_collected_once = Base.assert_collected_once
@@ -86,20 +81,20 @@ class CommitmentSignalsRndRemittanceTests(TestCase):
         self.assertFalse(row['is_paid'])
         self.assertEqual(row['status_name'], self.payment_status['1'].name)
 
-    def test_remittance_error_before_saving_leaves_the_payment_signals_connected(self):
+    def test_remittance_error_before_saving_leaves_the_payment_signals_active(self):
         invoice = Invoice.objects.bulk_create([Invoice()])[0]
         invoice_payment = Payment.objects.create(
             token='INVP0001', invoice=invoice, amount=Decimal('10.00'), status=self.payment_status['1'],
             payment_type='Targeta', payment_type_token='CARD')
         remittance = PaymentRemittance.objects.create()
         remittance.payments.add(invoice_payment)
-        self.assertTrue(update_payment_connected())
+        self.assertFalse(is_receiver_muted('update_payment'))
 
         from billing.tasks import send_payment_remittances
         with mock.patch('billing.tasks.log_invoice_data_change', side_effect=RuntimeError('boom')):
             send_payment_remittances([remittance.id], None)
 
-        self.assertTrue(update_payment_connected())
+        self.assertFalse(is_receiver_muted('update_payment'))
         self.assertEqual(Payment.objects.get(id=invoice_payment.id).status, self.payment_status['1'])
 
     def test_rnd_invoice_payment_row_is_not_reread_after_a_failure(self):

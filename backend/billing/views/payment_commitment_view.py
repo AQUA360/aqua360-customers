@@ -13,7 +13,7 @@ from billing.serializers.payment_commitment_serializer import (
 )
 from billing.permissions import CommitmentDepositPermission
 from billing.utils.invoice_service import generate_payment_id
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import muted_payment_signals
 from coredata.models import ConfigProject, PersonBank
 from service.models import CompanyBank
 from logger.models import LogCommitmentDepositMovement
@@ -59,9 +59,8 @@ class PaymentCommitmentViewSet(viewsets.ModelViewSet):
           )
       payment = get_object_or_404(Payment, id=payment_id)
 
-      disconnect_payment_signals()
       try:
-        with transaction.atomic():
+        with muted_payment_signals(), transaction.atomic():
           # Bloqueja pagament i compromís i en rellegeix l'estat; si no es pot retornar (configuració
           # incompleta, compromís cancel·lat, pagament ja retornat...) respon 409 sense escriure res.
           commitment_deposit, statuses = lock_payment_for_return(payment)
@@ -96,8 +95,6 @@ class PaymentCommitmentViewSet(viewsets.ModelViewSet):
             {"detail": _("Error returning payment.")},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
           )
-      finally:
-          reconnect_payment_signals()
       return Response({"ok": "ok"}, status=status.HTTP_200_OK)
 
   @action(detail=False, methods=['post'], url_path='bulk-save')

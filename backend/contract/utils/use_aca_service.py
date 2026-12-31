@@ -1,13 +1,8 @@
-import logging
-
 from django.db.models import Q
-from django.db.models.signals import post_save, pre_save
 
 from contract.models import Contract
-from contract.signals import contract_pre_save, terminate_contract_update_bail
+from coredata.utils.muted_receivers import muted_receivers
 from watchdog.aca_config import is_aca_org
-
-logger = logging.getLogger(__name__)
 
 
 def get_active_contracts_queryset():
@@ -34,30 +29,11 @@ def get_use_aca_stats():
     }
 
 
-def disconnect_contract_signals():
-    try:
-        post_save.disconnect(terminate_contract_update_bail, sender=Contract)
-        pre_save.disconnect(contract_pre_save, sender=Contract)
-    except Exception as exc:
-        logger.warning("No s'han pogut desconnectar alguns signals: %s", exc)
-
-
-def reconnect_contract_signals():
-    try:
-        post_save.connect(terminate_contract_update_bail, sender=Contract)
-        pre_save.connect(contract_pre_save, sender=Contract)
-    except Exception as exc:
-        logger.warning("No s'han pogut reconnectar alguns signals: %s", exc)
-
-
 def run_fill_contract_use_aca(update_all_contracts=False, dry_run=False):
     from contract.management.commands.fill_contract_use_aca import fill_contract_use_aca
 
-    disconnect_contract_signals()
-    try:
+    with muted_receivers('terminate_contract_update_bail', 'contract_pre_save'):
         return fill_contract_use_aca(
             update_all_contracts=update_all_contracts,
             dry_run=dry_run,
         )
-    finally:
-        reconnect_contract_signals()

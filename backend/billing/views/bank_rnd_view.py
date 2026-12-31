@@ -250,13 +250,12 @@ class BankRNDDocumentView(APIView):
                 piggy_bank.save()
                 
                 # Update original payment status
-                from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+                from billing.utils.payment_service import muted_payment_signals
                 previous_status = payment.status
-                disconnect_payment_signals()
-                payment.status = status_piggy_bank
-                payment.payment_origin_choice = payment_origin
-                payment.save()
-                reconnect_payment_signals()
+                with muted_payment_signals():
+                    payment.status = status_piggy_bank
+                    payment.payment_origin_choice = payment_origin
+                    payment.save()
 
                 # Create PaymentMovement with origin 
                 # NOT FOR OG PAYMENT
@@ -314,9 +313,6 @@ class BankRNDDocumentView(APIView):
             return Response({'error': gettext("An unexpected error has occurred.")}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     
     def put(self, request, *args, **kwargs):
-        from billing.utils.payment_service import reconnect_payment_signals
-        reconnect_payment_signals()
-        
         file = request.data.get("file")
         is_saving = request.data.get("is_saving", False)
         payment_origin = request.data.get("payment_origin")

@@ -4,7 +4,6 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.db.models.signals import pre_save
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -13,7 +12,6 @@ from billing.models import (
     CommitmentDepositStatus, Invoice, InvoiceStatus, Payment, PaymentCommitmentStatus, PaymentStatus, RejectMotive,
 )
 from billing.serializers.payment_remittance_return_serializer import PaymentSEPAReturnSerializer
-from billing.signals import payment_status_changed
 from billing.utils import payment_service
 from billing.utils.payment_service import (
     disconnect_payment_signals, generate_method_change_rejection_movements, generate_payment_movement, get_unreturned_direct_debit_movement,
@@ -22,6 +20,7 @@ from billing.utils.payment_service import (
 from billing.utils.sepa_service import handle_not_found_payment
 from contract.models import Contract, PaymentType
 from coredata.models import ConfigProject, Person
+from coredata.utils.muted_receivers import is_receiver_muted
 
 
 class ReturnAfterPaymentMethodChangeBase(TestCase):
@@ -281,14 +280,15 @@ class TestManageRejectionAfterMethodChange(ReturnAfterPaymentMethodChangeBase):
 
     def test_failed_return_reconnects_payment_signals(self):
         self.change_method_to_cash()
+        # Sense l'apagada del setUp: es comprova que la vista no en deixa cap de posada
+        reconnect_payment_signals()
 
         with mock.patch('billing.views.payment_view.generate_method_change_rejection_movements',
                         side_effect=RuntimeError('error')):
             with self.assertRaises(RuntimeError):
                 self.post_return()
 
-        # disconnect() només torna True si el senyal estava connectat
-        self.assertTrue(pre_save.disconnect(payment_status_changed, sender=Payment))
+        self.assertFalse(is_receiver_muted('payment_status_changed'))
 
     def test_return_with_main_motive_saves_reject_date(self):
         self.change_method_to_cash()

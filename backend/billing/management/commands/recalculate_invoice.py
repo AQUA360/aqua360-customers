@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from billing.models import Invoice
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import muted_payment_signals
 from billing.management.commands.recalculate_billing_invoices import (
     _build_config_cache,
     recalculate_invoice_preserving_identity,
@@ -76,17 +76,15 @@ class Command(BaseCommand):
             )
 
         config_cache = _build_config_cache()
-        disconnect_payment_signals()
         try:
-            result = recalculate_invoice_preserving_identity(
-                invoice_id,
-                config_cache=config_cache,
-                regenerate_pdf=regenerate_pdf,
-            )
+            with muted_payment_signals():
+                result = recalculate_invoice_preserving_identity(
+                    invoice_id,
+                    config_cache=config_cache,
+                    regenerate_pdf=regenerate_pdf,
+                )
         except Exception as exc:
             raise CommandError(f"No s'ha pogut recalcular la factura {invoice_id}: {exc}") from exc
-        finally:
-            reconnect_payment_signals()
 
         old_total = result["old_total"]
         new_total = result["new_total"]

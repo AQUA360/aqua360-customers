@@ -9,7 +9,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import muted_payment_signals
 from contract.models import Contract, ContractTerminationRequest, ContractRequest, PiggyBank
 from service.models import ConnectionRequest, CompanyBank, Exploitation, SupplyPoint
 from service.utils.route_scope import effective_route
@@ -561,16 +561,15 @@ class GenerateInvoiceBudgetView(APIView):
                 transaction.set_rollback(True)
                 return Response({'error': 'El titular només es pot canviar en un pressupost no confirmat.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        disconnect_payment_signals()
-        # La data d'emissió no és personalitzable: sempre avui.
-        invoice.issue_date = today_issue_date()
-        if due_date_provided:
-            invoice.due_date = due_date
-        if send_at_provided:
-            invoice.send_at = send_at
+        with muted_payment_signals():
+            # La data d'emissió no és personalitzable: sempre avui.
+            invoice.issue_date = today_issue_date()
+            if due_date_provided:
+                invoice.due_date = due_date
+            if send_at_provided:
+                invoice.send_at = send_at
 
-        invoice.save()
-        reconnect_payment_signals()
+            invoice.save()
         invoice_serialized = InvoiceFullSerializer(invoice).data
         
         return Response({'invoice': invoice_serialized}, status=status.HTTP_200_OK)

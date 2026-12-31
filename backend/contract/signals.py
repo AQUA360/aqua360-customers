@@ -1,6 +1,7 @@
 from django.db.models.signals import post_save, pre_save, pre_delete
 import uuid
 from django.dispatch import receiver
+from coredata.utils.muted_receivers import mutable_receiver
 from datetime import datetime
 from django.utils import timezone
 from dateutil.relativedelta import relativedelta
@@ -76,6 +77,7 @@ def contract_request_pre_save(sender, instance, **kwargs):
     return instance
 
 @receiver(post_save, sender=Contract)
+@mutable_receiver
 def terminate_contract_update_bail(sender, instance, **kwargs):
     if instance.id:
         terminated_token = ConfigProject.objects.get(token='contract_terminated_status').value
@@ -100,6 +102,7 @@ def contract_created_log(sender, instance, created, **kwargs):
     )
 
 @receiver(pre_save, sender=Contract)
+@mutable_receiver
 def contract_pre_save(sender, instance, **kwargs):
     if instance.pk:  # This is an update
         try:

@@ -15,7 +15,7 @@ from django.db.models import Exists, OuterRef, Q
 
 from billing.models import Invoice, Payment
 from billing.utils.invoice_service import apply_invoice_payment_method
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import muted_payment_signals
 from coredata.models import ConfigProject
 
 DIRECT_DEBIT_TOKEN = 'DIRECT_DEBIT'
@@ -79,10 +79,7 @@ def move_direct_debit_invoices(contract, payment_type, user):
     if not invoices:
         return []
     # Com al canvi de mètode des de la factura: només canvia el mètode, no genera moviments
-    disconnect_payment_signals()
-    try:
+    with muted_payment_signals():
         for invoice in invoices:
             apply_invoice_payment_method(user, invoice, payment_type, None, None)
-    finally:
-        reconnect_payment_signals()
     return invoices

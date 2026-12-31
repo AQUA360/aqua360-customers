@@ -26,7 +26,7 @@ from django.db import transaction, close_old_connections
 from django.core.files.base import ContentFile
 from billing.utils.confirm_invoice_service import confirm_invoice, today_issue_date
 from billing.utils.adjustment_service import billing_run_cache_scope
-from billing.utils.payment_service import disconnect_payment_signals, get_status_map, reconnect_payment_signals
+from billing.utils.payment_service import get_status_map, muted_payment_signals
 from billing.utils.datetime_utils import convert_date_with_timezone
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
@@ -3664,17 +3664,11 @@ def send_payment_remittances(payment_remittance_ids, sent_at):
             continue
           if not remittance.is_return and payment.payment_type_token != "DIRECT_DEBIT":
             if payment.invoice:
-              disconnect_payment_signals()
-              try:
+              with muted_payment_signals():
                 log_invoice_data_change(None, payment.invoice, None, payment_direct_debit.name)
                 payment.invoice.payment_type_final = payment_direct_debit.name
                 payment.invoice.payment_type_token_final = payment_direct_debit.token
                 payment.invoice.save(update_fields=['payment_type_final', 'payment_type_token_final'])
-              except Exception:
-                # Els signals són globals del procés: si no es tornen a connectar, els pagaments
-                # següents d'aquest worker es desarien sense descompte ni canvi d'estat.
-                reconnect_payment_signals()
-                raise
             payment.payment_type_token = payment_direct_debit.token
             payment.payment_type = payment_direct_debit.name
           if remittance.is_return and payment.payment_type_token != "BANK_TRANSFER":
@@ -3686,8 +3680,6 @@ def send_payment_remittances(payment_remittance_ids, sent_at):
           """ if invoice_send_at_date and sent_at:
             if sent_at > invoice_send_at_date: """
           payment_send_date = sent_at if sent_at else today
-          print("RECONNECTING")
-          reconnect_payment_signals()
           payment_date = payment_send_date
           payment.status = payment_status_paid
           payment.paid_at = payment_date
@@ -3761,39 +3753,37 @@ def _notify_failed_remittance_receipts(remittance, failed, collected):
 def rerun_invoices(invoice_ids, invoice_type, status_pending_token):
   try:
     start_time = time.time()
-    disconnect_payment_signals()
-    batch_size = 500
-    invoices = Invoice.objects.filter(id__in=invoice_ids).order_by('issue_date')
-    from django.db.models import Max
-    max_serie = Invoice.objects.filter(
-        issue_date__year=2025, 
-        type_final=invoice_type, 
-    ).exclude(
-        status__token=status_pending_token
-    ).aggregate(max_serie=Max('serie_final'))['max_serie']
+    with muted_payment_signals():
+      batch_size = 500
+      invoices = Invoice.objects.filter(id__in=invoice_ids).order_by('issue_date')
+      from django.db.models import Max
+      max_serie = Invoice.objects.filter(
+          issue_date__year=2025, 
+          type_final=invoice_type, 
+      ).exclude(
+          status__token=status_pending_token
+      ).aggregate(max_serie=Max('serie_final'))['max_serie']
     
-    next_num = 1
-    if max_serie:
-        try:
-            last_part = max_serie.split('/')[-1]
-            current_num = int(last_part)
-            next_num = current_num + 1
-        except (ValueError, IndexError):
-            next_num = 1
+      next_num = 1
+      if max_serie:
+          try:
+              last_part = max_serie.split('/')[-1]
+              current_num = int(last_part)
+              next_num = current_num + 1
+          except (ValueError, IndexError):
+              next_num = 1
     
-    for invoice in invoices:
-      serie_final = f"{invoice.serie_final}{next_num:06d}" if invoice.serie_final else None
+      for invoice in invoices:
+        serie_final = f"{invoice.serie_final}{next_num:06d}" if invoice.serie_final else None
       
-      invoice.serie_final = serie_final
-      invoice.save(update_fields=['serie_final'])
-      generate_report_invoice_pdf(invoice)
-      next_num += 1
-    end_time = time.time()
-    print(f"Time taken: {end_time - start_time} seconds")
-    reconnect_payment_signals()
+        invoice.serie_final = serie_final
+        invoice.save(update_fields=['serie_final'])
+        generate_report_invoice_pdf(invoice)
+        next_num += 1
+      end_time = time.time()
+      print(f"Time taken: {end_time - start_time} seconds")
     
   except Exception as e:
-    reconnect_payment_signals()
     raise Exception(f"Error rerunning invoices: {e}")
 
 @shared_task

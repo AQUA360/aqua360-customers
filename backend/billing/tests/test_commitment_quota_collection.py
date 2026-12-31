@@ -13,7 +13,6 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from billing import signals
 from billing.models import (
     CommitmentDeposit, Invoice, InvoiceStatus, JoinedPayment, JoinedPaymentStatus, Payment, PaymentCommitment,
     PaymentMovement,
@@ -21,7 +20,9 @@ from billing.models import (
 from billing.serializers import payment_commitment_serializer
 from billing.tests.test_commitment_paid_payment_edit import CommitmentDepositPaymentCollectionTests as Collection
 from billing.utils.joined_payment_service import mark_payments_as_paid
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import (
+    disconnect_payment_signals, muted_payment_signals, reconnect_payment_signals,
+)
 from billing.views import joined_payment_view, payment_commitment_view, payment_view
 from contract.middleware import set_current_user
 from contract.models import Contract, PaymentType, PiggyBank, PiggyBankMovement
@@ -323,28 +324,14 @@ class CommitmentQuotaConcurrencyTests(ConcurrentBase):
 
         self.assertEqual(self.remaining(), Decimal('200.00'))
 
-    def test_collects_while_another_request_saves_an_invoice(self):
-        invoice = Invoice.objects.bulk_create([Invoice(token='INVT2')])[0]
-        results, hits = {}, []
-        real = signals.pre_save
+    def test_collects_while_another_request_has_the_signals_muted(self):
+        results = {}
 
-        class Paused:
-            def connect(_, *args, **kwargs):
-                return real.connect(*args, **kwargs)
+        with muted_payment_signals():
+            # Una altra petició cobra el rebut mentre aquesta té els automatismes apagats
+            self.join(self.in_thread(
+                'cobra', lambda: self.pay_manually(self.payment, self.new_client()), results))
 
-            def disconnect(_, receiver, *args, **kwargs):
-                value = real.disconnect(receiver, *args, **kwargs)
-                if receiver is signals.update_contract_debt and not hits:
-                    hits.append(1)
-                    # Una altra petició cobra el rebut amb els senyals desconnectats
-                    self.join(self.in_thread(
-                        'cobra', lambda: self.pay_manually(self.payment, self.new_client()), results))
-                return value
-
-        with mock.patch.object(signals, 'pre_save', Paused()):
-            invoice.save()
-
-        self.assertTrue(hits)
         self.assertEqual(results['cobra'].status_code, 200)
         self.assertEqual(self.status_of(self.payment), PAID)
         self.assertEqual(self.remaining(), Decimal('200.00'))

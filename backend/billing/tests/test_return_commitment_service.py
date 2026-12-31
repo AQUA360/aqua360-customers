@@ -4,7 +4,6 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.db.models.signals import pre_save
 from django.test import TestCase
 from django.urls import reverse
 from django.utils.translation import gettext
@@ -16,9 +15,9 @@ from billing.models import (
 )
 from billing.serializers.commitment_deposit_serializer import CommitmentDepositSaveSerializer
 from billing.serializers.payment_commitment_serializer import PaymentCommitmentSaveSerializer
-from billing.signals import payment_status_changed
 from billing.utils.commitment_return_service import CommitmentReturnConflict
 from contract.models import Contract, PaymentType
+from coredata.utils.muted_receivers import is_receiver_muted
 from coredata.models import ConfigProject
 from logger.models import LogCommitmentDepositMovement
 
@@ -125,8 +124,7 @@ class ReturnCommitmentServiceTests(TestCase):
         return PaymentCommitment.objects.filter(commitment_deposit=self.deposit, is_guide=True).order_by('due_date')
 
     def assert_signals_connected(self):
-        self.assertTrue(pre_save.disconnect(payment_status_changed, sender=Payment))
-        pre_save.connect(payment_status_changed, sender=Payment)
+        self.assertFalse(is_receiver_muted('payment_status_changed'))
 
     def assert_quotas_pending_and_unchanged_in_number(self):
         quotas = list(self.guide_quotas())

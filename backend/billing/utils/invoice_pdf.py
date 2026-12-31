@@ -14,7 +14,6 @@ from django.core.files.base import ContentFile
 from decouple import config
 
 from billing.models import Invoice, InvoiceTemplate
-from billing.signals import check_paid_invoice, create_payment_invoice
 from billing.utils.barcode_service import generate_barcode, get_barcode_values, get_late_payment_barcode
 from billing.utils.invoice_service import get_totals, reading_has_blocking_invoices
 from billing.utils.invoice_verification import invoice_verification_code
@@ -26,7 +25,7 @@ from billing.utils.connection_request_invoice import (
 )
 from contract.models import Contract, ContractRequest, ContractTerminationRequest
 from faker import Faker
-from django.db.models.signals import post_save
+from coredata.utils.muted_receivers import muted_receivers
 from django.conf import settings
 from coredata.models import ConfigProject
 from coredata.serializers import AddressSerializer
@@ -703,50 +702,45 @@ def generate(context, invoice, exploitation, temporary=False):
 
         pdf_filename = prepare_invoice_pdf_filename(invoice)
         
-        #post_save.disconnect(create_payment_invoice, Invoice)
-        post_save.disconnect(check_paid_invoice, Invoice)
-        
-        try:
-            bg_img = os.path.join("config", "assets", "bg_img.png")
-            pdf_buffer = add_watermark_to_pdf(pdf_buffer, bg_img, True)
-        except Exception as e:
-            print(f"Error en afegir el fons: {str(e)}")
-        
-        # A l'entorn de test, marca de text «DOCUMENT DE PROVA» (fora de test no fa res).
-        pdf_buffer = stamp_test_document(pdf_buffer)
-
-        old_document = None
-        if temporary and allow_watermark:
-            # Apply watermark
-            watermark_path = os.path.join("config", "assets", "watermark.png")  # Path to watermark
+        with muted_receivers('check_paid_invoice'):
             try:
-                watermarked_pdf_buffer = add_watermark_to_pdf(pdf_buffer, watermark_path)
-                # Save the new watermarked PDF
-                invoice.invoice_file_template.save(pdf_filename, ContentFile(watermarked_pdf_buffer.getvalue()))
+                bg_img = os.path.join("config", "assets", "bg_img.png")
+                pdf_buffer = add_watermark_to_pdf(pdf_buffer, bg_img, True)
             except Exception as e:
-                error_msg = f"Error en afegir watermark o guardar PDF temporal: {str(e)}"
-                print(error_msg)
-                raise Exception(error_msg)
-        else:
-            # El PDF definitiu només es desa al gestor documental (invoice_file).
-            signed_pdf_buffer = sign_pdf(
-                pdf_buffer, 
-                company, 
-                invoice.title_final if invoice.title_final else '', 
-                'FACTURA'
-                )
-                    
-            service = settings.DOCUMENT_MANAGER_SERVICES.get("billing")
-            old_document = invoice.invoice_file
-            document_file = upload_document(ContentFile(signed_pdf_buffer.getvalue()), 'FACTURES', 'FACTURA', invoice.id, invoice.customer_token_final, '', service, pdf_filename)
-            invoice.invoice_file = document_file
-        invoice.pdf_page_count = count_pdf_pages(pdf_buffer)
-        invoice._skip_pdf_generation = True
-        invoice.save()
-        discard_unused_invoice_pdf_document(old_document)
+                print(f"Error en afegir el fons: {str(e)}")
         
-        #post_save.connect(create_payment_invoice, Invoice)
-        post_save.connect(check_paid_invoice, Invoice)
+            # A l'entorn de test, marca de text «DOCUMENT DE PROVA» (fora de test no fa res).
+            pdf_buffer = stamp_test_document(pdf_buffer)
+
+            old_document = None
+            if temporary and allow_watermark:
+                # Apply watermark
+                watermark_path = os.path.join("config", "assets", "watermark.png")  # Path to watermark
+                try:
+                    watermarked_pdf_buffer = add_watermark_to_pdf(pdf_buffer, watermark_path)
+                    # Save the new watermarked PDF
+                    invoice.invoice_file_template.save(pdf_filename, ContentFile(watermarked_pdf_buffer.getvalue()))
+                except Exception as e:
+                    error_msg = f"Error en afegir watermark o guardar PDF temporal: {str(e)}"
+                    print(error_msg)
+                    raise Exception(error_msg)
+            else:
+                # El PDF definitiu només es desa al gestor documental (invoice_file).
+                signed_pdf_buffer = sign_pdf(
+                    pdf_buffer, 
+                    company, 
+                    invoice.title_final if invoice.title_final else '', 
+                    'FACTURA'
+                    )
+                    
+                service = settings.DOCUMENT_MANAGER_SERVICES.get("billing")
+                old_document = invoice.invoice_file
+                document_file = upload_document(ContentFile(signed_pdf_buffer.getvalue()), 'FACTURES', 'FACTURA', invoice.id, invoice.customer_token_final, '', service, pdf_filename)
+                invoice.invoice_file = document_file
+            invoice.pdf_page_count = count_pdf_pages(pdf_buffer)
+            invoice._skip_pdf_generation = True
+            invoice.save()
+            discard_unused_invoice_pdf_document(old_document)
             
     except Exception as e:
         error_msg = f"Error en generar el PDF: {str(e)}"

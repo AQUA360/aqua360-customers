@@ -16,6 +16,7 @@ from billing.signals import update_contract_debt
 from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
 from billing.views.payment_view import PaymentViewSet
 from contract.models import Contract, PaymentType
+from coredata.utils.muted_receivers import is_receiver_muted
 from coredata.models import ConfigProject
 
 
@@ -216,8 +217,6 @@ class PaymentConfigMissingTests(TestCase):
     # 7. check_cancel_invoice: falta l'estat de pagament cancel·lat
 
     def test_cancelling_an_invoice_without_cancelled_payment_status_is_a_validation_error_and_keeps_signals(self):
-        from django.db.models.signals import post_save
-        from billing.signals import check_paid_invoice
         ConfigProject.objects.update_or_create(token='invoice_status_cancelled_token', defaults={'value': 'IS_CANCELLED'})
         cancelled = InvoiceStatus.objects.create(token='IS_CANCELLED', name='Cancel·lada')
         invoice = self._invoice()
@@ -227,14 +226,11 @@ class PaymentConfigMissingTests(TestCase):
         with self.assertRaises(ValidationError):
             invoice.save()
         # Els signals no han quedat desconnectats
-        self.assertTrue(post_save.disconnect(check_paid_invoice, sender=Invoice))
-        post_save.connect(check_paid_invoice, sender=Invoice)
+        self.assertFalse(is_receiver_muted('check_paid_invoice'))
 
     def test_invoice_update_cancelling_without_cancelled_payment_status_rolls_everything_back(self):
         """Via la vista (perform_update atòmic): el 400 desfà la factura cancel·lada i l'abonament al moneder."""
         from django.contrib.auth import get_user_model
-        from django.db.models.signals import post_save
-        from billing.signals import check_paid_invoice
         from billing.views.invoice_view import InvoiceViewSet
         from contract.models import PiggyBank
         for token, value in {
@@ -266,8 +262,7 @@ class PaymentConfigMissingTests(TestCase):
         self.assertEqual(invoice.status.token, 'IS_PENDING')
         self.assertEqual(piggy.amount, Decimal('0.00'))
         self.assertEqual(Payment.objects.get(id=self.payment.id).status, self.status['0'])
-        self.assertTrue(post_save.disconnect(check_paid_invoice, sender=Invoice))
-        post_save.connect(check_paid_invoice, sender=Invoice)
+        self.assertFalse(is_receiver_muted('check_paid_invoice'))
 
         # Segona petició normal, ja amb la config: la cancel·lació funciona
         ConfigProject.objects.update_or_create(token='payment_status_cancelled_token', defaults={'value': '-6'})

@@ -33,7 +33,7 @@ from django.utils import timezone
 
 from billing.models import GeneralPayment, Invoice, Payment, PaymentRemittance
 from billing.utils.invoice_service import apply_invoice_payment_method
-from billing.utils.payment_service import disconnect_payment_signals, reconnect_payment_signals
+from billing.utils.payment_service import muted_payment_signals
 from contract.models import Contract, ContractDataChange, PaymentType
 from coredata.models import ConfigProject, PersonBank
 from logger.models import LogInvoiceDataChange
@@ -248,14 +248,11 @@ def handle_invalid_account_return(payment, motive, iban, user=None, tokens=None)
         extra_invoice_ids = [payment.invoice_id] if payment.invoice_id else []
         invoices = list(_eligible_invoices(affected_contracts, extra_invoice_ids, iban))
 
-        disconnect_payment_signals()
-        try:
+        with muted_payment_signals():
             for invoice in invoices:
                 apply_invoice_payment_method(
                     user, invoice, bank_payment, None, None,
                     auto_reason=LogInvoiceDataChange.AUTO_REASON_INVALID_ACCOUNT_RETURN, reject_motive=motive)
-        finally:
-            reconnect_payment_signals()
 
     return {
         'payment_id': payment.id,

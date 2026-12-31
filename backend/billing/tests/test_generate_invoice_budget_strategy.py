@@ -23,9 +23,7 @@ class GenerateInvoiceBudgetStrategyTest(TestCase):
                         patch('billing.views.generate_invoice_budget_view.Contract.objects.get'), \
                         patch('billing.views.generate_invoice_budget_view.Reading.objects') as readings, \
                         patch('billing.views.generate_invoice_budget_view.generate_consumption_invoice_multiple') as generate, \
-                        patch('billing.views.generate_invoice_budget_view.InvoiceFullSerializer') as serializer, \
-                        patch('billing.views.generate_invoice_budget_view.disconnect_payment_signals'), \
-                        patch('billing.views.generate_invoice_budget_view.reconnect_payment_signals'):
+                        patch('billing.views.generate_invoice_budget_view.InvoiceFullSerializer') as serializer:
                     readings.get.return_value = reading
                     readings.filter.return_value.order_by.return_value = [reading]
                     serializer.return_value.data = {'id': 1}
